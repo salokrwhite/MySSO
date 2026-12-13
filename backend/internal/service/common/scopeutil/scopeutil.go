@@ -17,6 +17,7 @@ func DefaultScopeDefinitions() []domain.ScopeDefinition {
 		{Key: "profile", DisplayName: "公开资料", Description: "允许读取昵称、头像等公开资料。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "email", DisplayName: "邮箱资料", Description: "允许读取账号邮箱地址。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "phone", DisplayName: "手机号资料", Description: "允许读取账号绑定手机号。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+		{Key: "country", DisplayName: "国家/地区资料", Description: "允许读取账号注册的国家/地区。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "role", DisplayName: "账号角色信息", Description: "允许读取账号当前角色标识，例如 user、developer、admin。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "gateway.read", DisplayName: "网关受保护资源读取", Description: "允许访问系统里受 scope 保护的网关或 API 资源。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 	}

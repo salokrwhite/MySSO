@@ -87,6 +87,9 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if authutil.Contains(code.Scopes, "phone") {
 		idTokenClaims["phone"] = user.Phone
 	}
+	if authutil.Contains(code.Scopes, "country") {
+		idTokenClaims["country"] = user.Country
+	}
 	if authutil.Contains(code.Scopes, "profile") {
 		idTokenClaims["name"] = user.DisplayName
 	}
@@ -104,6 +107,9 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	}
 	if authutil.Contains(code.Scopes, "phone") {
 		accessTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(code.Scopes, "country") {
+		accessTokenClaims["country"] = user.Country
 	}
 	if authutil.Contains(code.Scopes, "role") {
 		accessTokenClaims["role"] = string(user.Role)
@@ -204,6 +210,9 @@ func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshToken
 	if authutil.Contains(token.Scopes, "phone") {
 		accessTokenClaims["phone"] = user.Phone
 	}
+	if authutil.Contains(token.Scopes, "country") {
+		accessTokenClaims["country"] = user.Country
+	}
 	if authutil.Contains(token.Scopes, "role") {
 		accessTokenClaims["role"] = string(user.Role)
 	}
@@ -219,6 +228,9 @@ func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshToken
 	}
 	if authutil.Contains(token.Scopes, "phone") {
 		idTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(token.Scopes, "country") {
+		idTokenClaims["country"] = user.Country
 	}
 	if authutil.Contains(token.Scopes, "profile") {
 		idTokenClaims["name"] = user.DisplayName
@@ -297,6 +309,9 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	}
 	if authutil.Contains(scopes, "phone") {
 		result["phone"] = user.Phone
+	}
+	if authutil.Contains(scopes, "country") {
+		result["country"] = user.Country
 	}
 	if authutil.Contains(scopes, "profile") {
 		result["name"] = user.DisplayName

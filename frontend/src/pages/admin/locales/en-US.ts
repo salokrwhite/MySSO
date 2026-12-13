@@ -753,6 +753,8 @@ const enUS: Record<string, string> = {
   "搜索国家/地区名称或两位代码": "Search country/region name or 2-letter code",
   "保存国际化设置": "Save Internationalization Settings",
   "国际化设置已保存": "Internationalization settings saved",
+  "国家/地区资料": "Country/Region Information",
+  "允许读取账号注册的国家/地区。": "Allows reading the country/region where the account was registered.",
 };
 
 export default enUS;

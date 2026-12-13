@@ -1251,6 +1251,32 @@ body {
 .settings-shell-card {
   border-radius: 24px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 112px);
+}
+
+.settings-shell-card > .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 12px;
+  padding-bottom: 0;
+}
+
+.settings-tabs-header {
+  flex: 0 0 auto;
+  background: #fff;
+  z-index: 2;
+}
+
+.settings-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
 }
 
 .settings-tabs .ant-tabs-nav {
@@ -1718,6 +1744,10 @@ body {
     padding: 14px;
   }
 
+  .settings-shell-card {
+    height: calc(100vh - 92px);
+  }
+
   .developer-docs-descriptions {
     min-width: 680px;
   }
@@ -1847,4 +1877,8 @@ body {
 [dir="rtl"] input[type="url"] {
   direction: ltr;
   text-align: right;
+}
+
+.scope-key-code code {
+  font-family: inherit;
 }

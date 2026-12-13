@@ -277,6 +277,8 @@ const locale = {
           emailDesc: "Zur Anzeige der Kontoe-Mail oder für Benachrichtigungen und Kontobindung bei Geschäftsbedarf.",
           phoneTitle: "Auf Ihre Telefonnummer zugreifen",
           phoneDesc: "Zur Kontoidentifizierung, Benachrichtigungszustellung oder Sicherheitsüberprüfung.",
+          countryTitle: "Zugriff auf Ihre Länder-/Regionsinformationen",
+          countryDesc: "Ermöglicht das Auslesen des bei der Kontoregistrierung gewählten Landes bzw. der Region.",
           gatewayReadTitle: "Auf geschützte Geschäfts-APIs zugreifen",
           gatewayReadDesc: "Ermöglicht der Anwendung den Zugriff auf geschützte Ressourcen in Ihrer autorisierten Identität.",
           customTitle: "Berechtigung beantragen: {{scope}}",

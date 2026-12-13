@@ -206,6 +206,7 @@ func (s *Server) handlePublicScopes(c *gin.Context) {
 			{"key": "profile", "display_name": "公开资料", "description": "允许读取昵称、头像等公开资料。", "enabled": true, "developer_selectable": true, "system": true},
 			{"key": "email", "display_name": "邮箱资料", "description": "允许读取账号邮箱地址。", "enabled": true, "developer_selectable": true, "system": true},
 			{"key": "phone", "display_name": "手机号资料", "description": "允许读取账号绑定手机号。", "enabled": true, "developer_selectable": true, "system": true},
+			{"key": "country", "display_name": "国家/地区资料", "description": "允许读取账号注册的国家/地区。", "enabled": true, "developer_selectable": true, "system": true},
 			{"key": "role", "display_name": "账号角色信息", "description": "允许读取账号当前角色标识，例如 user、developer、admin。", "enabled": true, "developer_selectable": true, "system": true},
 			{"key": "gateway.read", "display_name": "网关受保护资源读取", "description": "允许访问系统里受 scope 保护的网关或 API 资源。", "enabled": true, "developer_selectable": true, "system": true},
 		}})

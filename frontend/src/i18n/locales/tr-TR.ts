@@ -294,6 +294,8 @@ securityP3:
           phoneTitle: "Telefon numaranıza erişin",
           phoneDesc:
             "Gerekli olduğunda hesap tanıma, bildirimler veya güvenlik doğrulaması için kullanılır.",
+          countryTitle: "Ülke/bölge bilgilerinize erişim",
+          countryDesc: "Hesabınız kaydedilirken seçilen ülke veya bölge bilgisinin okunmasına izin verir.",
           gatewayReadTitle: "Korunan iş API'lerine erişin",
           gatewayReadDesc:
             "Uygulamanın yetkilendirilmiş kimliğiniz olarak korunan kaynaklara erişmesine izin verir.",

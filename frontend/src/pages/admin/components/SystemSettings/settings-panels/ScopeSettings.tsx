@@ -78,7 +78,7 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
             dataIndex: "key",
             render: (value: string, record: ScopeDefinition) => (
               <Space>
-                <Typography.Text code>{value}</Typography.Text>
+                <Typography.Text code className="scope-key-code">{value}</Typography.Text>
                 {record.system ? <Tag color="blue">{t("系统")}</Tag> : null}
               </Space>
             )

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Card, Tabs, Typography } from "antd";
 import { getSettingsTabMeta } from "../../constants";
 import type { ScopeDefinition, SettingsTabKey, SystemSettings } from "../../types";
@@ -59,26 +60,37 @@ type SystemSettingsPanelProps = {
 export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
   const { t } = useAdminI18n();
   const settingsTabMeta = getSettingsTabMeta(t);
-  return (
-    <Card className="settings-shell-card" styles={{ body: { paddingTop: 12 } }}>
-      <Tabs
-        activeKey={props.activeSettingsTab}
-        className="settings-tabs"
-        items={props.tabs.map((item) => ({
-          key: item.key,
-          label: item.label
-        }))}
-        onChange={props.onTabChange}
-      />
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
 
-      <div className="settings-section-head">
-        <Typography.Title level={5} style={{ marginBottom: 4 }}>
-          {settingsTabMeta[props.activeSettingsTab].title}
-        </Typography.Title>
-        <Typography.Text type="secondary">{settingsTabMeta[props.activeSettingsTab].description}</Typography.Text>
+  useEffect(() => {
+    if (scrollBodyRef.current) {
+      scrollBodyRef.current.scrollTop = 0;
+    }
+  }, [props.activeSettingsTab]);
+
+  return (
+    <Card className="settings-shell-card">
+      <div className="settings-tabs-header">
+        <Tabs
+          activeKey={props.activeSettingsTab}
+          className="settings-tabs"
+          items={props.tabs.map((item) => ({
+            key: item.key,
+            label: item.label
+          }))}
+          onChange={props.onTabChange}
+        />
       </div>
 
-      <SettingsTabContent
+      <div ref={scrollBodyRef} className="settings-scroll-body">
+        <div className="settings-section-head">
+          <Typography.Title level={5} style={{ marginBottom: 4 }}>
+            {settingsTabMeta[props.activeSettingsTab].title}
+          </Typography.Title>
+          <Typography.Text type="secondary">{settingsTabMeta[props.activeSettingsTab].description}</Typography.Text>
+        </div>
+
+        <SettingsTabContent
         tabKey={props.activeSettingsTab}
         settings={props.settings}
         siteForm={props.siteForm}
@@ -125,7 +137,8 @@ export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
         onClearSiteLogo={props.onClearSiteLogo}
         onSendTestEmail={props.onSendTestEmail}
         onSendTestSMS={props.onSendTestSMS}
-      />
+        />
+      </div>
     </Card>
   );
 }

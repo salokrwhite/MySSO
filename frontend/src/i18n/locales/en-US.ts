@@ -321,6 +321,8 @@ const locale = {
           phoneTitle: "Access your phone number",
           phoneDesc:
             "Used for account recognition, notifications, or security verification when needed.",
+          countryTitle: "Access your country/region information",
+          countryDesc: "Allows reading the country or region selected when your account was registered.",
           gatewayReadTitle: "Access protected business APIs",
           gatewayReadDesc:
             "Allows the app to access protected resources as your authorized identity.",

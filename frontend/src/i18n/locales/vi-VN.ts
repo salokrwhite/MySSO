@@ -262,6 +262,8 @@ securityP3:
           emailDesc: "Dùng để hiển thị tài khoản email, hoặc thông báo và liên kết tài khoản khi cần thiết trong kinh doanh.",
           phoneTitle: "Truy cập thông tin số điện thoại của bạn",
           phoneDesc: "Dùng để nhận dạng tài khoản, gửi thông báo hoặc xác minh bảo mật.",
+          countryTitle: "Truy cập thông tin quốc gia/khu vực của bạn",
+          countryDesc: "Cho phép đọc quốc gia hoặc khu vực đã chọn khi đăng ký tài khoản của bạn.",
           gatewayReadTitle: "Truy cập giao diện kinh doanh được bảo vệ",
           gatewayReadDesc: "Cho phép ứng dụng truy cập các tài nguyên giao diện được bảo vệ bởi ủy quyền với tư cách là bạn.",
           customTitle: "Quyền yêu cầu: {{scope}}",

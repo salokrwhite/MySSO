@@ -438,6 +438,7 @@ CREATE TABLE `users` (
 
 
 INSERT INTO `scope_definitions` (`scope_key`, `display_name`, `description`, `enabled`, `developer_selectable`, `is_system`, `updated_at`) VALUES
+('country', '国家/地区资料', '允许读取账号注册的国家/地区。', 1, 1, 1, NOW()),
 ('email', '邮箱资料', '允许读取账号邮箱地址。', 1, 1, 1, NOW()),
 ('gateway.read', '网关受保护资源读取', '允许访问系统里受 scope 保护的网关或 API 资源。', 1, 1, 1, NOW()),
 ('openid', '基础登录', '确认用户身份并建立 OIDC 登录会话。', 1, 1, 1, NOW()),

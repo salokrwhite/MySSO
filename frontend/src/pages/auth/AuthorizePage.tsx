@@ -203,6 +203,12 @@ function getRequestedPermissions(scope: string, t: (key: string, options?: Recor
           title: t("auth.authorize.scopes.phoneTitle"),
           description: t("auth.authorize.scopes.phoneDesc")
         };
+      case "country":
+        return {
+          key: item,
+          title: t("auth.authorize.scopes.countryTitle"),
+          description: t("auth.authorize.scopes.countryDesc")
+        };
       case "gateway.read":
         return {
           key: item,

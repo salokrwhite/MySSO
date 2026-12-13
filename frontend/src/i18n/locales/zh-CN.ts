@@ -290,6 +290,8 @@ const locale = {
           emailDesc: "用于展示账号邮箱，或在业务需要时进行通知与账号绑定。",
           phoneTitle: "访问您的手机号信息",
           phoneDesc: "用于账号识别、通知触达或安全校验。",
+          countryTitle: "访问您的国家/地区信息",
+          countryDesc: "用于读取账号注册时选择的国家/地区信息，以便提供本地化服务。",
           gatewayReadTitle: "访问受保护的业务接口",
           gatewayReadDesc: "允许应用以您的身份访问受授权保护的接口资源。",
           customTitle: "申请权限：{{scope}}",

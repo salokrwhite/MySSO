@@ -287,6 +287,8 @@ const locale = {
           emailDesc: "계정 이메일을 표시하거나 업무 필요 시 알림 및 계정 연결에 사용됩니다.",
           phoneTitle: "귀하의 전화번호 정보에 접근",
           phoneDesc: "계정 식별, 알림 전달 또는 보안 확인에 사용됩니다.",
+          countryTitle: "국가/지역 정보 액세스",
+          countryDesc: "계정 등록 시 선택한 국가 또는 지역 정보를 읽어 현지화 서비스 제공에 사용합니다.",
           gatewayReadTitle: "보호된 업무 인터페이스에 접근",
           gatewayReadDesc: "응용 프로그램이 귀하의 신원으로 권한이 부여된 보호된 인터페이스 리소스에 접근하도록 허용합니다.",
           customTitle: "권한 요청: {{scope}}",

@@ -275,6 +275,8 @@ securityP3:
           emailDesc: "Utilisé pour afficher votre adresse e-mail ou pour les notifications et la liaison de compte si nécessaire.",
           phoneTitle: "Accéder à votre numéro de téléphone",
           phoneDesc: "Utilisé pour l'identification du compte, les notifications ou la vérification de sécurité si nécessaire.",
+          countryTitle: "Accéder à votre pays/région",
+          countryDesc: "Permet de lire le pays ou la région sélectionné(e) lors de l'inscription de votre compte.",
           gatewayReadTitle: "Accéder aux API métier protégées",
           gatewayReadDesc: "Permet à l'application d'accéder aux ressources protégées en votre nom après autorisation.",
           customTitle: "Autorisation demandée : {{scope}}",

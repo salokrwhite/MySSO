@@ -312,6 +312,8 @@ securityP3:
           phoneTitle: "Acesse seu número de telefone",
           phoneDesc:
             "Usado para identificação da conta, notificações ou verificação de segurança quando necessário.",
+          countryTitle: "Acessar suas informações de país/região",
+          countryDesc: "Permite ler o país ou a região selecionados no cadastro da sua conta.",
           gatewayReadTitle: "Acesse APIs de negócios protegidas",
           gatewayReadDesc:
             "Permite que o aplicativo acesse recursos protegidos como sua identidade autorizada.",

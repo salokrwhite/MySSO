@@ -287,6 +287,8 @@ const locale = {
           emailDesc: "用於展示帳號郵箱，或在業務需要時進行通知與帳號綁定。",
           phoneTitle: "訪問您的手機號資訊",
           phoneDesc: "用於帳號識別、通知觸達或安全校驗。",
+          countryTitle: "存取您的國家/地區資訊",
+          countryDesc: "用於讀取帳號註冊時選擇的國家/地區資訊，以便提供在地化服務。",
           gatewayReadTitle: "訪問受保護的業務介面",
           gatewayReadDesc: "允許應用以您的身份訪問受授權保護的介面資源。",
           customTitle: "申請權限：{{scope}}",

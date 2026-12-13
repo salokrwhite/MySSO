@@ -287,6 +287,8 @@ securityP3:
           emailDesc: "Digunakan untuk menampilkan email akun, atau untuk pemberitahuan dan pengikatan akun saat diperlukan bisnis.",
           phoneTitle: "Akses Informasi Nomor Telepon Anda",
           phoneDesc: "Digunakan untuk identifikasi akun, pemberitahuan, atau verifikasi keamanan.",
+          countryTitle: "Akses informasi negara/wilayah Anda",
+          countryDesc: "Mengizinkan membaca negara atau wilayah yang dipilih saat akun Anda didaftarkan.",
           gatewayReadTitle: "Akses Antarmuka Bisnis yang Dilindungi",
           gatewayReadDesc: "Memungkinkan aplikasi mengakses sumber daya antarmuka yang dilindungi otorisasi atas nama Anda.",
           customTitle: "Meminta Izin: {{scope}}",
