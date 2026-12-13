@@ -361,6 +361,7 @@ export function App() {
             <Route element={<AppLayout />}>
               <Route path="/me/help/:docId" element={<UserPage />} />
               <Route path="/me/:section?" element={<UserPage />} />
+              <Route path="/org/:orgId/docs/*" element={<OrgWorkspacePage />} />
               <Route path="/org/:orgId/:section?" element={<OrgWorkspacePage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/admin/users" element={<AdminPage />} />

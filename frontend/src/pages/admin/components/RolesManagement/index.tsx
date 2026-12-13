@@ -1,4 +1,4 @@
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -90,7 +90,14 @@ export function RolesManagement() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("adminNav.roles")}
         </Typography.Title>
-        <Space>
+        <Space wrap>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loading}
+            onClick={() => void load()}
+          >
+            {t("orgWorkspace.refresh", { defaultValue: "刷新" })}
+          </Button>
           <Button onClick={() => setBindModalOpen(true)}>
             {t("orgWorkspace.bindRole")}
           </Button>

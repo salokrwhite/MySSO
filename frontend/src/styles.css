@@ -675,6 +675,94 @@ body {
   color: #666;
 }
 
+.notification-bell-wrap {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+.notification-bell-text-trigger {
+  padding-inline: 0 !important;
+  color: #666;
+}
+
+.notification-popover {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.notification-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 8px;
+}
+
+.notification-popover-tabs .ant-tabs-nav {
+  margin-bottom: 0;
+  padding: 0 12px;
+}
+
+.notification-popover-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.notification-popover-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(18, 38, 58, 0.06);
+  transition: background-color 0.15s ease;
+}
+
+.notification-popover-item:last-child {
+  border-bottom: none;
+}
+
+.notification-popover-item--clickable {
+  cursor: pointer;
+}
+
+.notification-popover-item--clickable:hover {
+  background: rgba(22, 119, 255, 0.04);
+}
+
+.notification-popover-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.notification-popover-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notification-popover-status-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(18, 38, 58, 0.04);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.notification-popover-empty {
+  padding: 28px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .user-shell-mobile-menu {
   width: 42px;
   height: 42px;

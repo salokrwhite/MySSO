@@ -1,4 +1,4 @@
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -115,30 +115,39 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.rolesTitle")}
         </Typography.Title>
-        {canWrite ? (
-          <Space>
-            <Button
-              onClick={() => {
-                setBindSubjectType("user");
-                bindForm.setFieldsValue({ subject_type: "user" });
-                setBindModalOpen(true);
-              }}
-            >
-              {t("orgWorkspace.bindRole")}
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditingRole(null);
-                roleForm.setFieldsValue({ data_scope: "all", permissions: [] });
-                setRoleModalOpen(true);
-              }}
-            >
-              {t("orgWorkspace.createRole")}
-            </Button>
-          </Space>
-        ) : null}
+        <Space wrap>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loading}
+            onClick={() => void load()}
+          >
+            {t("orgWorkspace.refresh", { defaultValue: "刷新" })}
+          </Button>
+          {canWrite ? (
+            <>
+              <Button
+                onClick={() => {
+                  setBindSubjectType("user");
+                  bindForm.setFieldsValue({ subject_type: "user" });
+                  setBindModalOpen(true);
+                }}
+              >
+                {t("orgWorkspace.bindRole")}
+              </Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setEditingRole(null);
+                  roleForm.setFieldsValue({ data_scope: "all", permissions: [] });
+                  setRoleModalOpen(true);
+                }}
+              >
+                {t("orgWorkspace.createRole")}
+              </Button>
+            </>
+          ) : null}
+        </Space>
       </div>
 
       <Tabs

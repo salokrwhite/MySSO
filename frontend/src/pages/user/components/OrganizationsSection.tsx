@@ -1,7 +1,5 @@
 import {
   ApartmentOutlined,
-  CheckOutlined,
-  CloseOutlined,
   PlusOutlined,
   RightOutlined,
 } from "@ant-design/icons";
@@ -36,6 +34,7 @@ import {
   type OrgCreationAttachment,
   type StoredIdentityContext,
 } from "../../../identitySession";
+import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 
 export function OrganizationsSection() {
   const { t } = useTranslation();
@@ -50,7 +49,6 @@ export function OrganizationsSection() {
   const [applyOpen, setApplyOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [attachments, setAttachments] = useState<OrgCreationAttachment[]>([]);
-  const [actingToken, setActingToken] = useState("");
   const [form] = Form.useForm<{
     name: string;
     slug?: string;
@@ -63,6 +61,7 @@ export function OrganizationsSection() {
     try {
       const next = await fetchAndSyncIdentityContext();
       setCtx(next);
+      window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
     } catch {
       // ignore
     } finally {
@@ -72,6 +71,13 @@ export function OrganizationsSection() {
 
   useEffect(() => {
     void reload();
+    const onUpdated = () => {
+      setCtx(readIdentityContext());
+    };
+    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
+    return () => {
+      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
+    };
   }, []);
 
   async function handleCreate(values: {
@@ -99,40 +105,6 @@ export function OrganizationsSection() {
       );
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function handleAccept(token: string) {
-    setActingToken(token);
-    try {
-      await api(`/invitations/${encodeURIComponent(token)}/accept`, {
-        method: "POST",
-      });
-      messageApi.success(t("orgSection.invitationAccepted"));
-      await reload();
-    } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
-    } finally {
-      setActingToken("");
-    }
-  }
-
-  async function handleDecline(token: string) {
-    setActingToken(token);
-    try {
-      await api(`/invitations/${encodeURIComponent(token)}/decline`, {
-        method: "POST",
-      });
-      messageApi.success(t("orgSection.invitationDeclined"));
-      await reload();
-    } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
-    } finally {
-      setActingToken("");
     }
   }
 
@@ -175,7 +147,6 @@ export function OrganizationsSection() {
   }
 
   const orgs = ctx?.organizations || [];
-  const pendingInvitations = ctx?.pendingInvitations || [];
   const canCreateOrg = Boolean(ctx?.canCreateOrg);
   const application = ctx?.orgCreationApplication || null;
 
@@ -226,62 +197,6 @@ export function OrganizationsSection() {
             </Button>
           ) : null}
         </div>
-
-        {pendingInvitations.length > 0 ? (
-          <Card
-            size="small"
-            title={t("orgSection.pendingInvitations")}
-            style={{ marginBottom: 20, borderRadius: 14 }}
-          >
-            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
-              {pendingInvitations.map((inv) => (
-                <div
-                  key={inv.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <Typography.Text strong>
-                      {inv.org_name || inv.org_id}
-                    </Typography.Text>
-                    {inv.org_slug ? (
-                      <Typography.Text
-                        type="secondary"
-                        style={{ marginLeft: 8 }}
-                      >
-                        @{inv.org_slug}
-                      </Typography.Text>
-                    ) : null}
-                  </div>
-                  <Space>
-                    <Button
-                      size="small"
-                      type="primary"
-                      icon={<CheckOutlined />}
-                      loading={actingToken === inv.token}
-                      onClick={() => void handleAccept(inv.token)}
-                    >
-                      {t("orgSection.accept")}
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<CloseOutlined />}
-                      loading={actingToken === inv.token}
-                      onClick={() => void handleDecline(inv.token)}
-                    >
-                      {t("orgSection.decline")}
-                    </Button>
-                  </Space>
-                </div>
-              ))}
-            </Space>
-          </Card>
-        ) : null}
 
         {orgs.length === 0 && !loading ? (
           <Card style={{ borderRadius: 14 }}>

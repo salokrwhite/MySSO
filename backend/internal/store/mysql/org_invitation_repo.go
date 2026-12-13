@@ -75,6 +75,48 @@ func (s *MySQLStore) ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitati
 	return items, nil
 }
 
+func (s *MySQLStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	var total int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM org_invitations WHERE org_id = ?`, orgID).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.OrgInvitation{}, 0, nil
+	}
+	offset := (page - 1) * pageSize
+	rows, err := s.db.Query(`
+		SELECT id, org_id, '', '', '',
+		       email, inviter_user_id, role_id, department_id,
+		       token, status, expires_at, accepted_at, created_at
+		FROM org_invitations
+		WHERE org_id = ?
+		ORDER BY created_at DESC
+		LIMIT ? OFFSET ?
+	`, orgID, pageSize, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	items := make([]domain.OrgInvitation, 0, pageSize)
+	for rows.Next() {
+		item, scanErr := scanOrgInvitation(rows)
+		if scanErr == nil {
+			items = append(items, item)
+		}
+	}
+	return items, total, nil
+}
+
 func (s *MySQLStore) ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error) {
 	rows, err := s.db.Query(`
 		SELECT i.id, i.org_id, COALESCE(o.name, ''), COALESCE(o.slug, ''), COALESCE(o.logo_url, ''),
@@ -111,4 +153,38 @@ func (s *MySQLStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvit
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *MySQLStore) DeleteOrgInvitation(orgID, id string) error {
+	res, err := s.db.Exec(`
+		DELETE FROM org_invitations WHERE org_id = ? AND id = ?
+	`, orgID, id)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *MySQLStore) BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, orgID)
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	// #nosec G202 -- placeholders only contains "?" tokens
+	query := "DELETE FROM org_invitations WHERE org_id = ? AND id IN (" + strings.Join(placeholders, ",") + ")"
+	res, err := s.db.Exec(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected, nil
 }

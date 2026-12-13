@@ -1,11 +1,12 @@
-import { Spin, message } from "antd";
+import { Button, Card, Result, Spin, message } from "antd";
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { hasOrgPermission } from "../../identitySession";
 import { OrgAppsPanel } from "./OrgAppsPanel";
 import { OrgAuditPanel } from "./OrgAuditPanel";
 import { OrgDepartmentsPanel } from "./OrgDepartmentsPanel";
+import { OrgDocsPanel } from "./OrgDocsPanel";
 import { OrgGroupsPanel } from "./OrgGroupsPanel";
 import { OrgMembersPanel } from "./OrgMembersPanel";
 import { OrgOverviewPanel } from "./OrgOverviewPanel";
@@ -15,12 +16,30 @@ import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import type { OrgOverviewResponse } from "./types";
 
+const SECTION_READ_PERMISSIONS: Record<string, string> = {
+  apps: "org.apps:read",
+  members: "org.members:read",
+  departments: "org.departments:read",
+  groups: "org.groups:read",
+  roles: "org.roles:read",
+  audit: "org.audit:read",
+  settings: "org.settings:read",
+};
+
 export function OrgWorkspacePage() {
   const { t } = useTranslation();
-  const { orgId = "", section = "overview" } = useParams<{
+  const navigate = useNavigate();
+  const location = useLocation();
+  const {
+    orgId = "",
+    section = "overview",
+    "*": docSplat = "",
+  } = useParams<{
     orgId?: string;
     section?: string;
+    "*": string;
   }>();
+  const isDocsRoute = location.pathname.startsWith(`/org/${orgId}/docs`);
   const [messageApi, contextHolder] = message.useMessage();
   const [overview, setOverview] = useState<OrgOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +63,15 @@ export function OrgWorkspacePage() {
     void loadOverview();
   }, [loadOverview]);
 
+  if (isDocsRoute) {
+    return (
+      <>
+        {contextHolder}
+        <OrgDocsPanel docPath={docSplat || "manual"} />
+      </>
+    );
+  }
+
   if (loading && !overview) {
     return (
       <div style={{ textAlign: "center", padding: 64 }}>
@@ -53,6 +81,30 @@ export function OrgWorkspacePage() {
   }
 
   const perms = overview?.permissions || [];
+  const requiredReadPerm = SECTION_READ_PERMISSIONS[section];
+  if (overview && requiredReadPerm && !hasOrgPermission(perms, requiredReadPerm)) {
+    return (
+      <>
+        {contextHolder}
+        <Card variant="borderless" style={{ borderRadius: 16 }}>
+          <Result
+            status="403"
+            title={t("orgErrors.missingOrgPermission", {
+              defaultValue: "您没有该组织功能的访问权限",
+            })}
+            extra={
+              <Button
+                type="primary"
+                onClick={() => navigate(`/org/${orgId}/overview`)}
+              >
+                {t("orgWorkspace.overviewMenu")}
+              </Button>
+            }
+          />
+        </Card>
+      </>
+    );
+  }
 
   return (
     <>

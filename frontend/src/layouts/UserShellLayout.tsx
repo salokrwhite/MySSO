@@ -5,6 +5,7 @@ import { Outlet } from "react-router-dom";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
+import { NotificationBell } from "../components/NotificationBell";
 import type { AccountLocale } from "../i18n/accountLocale";
 
 const { Header, Content } = Layout;
@@ -56,15 +57,19 @@ export function UserShellLayout({
           <span>{siteName}</span>
         </div>
         {isMobile ? (
-          <Button
-            type="text"
-            className="user-shell-mobile-menu"
-            icon={<MenuOutlined />}
-            onClick={() => onMobileUserMenuOpenChange(true)}
-          />
+          <Space size={8} align="center">
+            <NotificationBell />
+            <Button
+              type="text"
+              className="user-shell-mobile-menu"
+              icon={<MenuOutlined />}
+              onClick={() => onMobileUserMenuOpenChange(true)}
+            />
+          </Space>
         ) : (
           <Space size={20} className="user-shell-links">
             <IdentitySwitcher buttonType="link" />
+            <NotificationBell />
             <Button type="link" onClick={() => onLanguageModalOpenChange(true)}>
               {t("header.language")}
             </Button>

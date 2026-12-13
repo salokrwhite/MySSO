@@ -1,4 +1,4 @@
-import { Checkbox, Form, Input, Modal, Select } from "antd";
+import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space } from "antd";
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import {
@@ -54,18 +54,33 @@ export function OrgRoleModals({
 
   return (
     <>
-      <Modal
+      <Drawer
         open={roleModalOpen}
         title={
           editingRole
             ? t("orgWorkspace.editRole")
             : t("orgWorkspace.createRole")
         }
-        width={600}
+        placement="right"
+        width={560}
         destroyOnHidden
-        confirmLoading={submitting}
-        onCancel={onCloseRoleModal}
-        onOk={() => roleForm.submit()}
+        onClose={onCloseRoleModal}
+        footer={
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Space>
+              <Button disabled={submitting} onClick={onCloseRoleModal}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="primary"
+                loading={submitting}
+                onClick={() => roleForm.submit()}
+              >
+                {t("common.save")}
+              </Button>
+            </Space>
+          </div>
+        }
       >
         <Form form={roleForm} layout="vertical" onFinish={onSubmitRole}>
           {!editingRole ? (
@@ -93,7 +108,7 @@ export function OrgRoleModals({
                 style={{
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                  gap: 8,
+                  gap: 10,
                 }}
               >
                 {catalog.map((p) => (
@@ -105,7 +120,7 @@ export function OrgRoleModals({
             </Checkbox.Group>
           </Form.Item>
         </Form>
-      </Modal>
+      </Drawer>
 
       <Modal
         open={bindModalOpen}

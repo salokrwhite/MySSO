@@ -47,12 +47,18 @@ func (s *Server) handleOrgInviteMember(c *gin.Context) {
 
 func (s *Server) handleOrgListInvitations(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.Org.ListInvitationsByOrg(orgItem.ID)
+	page, pageSize := parsePageParams(c, 20)
+	items, total, err := s.services.Org.ListInvitationsByOrgPaged(orgItem.ID, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
 }
 
 func (s *Server) handleOrgRevokeInvitation(c *gin.Context) {
@@ -62,6 +68,32 @@ func (s *Server) handleOrgRevokeInvitation(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleOrgDeleteInvitation(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	if err := s.services.Org.DeleteInvitation(orgItem.ID, c.Param("invId")); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleOrgBatchDeleteInvitations(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	deleted, err := s.services.Org.BatchDeleteInvitations(orgItem.ID, req.IDs)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
 }
 
 func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {

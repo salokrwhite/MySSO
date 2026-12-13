@@ -19,13 +19,15 @@ func (s *Service) InviteMember(orgID, inviterUserID, email, roleID, departmentID
 	if err != nil {
 		return domain.OrgInvitation{}, err
 	}
-	if existingUser, findErr := s.store.FindUserByEmail(email); findErr == nil {
-		if existingUser.AccountType == domain.AccountTypeManaged && existingUser.HomeOrgID != orgID {
-			return domain.OrgInvitation{}, fmt.Errorf("managed account belonging to another organization cannot be invited")
-		}
-		if _, mErr := s.store.GetOrgMember(orgID, existingUser.ID); mErr == nil {
-			return domain.OrgInvitation{}, fmt.Errorf("user is already a member of this organization")
-		}
+	existingUser, findErr := s.store.FindUserByEmail(email)
+	if findErr != nil {
+		return domain.OrgInvitation{}, fmt.Errorf("user with this email does not exist")
+	}
+	if existingUser.AccountType == domain.AccountTypeManaged && existingUser.HomeOrgID != orgID {
+		return domain.OrgInvitation{}, fmt.Errorf("managed account belonging to another organization cannot be invited")
+	}
+	if _, mErr := s.store.GetOrgMember(orgID, existingUser.ID); mErr == nil {
+		return domain.OrgInvitation{}, fmt.Errorf("user is already a member of this organization")
 	}
 	if roleID == "" {
 		_, memberRoleID, _ := s.rbac.EnsureBuiltinOrgRoles(orgID)
@@ -57,6 +59,10 @@ func (s *Service) ListInvitationsByOrg(orgID string) ([]domain.OrgInvitation, er
 	return s.store.ListOrgInvitationsByOrg(orgID)
 }
 
+func (s *Service) ListInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
+	return s.store.ListOrgInvitationsByOrgPaged(orgID, page, pageSize)
+}
+
 func (s *Service) ListPendingInvitationsForUser(email string) ([]domain.OrgInvitation, error) {
 	return s.store.ListPendingOrgInvitationsByEmail(email)
 }
@@ -72,6 +78,33 @@ func (s *Service) RevokeInvitation(orgID, invID string) error {
 		}
 	}
 	return store.ErrNotFound
+}
+
+func (s *Service) DeleteInvitation(orgID, invID string) error {
+	return s.store.DeleteOrgInvitation(orgID, strings.TrimSpace(invID))
+}
+
+func (s *Service) BatchDeleteInvitations(orgID string, ids []string) (int64, error) {
+	seen := make(map[string]struct{}, len(ids))
+	cleaned := make([]string, 0, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		cleaned = append(cleaned, id)
+	}
+	if len(cleaned) == 0 {
+		return 0, fmt.Errorf("at least one invitation id is required")
+	}
+	if len(cleaned) > 200 {
+		return 0, fmt.Errorf("at most 200 invitations can be deleted at once")
+	}
+	return s.store.BatchDeleteOrgInvitations(orgID, cleaned)
 }
 
 func (s *Service) AcceptInvitation(token string, user domain.User) (domain.Organization, error) {

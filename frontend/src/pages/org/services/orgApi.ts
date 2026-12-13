@@ -48,10 +48,22 @@ export const orgApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  listInvitations: (orgId: string) =>
-    api<{ items: OrgInvitationRecord[] }>(`/orgs/${orgId}/invitations`),
+  listInvitations: (orgId: string, page = 1, pageSize = 20) =>
+    api<{
+      items: OrgInvitationRecord[];
+      total: number;
+      page: number;
+      page_size: number;
+    }>(`/orgs/${orgId}/invitations?page=${page}&page_size=${pageSize}`),
   revokeInvitation: (orgId: string, invId: string) =>
+    api(`/orgs/${orgId}/invitations/${invId}/revoke`, { method: "POST" }),
+  deleteInvitation: (orgId: string, invId: string) =>
     api(`/orgs/${orgId}/invitations/${invId}`, { method: "DELETE" }),
+  batchDeleteInvitations: (orgId: string, ids: string[]) =>
+    api<{ deleted: number }>(`/orgs/${orgId}/invitations/batch-delete`, {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    }),
   createManagedMember: (
     orgId: string,
     payload: {

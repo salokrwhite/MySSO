@@ -2,6 +2,7 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
+  BookOutlined,
   DownOutlined,
   FileTextOutlined,
   GlobalOutlined,
@@ -41,10 +42,13 @@ import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
 import {
+  fetchAndSyncIdentityContext,
   hasOrgPermission,
   hasPlatformPermission,
   readIdentityContext,
+  type StoredIdentityContext,
 } from "../identitySession";
+import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../components/NotificationBell";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
 import {
   persistFirstPartySessionContext,
@@ -119,10 +123,13 @@ export function ConsoleAppLayout() {
     ) {
       return ["/admin/logs"];
     }
-    if (location.pathname.startsWith("/developer/docs")) {
-      return location.pathname.startsWith("/developer/docs/examples")
-        ? ["/developer/integration", "/developer/docs/examples"]
-        : ["/developer/integration"];
+    if (location.pathname.includes("/docs")) {
+      const base = location.pathname.startsWith("/org/")
+        ? `/org/${location.pathname.split("/").filter(Boolean)[1] || ""}`
+        : "/developer";
+      return location.pathname.includes("/docs/examples")
+        ? [`${base}/integration`, `${base}/docs/examples-menu`]
+        : [`${base}/integration`];
     }
     return [];
   }, [location.pathname]);
@@ -130,16 +137,44 @@ export function ConsoleAppLayout() {
   const activeOrgId = isOrgRoute
     ? location.pathname.split("/").filter(Boolean)[1] || ""
     : "";
-  const identityCtx = readIdentityContext();
+  const [identityCtx, setIdentityCtx] = useState<StoredIdentityContext | null>(
+    () => readIdentityContext(),
+  );
+
+  useEffect(() => {
+    let active = true;
+    void fetchAndSyncIdentityContext()
+      .then((next) => {
+        if (active) {
+          setIdentityCtx(next);
+        }
+      })
+      .catch(() => undefined);
+
+    const handleUpdated = () => {
+      if (active) {
+        setIdentityCtx(readIdentityContext());
+      }
+    };
+    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, handleUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, handleUpdated);
+    };
+  }, [activeOrgId]);
+
   const activeOrgSummary = identityCtx?.organizations.find(
     (item) => item.org_id === activeOrgId,
   );
   const platformPerms = identityCtx?.platformPermissions || [];
   const orgPerms = activeOrgSummary?.permissions || [];
+  const hasLoadedOrgSummary = Boolean(activeOrgSummary);
 
   const menuItems = useMemo(() => {
     if (isOrgRoute && activeOrgId) {
       const base = `/org/${activeOrgId}`;
+      const canOrg = (perm: string) =>
+        hasLoadedOrgSummary && hasOrgPermission(orgPerms, perm);
       const list = [
         {
           key: `${base}/overview`,
@@ -151,43 +186,81 @@ export function ConsoleAppLayout() {
           key: `${base}/apps`,
           icon: <AppstoreOutlined />,
           label: t("orgWorkspace.appsTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.apps:read"),
+          visible: canOrg("org.apps:read"),
         },
         {
           key: `${base}/members`,
           icon: <TeamOutlined />,
           label: t("orgWorkspace.membersTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.members:read"),
+          visible: canOrg("org.members:read"),
         },
         {
           key: `${base}/departments`,
           icon: <ApartmentOutlined />,
           label: t("orgWorkspace.departmentsTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.departments:read"),
+          visible: canOrg("org.departments:read"),
         },
         {
           key: `${base}/groups`,
           icon: <UsergroupAddOutlined />,
           label: t("orgWorkspace.groupsTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.groups:read"),
+          visible: canOrg("org.groups:read"),
         },
         {
           key: `${base}/roles`,
           icon: <SafetyCertificateOutlined />,
           label: t("orgWorkspace.rolesTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.roles:read"),
+          visible: canOrg("org.roles:read"),
         },
         {
           key: `${base}/audit`,
           icon: <FileTextOutlined />,
           label: t("orgWorkspace.auditTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.audit:read"),
+          visible: canOrg("org.audit:read"),
         },
         {
           key: `${base}/settings`,
           icon: <SettingOutlined />,
           label: t("orgWorkspace.settingsTitle"),
-          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.settings:read"),
+          visible: canOrg("org.settings:read"),
+        },
+        {
+          key: `${base}/integration`,
+          icon: <BookOutlined />,
+          label: developerTranslationsReady
+            ? t("menu.integration", { ns: "developer" })
+            : developerFallback.menu.integration,
+          visible: true,
+          children: [
+            {
+              key: `${base}/docs/manual`,
+              label: developerTranslationsReady
+                ? t("menu.docsManual", { ns: "developer" })
+                : developerFallback.menu.docsManual,
+            },
+            {
+              key: `${base}/docs/examples-menu`,
+              label: developerTranslationsReady
+                ? t("menu.docsExamples", { ns: "developer" })
+                : developerFallback.menu.docsExamples,
+              children: [
+                {
+                  key: `${base}/docs/examples`,
+                  label: developerTranslationsReady
+                    ? t("pageMeta.docsExamples.title", { ns: "developer" })
+                    : developerFallback.menu.docsExamples,
+                },
+                { key: `${base}/docs/examples/go`, label: "Go" },
+                { key: `${base}/docs/examples/csharp`, label: "C#" },
+                { key: `${base}/docs/examples/php`, label: "PHP" },
+                { key: `${base}/docs/examples/java`, label: "Java" },
+                { key: `${base}/docs/examples/nodejs`, label: "Node.js" },
+                { key: `${base}/docs/examples/python`, label: "Python" },
+                { key: `${base}/docs/examples/ruby`, label: "Ruby" },
+                { key: `${base}/docs/examples/rust`, label: "Rust" },
+              ],
+            },
+          ],
         },
       ];
       return list.filter((i) => i.visible).map(({ visible: _v, ...rest }) => rest);
@@ -247,7 +320,18 @@ export function ConsoleAppLayout() {
         ? [{ key: "/admin/settings", icon: <SettingOutlined />, label: adminT("admin.systemSettings") }]
         : []),
     ];
-  }, [activeOrgId, adminT, currentRole, isOrgRoute, orgPerms, platformPerms, t]);
+  }, [
+    activeOrgId,
+    adminT,
+    currentRole,
+    developerFallback,
+    developerTranslationsReady,
+    hasLoadedOrgSummary,
+    isOrgRoute,
+    orgPerms,
+    platformPerms,
+    t,
+  ]);
 
   const roleTitle = isOrgRoute
     ? activeOrgSummary?.name || t("orgWorkspace.workspaceTitle")
@@ -286,7 +370,7 @@ export function ConsoleAppLayout() {
   }, []);
 
   useEffect(() => {
-    if (currentRole !== "developer") {
+    if (currentRole !== "developer" && !isOrgRoute) {
       setDeveloperTranslationsReady(false);
       return;
     }
@@ -308,7 +392,7 @@ export function ConsoleAppLayout() {
     return () => {
       active = false;
     };
-  }, [currentRole, i18n.language]);
+  }, [currentRole, i18n.language, isOrgRoute]);
 
   useEffect(() => {
     setSiteName(getStoredSiteName(brandingLocale));

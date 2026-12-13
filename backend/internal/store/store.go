@@ -272,8 +272,11 @@ type OrganizationStore interface {
 	CreateOrgInvitation(inv domain.OrgInvitation) error
 	GetOrgInvitationByToken(token string) (domain.OrgInvitation, error)
 	ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error)
+	ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error)
 	ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error)
 	UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error
+	DeleteOrgInvitation(orgID, id string) error
+	BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error)
 	CreateOrgDepartment(dept domain.OrgDepartment) error
 	GetOrgDepartment(id string) (domain.OrgDepartment, error)
 	ListOrgDepartments(orgID string) ([]domain.OrgDepartment, error)

@@ -1,6 +1,7 @@
 import {
   KeyOutlined,
   MailOutlined,
+  ReloadOutlined,
   UserAddOutlined,
 } from "@ant-design/icons";
 import {
@@ -42,9 +43,15 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState("");
   const [invitations, setInvitations] = useState<OrgInvitationRecord[]>([]);
+  const [invTotal, setInvTotal] = useState(0);
+  const [invPage, setInvPage] = useState(1);
+  const [invPageSize, setInvPageSize] = useState(20);
+  const [selectedInvIds, setSelectedInvIds] = useState<string[]>([]);
+  const [batchDeleting, setBatchDeleting] = useState(false);
   const [roles, setRoles] = useState<RBACRoleItem[]>([]);
   const [departments, setDepartments] = useState<OrgDepartmentItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [invLoading, setInvLoading] = useState(false);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [managedOpen, setManagedOpen] = useState(false);
@@ -57,32 +64,66 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
   const [editForm] = Form.useForm();
   const [pwdForm] = Form.useForm();
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadMeta = useCallback(async () => {
     try {
-      const [mRes, iRes, rRes, dRes] = await Promise.all([
-        orgApi.listMembers(orgId, page, 20, keyword),
-        orgApi.listInvitations(orgId).catch(() => ({ items: [] })),
+      const [rRes, dRes] = await Promise.all([
         orgApi.listRoles(orgId).catch(() => ({ items: [] })),
         orgApi.listDepartments(orgId).catch(() => ({ items: [] })),
       ]);
-      setMembers(mRes.items || []);
-      setTotal(mRes.total || 0);
-      setInvitations(iRes.items || []);
       setRoles(rRes.items || []);
       setDepartments(dRes.items || []);
+    } catch {
+      // ignore meta load errors
+    }
+  }, [orgId]);
+
+  const loadMembers = useCallback(async () => {
+    setMembersLoading(true);
+    try {
+      const mRes = await orgApi.listMembers(orgId, page, 20, keyword);
+      setMembers(mRes.items || []);
+      setTotal(mRes.total || 0);
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
       );
     } finally {
-      setLoading(false);
+      setMembersLoading(false);
     }
   }, [keyword, messageApi, orgId, page, t]);
 
+  const loadInvitations = useCallback(async () => {
+    setInvLoading(true);
+    try {
+      const iRes = await orgApi.listInvitations(orgId, invPage, invPageSize);
+      setInvitations(iRes.items || []);
+      setInvTotal(iRes.total || 0);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.loadingFailed")),
+      );
+    } finally {
+      setInvLoading(false);
+    }
+  }, [invPage, invPageSize, messageApi, orgId, t]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([loadMeta(), loadMembers(), loadInvitations()]);
+  }, [loadInvitations, loadMembers, loadMeta]);
+
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    void loadMeta();
+  }, [loadMeta]);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers]);
+
+  useEffect(() => {
+    void loadInvitations();
+  }, [loadInvitations]);
+
+  const loading = membersLoading || invLoading;
 
   const deptMap = Object.fromEntries(departments.map((d) => [d.id, d.name]));
 
@@ -112,6 +153,13 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
               setKeyword(val);
             }}
           />
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loading}
+            onClick={() => void refreshAll()}
+          >
+            {t("orgWorkspace.refresh", { defaultValue: "刷新" })}
+          </Button>
           {canWrite ? (
             <>
               <Button icon={<MailOutlined />} onClick={() => setInviteOpen(true)}>
@@ -137,7 +185,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
             children: (
               <Table
                 rowKey="id"
-                loading={loading}
+                loading={membersLoading}
                 dataSource={members}
                 scroll={{ x: 960 }}
                 pagination={{
@@ -251,7 +299,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                                       messageApi.success(
                                         t("orgWorkspace.memberRemoved"),
                                       );
-                                      return loadData();
+                                      return loadMembers();
                                     })
                                     .catch((e) =>
                                       messageApi.error(
@@ -275,46 +323,230 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
           },
           {
             key: "invitations",
-            label: `${t("orgWorkspace.invitationsTab")} (${invitations.length})`,
+            label: `${t("orgWorkspace.invitationsTab")} (${invTotal})`,
             children: (
-              <Table
-                rowKey="id"
-                dataSource={invitations}
-                pagination={false}
-                columns={[
-                  { title: t("profile.email"), dataIndex: "email" },
-                  {
-                    title: t("orgWorkspace.statusColumn"),
-                    dataIndex: "status",
-                    render: (v: string) => <Tag>{v}</Tag>,
-                  },
-                  {
-                    title: t("orgWorkspace.expiresAt"),
-                    dataIndex: "expires_at",
-                    render: (v: string) => new Date(v).toLocaleString(),
-                  },
-                  ...(canWrite
-                    ? [
-                        {
-                          title: t("orgWorkspace.actionsColumn"),
-                          render: (_: unknown, r: OrgInvitationRecord) =>
-                            r.status === "pending" ? (
-                              <Button
-                                danger
-                                onClick={() =>
-                                  void orgApi
-                                    .revokeInvitation(orgId, r.id)
-                                    .then(() => loadData())
-                                }
-                              >
-                                {t("orgWorkspace.revoke")}
-                              </Button>
-                            ) : null,
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+              <>
+                {canWrite && selectedInvIds.length > 0 ? (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      padding: "8px 12px",
+                      marginBottom: 12,
+                      borderRadius: 8,
+                      background: "#f5f7fa",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <Typography.Text>
+                      {t("orgWorkspace.selectedCount", {
+                        count: selectedInvIds.length,
+                        defaultValue: `已选 ${selectedInvIds.length} 项`,
+                      })}
+                    </Typography.Text>
+                    <Space size={8}>
+                      <Button onClick={() => setSelectedInvIds([])}>
+                        {t("orgWorkspace.clearSelection", {
+                          defaultValue: "取消选择",
+                        })}
+                      </Button>
+                      <Popconfirm
+                        title={t("orgWorkspace.batchDeleteInvitationsConfirm", {
+                          count: selectedInvIds.length,
+                          defaultValue: `确认删除已选中的 ${selectedInvIds.length} 条邀请记录？`,
+                        })}
+                        onConfirm={async () => {
+                          setBatchDeleting(true);
+                          try {
+                            await orgApi.batchDeleteInvitations(
+                              orgId,
+                              selectedInvIds,
+                            );
+                            messageApi.success(t("orgWorkspace.deleted"));
+                            const remainingOnPage =
+                              invitations.length - selectedInvIds.length;
+                            setSelectedInvIds([]);
+                            if (remainingOnPage <= 0 && invPage > 1) {
+                              setInvPage(invPage - 1);
+                            } else {
+                              await loadInvitations();
+                            }
+                          } catch (e) {
+                            messageApi.error(
+                              formatOrgApiError(t, e, t("common.loadingFailed")),
+                            );
+                          } finally {
+                            setBatchDeleting(false);
+                          }
+                        }}
+                      >
+                        <Button danger loading={batchDeleting}>
+                          {t("orgWorkspace.batchDelete", {
+                            defaultValue: "批量删除",
+                          })}
+                        </Button>
+                      </Popconfirm>
+                    </Space>
+                  </div>
+                ) : null}
+                <Table
+                  rowKey="id"
+                  loading={invLoading}
+                  dataSource={invitations}
+                  rowSelection={
+                    canWrite
+                      ? {
+                          selectedRowKeys: selectedInvIds,
+                          onChange: (keys) =>
+                            setSelectedInvIds(keys.map((k) => String(k))),
+                        }
+                      : undefined
+                  }
+                  pagination={{
+                    current: invPage,
+                    pageSize: invPageSize,
+                    total: invTotal,
+                    showSizeChanger: true,
+                    pageSizeOptions: ["10", "20", "50", "100"],
+                    onChange: (nextPage, nextSize) => {
+                      setSelectedInvIds([]);
+                      if (nextSize !== invPageSize) {
+                        setInvPage(1);
+                        setInvPageSize(nextSize);
+                      } else {
+                        setInvPage(nextPage);
+                      }
+                    },
+                  }}
+                  columns={[
+                    { title: t("profile.email"), dataIndex: "email" },
+                    {
+                      title: t("orgWorkspace.statusColumn"),
+                      dataIndex: "status",
+                      width: 120,
+                      render: (v: string) => {
+                        if (v === "pending") {
+                          return (
+                            <Tag color="processing">
+                              {t("orgWorkspace.invitationStatusPending", {
+                                defaultValue: "待接受",
+                              })}
+                            </Tag>
+                          );
+                        }
+                        if (v === "accepted") {
+                          return (
+                            <Tag color="green">
+                              {t("orgWorkspace.invitationStatusAccepted", {
+                                defaultValue: "已接受",
+                              })}
+                            </Tag>
+                          );
+                        }
+                        if (v === "revoked") {
+                          return (
+                            <Tag>
+                              {t("orgWorkspace.invitationStatusRevoked", {
+                                defaultValue: "已撤销",
+                              })}
+                            </Tag>
+                          );
+                        }
+                        if (v === "expired") {
+                          return (
+                            <Tag color="red">
+                              {t("orgWorkspace.invitationStatusExpired", {
+                                defaultValue: "已过期",
+                              })}
+                            </Tag>
+                          );
+                        }
+                        return <Tag>{v}</Tag>;
+                      },
+                    },
+                    {
+                      title: t("orgWorkspace.expiresAt"),
+                      dataIndex: "expires_at",
+                      render: (v: string) => new Date(v).toLocaleString(),
+                    },
+                    ...(canWrite
+                      ? [
+                          {
+                            title: t("orgWorkspace.actionsColumn"),
+                            width: 200,
+                            render: (_: unknown, r: OrgInvitationRecord) => (
+                              <Space size={8}>
+                                {r.status === "pending" ? (
+                                  <Button
+                                    onClick={() =>
+                                      void orgApi
+                                        .revokeInvitation(orgId, r.id)
+                                        .then(() => {
+                                          messageApi.success(
+                                            t("orgWorkspace.saved"),
+                                          );
+                                          return loadInvitations();
+                                        })
+                                        .catch((e) =>
+                                          messageApi.error(
+                                            formatOrgApiError(
+                                              t,
+                                              e,
+                                              t("common.loadingFailed"),
+                                            ),
+                                          ),
+                                        )
+                                    }
+                                  >
+                                    {t("orgWorkspace.revoke")}
+                                  </Button>
+                                ) : null}
+                                <Popconfirm
+                                  title={t("orgWorkspace.deleteInvitationConfirm", {
+                                    defaultValue: "确认删除该邀请记录？",
+                                  })}
+                                  onConfirm={() =>
+                                    void orgApi
+                                      .deleteInvitation(orgId, r.id)
+                                      .then(() => {
+                                        messageApi.success(
+                                          t("orgWorkspace.deleted"),
+                                        );
+                                        setSelectedInvIds((prev) =>
+                                          prev.filter((id) => id !== r.id),
+                                        );
+                                        if (
+                                          invitations.length <= 1 &&
+                                          invPage > 1
+                                        ) {
+                                          setInvPage(invPage - 1);
+                                          return undefined;
+                                        }
+                                        return loadInvitations();
+                                      })
+                                      .catch((e) =>
+                                        messageApi.error(
+                                          formatOrgApiError(
+                                            t,
+                                            e,
+                                            t("common.loadingFailed"),
+                                          ),
+                                        ),
+                                      )
+                                  }
+                                >
+                                  <Button danger>{t("orgWorkspace.delete")}</Button>
+                                </Popconfirm>
+                              </Space>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </>
             ),
           },
         ]}
@@ -343,7 +575,11 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
             messageApi.success(t("orgWorkspace.inviteSent"));
             setInviteOpen(false);
             inviteForm.resetFields();
-            await loadData();
+            if (invPage !== 1) {
+              setInvPage(1);
+            } else {
+              await loadInvitations();
+            }
           } catch (err) {
             messageApi.error(
               formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -359,7 +595,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
             messageApi.success(t("orgWorkspace.managedCreated"));
             setManagedOpen(false);
             managedForm.resetFields();
-            await loadData();
+            await loadMembers();
           } catch (err) {
             messageApi.error(
               formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -375,7 +611,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
             await orgApi.updateMember(orgId, editingMember.user_id, values);
             messageApi.success(t("orgWorkspace.saved"));
             setEditingMember(null);
-            await loadData();
+            await loadMembers();
           } catch (err) {
             messageApi.error(
               formatOrgApiError(t, err, t("common.loadingFailed")),

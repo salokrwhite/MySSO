@@ -460,6 +460,60 @@ func (s *MemoryStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvi
 	return ErrNotFound
 }
 
+func (s *MemoryStore) DeleteOrgInvitation(orgID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, inv := range s.orgInvitations {
+		if inv.OrgID == orgID && inv.ID == id {
+			delete(s.orgInvitations, k)
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *MemoryStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
+	all, err := s.ListOrgInvitationsByOrg(orgID)
+	if err != nil {
+		return nil, 0, err
+	}
+	total := len(all)
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.OrgInvitation{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return all[start:end], total, nil
+}
+
+func (s *MemoryStore) BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idSet := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		idSet[id] = struct{}{}
+	}
+	var deleted int64
+	for k, inv := range s.orgInvitations {
+		if inv.OrgID == orgID {
+			if _, ok := idSet[inv.ID]; ok {
+				delete(s.orgInvitations, k)
+				deleted++
+			}
+		}
+	}
+	return deleted, nil
+}
+
 func (s *MemoryStore) CreateOrgDepartment(dept domain.OrgDepartment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
