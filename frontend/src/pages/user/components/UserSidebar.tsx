@@ -10,6 +10,7 @@ type UserSidebarProps = {
   contactLines: string[];
   sectionItems: UserSectionItem[];
   onSectionChange: (key: UserSectionKey) => void;
+  loading?: boolean;
   drawerMode?: boolean;
 };
 
@@ -20,6 +21,7 @@ export function UserSidebar({
   contactLines,
   sectionItems,
   onSectionChange,
+  loading = false,
   drawerMode = false
 }: UserSidebarProps) {
   return (
@@ -32,8 +34,8 @@ export function UserSidebar({
             src={avatarUrl || undefined}
             icon={avatarUrl ? undefined : <UserOutlined />}
           />
-          <Typography.Title level={4} style={{ marginBottom: 8 }}>
-            {displayName}
+          <Typography.Title level={4} style={{ marginBottom: 8, minHeight: 28 }}>
+            {loading ? "" : displayName}
           </Typography.Title>
           {contactLines.map((line) => (
             <Typography.Text key={line} className="account-profile-subtitle">

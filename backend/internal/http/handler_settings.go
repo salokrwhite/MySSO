@@ -243,12 +243,32 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	logAutoCleanupEnabled := true
+	currentSettings, err := s.services.Settings.GetSystemSettings()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	enablePasswordLogin := currentSettings.EnablePasswordLogin
+	if req.EnablePasswordLogin != nil {
+		enablePasswordLogin = *req.EnablePasswordLogin
+	}
+	enableEmailOTPLogin := currentSettings.EnableEmailOTPLogin
+	if req.EnableEmailOTPLogin != nil {
+		enableEmailOTPLogin = *req.EnableEmailOTPLogin
+	}
+	enablePasskeyLogin := currentSettings.EnablePasskeyLogin
+	if req.EnablePasskeyLogin != nil {
+		enablePasskeyLogin = *req.EnablePasskeyLogin
+	}
+	logAutoCleanupEnabled := currentSettings.LogAutoCleanupEnabled
 	if req.LogAutoCleanupEnabled != nil {
 		logAutoCleanupEnabled = *req.LogAutoCleanupEnabled
 	}
 	if err := s.services.Settings.UpdateSystemSettings(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
+		EnablePasswordLogin:                  enablePasswordLogin,
+		EnableEmailOTPLogin:                  enableEmailOTPLogin,
+		EnablePasskeyLogin:                   enablePasskeyLogin,
 		EnablePhoneVerification:              req.EnablePhoneVerification,
 		EnableQRLogin:                        req.EnableQRLogin,
 		APPCurrentVersionCode:                req.APPCurrentVersionCode,

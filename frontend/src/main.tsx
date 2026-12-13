@@ -5,8 +5,9 @@ import "antd/dist/reset.css";
 import "./styles.css";
 import { App } from "./App";
 import { waitForAccountLocaleReady } from "./i18n/accountLocale";
+import { prefetchSiteBranding } from "./siteBranding";
 
-void waitForAccountLocaleReady().finally(() => {
+void Promise.allSettled([waitForAccountLocaleReady(), prefetchSiteBranding()]).finally(() => {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
       <BrowserRouter>

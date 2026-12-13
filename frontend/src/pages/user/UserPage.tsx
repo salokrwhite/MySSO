@@ -36,6 +36,7 @@ export function UserPage() {
             contactLines={controller.contactLines}
             sectionItems={controller.sectionItems}
             onSectionChange={controller.openSection}
+            loading={!controller.user}
           />
         ) : null}
 
@@ -141,9 +142,6 @@ export function UserPage() {
                 {controller.siteFooterText}
               </div>
             ) : null}
-            <span>
-              {controller.siteName} {controller.t("header.accountCenter")}
-            </span>
             {controller.siteICPRecordNumber ? (
               <a
                 href="https://beian.miit.gov.cn/"
@@ -184,6 +182,7 @@ export function UserPage() {
           }
           contactLines={controller.contactLines}
           sectionItems={controller.sectionItems}
+          loading={!controller.user}
           drawerMode
           onSectionChange={(nextSection) => {
             controller.setMobileNavOpen(false);

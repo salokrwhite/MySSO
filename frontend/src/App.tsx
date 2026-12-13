@@ -171,7 +171,10 @@ export function App() {
 
   useEffect(() => {
     if (typeof document !== "undefined") {
-      document.title = getStoredBrowserTitle(brandingLocale);
+      const storedTitle = getStoredBrowserTitle(brandingLocale);
+      if (storedTitle) {
+        document.title = storedTitle;
+      }
     }
   }, [brandingLocale]);
 
@@ -185,6 +188,9 @@ export function App() {
         siteBrowserTitle,
         siteBrowserTitleEn,
       );
+      if (!resolvedTitle) {
+        return;
+      }
       if (currentRole === "admin" && location.pathname.startsWith("/admin")) {
         document.title = resolvedTitle.includes("管理后台")
           ? resolvedTitle
@@ -204,6 +210,9 @@ export function App() {
       })
       .catch(() => {
         const fallbackTitle = getStoredBrowserTitle(brandingLocale);
+        if (!fallbackTitle) {
+          return;
+        }
         document.title =
           currentRole === "admin" && location.pathname.startsWith("/admin")
             ? `${fallbackTitle} 管理后台`

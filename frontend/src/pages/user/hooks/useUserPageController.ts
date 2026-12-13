@@ -13,7 +13,7 @@ import i18n, {
   normalizeAccountLocale,
   type AccountLocale,
 } from "../../../i18n/accountLocale";
-import { clearAllSessionMeta, readSessionToken } from "../../../authSession";
+import { clearAllSessionMeta, readBrowserSessionMeta, readSessionToken } from "../../../authSession";
 import {
   getStoredSiteName,
   persistSiteBranding,
@@ -234,14 +234,43 @@ export function useUserPageController() {
     return rawDisplayName;
   }, [user?.display_name, user?.email]);
 
-  const avatarUrl = useMemo(() => {
-    if (!user?.avatar_url) {
+  const cachedAvatarPath = useMemo(() => {
+    try {
+      const uid = readBrowserSessionMeta()?.userId;
+      if (!uid) {
+        return "";
+      }
+      return sessionStorage.getItem(`mysso_user_avatar_${uid}`) || "";
+    } catch {
       return "";
     }
-    return user.avatar_url.startsWith("http")
-      ? user.avatar_url
-      : `${backendOrigin}${user.avatar_url}`;
-  }, [backendOrigin, user?.avatar_url]);
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      return;
+    }
+    try {
+      const key = `mysso_user_avatar_${user.id}`;
+      if (user.avatar_url) {
+        sessionStorage.setItem(key, user.avatar_url);
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [user?.id, user?.avatar_url]);
+
+  const avatarUrl = useMemo(() => {
+    const raw = user ? user.avatar_url || "" : cachedAvatarPath;
+    if (!raw) {
+      return "";
+    }
+    return raw.startsWith("http")
+      ? raw
+      : `${backendOrigin}${raw}`;
+  }, [backendOrigin, cachedAvatarPath, user]);
 
   const genderLabel = useMemo(() => {
     switch (user?.gender) {
