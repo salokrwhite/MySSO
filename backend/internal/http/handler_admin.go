@@ -79,6 +79,8 @@ func (s *Server) handleUsers(c *gin.Context) {
 			"last_device_ip":                user.LastDeviceIP,
 			"gender":                        user.Gender,
 			"role":                          user.Role,
+			"account_type":                  user.AccountType,
+			"can_create_org":                s.services.Org.CanUserCreateOrganization(user),
 			"status":                        user.Status,
 			"freeze_reason":                 user.FreezeReason,
 			"mfa_enabled":                   user.MFAEnabled,
