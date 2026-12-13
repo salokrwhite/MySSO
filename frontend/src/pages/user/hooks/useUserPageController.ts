@@ -203,13 +203,19 @@ export function useUserPageController() {
 
   const isMobile = !screens.lg;
   const passkeySupported = browserSupportsPasskey();
+  const isHelpRoute =
+    location.pathname === "/me/help" ||
+    location.pathname.startsWith("/me/help/");
   const sectionItems = useMemo(() => getSectionItems(t), [t]);
   const activeSection = useMemo<UserSectionKey>(() => {
+    if (isHelpRoute) {
+      return "help";
+    }
     if (section && sectionItems.some((item) => item.key === section)) {
       return section as UserSectionKey;
     }
     return "security";
-  }, [section, sectionItems]);
+  }, [isHelpRoute, section, sectionItems]);
 
   const contactLines = useMemo(() => {
     const lines: string[] = [];
@@ -411,10 +417,13 @@ export function useUserPageController() {
       void redirectToLogin();
       return;
     }
-    if (!section || !sectionItems.some((item) => item.key === section)) {
+    if (
+      !isHelpRoute &&
+      (!section || !sectionItems.some((item) => item.key === section))
+    ) {
       navigate(`/me/security${sharedSearch}`, { replace: true });
     }
-  }, [navigate, section, sectionItems, sessionToken, sharedSearch]);
+  }, [isHelpRoute, navigate, section, sectionItems, sessionToken, sharedSearch]);
 
   useEffect(() => {
     if (!sessionToken) {

@@ -16,6 +16,7 @@ type UserShellLayoutProps = {
   mobileUserMenuOpen: boolean;
   languageModalOpen: boolean;
   onNavigateHome: () => void;
+  onNavigateHelp: () => void;
   onMobileUserMenuOpenChange: (open: boolean) => void;
   onLanguageModalOpenChange: (open: boolean) => void;
   onSelectLocale: (locale: AccountLocale) => void;
@@ -31,6 +32,7 @@ export function UserShellLayout({
   mobileUserMenuOpen,
   languageModalOpen,
   onNavigateHome,
+  onNavigateHelp,
   onMobileUserMenuOpenChange,
   onLanguageModalOpenChange,
   onSelectLocale,
@@ -76,7 +78,9 @@ export function UserShellLayout({
             >
               {t("header.privacy")}
             </Button>
-            <Button type="link">{t("header.help")}</Button>
+            <Button type="link" onClick={onNavigateHelp}>
+              {t("header.help")}
+            </Button>
             <Button type="link" danger onClick={() => void onLogout()}>
               {t("header.logout")}
             </Button>
@@ -124,7 +128,14 @@ export function UserShellLayout({
           >
             {t("header.privacy")}
           </Button>
-          <Button type="text" className="user-shell-mobile-drawer-link">
+          <Button
+            type="text"
+            className="user-shell-mobile-drawer-link"
+            onClick={() => {
+              onMobileUserMenuOpenChange(false);
+              onNavigateHelp();
+            }}
+          >
             {t("header.help")}
           </Button>
           <Button

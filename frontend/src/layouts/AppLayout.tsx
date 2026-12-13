@@ -530,6 +530,7 @@ export function AppLayout() {
         mobileUserMenuOpen={mobileUserMenuOpen}
         languageModalOpen={languageModalOpen}
         onNavigateHome={() => navigate(`/me${sharedSearch}`)}
+        onNavigateHelp={() => navigate(`/me/help${sharedSearch}`)}
         onMobileUserMenuOpenChange={setMobileUserMenuOpen}
         onLanguageModalOpenChange={setLanguageModalOpen}
         onSelectLocale={(locale) => updateAccountLocale(locale)}

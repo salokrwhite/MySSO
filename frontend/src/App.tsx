@@ -286,6 +286,7 @@ export function App() {
         <Route element={<RequireSingleBrowserAccount />}>
           <Route element={<RequireRoleRouteMatch />}>
             <Route element={<AppLayout />}>
+              <Route path="/me/help/:docId" element={<UserPage />} />
               <Route path="/me/:section?" element={<UserPage />} />
               <Route path="/developer" element={<DeveloperPage />} />
               <Route path="/developer/profile" element={<DeveloperPage />} />

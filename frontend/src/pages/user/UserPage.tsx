@@ -7,6 +7,7 @@ import { EditGenderModal } from "./components/EditGenderModal";
 import { EditMFAModal } from "./components/EditMFAModal";
 import { EditPasswordModal } from "./components/EditPasswordModal";
 import { EditPhoneModal } from "./components/EditPhoneModal";
+import { HelpSection } from "./components/HelpSection";
 import { PasskeyManagementModals } from "./components/PasskeyManagementModals";
 import { PrivacyActionModals } from "./components/PrivacyActionModals";
 import { UserSectionContent } from "./components/UserSectionContent";
@@ -18,6 +19,51 @@ export function UserPage() {
 
   if (!controller.sessionToken) {
     return null;
+  }
+
+  if (controller.activeSection === "help") {
+    const hasFilingFooter = Boolean(
+      controller.siteICPRecordNumber ||
+        controller.sitePublicSecurityRecordNumber,
+    );
+    return (
+      <div className="account-page account-page--help">
+        {controller.contextHolder}
+        {controller.captchaModal}
+        <Card className="account-content-card account-help-card" variant="borderless">
+          <HelpSection
+            siteName={controller.siteName}
+            sharedSearch={controller.sharedSearch}
+            bottomOffset={56}
+            onBackToAccount={() => controller.openSection("security")}
+          />
+        </Card>
+        {hasFilingFooter ? (
+          <div className="account-footer-note account-help-footer">
+            {controller.siteICPRecordNumber ? (
+              <a
+                href="https://beian.miit.gov.cn/"
+                target="_blank"
+                rel="noreferrer"
+                className="account-footer-link"
+              >
+                {controller.siteICPRecordNumber}
+              </a>
+            ) : null}
+            {controller.sitePublicSecurityRecordNumber ? (
+              <a
+                href={`https://beian.mps.gov.cn/#/query/webSearch?code=${controller.publicSecurityRecordQueryCode}`}
+                target="_blank"
+                rel="noreferrer"
+                className="account-footer-link"
+              >
+                {controller.sitePublicSecurityRecordNumber}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    );
   }
 
   return (

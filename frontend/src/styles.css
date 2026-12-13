@@ -1111,14 +1111,12 @@ body {
   line-height: 1.8;
 }
 
-.account-footer-link {
+.account-footer-link,
+.account-footer-link:hover,
+.account-footer-link:focus,
+.account-footer-link:active {
   color: #8d8d8d;
   text-decoration: none;
-}
-
-.account-footer-link:hover {
-  color: #0b5cab;
-  text-decoration: underline;
 }
 
 .admin-profile-page {
@@ -1997,4 +1995,69 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+::highlight(doc-search-hit) {
+  background-color: #fff566;
+  text-decoration: underline;
+}
+
+.docs-nav-wrap .ant-menu-item,
+.docs-nav-wrap .ant-menu-submenu-title {
+  height: auto !important;
+  min-height: 40px;
+  align-items: flex-start;
+  padding-top: 9px !important;
+  padding-bottom: 9px !important;
+}
+
+.docs-nav-wrap .ant-menu-title-content {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.docs-nav-wrap .ant-menu-item-icon,
+.docs-nav-wrap .ant-menu-submenu-arrow {
+  margin-top: 2px;
+}
+
+.account-page--help {
+  max-width: 1440px;
+  margin: 0 auto;
+  height: auto;
+  padding: 8px 0 0;
+}
+
+.account-help-card {
+  background: #ffffff !important;
+}
+
+.account-help-card .ant-card-body {
+  padding: 20px 24px;
+}
+
+.account-help-footer {
+  height: 36px;
+  margin: 0 0 -28px 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+@media (max-width: 991px) {
+  .account-page--help {
+    padding: 4px 0 12px;
+  }
+
+  .account-help-card .ant-card-body {
+    padding: 16px;
+  }
+
+  .account-help-footer {
+    height: auto;
+    margin: 0;
+    padding-top: 16px;
+  }
 }
