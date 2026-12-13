@@ -335,6 +335,10 @@ type updateSystemSettingsRequest struct {
 	RiskHighRiskCountries                string `json:"risk_high_risk_countries"`
 	DeveloperManagedUsersSearchWindowSec int    `json:"developer_managed_users_search_window_seconds"`
 	DeveloperManagedUsersSearchLimit     int    `json:"developer_managed_users_search_limit"`
+	LogAutoCleanupEnabled                *bool  `json:"log_auto_cleanup_enabled"`
+	LogAuditRetentionDays                int    `json:"log_audit_retention_days"`
+	LogRiskRetentionDays                 int    `json:"log_risk_retention_days"`
+	LogSendRetentionDays                 int    `json:"log_send_retention_days"`
 }
 
 type testEmailRequest struct {

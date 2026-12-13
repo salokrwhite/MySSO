@@ -483,6 +483,10 @@ export type SystemSettings = {
   risk_high_risk_countries: string;
   developer_managed_users_search_window_seconds: number;
   developer_managed_users_search_limit: number;
+  log_auto_cleanup_enabled: boolean;
+  log_audit_retention_days: number;
+  log_risk_retention_days: number;
+  log_send_retention_days: number;
 };
 
 export type SettingsTabKey =
@@ -495,6 +499,7 @@ export type SettingsTabKey =
   | "media"
   | "addons"
   | "rateLimit"
+  | "logRetention"
   | "email"
   | "scope";
 

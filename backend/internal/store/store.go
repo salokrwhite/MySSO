@@ -24,10 +24,11 @@ type CleanupPlan struct {
 	PasskeyUsageLogBefore  time.Time
 	EmailSendLogBefore     time.Time
 	PhoneSendLogBefore     time.Time
-	AuditLogBefore         time.Time
-	UserOperationLogBefore time.Time
-	LoginHistoryBefore     time.Time
-	RiskEventBefore        time.Time
+	AuditLogBefore           time.Time
+	DeveloperAccessLogBefore time.Time
+	UserOperationLogBefore   time.Time
+	LoginHistoryBefore       time.Time
+	RiskEventBefore          time.Time
 }
 
 type UserStore interface {

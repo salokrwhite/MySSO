@@ -12,14 +12,55 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		{query: `DELETE FROM verification_codes WHERE expires_at < ?`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE expires_at < ?`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE consumed_at IS NOT NULL`, args: nil},
-		{query: `DELETE FROM passkey_usage_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.PasskeyUsageLogBefore}},
-		{query: `DELETE FROM send_logs WHERE channel = 'email' AND created_at < ? LIMIT 1000`, args: []any{plan.EmailSendLogBefore}},
-		{query: `DELETE FROM send_logs WHERE channel = 'sms' AND created_at < ? LIMIT 1000`, args: []any{plan.PhoneSendLogBefore}},
-		{query: `DELETE FROM audit_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.AuditLogBefore}},
-		{query: `DELETE FROM user_operation_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.UserOperationLogBefore}},
-		{query: `DELETE FROM login_history WHERE created_at < ? LIMIT 1000`, args: []any{plan.LoginHistoryBefore}},
-		{query: `DELETE FROM risk_events WHERE created_at < ? LIMIT 1000`, args: []any{plan.RiskEventBefore}},
 		{query: `DELETE FROM ip_blacklist WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT 1000`, args: []any{plan.ExpiredBefore}},
+	}
+	if !plan.PasskeyUsageLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM passkey_usage_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.PasskeyUsageLogBefore}})
+	}
+	if !plan.EmailSendLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM send_logs WHERE channel = 'email' AND created_at < ? LIMIT 1000`, args: []any{plan.EmailSendLogBefore}})
+	}
+	if !plan.PhoneSendLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM send_logs WHERE channel = 'sms' AND created_at < ? LIMIT 1000`, args: []any{plan.PhoneSendLogBefore}})
+	}
+	if !plan.AuditLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM audit_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.AuditLogBefore}})
+	}
+	if !plan.DeveloperAccessLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM developer_access_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.DeveloperAccessLogBefore}})
+	}
+	if !plan.UserOperationLogBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM user_operation_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.UserOperationLogBefore}})
+	}
+	if !plan.LoginHistoryBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM login_history WHERE created_at < ? LIMIT 1000`, args: []any{plan.LoginHistoryBefore}})
+	}
+	if !plan.RiskEventBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM risk_events WHERE created_at < ? LIMIT 1000`, args: []any{plan.RiskEventBefore}})
 	}
 
 	for _, stmt := range statements {

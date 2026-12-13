@@ -141,7 +141,11 @@ export const defaultSettings: SystemSettings = {
   risk_trusted_ips: "[]",
   risk_high_risk_countries: "[]",
   developer_managed_users_search_window_seconds: 10,
-  developer_managed_users_search_limit: 5
+  developer_managed_users_search_limit: 5,
+  log_auto_cleanup_enabled: true,
+  log_audit_retention_days: 180,
+  log_risk_retention_days: 90,
+  log_send_retention_days: 90
 };
 
 export function getSettingsTabs(t: (key: string) => string): SettingsTab[] {
@@ -155,6 +159,7 @@ export function getSettingsTabs(t: (key: string) => string): SettingsTab[] {
     { key: "media", label: t("公告配置") },
     { key: "addons", label: t("风控管理") },
     { key: "rateLimit", label: t("限流管理") },
+    { key: "logRetention", label: t("日志保留策略") },
     { key: "email", label: t("邮件") },
     { key: "scope", label: t("Scope 设置") }
   ];
@@ -171,6 +176,7 @@ export function getSettingsTabMeta(t: (key: string) => string): Record<SettingsT
     media: { title: t("公告配置"), description: t("分别配置用户中心和开发者后台的顶部公告，互不影响，可独立开启和编辑。") },
     addons: { title: t("风控管理"), description: t("配置账号登录风控评分、处置阈值、失败限制和注册后手机号绑定策略。") },
     rateLimit: { title: t("限流管理"), description: t("限制开发者后台高成本查询接口的短时间重复调用。") },
+    logRetention: { title: t("日志保留策略"), description: t("按日志类型配置自动清理保留天数，防止数据库膨胀。") },
     email: { title: t("邮件"), description: t("管理 SMTP 连接、发件人和测试邮件。") },
     scope: { title: t("Scope 设置"), description: t("集中管理系统可用 scope、是否启用，以及开发者是否可在创建应用时直接申请。") }
   };

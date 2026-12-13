@@ -19,22 +19,47 @@ const (
 
 func (s *UserService) CleanupRuntimeData() error {
 	now := time.Now().UTC()
-	effectiveRiskRetention := riskEventRetention
-	if s.risk != nil {
-		windowDays := s.risk.Config().ScoreWindowDays
-		if windowDays > 90 {
-			effectiveRiskRetention = time.Duration(windowDays) * 24 * time.Hour
+	plan := store.CleanupPlan{
+		ExpiredBefore:        now,
+		RevokedConsentBefore: now.Add(-revokedConsentRetention),
+	}
+
+	autoCleanupEnabled := true
+	auditDays := 180
+	riskDays := 90
+	sendDays := 90
+	if s.settings != nil {
+		if sys, err := s.settings.GetSystemSettings(); err == nil {
+			autoCleanupEnabled = sys.LogAutoCleanupEnabled
+			if sys.LogAuditRetentionDays >= 7 {
+				auditDays = sys.LogAuditRetentionDays
+			}
+			if sys.LogRiskRetentionDays >= 7 {
+				riskDays = sys.LogRiskRetentionDays
+			}
+			if sys.LogSendRetentionDays >= 7 {
+				sendDays = sys.LogSendRetentionDays
+			}
 		}
 	}
-	return s.deps.Store.CleanupRuntimeData(store.CleanupPlan{
-		ExpiredBefore:          now,
-		RevokedConsentBefore:   now.Add(-revokedConsentRetention),
-		PasskeyUsageLogBefore:  now.Add(-passkeyUsageLogRetention),
-		EmailSendLogBefore:     now.Add(-emailSendLogRetention),
-		PhoneSendLogBefore:     now.Add(-phoneSendLogRetention),
-		AuditLogBefore:         now.Add(-auditLogRetention),
-		UserOperationLogBefore: now.Add(-userOperationRetention),
-		LoginHistoryBefore:     now.Add(-loginHistoryRetention),
-		RiskEventBefore:        now.Add(-effectiveRiskRetention),
-	})
+	if autoCleanupEnabled {
+		effectiveRiskDays := riskDays
+		if s.risk != nil {
+			if windowDays := s.risk.Config().ScoreWindowDays; windowDays > effectiveRiskDays {
+				effectiveRiskDays = windowDays
+			}
+		}
+		auditDuration := time.Duration(auditDays) * 24 * time.Hour
+		riskDuration := time.Duration(riskDays) * 24 * time.Hour
+		sendDuration := time.Duration(sendDays) * 24 * time.Hour
+		plan.AuditLogBefore = now.Add(-auditDuration)
+		plan.DeveloperAccessLogBefore = now.Add(-auditDuration)
+		plan.UserOperationLogBefore = now.Add(-auditDuration)
+		plan.LoginHistoryBefore = now.Add(-riskDuration)
+		plan.PasskeyUsageLogBefore = now.Add(-riskDuration)
+		plan.RiskEventBefore = now.Add(-time.Duration(effectiveRiskDays) * 24 * time.Hour)
+		plan.EmailSendLogBefore = now.Add(-sendDuration)
+		plan.PhoneSendLogBefore = now.Add(-sendDuration)
+	}
+	return s.deps.Store.CleanupRuntimeData(plan)
 }

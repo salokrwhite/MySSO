@@ -38,6 +38,7 @@ export function useSystemSettings(
   const [announcementForm] = Form.useForm<SystemSettings>();
   const [riskForm] = Form.useForm<SystemSettings>();
   const [rateLimitForm] = Form.useForm<SystemSettings>();
+  const [logRetentionForm] = Form.useForm<SystemSettings>();
 
   const siteLogoFieldValue = Form.useWatch("site_logo_data_url", siteForm);
   const smsProviderFieldValue = Form.useWatch("sms_provider", smsForm);
@@ -98,6 +99,10 @@ export function useSystemSettings(
       rateLimitForm.setFieldsValue(settings);
       return;
     }
+    if (activeSettingsTab === "logRetention") {
+      logRetentionForm.setFieldsValue(settings);
+      return;
+    }
     if (activeSettingsTab === "verification") {
       verificationForm.setFieldsValue(settings);
       return;
@@ -112,7 +117,7 @@ export function useSystemSettings(
       });
       return;
     }
-  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
+  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
 
   const saveSystemSettings = useCallback(
     async (values: Partial<SystemSettings>, successText: string) => {
@@ -358,6 +363,16 @@ export function useSystemSettings(
     await saveSystemSettings(values, "限流管理已保存");
   }, [rateLimitForm, saveSystemSettings]);
 
+  const saveLogRetentionSettings = useCallback(async () => {
+    const values = await logRetentionForm.validateFields([
+      "log_auto_cleanup_enabled",
+      "log_audit_retention_days",
+      "log_risk_retention_days",
+      "log_send_retention_days"
+    ]);
+    await saveSystemSettings(values, "日志保留策略已保存");
+  }, [logRetentionForm, saveSystemSettings]);
+
   const handleSiteLogoUpload = useCallback(
     async (file: File) => {
       setError(undefined);
@@ -430,6 +445,7 @@ export function useSystemSettings(
     announcementForm,
     riskForm,
     rateLimitForm,
+    logRetentionForm,
     siteLogoFieldValue,
     smsProviderFieldValue,
     smsTemplateProviderFieldValue,
@@ -443,6 +459,7 @@ export function useSystemSettings(
     saveAnnouncementSettings,
     saveRiskSettings,
     saveRateLimitSettings,
+    saveLogRetentionSettings,
     handleSiteLogoUpload,
     clearSiteLogo,
     sendTestEmail,

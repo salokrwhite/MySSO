@@ -243,6 +243,10 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	logAutoCleanupEnabled := true
+	if req.LogAutoCleanupEnabled != nil {
+		logAutoCleanupEnabled = *req.LogAutoCleanupEnabled
+	}
 	if err := s.services.Settings.UpdateSystemSettings(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
 		EnablePhoneVerification:              req.EnablePhoneVerification,
@@ -368,6 +372,10 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		RiskHighRiskCountries:                req.RiskHighRiskCountries,
 		DeveloperManagedUsersSearchWindowSec: req.DeveloperManagedUsersSearchWindowSec,
 		DeveloperManagedUsersSearchLimit:     req.DeveloperManagedUsersSearchLimit,
+		LogAutoCleanupEnabled:                logAutoCleanupEnabled,
+		LogAuditRetentionDays:                req.LogAuditRetentionDays,
+		LogRiskRetentionDays:                 req.LogRiskRetentionDays,
+		LogSendRetentionDays:                 req.LogSendRetentionDays,
 	}); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

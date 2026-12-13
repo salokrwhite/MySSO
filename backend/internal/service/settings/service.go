@@ -170,6 +170,10 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"risk_high_risk_countries",
 		"developer_managed_users_search_window_seconds",
 		"developer_managed_users_search_limit",
+		"log_auto_cleanup_enabled",
+		"log_audit_retention_days",
+		"log_risk_retention_days",
+		"log_send_retention_days",
 	)
 	if err != nil {
 		return SystemSettings{}, err
@@ -385,6 +389,10 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		RiskHighRiskCountries:                strings.TrimSpace(values["risk_high_risk_countries"]),
 		DeveloperManagedUsersSearchWindowSec: developerManagedUsersSearchWindowSec,
 		DeveloperManagedUsersSearchLimit:     developerManagedUsersSearchLimit,
+		LogAutoCleanupEnabled:                authutil.FallbackBoolSetting(values["log_auto_cleanup_enabled"], true),
+		LogAuditRetentionDays:                clampInt(parseIntSetting(values["log_audit_retention_days"], 180), 7, 3650),
+		LogRiskRetentionDays:                 clampInt(parseIntSetting(values["log_risk_retention_days"], 90), 7, 3650),
+		LogSendRetentionDays:                 clampInt(parseIntSetting(values["log_send_retention_days"], 90), 7, 3650),
 	}, nil
 }
 
@@ -626,6 +634,15 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	input.CaptchaPrecheckRateLimitPerMinute = clampRateLimit(input.CaptchaPrecheckRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute)
 	input.CaptchaTargetRateLimitPerMinute = clampRateLimit(input.CaptchaTargetRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute)
 
+	if input.LogAuditRetentionDays <= 0 {
+		input.LogAuditRetentionDays = currentSettings.LogAuditRetentionDays
+	}
+	if input.LogRiskRetentionDays <= 0 {
+		input.LogRiskRetentionDays = currentSettings.LogRiskRetentionDays
+	}
+	if input.LogSendRetentionDays <= 0 {
+		input.LogSendRetentionDays = currentSettings.LogSendRetentionDays
+	}
 	if err := s.deps.Store.UpsertSettings(map[string]string{
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
 		"enable_password_login":                         strconv.FormatBool(input.EnablePasswordLogin),
@@ -755,6 +772,10 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"risk_high_risk_countries":                      strings.TrimSpace(input.RiskHighRiskCountries),
 		"developer_managed_users_search_window_seconds": strconv.Itoa(input.DeveloperManagedUsersSearchWindowSec),
 		"developer_managed_users_search_limit":          strconv.Itoa(input.DeveloperManagedUsersSearchLimit),
+		"log_auto_cleanup_enabled":                      strconv.FormatBool(input.LogAutoCleanupEnabled),
+		"log_audit_retention_days":                      strconv.Itoa(clampInt(input.LogAuditRetentionDays, 7, 3650)),
+		"log_risk_retention_days":                       strconv.Itoa(clampInt(input.LogRiskRetentionDays, 7, 3650)),
+		"log_send_retention_days":                       strconv.Itoa(clampInt(input.LogSendRetentionDays, 7, 3650)),
 	}); err != nil {
 		return err
 	}

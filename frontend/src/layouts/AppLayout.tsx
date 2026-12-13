@@ -117,6 +117,12 @@ export function AppLayout() {
     if (location.pathname.startsWith("/admin/send-logs/")) {
       return ["/admin/send-logs"];
     }
+    if (
+      location.pathname === "/admin/audit-logs" ||
+      location.pathname === "/admin/developer-access-logs"
+    ) {
+      return ["/admin/logs"];
+    }
     if (location.pathname.startsWith("/developer/docs")) {
       return location.pathname.startsWith("/developer/docs/examples")
         ? ["/developer/integration", "/developer/docs/examples"]
@@ -165,14 +171,21 @@ export function AppLayout() {
             ],
           },
           {
-            key: "/admin/audit-logs",
+            key: "/admin/logs",
             icon: <MenuOutlined />,
-            label: adminT("审计日志"),
-          },
-          {
-            key: "/admin/developer-access-logs",
-            icon: <FileTextOutlined />,
-            label: adminT("开发者访问日志"),
+            label: adminT("日志管理"),
+            children: [
+              {
+                key: "/admin/audit-logs",
+                icon: <MenuOutlined />,
+                label: adminT("审计日志"),
+              },
+              {
+                key: "/admin/developer-access-logs",
+                icon: <FileTextOutlined />,
+                label: adminT("开发者访问日志"),
+              },
+            ],
           },
           {
             key: "/admin/risk-logs",

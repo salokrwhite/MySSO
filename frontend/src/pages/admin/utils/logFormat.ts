@@ -1,0 +1,250 @@
+const ACTION_KEY_MAP: Record<string, string> = {
+  "admin.user.create": "log.action.admin.user.create",
+  "admin.user.update": "log.action.admin.user.update",
+  "admin.user.delete": "log.action.admin.user.delete",
+  "admin.user.freeze": "log.action.admin.user.freeze",
+  "admin.user.unfreeze": "log.action.admin.user.unfreeze",
+  "admin.user.announcement.update": "log.action.admin.user.announcement.update",
+  "admin.user.security_policy.update": "log.action.admin.user.security_policy.update",
+  "admin.user_operation_log.delete": "log.action.admin.user_operation_log.delete",
+  "admin.app.create": "log.action.admin.app.create",
+  "admin.app.update": "log.action.admin.app.update",
+  "admin.app.delete": "log.action.admin.app.delete",
+  "admin.app.approve": "log.action.admin.app.approve",
+  "admin.app.reject": "log.action.admin.app.reject",
+  "admin.app.disable": "log.action.admin.app.disable",
+  "admin.app.enable": "log.action.admin.app.enable",
+  "admin.app.create_secret": "log.action.admin.app.create_secret",
+  "admin.app.reset_secret": "log.action.admin.app.reset_secret",
+  "admin.app_audit_log.delete": "log.action.admin.app_audit_log.delete",
+  "admin.scope.create": "log.action.admin.scope.create",
+  "admin.scope.update": "log.action.admin.scope.update",
+  "admin.scope.delete": "log.action.admin.scope.delete",
+  "admin.settings.update": "log.action.admin.settings.update",
+  "admin.audit_log.batch_delete": "log.action.admin.audit_log.batch_delete",
+  "admin.email_send_log.batch_delete": "log.action.admin.email_send_log.batch_delete",
+  "admin.phone_send_log.batch_delete": "log.action.admin.phone_send_log.batch_delete",
+  "admin.developer_access_log.batch_delete": "log.action.admin.developer_access_log.batch_delete",
+  "admin.passkey.login_challenge.batch_delete": "log.action.admin.passkey.login_challenge.batch_delete",
+  "admin.passkey.passkeys.batch_delete": "log.action.admin.passkey.passkeys.batch_delete",
+  "admin.passkey.registration_challenge.batch_delete": "log.action.admin.passkey.registration_challenge.batch_delete",
+  "admin.passkey.usage_log.batch_delete": "log.action.admin.passkey.usage_log.batch_delete",
+  "admin.risk.events.delete": "log.action.admin.risk.events.delete",
+  "admin.risk.profile.clear": "log.action.admin.risk.profile.clear",
+  "admin.risk.profile.false_positive": "log.action.admin.risk.profile.false_positive",
+  "admin.risk.ip_blacklist.add": "log.action.admin.risk.ip_blacklist.add",
+  "admin.risk.ip_blacklist.remove": "log.action.admin.risk.ip_blacklist.remove",
+  "developer.app.create": "log.action.developer.app.create",
+  "developer.app.update": "log.action.developer.app.update",
+  "developer.app.delete": "log.action.developer.app.delete",
+  "developer.app.submit_review": "log.action.developer.app.submit_review",
+  "developer.app.rotate_secret": "log.action.developer.app.rotate_secret",
+  "developer.app.create_secret": "log.action.developer.app.create_secret",
+  "developer.app.reset_secret": "log.action.developer.app.reset_secret",
+  "developer.app.group_bindings.update": "log.action.developer.app.group_bindings.update",
+  "developer.app.user_ban.create": "log.action.developer.app_user_ban.create",
+  "developer.app.user_ban.delete": "log.action.developer.app_user_ban.remove",
+  "developer.app_user_ban.create": "log.action.developer.app_user_ban.create",
+  "developer.app_user_ban.remove": "log.action.developer.app_user_ban.remove",
+  "developer.group.create": "log.action.developer.group.create",
+  "developer.group.update": "log.action.developer.group.update",
+  "developer.group.delete": "log.action.developer.group.delete",
+  "developer.group.member.add": "log.action.developer.group.member.add",
+  "developer.group.member.remove": "log.action.developer.group.member.remove",
+  "developer.app_access_rule.update": "log.action.developer.app_access_rule.update",
+  "developer.user.groups.update": "log.action.developer.user.groups.update",
+  "developer.user.groups.batch_update": "log.action.developer.user.groups.batch_update",
+  "oauth.authorize": "log.action.oauth.authorize",
+  "oauth.token": "log.action.oauth.token",
+  "oauth.logout": "log.action.oauth.logout",
+  "oauth.consent.grant": "log.action.oauth.consent.grant",
+  "oauth.consent.revoke": "log.action.oauth.consent.revoke",
+  "oauth.refresh_token.reuse_detected": "log.action.oauth.refresh_token.reuse_detected",
+  "auth.logout": "log.action.auth.logout",
+  "auth.password_login.failed": "log.action.auth.password_login.failed",
+  "auth.email_otp_login.failed": "log.action.auth.email_otp_login.failed",
+  "auth.sms_otp_login.failed": "log.action.auth.sms_otp_login.failed",
+  "auth.mfa_login.failed": "log.action.auth.mfa_login.failed",
+  "auth.mfa_resend.sent": "log.action.auth.mfa_resend.sent",
+  "user.login": "log.action.user.login",
+  "user.register": "log.action.user.register",
+  "user.qr_login.confirm": "log.action.user.qr_login.confirm",
+  "user.account.deletion_requested": "log.action.user.account.deletion_requested",
+  "user.account.deletion_cancelled": "log.action.user.account.deletion_cancelled",
+  "user.passkey.create": "log.action.user.passkey.create",
+  "user.passkey.delete": "log.action.user.passkey.delete",
+  "user.password.reset_by_email": "log.action.user.password.reset_by_email",
+  "user.privacy.export_data": "log.action.user.privacy.export_data",
+  "user.profile.update_avatar": "log.action.user.profile.update_avatar",
+  "user.profile.update_display_name": "log.action.user.profile.update_display_name",
+  "user.profile.update_email": "log.action.user.profile.update_email",
+  "user.profile.update_gender": "log.action.user.profile.update_gender",
+  "user.profile.update_mfa": "log.action.user.profile.update_mfa",
+  "user.profile.update_password": "log.action.user.profile.update_password",
+  "user.profile.update_phone": "log.action.user.profile.update_phone",
+  "user.profile.update_preferred_locale": "log.action.user.profile.update_preferred_locale",
+  "user.risk.phone_binding_required": "log.action.user.risk.phone_binding_required",
+  "user.risk.phone_bound": "log.action.user.risk.phone_bound",
+  "user.security_policy.force_mfa_enrollment_completed": "log.action.user.security_policy.force_mfa_enrollment_completed",
+  "risk.login_assessment_error": "log.action.risk.login_assessment_error",
+  "risk.admin_step_up_unavailable": "log.action.risk.admin_step_up_unavailable"
+};
+
+const TARGET_TYPE_KEY_MAP: Record<string, string> = {
+  app: "log.target.app",
+  user: "log.target.user",
+  group: "log.target.group",
+  group_member: "log.target.group_member",
+  app_access: "log.target.app_access",
+  app_access_rule: "log.target.app_access_rule",
+  app_user_ban: "log.target.app_user_ban",
+  user_ban: "log.target.app_user_ban"
+};
+
+const DETAIL_FIELD_KEY_MAP: Record<string, string> = {
+  reason: "log.field.reason",
+  grant_type: "log.field.grant_type",
+  ip: "log.field.ip",
+  count: "log.field.count",
+  deleted: "log.field.deleted",
+  status: "log.field.status",
+  comment: "log.field.comment",
+  scopes: "log.field.scopes",
+  email: "log.field.email",
+  phone: "log.field.phone",
+  name: "log.field.name",
+  client_id: "log.field.client_id",
+  hours: "log.field.hours",
+  note: "log.field.note",
+  mode: "log.field.mode",
+  error: "log.field.error",
+  score: "log.field.score",
+  level: "log.field.level",
+  rotated_from: "log.field.rotated_from",
+  refresh_token: "log.field.refresh_token",
+  identifier_hash: "log.field.identifier_hash",
+  device_hash: "log.field.device_hash",
+  mitigated_until: "log.field.mitigated_until",
+  mitigation_enabled: "log.field.mitigation_enabled",
+  delete_all: "log.field.delete_all",
+  start_at: "log.field.start_at",
+  end_at: "log.field.end_at"
+};
+
+export function formatLogAction(action: string, t: (key: string) => string): string {
+  const key = ACTION_KEY_MAP[action];
+  if (key) {
+    const translated = t(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+  }
+  return action || "-";
+}
+
+export function getLogActionColor(action: string): string {
+  const lower = (action || "").toLowerCase();
+  if (
+    lower.includes("delete") ||
+    lower.includes("ban") ||
+    lower.includes("freeze") ||
+    lower.includes("reject") ||
+    lower.includes("disable") ||
+    lower.includes("reuse_detected") ||
+    lower.includes("error")
+  ) {
+    return "red";
+  }
+  if (lower.includes("failed") || lower.includes("revoke") || lower.includes("blacklist") || lower.includes("unavailable")) {
+    return "orange";
+  }
+  if (
+    lower.includes("create") ||
+    lower.includes("register") ||
+    lower.includes("approve") ||
+    lower.includes("enable") ||
+    lower.includes("unfreeze") ||
+    lower.includes("unban") ||
+    lower.includes("bound") ||
+    lower.includes("confirm")
+  ) {
+    return "green";
+  }
+  if (lower.includes("update") || lower.includes("upsert") || lower.includes("rotate") || lower.includes("clear") || lower.includes("false_positive")) {
+    return "blue";
+  }
+  if (lower.startsWith("oauth.") || lower.startsWith("auth.")) {
+    return "cyan";
+  }
+  return "default";
+}
+
+export function formatTargetType(targetType: string | undefined, t: (key: string) => string): string {
+  if (!targetType) {
+    return "-";
+  }
+  const key = TARGET_TYPE_KEY_MAP[targetType];
+  if (key) {
+    const translated = t(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+  }
+  return targetType;
+}
+
+export function formatDetailFieldLabel(field: string, t: (key: string) => string): string {
+  const key = DETAIL_FIELD_KEY_MAP[field];
+  if (key) {
+    const translated = t(key);
+    if (translated && translated !== key) {
+      return translated;
+    }
+  }
+  return field;
+}
+
+export function formatDetailValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+export function summarizeDetail(detail: Record<string, unknown> | undefined, t: (key: string) => string): string {
+  if (!detail || Object.keys(detail).length === 0) {
+    return "-";
+  }
+  const priorityKeys = ["reason", "grant_type", "name", "email", "status", "ip", "count", "deleted", "comment", "note", "error"];
+  const allEntries = Object.entries(detail).filter(([, value]) => value !== undefined && value !== null && value !== "");
+  if (allEntries.length === 0) {
+    return "-";
+  }
+  allEntries.sort(([a], [b]) => {
+    const ia = priorityKeys.indexOf(a);
+    const ib = priorityKeys.indexOf(b);
+    if (ia === -1 && ib === -1) return 0;
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+  const top = allEntries.slice(0, 2).map(([key, value]) => {
+    const text = formatDetailValue(value);
+    const shortText = text.length > 36 ? `${text.slice(0, 36)}...` : text;
+    return `${formatDetailFieldLabel(key, t)}: ${shortText}`;
+  });
+  if (allEntries.length > 2) {
+    top.push(`+${allEntries.length - 2}`);
+  }
+  return top.join(" · ");
+}

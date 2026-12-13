@@ -52,11 +52,30 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 		}
 	}
 
-	s.passkeyUsageLogs = filterPasskeyUsageLogsByCreatedAt(s.passkeyUsageLogs, plan.PasskeyUsageLogBefore)
-	s.emailSendLogs = filterEmailSendLogsByCreatedAt(s.emailSendLogs, plan.EmailSendLogBefore)
-	s.phoneSendLogs = filterPhoneSendLogsByCreatedAt(s.phoneSendLogs, plan.PhoneSendLogBefore)
-	s.auditLogs = filterAuditLogsByCreatedAt(s.auditLogs, plan.AuditLogBefore)
-	s.userOperationLogs = filterUserOperationLogsByCreatedAt(s.userOperationLogs, plan.UserOperationLogBefore)
+	if !plan.PasskeyUsageLogBefore.IsZero() {
+		s.passkeyUsageLogs = filterPasskeyUsageLogsByCreatedAt(s.passkeyUsageLogs, plan.PasskeyUsageLogBefore)
+	}
+	if !plan.EmailSendLogBefore.IsZero() {
+		s.emailSendLogs = filterEmailSendLogsByCreatedAt(s.emailSendLogs, plan.EmailSendLogBefore)
+	}
+	if !plan.PhoneSendLogBefore.IsZero() {
+		s.phoneSendLogs = filterPhoneSendLogsByCreatedAt(s.phoneSendLogs, plan.PhoneSendLogBefore)
+	}
+	if !plan.AuditLogBefore.IsZero() {
+		s.auditLogs = filterAuditLogsByCreatedAt(s.auditLogs, plan.AuditLogBefore)
+	}
+	if !plan.DeveloperAccessLogBefore.IsZero() {
+		filtered := s.developerAccessLogs[:0]
+		for _, item := range s.developerAccessLogs {
+			if !item.CreatedAt.Before(plan.DeveloperAccessLogBefore) {
+				filtered = append(filtered, item)
+			}
+		}
+		s.developerAccessLogs = filtered
+	}
+	if !plan.UserOperationLogBefore.IsZero() {
+		s.userOperationLogs = filterUserOperationLogsByCreatedAt(s.userOperationLogs, plan.UserOperationLogBefore)
+	}
 	if !plan.RiskEventBefore.IsZero() {
 		filtered := s.riskEvents[:0]
 		for _, event := range s.riskEvents {
