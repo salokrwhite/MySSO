@@ -9,6 +9,11 @@
         try {
           var storedLocale = (window.localStorage.getItem("account_locale") || window.navigator.language || "").toLowerCase();
           var isChinese = storedLocale.indexOf("zh") === 0;
+          var isRtl = storedLocale === "ar" || storedLocale.indexOf("ar-") === 0 || storedLocale.indexOf("ar_") === 0;
+          document.documentElement.dir = isRtl ? "rtl" : "ltr";
+          if (isRtl) {
+            document.documentElement.lang = "ar-SA";
+          }
           var storedChineseTitle = (window.localStorage.getItem("site_browser_title") || "").trim();
           var storedEnglishTitle = (window.localStorage.getItem("site_browser_title_en") || "").trim();
           var storedTitle = isChinese ? storedChineseTitle : storedEnglishTitle;

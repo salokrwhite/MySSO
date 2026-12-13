@@ -777,7 +777,7 @@ export function AppLayout() {
           <Outlet />
         </Content>
         <Drawer
-          placement="right"
+          placement={i18n.language.toLowerCase().startsWith("ar") ? "left" : "right"}
           open={mobileUserMenuOpen}
           onClose={() => setMobileUserMenuOpen(false)}
           className="user-shell-mobile-drawer"

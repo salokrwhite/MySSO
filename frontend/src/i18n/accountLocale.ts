@@ -14,79 +14,42 @@ export const accountLocales = [
   "ja-JP",
   "en-US",
   "ko-KR",
-  "pt-BR",
-  "id-ID",
-  "hi-IN",
-  "ta-IN",
-  "te-IN",
-  "kn-IN",
-  "mr-IN",
-  "ml-IN",
-  "bn-IN",
-  "th-TH",
-  "vi-VN",
-  "ms-MY",
-  "tr-TR",
-  "ar-SA",
-  "ru-RU",
-  "es-419",
-  "uk-UA",
-  "uz-UZ",
-  "as-IN",
-  "fa-IR",
-  "fr-FR",
-  "it-IT",
-  "he-IL",
-  "si-LK",
-  "pl-PL",
-  "es-ES",
-  "cs-CZ",
-  "el-GR",
-  "nl-NL",
   "de-DE",
-  "bs-BA",
-  "hr-HR",
-  "fi-FI",
-  "lv-LV",
-  "ne-IN",
-  "pt-PT",
-  "ro-RO",
-  "sr-RS",
-  "sk-SK",
-  "sl-SI",
-  "lt-LT",
-  "gu-IN",
-  "hy-AM",
-  "pa-IN",
-  "ha-NG",
-  "kk-KZ",
-  "az-AZ",
-  "or-IN",
-  "sq-AL",
-  "bg-BG",
-  "ka-GE",
-  "km-KH",
-  "ca-ES",
-  "ur-IN",
-  "mk-MK",
-  "hu-HU",
-  "eu-ES",
-  "mt-MT",
-  "gl-ES",
-  "be-BY",
-  "da-DK",
-  "et-EE",
-  "nb-NO",
-  "sv-SE",
-  "ur-PK",
-  "ne-NP",
-  "bn-BD",
-  "sw-KE"
+  "fr-FR",
+  "id-ID",
+  "th-TH",
+  "es-MX",
+  "vi-VN",
+  "tr-TR",
+  "pt-BR",
+  "ar-SA",
+  "ru-RU"
 ] as const;
 
 export type AccountLocale = (typeof accountLocales)[number];
 
 export const ACCOUNT_LOCALE_STORAGE_KEY = "account_locale";
+
+const rtlLocaleSet = new Set<AccountLocale>(["ar-SA"]);
+
+export function isRTLLocale(value?: string | null): boolean {
+  const normalized = resolveAccountLocale(value);
+  return normalized ? rtlLocaleSet.has(normalized) : false;
+}
+
+export function getLocaleDirection(value?: string | null): "rtl" | "ltr" {
+  return isRTLLocale(value) ? "rtl" : "ltr";
+}
+
+export function applyDocumentLocaleAttributes(locale: AccountLocale) {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const direction = getLocaleDirection(locale);
+  document.documentElement.lang = locale;
+  document.documentElement.dir = direction;
+  document.body?.setAttribute("dir", direction);
+}
 
 const accountLocaleLabelMap: Record<AccountLocale, string> = {
   "zh-CN": "简体中文",
@@ -94,147 +57,31 @@ const accountLocaleLabelMap: Record<AccountLocale, string> = {
   "ja-JP": "日本語",
   "en-US": "English",
   "ko-KR": "한국어",
-  "pt-BR": "Português (Brasil)",
-  "id-ID": "Bahasa Indonesia",
-  "hi-IN": "हिन्दी",
-  "ta-IN": "தமிழ்",
-  "te-IN": "తెలుగు",
-  "kn-IN": "ಕನ್ನಡ",
-  "mr-IN": "मराठी",
-  "ml-IN": "മലയാളം",
-  "bn-IN": "বাংলা (ভারত)",
-  "th-TH": "ภาษาไทย",
-  "vi-VN": "Tiếng Việt",
-  "ms-MY": "Bahasa Melayu",
-  "tr-TR": "Türkçe",
-  "ar-SA": "العربية",
-  "ru-RU": "Русский",
-  "es-419": "Español (América)",
-  "uk-UA": "Українська",
-  "uz-UZ": "O'zbekcha",
-  "as-IN": "অসমীয়া",
-  "fa-IR": "فارسی",
-  "fr-FR": "Français",
-  "it-IT": "Italiano",
-  "he-IL": "עברית",
-  "si-LK": "සිංහල",
-  "pl-PL": "Polski",
-  "es-ES": "Español (España)",
-  "cs-CZ": "Čeština",
-  "el-GR": "Ελληνικά",
-  "nl-NL": "Nederlands",
   "de-DE": "Deutsch",
-  "bs-BA": "Bosanski",
-  "hr-HR": "Hrvatski",
-  "fi-FI": "Suomi",
-  "lv-LV": "Latviešu",
-  "ne-IN": "नेपाली (भारत)",
-  "pt-PT": "Português (Portugal)",
-  "ro-RO": "Română",
-  "sr-RS": "Српски",
-  "sk-SK": "Slovenčina",
-  "sl-SI": "Slovenščina",
-  "lt-LT": "Lietuvių",
-  "gu-IN": "ગુજરાતી",
-  "hy-AM": "հայերեն",
-  "pa-IN": "ਪੰਜਾਬੀ",
-  "ha-NG": "Hausa",
-  "kk-KZ": "Қазақ тілі",
-  "az-AZ": "Azərbaycan",
-  "or-IN": "ଓଡ଼ିଆ",
-  "sq-AL": "Shqip",
-  "bg-BG": "Български",
-  "ka-GE": "ქართული",
-  "km-KH": "ភាសាខ្មែរ",
-  "ca-ES": "Català",
-  "ur-IN": "اردو (بھارت)",
-  "mk-MK": "Македонски",
-  "hu-HU": "Magyar",
-  "eu-ES": "Euskara",
-  "mt-MT": "Malti",
-  "gl-ES": "Galego",
-  "be-BY": "Беларуская",
-  "da-DK": "Dansk",
-  "et-EE": "Eesti",
-  "nb-NO": "Norsk bokmål",
-  "sv-SE": "Svenska",
-  "ur-PK": "اردو (پاکستان)",
-  "ne-NP": "नेपाली (नेपाल)",
-  "bn-BD": "বাংলা (বাংলাদেশ)",
-  "sw-KE": "Kiswahili"
+  "fr-FR": "Français",
+  "id-ID": "Bahasa Indonesia",
+  "th-TH": "ภาษาไทย",
+  "es-MX": "Español (México)",
+  "vi-VN": "Tiếng Việt",
+  "tr-TR": "Türkçe",
+  "pt-BR": "Português (Brasil)",
+  "ar-SA": "العربية",
+  "ru-RU": "Русский"
 };
 
 const englishLocaleLabelOverrides: Partial<Record<AccountLocale, string>> = {
-  "ar-SA": "Arabic (Saudi Arabia)",
-  "as-IN": "Assamese (India)",
-  "az-AZ": "Azerbaijani",
-  "be-BY": "Belarusian",
-  "bg-BG": "Bulgarian",
-  "bn-BD": "Bengali (Bangladesh)",
-  "bn-IN": "Bengali (India)",
-  "bs-BA": "Bosnian",
-  "ca-ES": "Catalan",
-  "cs-CZ": "Czech",
-  "da-DK": "Danish",
+  "ar-SA": "Arabic",
   "de-DE": "German",
-  "el-GR": "Greek",
-  "en-US": "English (United States)",
-  "es-419": "Spanish (Latin America)",
-  "es-ES": "Spanish (Spain)",
-  "et-EE": "Estonian",
-  "eu-ES": "Basque",
-  "fa-IR": "Persian",
-  "fi-FI": "Finnish",
+  "en-US": "English",
+  "es-MX": "Spanish (Mexico)",
   "fr-FR": "French",
-  "gl-ES": "Galician",
-  "gu-IN": "Gujarati",
-  "ha-NG": "Hausa",
-  "he-IL": "Hebrew",
-  "hi-IN": "Hindi",
-  "hr-HR": "Croatian",
-  "hu-HU": "Hungarian",
-  "hy-AM": "Armenian",
   "id-ID": "Indonesian",
-  "it-IT": "Italian",
   "ja-JP": "Japanese",
-  "ka-GE": "Georgian",
-  "kk-KZ": "Kazakh",
-  "km-KH": "Khmer",
-  "kn-IN": "Kannada",
   "ko-KR": "Korean",
-  "lt-LT": "Lithuanian",
-  "lv-LV": "Latvian",
-  "mk-MK": "Macedonian",
-  "ml-IN": "Malayalam",
-  "mr-IN": "Marathi",
-  "ms-MY": "Malay",
-  "mt-MT": "Maltese",
-  "nb-NO": "Norwegian Bokmal",
-  "ne-IN": "Nepali (India)",
-  "ne-NP": "Nepali (Nepal)",
-  "nl-NL": "Dutch",
-  "or-IN": "Odia",
-  "pa-IN": "Punjabi",
-  "pl-PL": "Polish",
   "pt-BR": "Portuguese (Brazil)",
-  "pt-PT": "Portuguese (Portugal)",
-  "ro-RO": "Romanian",
   "ru-RU": "Russian",
-  "si-LK": "Sinhala",
-  "sk-SK": "Slovak",
-  "sl-SI": "Slovenian",
-  "sq-AL": "Albanian",
-  "sr-RS": "Serbian",
-  "sv-SE": "Swedish",
-  "sw-KE": "Swahili",
-  "ta-IN": "Tamil",
-  "te-IN": "Telugu",
   "th-TH": "Thai",
   "tr-TR": "Turkish",
-  "uk-UA": "Ukrainian",
-  "ur-IN": "Urdu (India)",
-  "ur-PK": "Urdu (Pakistan)",
-  "uz-UZ": "Uzbek",
   "vi-VN": "Vietnamese",
   "zh-CN": "Chinese (Simplified)",
   "zh-TW": "Chinese (Traditional)"
@@ -316,7 +163,6 @@ const baseLanguageFallbacks: Record<string, AccountLocale> = accountLocales.redu
     return result;
   },
   {
-    no: "nb-NO",
     zh: "zh-CN"
   } as Record<string, AccountLocale>
 );
@@ -337,20 +183,20 @@ function resolveAccountLocale(value?: string | null): AccountLocale | null {
     return exactLocaleMap[normalized];
   }
 
-  if (normalized === "es-419") {
-    return "es-419";
+  if (normalized === "es-419" || normalized.startsWith("es-mx")) {
+    return "es-MX";
   }
-  if (normalized.startsWith("zh-tw") || normalized.startsWith("zh-hk") || normalized.startsWith("zh-mo")) {
+  if (normalized.startsWith("zh-tw") || normalized.startsWith("zh-hk") || normalized.startsWith("zh-mo") || normalized.startsWith("zh-hant")) {
     return "zh-TW";
   }
-  if (normalized.startsWith("zh-cn") || normalized.startsWith("zh-sg")) {
+  if (normalized.startsWith("zh-cn") || normalized.startsWith("zh-sg") || normalized.startsWith("zh-hans")) {
     return "zh-CN";
   }
-  if (normalized.startsWith("pt-pt")) {
-    return "pt-PT";
-  }
-  if (normalized.startsWith("pt-br")) {
+  if (normalized.startsWith("pt-")) {
     return "pt-BR";
+  }
+  if (normalized.startsWith("ar-")) {
+    return "ar-SA";
   }
 
   const baseLanguage = normalized.split("-")[0];
@@ -460,6 +306,7 @@ async function initializeAccountLocale() {
   if (requestedInitialLocale !== "en-US") {
     await ensureAccountLocaleLoaded(requestedInitialLocale);
   }
+  applyDocumentLocaleAttributes(requestedInitialLocale);
   await baseChangeLanguage(requestedInitialLocale);
 }
 
@@ -478,6 +325,7 @@ i18n.changeLanguage = ((language?: string, callback?: (error: unknown, t: unknow
       await initializationPromise;
     }
     await ensureAccountLocaleLoaded(nextLocale);
+    applyDocumentLocaleAttributes(nextLocale);
     return baseChangeLanguage(nextLocale, callback);
   };
   return run() as ReturnType<typeof i18n.changeLanguage>;

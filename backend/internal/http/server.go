@@ -1,6 +1,9 @@
 package http
 
 import (
+	"database/sql"
+	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +21,8 @@ import (
 	storemysql "mysso/backend/internal/store/mysql"
 )
 
+const configuredDBStartupWait = 60 * time.Second
+
 type Server struct {
 	engine            *gin.Engine
 	cfg               config.Config
@@ -32,27 +37,51 @@ type Server struct {
 const sessionCookieName = "mysso_session"
 
 func NewServer(cfg config.Config) (*Server, error) {
+	var db *sql.DB
+	if cfg.DB.IsConfigured() {
+		openedDB, err := openConfiguredDBWithRetry(cfg.DB, configuredDBStartupWait)
+		if err != nil {
+			return nil, err
+		}
+		db = openedDB
+	}
+
 	installer := installsvc.NewService(cfg)
 	status := installer.Status()
 	if err := cfg.ValidateInstallSecurity(status.Installed); err != nil {
+		if db != nil {
+			_ = db.Close()
+		}
 		return nil, err
 	}
 	var services *service.Services
 	if status.Installed {
 		if err := cfg.ValidateInstalledSecrets(); err != nil {
+			if db != nil {
+				_ = db.Close()
+			}
 			return nil, err
 		}
-		db, err := storemysql.Open(cfg.DB)
-		if err == nil {
-			if err := installsvc.ApplyRuntimeSettings(db, &cfg); err != nil {
-				return nil, err
-			}
-			services, err = service.NewServices(cfg, storemysql.NewStore(db))
+		if db == nil {
+			var err error
+			db, err = storemysql.Open(cfg.DB)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("open database: %w", err)
 			}
-			installer = installsvc.NewService(cfg)
 		}
+		if err := installsvc.ApplyRuntimeSettings(db, &cfg); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		var err error
+		services, err = service.NewServices(cfg, storemysql.NewStore(db))
+		if err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		installer = installsvc.NewService(cfg)
+	} else if db != nil {
+		_ = db.Close()
 	}
 	engine := gin.Default()
 	_ = engine.SetTrustedProxies(trustedProxies(cfg.HTTP.TrustedProxies))
@@ -87,6 +116,31 @@ func NewServer(cfg config.Config) (*Server, error) {
 	server.startCleanupWorker()
 	server.registerRoutes()
 	return server, nil
+}
+
+func openConfiguredDBWithRetry(cfg config.DBConfig, maxWait time.Duration) (*sql.DB, error) {
+	deadline := time.Now().Add(maxWait)
+	delay := time.Second
+	var lastErr error
+	for attempt := 1; ; attempt++ {
+		db, err := storemysql.Open(cfg)
+		if err == nil {
+			return db, nil
+		}
+		lastErr = err
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, fmt.Errorf("connect configured database after %d attempts: %w", attempt, lastErr)
+		}
+		if delay > remaining {
+			delay = remaining
+		}
+		log.Printf("MySSO waiting for database (attempt %d, retrying in %s): %v", attempt, delay.Round(time.Millisecond), err)
+		time.Sleep(delay)
+		if delay < 3*time.Second {
+			delay += time.Second
+		}
+	}
 }
 
 func trustedProxies(configured []string) []string {

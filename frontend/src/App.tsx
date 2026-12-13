@@ -1,6 +1,12 @@
 import { useEffect } from "react";
+import { ConfigProvider } from "antd";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import {
+  applyDocumentLocaleAttributes,
+  getLocaleDirection,
+  normalizeAccountLocale,
+} from "./i18n/accountLocale";
 import { AppLayout } from "./layouts/AppLayout";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { LoginMFAPage } from "./pages/auth/LoginMFAPage";
@@ -123,11 +129,24 @@ export function App() {
   const { i18n } = useTranslation();
   const location = useLocation();
   const currentRole = readUserRole();
+  const isAdminRoute = location.pathname.startsWith("/admin");
   const brandingLocale = currentRole === "admin" ? "zh-CN" : i18n.language;
+  const activeDirection = isAdminRoute ? "ltr" : getLocaleDirection(i18n.language);
 
   useEffect(() => {
     clearLegacyOIDCTokens();
   }, []);
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      if (typeof document !== "undefined") {
+        document.documentElement.dir = "ltr";
+        document.body?.setAttribute("dir", "ltr");
+      }
+      return;
+    }
+    applyDocumentLocaleAttributes(normalizeAccountLocale(i18n.language));
+  }, [i18n.language, isAdminRoute]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -204,7 +223,8 @@ export function App() {
   }, [brandingLocale, currentRole, location.pathname]);
 
   return (
-    <Routes>
+    <ConfigProvider direction={activeDirection}>
+      <Routes>
       <Route path="/" element={<RedirectToLoginPreservingSearch />} />
       <Route path="/install" element={<InstallPage />} />
       <Route path="/login" element={<LoginPage />} />
@@ -305,6 +325,7 @@ export function App() {
         </Route>
       </Route>
       <Route path="*" element={<RedirectToLoginPreservingSearch />} />
-    </Routes>
+      </Routes>
+    </ConfigProvider>
   );
 }
