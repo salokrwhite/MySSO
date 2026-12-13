@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, API_BASE } from "../../api/client";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
+import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   accountLocaleLabel,
@@ -147,7 +148,7 @@ export function SessionConflictPage() {
                   {siteLogoURL ? (
                     <img src={siteLogoURL} alt={siteName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   ) : (
-                    siteName.slice(0, 1).toUpperCase()
+                    <DefaultSiteLogoIcon style={{ width: "86%", height: "86%" }} />
                   )}
                 </div>
                 <Typography.Title level={4} style={{ margin: 0 }}>

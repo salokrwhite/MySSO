@@ -19,6 +19,30 @@ func (s *SettingsService) IsUserRegistrationAllowed() bool {
 	return authutil.FallbackBoolSetting(settings["allow_user_registration"], true)
 }
 
+func (s *SettingsService) IsPasswordLoginEnabled() bool {
+	settings, err := s.deps.Store.GetSettings("enable_password_login")
+	if err != nil {
+		return true
+	}
+	return authutil.FallbackBoolSetting(settings["enable_password_login"], true)
+}
+
+func (s *SettingsService) IsEmailOTPLoginEnabled() bool {
+	settings, err := s.deps.Store.GetSettings("enable_email_otp_login")
+	if err != nil {
+		return true
+	}
+	return authutil.FallbackBoolSetting(settings["enable_email_otp_login"], true)
+}
+
+func (s *SettingsService) IsPasskeyLoginEnabled() bool {
+	settings, err := s.deps.Store.GetSettings("enable_passkey_login")
+	if err != nil {
+		return true
+	}
+	return authutil.FallbackBoolSetting(settings["enable_passkey_login"], true)
+}
+
 func (s *SettingsService) IsPhoneVerificationEnabled() bool {
 	settings, err := s.deps.Store.GetSettings("enable_phone_verification")
 	if err != nil {

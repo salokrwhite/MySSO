@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Form, Input, Space, Tabs, Typography, message } from "antd";
+import { Button, Card, Form, Input, Skeleton, Space, Tabs, Typography, message } from "antd";
 import QRCode from "qrcode";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { API_BASE, ApiError, api } from "../../api/client";
+import { fetchPublicSettings } from "../../publicSettings";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
 import {
@@ -15,25 +16,55 @@ import { useTranslation } from "react-i18next";
 import { buildFirstPartyLoginPath } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
+import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { browserSupportsPasskey, getPasskeyAssertion } from "../../utils/webauthn";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 
-type PublicSettings = {
-  data?: {
-    allow_user_registration?: boolean;
-    enable_phone_verification?: boolean;
-    enable_qr_login?: boolean;
-    app_download_url?: string;
-    site_name?: string;
-    site_name_en?: string;
-    site_logo_data_url?: string;
-    site_footer_text?: string;
-  };
+type LoginTabKey = "password" | "otp" | "sms" | "passkey" | "qr";
+
+type StoredLoginSwitches = {
+  allow_user_registration: boolean;
+  enable_password_login: boolean;
+  enable_email_otp_login: boolean;
+  enable_passkey_login: boolean;
+  enable_phone_verification: boolean;
+  enable_qr_login: boolean;
 };
 
-type LoginTabKey = "password" | "otp" | "sms" | "passkey" | "qr";
+const LOGIN_SWITCHES_STORAGE_KEY = "mysso_login_switches";
+
+function readStoredLoginSwitches(): StoredLoginSwitches | null {
+  try {
+    const raw = window.localStorage.getItem(LOGIN_SWITCHES_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<StoredLoginSwitches>;
+    if (typeof parsed.enable_password_login !== "boolean") {
+      return null;
+    }
+    return {
+      allow_user_registration: parsed.allow_user_registration === true,
+      enable_password_login: parsed.enable_password_login === true,
+      enable_email_otp_login: parsed.enable_email_otp_login === true,
+      enable_passkey_login: parsed.enable_passkey_login === true,
+      enable_phone_verification: parsed.enable_phone_verification === true,
+      enable_qr_login: parsed.enable_qr_login === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistLoginSwitches(switches: StoredLoginSwitches) {
+  try {
+    window.localStorage.setItem(LOGIN_SWITCHES_STORAGE_KEY, JSON.stringify(switches));
+  } catch {
+    // Ignore storage errors in restricted browser contexts.
+  }
+}
 
 type QRLoginChallenge = {
   challenge_token: string;
@@ -73,9 +104,14 @@ export function LoginPage() {
   const requestedTab = searchParams.get("tab");
   const loginTab: LoginTabKey =
     requestedTab === "otp" || requestedTab === "sms" || requestedTab === "passkey" || requestedTab === "qr" ? requestedTab : "password";
-  const [registrationAllowed, setRegistrationAllowed] = useState(true);
-  const [phoneVerificationEnabled, setPhoneVerificationEnabled] = useState(true);
-  const [qrLoginEnabled, setQRLoginEnabled] = useState(false);
+  const initialSwitches = readStoredLoginSwitches();
+  const [settingsReady, setSettingsReady] = useState(initialSwitches !== null);
+  const [registrationAllowed, setRegistrationAllowed] = useState(initialSwitches?.allow_user_registration ?? false);
+  const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(initialSwitches?.enable_password_login ?? false);
+  const [emailOTPLoginEnabled, setEmailOTPLoginEnabled] = useState(initialSwitches?.enable_email_otp_login ?? false);
+  const [passkeyLoginEnabled, setPasskeyLoginEnabled] = useState(initialSwitches?.enable_passkey_login ?? false);
+  const [phoneVerificationEnabled, setPhoneVerificationEnabled] = useState(initialSwitches?.enable_phone_verification ?? false);
+  const [qrLoginEnabled, setQRLoginEnabled] = useState(initialSwitches?.enable_qr_login ?? false);
   const [appDownloadUrl, setAppDownloadUrl] = useState("");
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
@@ -84,8 +120,16 @@ export function LoginPage() {
   const accountLocale = normalizeAccountLocale(i18n.language);
   const supportsSMSLogin = accountLocale === "zh-CN" && phoneVerificationEnabled;
   const supportsPasskey = browserSupportsPasskey();
-  const activeLoginTab: LoginTabKey =
-    (!supportsSMSLogin && loginTab === "sms") || (!qrLoginEnabled && loginTab === "qr") ? "password" : loginTab;
+  const enabledLoginTabs: LoginTabKey[] = [
+    ...(passwordLoginEnabled ? (["password"] as const) : []),
+    ...(emailOTPLoginEnabled ? (["otp"] as const) : []),
+    ...(supportsSMSLogin ? (["sms"] as const) : []),
+    ...(passkeyLoginEnabled ? (["passkey"] as const) : []),
+    ...(qrLoginEnabled ? (["qr"] as const) : []),
+  ];
+  const activeLoginTab: LoginTabKey = enabledLoginTabs.includes(loginTab)
+    ? loginTab
+    : (enabledLoginTabs[0] ?? "password");
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function normalizeDownloadUrl(value?: string) {
@@ -221,17 +265,30 @@ export function LoginPage() {
 
   useEffect(() => {
     let active = true;
-    void api<PublicSettings>("/public/settings")
-      .then((result) => {
+    void fetchPublicSettings()
+      .then((data) => {
         if (active) {
-          setRegistrationAllowed(result.data?.allow_user_registration !== false);
-          setPhoneVerificationEnabled(result.data?.enable_phone_verification !== false);
-          setQRLoginEnabled(result.data?.enable_qr_login === true);
-          setAppDownloadUrl(normalizeDownloadUrl(result.data?.app_download_url));
-          const nextSiteName = resolveSiteNameForLocale(i18n.language, result.data?.site_name, result.data?.site_name_en);
-          const nextSiteLogo = result.data?.site_logo_data_url?.trim() || "";
-          const nextSiteFooterText = result.data?.site_footer_text || "";
-          persistSiteBranding(result.data);
+          const nextSwitches: StoredLoginSwitches = {
+            allow_user_registration: data.allow_user_registration !== false,
+            enable_password_login: data.enable_password_login !== false,
+            enable_email_otp_login: data.enable_email_otp_login !== false,
+            enable_passkey_login: data.enable_passkey_login !== false,
+            enable_phone_verification: data.enable_phone_verification !== false,
+            enable_qr_login: data.enable_qr_login === true,
+          };
+          persistLoginSwitches(nextSwitches);
+          setRegistrationAllowed(nextSwitches.allow_user_registration);
+          setPasswordLoginEnabled(nextSwitches.enable_password_login);
+          setEmailOTPLoginEnabled(nextSwitches.enable_email_otp_login);
+          setPasskeyLoginEnabled(nextSwitches.enable_passkey_login);
+          setPhoneVerificationEnabled(nextSwitches.enable_phone_verification);
+          setQRLoginEnabled(nextSwitches.enable_qr_login);
+          setSettingsReady(true);
+          setAppDownloadUrl(normalizeDownloadUrl(data.app_download_url));
+          const nextSiteName = resolveSiteNameForLocale(i18n.language, data.site_name, data.site_name_en);
+          const nextSiteLogo = data.site_logo_data_url?.trim() || "";
+          const nextSiteFooterText = data.site_footer_text || "";
+          persistSiteBranding(data);
           setSiteName(nextSiteName);
           setSiteLogoDataUrl(nextSiteLogo);
           setSiteFooterText(nextSiteFooterText);
@@ -239,11 +296,19 @@ export function LoginPage() {
           localStorage.setItem("site_footer_text", nextSiteFooterText);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active && !settingsReady) {
+          setPasswordLoginEnabled(true);
+          setEmailOTPLoginEnabled(true);
+          setPasskeyLoginEnabled(true);
+          setRegistrationAllowed(true);
+          setSettingsReady(true);
+        }
+      });
     return () => {
       active = false;
     };
-  }, [i18n.language]);
+  }, [i18n.language, settingsReady]);
 
   useEffect(() => {
     let active = true;
@@ -279,7 +344,11 @@ export function LoginPage() {
     };
   }, [hasAuthorizationContext, location.pathname, location.search, messageApi, t]);
 
-  const siteLogoUrl = siteLogoDataUrl ? (siteLogoDataUrl.startsWith("http") ? siteLogoDataUrl : `${backendOrigin}${siteLogoDataUrl}`) : "";
+  const siteLogoUrl = siteLogoDataUrl
+    ? (siteLogoDataUrl.startsWith("http") || siteLogoDataUrl.startsWith("data:")
+      ? siteLogoDataUrl
+      : `${backendOrigin}${siteLogoDataUrl}`)
+    : "";
 
   const createQRLoginChallenge = useCallback(async () => {
     if (!qrLoginEnabled) {
@@ -551,7 +620,9 @@ export function LoginPage() {
             <div className="auth-brand">
               {siteLogoUrl ? (
                 <img src={siteLogoUrl} alt={siteName} className="auth-brand-logo" />
-              ) : null}
+              ) : (
+                <DefaultSiteLogoIcon className="auth-brand-logo auth-brand-logo--default" />
+              )}
               <Typography.Title level={2} style={{ margin: 0 }}>
                 {siteName}
               </Typography.Title>
@@ -568,79 +639,90 @@ export function LoginPage() {
               </Space>
             </div>
           </div>
-          <Tabs
-            activeKey={activeLoginTab}
-            onChange={(key) => {
-              navigate(
-                {
-                  pathname: location.pathname,
-                  search: withUpdatedSearch(location.search, { tab: key })
-                },
-                { replace: true }
-              );
-            }}
-            items={[
-              {
-                key: "password",
-                label: t("auth.passwordLogin"),
-                children: (
-                  <Form layout="vertical" onFinish={(values) => submit(values, false)}>
-                    <Form.Item
-                      label={t("auth.email")}
-                      name="email"
-                      rules={[{ required: true, message: t("auth.emailRequired") }]}
-                    >
-                      <Input />
-                    </Form.Item>
-                    <Form.Item
-                      label={t("auth.password")}
-                      name="password"
-                      rules={[{ required: true, message: t("auth.passwordRequired") }]}
-                    >
-                      <Input.Password />
-                    </Form.Item>
-                    <Button type="primary" htmlType="submit" block loading={loading}>
-                      {t("auth.login")}
-                    </Button>
-                  </Form>
-                )
-              },
-              {
-                key: "otp",
-                label: t("auth.otpLogin"),
-                children: (
-                  <Form form={otpForm} layout="vertical" onFinish={(values) => submit(values, true)}>
-                    <Form.Item
-                      label={t("auth.email")}
-                      name="email"
-                      rules={[{ required: true, message: t("auth.emailRequired") }]}
-                    >
-                      <Input />
-                    </Form.Item>
-                    <Form.Item label={t("auth.otpCode")} required>
-                      <Space.Compact style={{ width: "100%" }}>
-                        <Form.Item
-                          name="otp"
-                          noStyle
-                          rules={[{ required: true, message: t("auth.otpCodeRequired") }]}
-                        >
-                          <Input />
-                        </Form.Item>
-                        <Button
-                          onClick={() => void sendLoginCode(otpForm.getFieldValue("email"))}
-                          loading={otpSending}
-                          disabled={remainingSeconds > 0}
-                        >
-                          {remainingSeconds > 0 ? `${remainingSeconds}s` : t("auth.sendOtpCode")}
-                        </Button>
-                      </Space.Compact>
-                    </Form.Item>
-                    <Button type="primary" htmlType="submit" block loading={loading}>
-                      {t("auth.login")}
-                    </Button>
-                  </Form>
-                )
-              },
+          {!settingsReady ? (
+            <Skeleton active paragraph={{ rows: 4 }} />
+          ) : (
+            <Tabs
+              activeKey={activeLoginTab}
+              onChange={(key) => {
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: withUpdatedSearch(location.search, { tab: key })
+                  },
+                  { replace: true }
+                );
+              }}
+              items={[
+                ...(passwordLoginEnabled
+                  ? [
+                      {
+                        key: "password",
+                        label: t("auth.passwordLogin"),
+                        children: (
+                          <Form layout="vertical" onFinish={(values) => submit(values, false)}>
+                            <Form.Item
+                              label={t("auth.email")}
+                              name="email"
+                              rules={[{ required: true, message: t("auth.emailRequired") }]}
+                            >
+                              <Input />
+                            </Form.Item>
+                            <Form.Item
+                              label={t("auth.password")}
+                              name="password"
+                              rules={[{ required: true, message: t("auth.passwordRequired") }]}
+                            >
+                              <Input.Password />
+                            </Form.Item>
+                            <Button type="primary" htmlType="submit" block loading={loading}>
+                              {t("auth.login")}
+                            </Button>
+                          </Form>
+                        )
+                      }
+                    ]
+                  : []),
+                ...(emailOTPLoginEnabled
+                  ? [
+                      {
+                        key: "otp",
+                        label: t("auth.otpLogin"),
+                        children: (
+                          <Form form={otpForm} layout="vertical" onFinish={(values) => submit(values, true)}>
+                            <Form.Item
+                              label={t("auth.email")}
+                              name="email"
+                              rules={[{ required: true, message: t("auth.emailRequired") }]}
+                            >
+                              <Input />
+                            </Form.Item>
+                            <Form.Item label={t("auth.otpCode")} required>
+                              <Space.Compact style={{ width: "100%" }}>
+                                <Form.Item
+                                  name="otp"
+                                  noStyle
+                                  rules={[{ required: true, message: t("auth.otpCodeRequired") }]}
+                                >
+                                  <Input />
+                                </Form.Item>
+                                <Button
+                                  onClick={() => void sendLoginCode(otpForm.getFieldValue("email"))}
+                                  loading={otpSending}
+                                  disabled={remainingSeconds > 0}
+                                >
+                                  {remainingSeconds > 0 ? `${remainingSeconds}s` : t("auth.sendOtpCode")}
+                                </Button>
+                              </Space.Compact>
+                            </Form.Item>
+                            <Button type="primary" htmlType="submit" block loading={loading}>
+                              {t("auth.login")}
+                            </Button>
+                          </Form>
+                        )
+                      }
+                    ]
+                  : []),
               ...(supportsSMSLogin
                 ? [
                     {
@@ -681,19 +763,23 @@ export function LoginPage() {
                     }
                   ]
                 : []),
-              {
-                key: "passkey",
-                label: t("auth.passkeyLogin"),
-                children: (
-                  <Space direction="vertical" size={16} style={{ width: "100%" }}>
-                    <Typography.Text type="secondary">{t("auth.passkeyLoginDesc")}</Typography.Text>
-                    <Typography.Text type="secondary">{t("auth.passkeyLoginHint")}</Typography.Text>
-                    <Button type="primary" block loading={passkeyLoading} disabled={!supportsPasskey} onClick={() => void submitPasskeyLogin()}>
-                      {t("auth.passkeyLoginButton")}
-                    </Button>
-                  </Space>
-                )
-              },
+              ...(passkeyLoginEnabled
+                ? [
+                    {
+                      key: "passkey",
+                      label: t("auth.passkeyLogin"),
+                      children: (
+                        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+                          <Typography.Text type="secondary">{t("auth.passkeyLoginDesc")}</Typography.Text>
+                          <Typography.Text type="secondary">{t("auth.passkeyLoginHint")}</Typography.Text>
+                          <Button type="primary" block loading={passkeyLoading} disabled={!supportsPasskey} onClick={() => void submitPasskeyLogin()}>
+                            {t("auth.passkeyLoginButton")}
+                          </Button>
+                        </Space>
+                      )
+                    }
+                  ]
+                : []),
               ...(qrLoginEnabled
                 ? [
                     {
@@ -735,6 +821,7 @@ export function LoginPage() {
                 : [])
             ]}
           />
+          )}
         </Space>
       </Card>
       <AccountLanguageModal

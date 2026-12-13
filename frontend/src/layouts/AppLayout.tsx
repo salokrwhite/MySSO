@@ -36,6 +36,7 @@ import {
   type AccountLocale,
 } from "../i18n/accountLocale";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
+import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
 import {
   persistFirstPartySessionContext,
@@ -521,7 +522,7 @@ export function AppLayout() {
     if (!siteLogoDataUrl) {
       return "";
     }
-    return siteLogoDataUrl.startsWith("http")
+    return siteLogoDataUrl.startsWith("http") || siteLogoDataUrl.startsWith("data:")
       ? siteLogoDataUrl
       : `${backendOrigin}${siteLogoDataUrl}`;
   }, [backendOrigin, siteLogoDataUrl]);
@@ -717,7 +718,7 @@ export function AppLayout() {
             className="user-shell-brand"
             onClick={() => navigate(`/me${sharedSearch}`)}
           >
-            <span className="user-shell-brand-mark">
+            <span className={`user-shell-brand-mark${siteLogoUrl ? "" : " user-shell-brand-mark--default"}`}>
               {siteLogoUrl ? (
                 <img
                   src={siteLogoUrl}
@@ -725,7 +726,7 @@ export function AppLayout() {
                   className="site-brand-image"
                 />
               ) : (
-                "M"
+                <DefaultSiteLogoIcon className="site-brand-default-svg" />
               )}
             </span>
             <span>{siteName}</span>
@@ -867,7 +868,9 @@ export function AppLayout() {
               alt={siteName}
               className="brand-logo-image"
             />
-          ) : null}
+          ) : (
+            <DefaultSiteLogoIcon className="brand-logo-image brand-logo-image--default" />
+          )}
           {!collapsed ? <span>{siteName}</span> : null}
         </div>
         <Menu

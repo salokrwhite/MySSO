@@ -1882,3 +1882,32 @@ body {
 .scope-key-code code {
   font-family: inherit;
 }
+
+.auth-brand-logo--default {
+  width: 52px;
+  height: 52px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.brand-logo-image--default {
+  width: 38px;
+  height: 38px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.user-shell-brand-mark--default {
+  width: 38px !important;
+  height: 38px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
+.site-brand-default-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}

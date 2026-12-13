@@ -2,6 +2,9 @@ import type { AdminPageMeta, SettingsTab, SettingsTabKey, SystemSettings } from 
 
 export const defaultSettings: SystemSettings = {
   allow_user_registration: true,
+  enable_password_login: true,
+  enable_email_otp_login: true,
+  enable_passkey_login: true,
   enable_phone_verification: true,
   enable_qr_login: false,
   app_current_version_code: 1,

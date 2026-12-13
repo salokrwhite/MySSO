@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api, getPreferredBackendOrigin } from "../../api/client";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
+import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   accountLocaleLabel,
@@ -144,7 +145,7 @@ function resolveAssetURL(asset: string, backendOrigin: string) {
   if (!value) {
     return "";
   }
-  return value.startsWith("http") ? value : `${backendOrigin}${value}`;
+  return value.startsWith("http") || value.startsWith("data:") ? value : `${backendOrigin}${value}`;
 }
 
 function getFaviconURL(redirectURI: string) {
@@ -747,7 +748,7 @@ export function AuthorizePage() {
                       style={{ width: "100%", height: "100%", objectFit: "cover" }}
                     />
                   ) : (
-                    <span style={{ fontSize: 24, fontWeight: 700 }}>{siteName.slice(0, 1).toUpperCase()}</span>
+                    <DefaultSiteLogoIcon style={{ width: "86%", height: "86%" }} />
                   )}
                 </div>
                 <SwapOutlined style={{ fontSize: 30, color: "rgba(18, 38, 58, 0.42)" }} />

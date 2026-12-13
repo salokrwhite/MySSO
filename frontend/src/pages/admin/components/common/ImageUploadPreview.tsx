@@ -29,7 +29,11 @@ export function ImageUploadPreview({ value, backendOrigin, onUpload, onClear }: 
       {value ? (
         <div className="site-logo-preview">
           <img
-            src={String(value).startsWith("http") ? String(value) : `${backendOrigin}${String(value)}`}
+            src={
+              String(value).startsWith("http") || String(value).startsWith("data:")
+                ? String(value)
+                : `${backendOrigin}${String(value)}`
+            }
             alt={t("站点图标预览")}
             className="site-logo-preview-image"
           />

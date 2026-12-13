@@ -13,6 +13,10 @@ export type PublicSettings = {
   user_center_announcement_content?: string;
   developer_announcement_enabled?: boolean;
   developer_announcement_content?: string;
+  allow_user_registration?: boolean;
+  enable_password_login?: boolean;
+  enable_email_otp_login?: boolean;
+  enable_passkey_login?: boolean;
   enable_phone_verification?: boolean;
   enable_qr_login?: boolean;
   app_current_version_code?: number;

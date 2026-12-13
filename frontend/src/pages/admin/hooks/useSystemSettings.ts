@@ -262,9 +262,34 @@ export function useSystemSettings(
   }, [saveSystemSettings, smsForm]);
 
   const saveSessionSettings = useCallback(async () => {
-    const values = await sessionForm.validateFields(["allow_user_registration", "enable_phone_verification", "enable_qr_login"]);
+    const values = await sessionForm.validateFields([
+      "allow_user_registration",
+      "enable_password_login",
+      "enable_email_otp_login",
+      "enable_passkey_login",
+      "enable_phone_verification",
+      "enable_qr_login",
+    ]);
+    if (
+      !values.enable_password_login &&
+      !values.enable_email_otp_login &&
+      !values.enable_passkey_login &&
+      !values.enable_phone_verification &&
+      !values.enable_qr_login
+    ) {
+      messageApi.error(t("至少需要保留一种登录方式开启"));
+      return;
+    }
     await saveSystemSettings(values, "用户会话设置已保存");
-  }, [saveSystemSettings, sessionForm]);
+    mergePublicSettingsCache({
+      allow_user_registration: values.allow_user_registration,
+      enable_password_login: values.enable_password_login,
+      enable_email_otp_login: values.enable_email_otp_login,
+      enable_passkey_login: values.enable_passkey_login,
+      enable_phone_verification: values.enable_phone_verification,
+      enable_qr_login: values.enable_qr_login,
+    });
+  }, [messageApi, saveSystemSettings, sessionForm, t]);
 
   const saveAppVersionSettings = useCallback(async () => {
     try {

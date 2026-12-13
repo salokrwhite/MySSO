@@ -25,6 +25,27 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
           <Checkbox>{t("允许新用户注册")}</Checkbox>
         </Form.Item>
         <Form.Item
+          name="enable_password_login"
+          valuePropName="checked"
+          extra={t("关闭后，登录页不再显示密码登录入口，同时服务端会拒绝密码登录请求。")}
+        >
+          <Checkbox>{t("开启密码登录")}</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="enable_email_otp_login"
+          valuePropName="checked"
+          extra={t("关闭后，登录页不再显示邮箱验证码登录入口，同时服务端会拒绝邮箱验证码登录请求。")}
+        >
+          <Checkbox>{t("开启邮箱验证码登录")}</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="enable_passkey_login"
+          valuePropName="checked"
+          extra={t("关闭后，登录页不再显示通行密钥登录入口，同时服务端会拒绝通行密钥登录请求。")}
+        >
+          <Checkbox>{t("开启通行密钥登录")}</Checkbox>
+        </Form.Item>
+        <Form.Item
           name="enable_phone_verification"
           valuePropName="checked"
           extra={t("关闭后，登录页不再显示手机号验证码登录，用户中心不再显示绑定/换绑手机号入口，同时服务端会拒绝相关手机号绑定与短信登录请求。")}

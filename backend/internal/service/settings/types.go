@@ -11,6 +11,9 @@ import (
 
 type SystemSettings struct {
 	AllowUserRegistration                bool     `json:"allow_user_registration"`
+	EnablePasswordLogin                  bool     `json:"enable_password_login"`
+	EnableEmailOTPLogin                  bool     `json:"enable_email_otp_login"`
+	EnablePasskeyLogin                   bool     `json:"enable_passkey_login"`
 	EnablePhoneVerification              bool     `json:"enable_phone_verification"`
 	EnableQRLogin                        bool     `json:"enable_qr_login"`
 	APPCurrentVersionCode                int      `json:"app_current_version_code"`

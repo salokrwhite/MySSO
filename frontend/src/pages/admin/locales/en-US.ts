@@ -755,6 +755,13 @@ const enUS: Record<string, string> = {
   "国际化设置已保存": "Internationalization settings saved",
   "国家/地区资料": "Country/Region Information",
   "允许读取账号注册的国家/地区。": "Allows reading the country/region where the account was registered.",
+  "开启密码登录": "Enable Password Login",
+  "关闭后，登录页不再显示密码登录入口，同时服务端会拒绝密码登录请求。": "When disabled, password login is hidden on the login page and rejected by the server.",
+  "开启邮箱验证码登录": "Enable Email OTP Login",
+  "关闭后，登录页不再显示邮箱验证码登录入口，同时服务端会拒绝邮箱验证码登录请求。": "When disabled, email OTP login is hidden on the login page and rejected by the server.",
+  "开启通行密钥登录": "Enable Passkey Login",
+  "关闭后，登录页不再显示通行密钥登录入口，同时服务端会拒绝通行密钥登录请求。": "When disabled, passkey login is hidden on the login page and rejected by the server.",
+  "至少需要保留一种登录方式开启": "At least one login method must remain enabled",
 };
 
 export default enUS;

@@ -43,6 +43,9 @@ func (s *SettingsService) GetFirstPartyClientCredentials() (string, string, stri
 func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 	values, err := s.deps.Store.GetSettings(
 		"allow_user_registration",
+		"enable_password_login",
+		"enable_email_otp_login",
+		"enable_passkey_login",
 		"enable_phone_verification",
 		"enable_qr_login",
 		"app_current_version_code",
@@ -251,6 +254,9 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 
 	return SystemSettings{
 		AllowUserRegistration:                authutil.FallbackBoolSetting(values["allow_user_registration"], appdefaults.DefaultAllowUserRegistration),
+		EnablePasswordLogin:                  authutil.FallbackBoolSetting(values["enable_password_login"], true),
+		EnableEmailOTPLogin:                  authutil.FallbackBoolSetting(values["enable_email_otp_login"], true),
+		EnablePasskeyLogin:                   authutil.FallbackBoolSetting(values["enable_passkey_login"], true),
 		EnablePhoneVerification:              authutil.FallbackBoolSetting(values["enable_phone_verification"], true),
 		EnableQRLogin:                        authutil.FallbackBoolSetting(values["enable_qr_login"], false),
 		APPCurrentVersionCode:                parseIntSetting(values["app_current_version_code"], 1),
@@ -383,6 +389,9 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 }
 
 func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
+	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
+		return fmt.Errorf("at least one login method must remain enabled")
+	}
 	currentSettings, err := s.GetSystemSettings()
 	if err != nil {
 		return err
@@ -619,6 +628,9 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 
 	if err := s.deps.Store.UpsertSettings(map[string]string{
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
+		"enable_password_login":                         strconv.FormatBool(input.EnablePasswordLogin),
+		"enable_email_otp_login":                        strconv.FormatBool(input.EnableEmailOTPLogin),
+		"enable_passkey_login":                          strconv.FormatBool(input.EnablePasskeyLogin),
 		"enable_phone_verification":                     strconv.FormatBool(input.EnablePhoneVerification),
 		"enable_qr_login":                               strconv.FormatBool(input.EnableQRLogin),
 		"app_current_version_code":                      strconv.Itoa(input.APPCurrentVersionCode),

@@ -98,6 +98,10 @@ func (s *Server) handleLogin(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
+	if !s.services.Settings.IsPasswordLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "password login is disabled"})
+		return
+	}
 	deviceID := s.ensureDeviceIDCookie(c)
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -164,6 +168,10 @@ func (s *Server) handlePreparePasskeyLogin(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
+		return
+	}
 	result, err := s.services.Passkey.PrepareLogin()
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -174,6 +182,10 @@ func (s *Server) handlePreparePasskeyLogin(c *gin.Context) {
 
 func (s *Server) handleCompletePasskeyLogin(c *gin.Context) {
 	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
 		return
 	}
 	deviceID := s.ensureDeviceIDCookie(c)
@@ -195,6 +207,10 @@ func (s *Server) handleCompletePasskeyLogin(c *gin.Context) {
 
 func (s *Server) handleOTPLogin(c *gin.Context) {
 	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsEmailOTPLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "email otp login is disabled"})
 		return
 	}
 	deviceID := s.ensureDeviceIDCookie(c)

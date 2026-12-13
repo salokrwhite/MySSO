@@ -36,6 +36,9 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	autoApproveHosts := append([]string{}, s.cfg.OIDC.AutoApproveHosts...)
 	verificationCodeCooldownSeconds := appdefaults.DefaultVerificationCodeCooldownSeconds
 	captchaEnabled := appdefaults.DefaultCaptchaEnabled
+	passwordLoginEnabled := true
+	emailOTPLoginEnabled := true
+	passkeyLoginEnabled := true
 	qrLoginEnabled := false
 	appCurrentVersionCode := 1
 	appCurrentVersionName := ""
@@ -66,6 +69,9 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			firstPartyScope = strings.TrimSpace(settings.OIDCFirstPartyScope)
 			verificationCodeCooldownSeconds = settings.SMTPVerificationCodeCooldownSecond
 			captchaEnabled = settings.CaptchaEnabled
+			passwordLoginEnabled = settings.EnablePasswordLogin
+			emailOTPLoginEnabled = settings.EnableEmailOTPLogin
+			passkeyLoginEnabled = settings.EnablePasskeyLogin
 			qrLoginEnabled = settings.EnableQRLogin
 			appCurrentVersionCode = settings.APPCurrentVersionCode
 			appCurrentVersionName = strings.TrimSpace(settings.APPCurrentVersionName)
@@ -96,6 +102,9 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			"site_browser_title":                      siteBrowserTitle,
 			"site_browser_title_en":                   siteBrowserTitleEN,
 			"allow_user_registration":                 s.services == nil || s.services.Settings.IsUserRegistrationAllowed(),
+			"enable_password_login":                   passwordLoginEnabled,
+			"enable_email_otp_login":                  emailOTPLoginEnabled,
+			"enable_passkey_login":                    passkeyLoginEnabled,
 			"enable_phone_verification":               s.services == nil || s.services.Settings.IsPhoneVerificationEnabled(),
 			"enable_qr_login":                         qrLoginEnabled,
 			"app_current_version_code":                appCurrentVersionCode,

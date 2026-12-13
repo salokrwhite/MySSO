@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { withUpdatedSearch } from "../../utils/urlState";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
+import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
@@ -207,7 +208,11 @@ export function LoginMFAPage() {
       <Card className="auth-card">
         <Space direction="vertical" size={20} style={{ width: "100%" }}>
           <div className="auth-brand">
-            {siteLogoUrl ? <img src={siteLogoUrl} alt={siteName} className="auth-brand-logo" /> : null}
+            {siteLogoUrl ? (
+              <img src={siteLogoUrl} alt={siteName} className="auth-brand-logo" />
+            ) : (
+              <DefaultSiteLogoIcon className="auth-brand-logo auth-brand-logo--default" />
+            )}
             <Typography.Title level={2} style={{ margin: 0 }}>
               {siteName}
             </Typography.Title>
