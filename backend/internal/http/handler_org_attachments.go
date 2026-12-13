@@ -1,0 +1,290 @@
+package http
+
+import (
+	"archive/zip"
+	"bytes"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	_ "golang.org/x/image/webp"
+
+	"mysso/backend/internal/domain"
+)
+
+const (
+	maxOrgAttachmentBytes    = 10 << 20 // 10 MB per file
+	maxOrgAttachmentOverhead = 256 << 10
+	maxOrgAttachmentsCount   = 3
+	maxZipUncompressedBytes  = 100 << 20 // 100 MB anti-zip-bomb limit
+	maxZipEntries            = 200
+	orgAttachmentDir         = "data/org_app_attachments"
+)
+
+var safeOrgAttachmentIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{8,120}\.(pdf|png|jpg|webp|zip|rar|7z)$`)
+
+func sanitizeAttachmentDisplayName(raw string) string {
+	base := filepath.Base(strings.TrimSpace(raw))
+	base = strings.Map(func(r rune) rune {
+		if r < 32 || r == '"' || r == '\\' || r == '/' || r == '\x7f' {
+			return -1
+		}
+		return r
+	}, base)
+	if base == "" || base == "." || base == ".." {
+		return "attachment"
+	}
+	if len([]rune(base)) > 120 {
+		base = string([]rune(base)[:120])
+	}
+	return base
+}
+
+func detectSafeAttachmentType(data []byte) (ext string, mimeType string, err error) {
+	if len(data) < 8 {
+		return "", "", fmt.Errorf("attachment file is empty or corrupted")
+	}
+	if bytes.HasPrefix(data, []byte("%PDF-")) {
+		return "pdf", "application/pdf", nil
+	}
+	if bytes.HasPrefix(data, []byte{0x50, 0x4b, 0x03, 0x04}) ||
+		bytes.HasPrefix(data, []byte{0x50, 0x4b, 0x05, 0x06}) ||
+		bytes.HasPrefix(data, []byte{0x50, 0x4b, 0x07, 0x08}) {
+		zr, zErr := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if zErr != nil {
+			return "", "", fmt.Errorf("invalid zip archive")
+		}
+		if len(zr.File) > maxZipEntries {
+			return "", "", fmt.Errorf("zip archive contains too many files")
+		}
+		var totalUncompressed uint64
+		for _, f := range zr.File {
+			totalUncompressed += f.UncompressedSize64
+			if totalUncompressed > maxZipUncompressedBytes {
+				return "", "", fmt.Errorf("zip archive uncompressed size exceeds limit")
+			}
+		}
+		return "zip", "application/zip", nil
+	}
+	if bytes.HasPrefix(data, []byte{0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x00}) ||
+		bytes.HasPrefix(data, []byte{0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01, 0x00}) {
+		return "rar", "application/vnd.rar", nil
+	}
+	if bytes.HasPrefix(data, []byte{0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c}) {
+		return "7z", "application/x-7z-compressed", nil
+	}
+	detected := http.DetectContentType(data)
+	switch detected {
+	case "image/png":
+		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
+			return "", "", fmt.Errorf("invalid png image file")
+		}
+		return "png", "image/png", nil
+	case "image/jpeg":
+		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
+			return "", "", fmt.Errorf("invalid jpeg image file")
+		}
+		return "jpg", "image/jpeg", nil
+	case "image/webp":
+		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
+			return "", "", fmt.Errorf("invalid webp image file")
+		}
+		return "webp", "image/webp", nil
+	default:
+		return "", "", fmt.Errorf("unsupported attachment format; only PDF, PNG, JPG, WEBP, ZIP, RAR, and 7Z are allowed")
+	}
+}
+
+func orgAttachmentOwnerPrefix(userID string) string {
+	clean := strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.TrimSpace(userID))
+	if clean == "" {
+		clean = "user"
+	}
+	return clean + "__"
+}
+
+func (s *Server) handleUploadOrgApplicationAttachment(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	if user.AccountType == domain.AccountTypeManaged {
+		c.JSON(http.StatusForbidden, gin.H{"error": "managed accounts cannot self-create organizations"})
+		return
+	}
+	if s.services.Org.CanUserCreateOrganization(user) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "organization creation permission already granted"})
+		return
+	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxOrgAttachmentBytes+maxOrgAttachmentOverhead)
+	if err := c.Request.ParseMultipartForm(maxOrgAttachmentBytes); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "request body too large") {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "attachment exceeds 10MB limit"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to parse upload form"})
+		return
+	}
+	if c.Request.MultipartForm != nil {
+		defer func() { _ = c.Request.MultipartForm.RemoveAll() }()
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "attachment file is required"})
+		return
+	}
+	if fileHeader.Size > maxOrgAttachmentBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "attachment exceeds 10MB limit"})
+		return
+	}
+
+	src, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read uploaded file"})
+		return
+	}
+	defer src.Close()
+
+	data, err := io.ReadAll(io.LimitReader(src, maxOrgAttachmentBytes+1))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "failed to read uploaded file"})
+		return
+	}
+	if int64(len(data)) > maxOrgAttachmentBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "attachment exceeds 10MB limit"})
+		return
+	}
+
+	ext, mimeType, err := detectSafeAttachmentType(data)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if err := os.MkdirAll(orgAttachmentDir, 0o700); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare attachment storage"})
+		return
+	}
+	attachmentID := fmt.Sprintf("%s%s.%s", orgAttachmentOwnerPrefix(user.ID), strings.ReplaceAll(uuid.NewString(), "-", ""), ext)
+	targetPath := filepath.Join(orgAttachmentDir, attachmentID)
+	if err := os.WriteFile(targetPath, data, 0o600); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save attachment"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"attachment": domain.OrgCreationAttachment{
+			ID:       attachmentID,
+			Name:     sanitizeAttachmentDisplayName(fileHeader.Filename),
+			Size:     int64(len(data)),
+			MimeType: mimeType,
+		},
+	})
+}
+
+func validateUserOrgAttachments(userID string, raw []domain.OrgCreationAttachment) ([]domain.OrgCreationAttachment, error) {
+	if len(raw) > maxOrgAttachmentsCount {
+		return nil, fmt.Errorf("at most 3 attachments are allowed")
+	}
+	ownerPrefix := orgAttachmentOwnerPrefix(userID)
+	seen := map[string]struct{}{}
+	out := make([]domain.OrgCreationAttachment, 0, len(raw))
+	for _, item := range raw {
+		id := strings.TrimSpace(item.ID)
+		if !safeOrgAttachmentIDPattern.MatchString(id) || !strings.HasPrefix(id, ownerPrefix) {
+			return nil, fmt.Errorf("invalid attachment reference")
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(orgAttachmentDir, id))
+		if err != nil || info.IsDir() || info.Size() > maxOrgAttachmentBytes {
+			return nil, fmt.Errorf("attachment file not found")
+		}
+		seen[id] = struct{}{}
+		mimeType := mime.TypeByExtension(filepath.Ext(id))
+		if mimeType == "" {
+			mimeType = "application/octet-stream"
+		}
+		out = append(out, domain.OrgCreationAttachment{
+			ID:       id,
+			Name:     sanitizeAttachmentDisplayName(item.Name),
+			Size:     info.Size(),
+			MimeType: mimeType,
+		})
+	}
+	return out, nil
+}
+
+func (s *Server) handleDownloadOrgApplicationAttachment(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	attachmentID := strings.TrimSpace(c.Param("id"))
+	if !safeOrgAttachmentIDPattern.MatchString(attachmentID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid attachment reference"})
+		return
+	}
+
+	isOwner := strings.HasPrefix(attachmentID, orgAttachmentOwnerPrefix(user.ID))
+	isReviewer := user.Role == domain.RoleAdmin
+	if !isOwner && !isReviewer {
+		_, platformPerms := s.services.RBAC.ResolvePlatformRolesAndPermissions(user)
+		for _, p := range platformPerms {
+			if p == domain.PermPlatformWildcard || p == domain.PermPlatformOrgsRead || p == domain.PermPlatformOrgsWrite {
+				isReviewer = true
+				break
+			}
+		}
+	}
+	if !isOwner && !isReviewer {
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+
+	filePath := filepath.Join(orgAttachmentDir, attachmentID)
+	if _, err := os.Stat(filePath); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "attachment file not found"})
+		return
+	}
+
+	downloadName := sanitizeAttachmentDisplayName(c.Query("name"))
+	if downloadName == "attachment" {
+		downloadName = attachmentID
+	}
+	contentType := mime.TypeByExtension(filepath.Ext(attachmentID))
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Header("Content-Security-Policy", "default-src 'none'; sandbox")
+	c.Header("Content-Type", contentType)
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", downloadName))
+	c.File(filePath)
+}
+
+func removeOrgAttachments(attachments []domain.OrgCreationAttachment) int {
+	removed := 0
+	for _, item := range attachments {
+		id := strings.TrimSpace(item.ID)
+		if !safeOrgAttachmentIDPattern.MatchString(id) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(orgAttachmentDir, id)); err == nil {
+			removed++
+		}
+	}
+	return removed
+}

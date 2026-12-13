@@ -147,7 +147,7 @@ export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?
       headers.set(key, value);
     }
   });
-  if (init?.body && !headers.has("Content-Type")) {
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 

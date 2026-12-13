@@ -71,6 +71,24 @@ func (s *MemoryStore) ListUsers() []domain.User {
 	return users
 }
 
+func (s *MemoryStore) ListOrgCreationApplications(statusFilter string) ([]domain.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	normalized := strings.ToLower(strings.TrimSpace(statusFilter))
+	items := make([]domain.User, 0)
+	for _, user := range s.users {
+		if user.OrgCreationApplication == nil {
+			continue
+		}
+		if normalized != "" && normalized != "all" && strings.ToLower(user.OrgCreationApplication.Status) != normalized {
+			continue
+		}
+		items = append(items, user)
+	}
+	return items, nil
+}
+
 func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -43,10 +43,34 @@ export type OrgInvitationItem = {
   created_at: string;
 };
 
+export type OrgCreationAttachment = {
+  id: string;
+  name: string;
+  size: number;
+  mime_type: string;
+};
+
+export type OrgCreationApplication = {
+  status: "pending" | "approved" | "rejected";
+  org_name: string;
+  entity_type: string;
+  contact_name: string;
+  contact_info: string;
+  purpose: string;
+  material_note: string;
+  attachments?: OrgCreationAttachment[];
+  submitted_at: string;
+  reviewed_at?: string;
+  reviewer_id?: string;
+  review_comment?: string;
+};
+
 export type StoredIdentityContext = {
   userId: string;
   accountType: AccountType;
   homeOrgId: string;
+  canCreateOrg: boolean;
+  orgCreationApplication: OrgCreationApplication | null;
   activeOrgId: string;
   platformPermissions: string[];
   organizations: UserOrgSummary[];
@@ -118,7 +142,11 @@ export type MeIdentityResponse = {
     role: "admin" | "developer" | "user";
     account_type?: AccountType;
     home_org_id?: string;
+    can_create_org?: boolean;
+    org_creation_application?: OrgCreationApplication | null;
   };
+  can_create_org?: boolean;
+  org_creation_application?: OrgCreationApplication | null;
   active_org_id?: string;
   platform_permissions?: string[];
   organizations?: UserOrgSummary[];
@@ -132,6 +160,9 @@ export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityConte
     userId: res.user?.id || "",
     accountType: res.user?.account_type || "personal",
     homeOrgId: res.user?.home_org_id || "",
+    canCreateOrg: Boolean(res.can_create_org ?? res.user?.can_create_org),
+    orgCreationApplication:
+      res.org_creation_application ?? res.user?.org_creation_application ?? null,
     activeOrgId: res.active_org_id || "",
     platformPermissions: res.platform_permissions || [],
     organizations: res.organizations || [],

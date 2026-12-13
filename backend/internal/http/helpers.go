@@ -74,6 +74,8 @@ func buildUserResponse(
 		"role":                          user.Role,
 		"account_type":                  accountType,
 		"home_org_id":                   user.HomeOrgID,
+		"can_create_org":                user.CanCreateOrg,
+		"org_creation_application":      user.OrgCreationApplication,
 		"status":                        user.Status,
 		"mfa_enabled":                   mfaEnabled,
 		"mfa_method":                    mfaMethod,

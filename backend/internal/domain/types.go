@@ -18,19 +18,43 @@ const (
 	UserPending UserStatus = "pending"
 )
 
+type OrgCreationAttachment struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	MimeType string `json:"mime_type"`
+}
+
+type OrgCreationApplication struct {
+	Status        string                  `json:"status"`
+	OrgName       string                  `json:"org_name"`
+	EntityType    string                  `json:"entity_type"`
+	ContactName   string                  `json:"contact_name"`
+	ContactInfo   string                  `json:"contact_info"`
+	Purpose       string                  `json:"purpose"`
+	MaterialNote  string                  `json:"material_note"`
+	Attachments   []OrgCreationAttachment `json:"attachments,omitempty"`
+	SubmittedAt   time.Time               `json:"submitted_at"`
+	ReviewedAt    *time.Time              `json:"reviewed_at,omitempty"`
+	ReviewerID    string                  `json:"reviewer_id,omitempty"`
+	ReviewComment string                  `json:"review_comment,omitempty"`
+}
+
 type User struct {
-	ID                  string     `json:"id"`
-	Country             string     `json:"country,omitempty"`
-	Gender              string     `json:"gender,omitempty"`
-	PreferredLocale     string     `json:"preferred_locale,omitempty"`
-	Email               string     `json:"email"`
-	Phone               string     `json:"phone"`
-	DisplayName         string     `json:"display_name"`
-	Password            string      `json:"-"`
-	Role                Role        `json:"role"`
-	AccountType         AccountType `json:"account_type"`
-	HomeOrgID           string      `json:"home_org_id,omitempty"`
-	Status              UserStatus  `json:"status"`
+	ID                     string                  `json:"id"`
+	Country                string                  `json:"country,omitempty"`
+	Gender                 string                  `json:"gender,omitempty"`
+	PreferredLocale        string                  `json:"preferred_locale,omitempty"`
+	Email                  string                  `json:"email"`
+	Phone                  string                  `json:"phone"`
+	DisplayName            string                  `json:"display_name"`
+	Password               string                  `json:"-"`
+	Role                   Role                    `json:"role"`
+	AccountType            AccountType             `json:"account_type"`
+	HomeOrgID              string                  `json:"home_org_id,omitempty"`
+	CanCreateOrg           bool                    `json:"can_create_org"`
+	OrgCreationApplication *OrgCreationApplication `json:"org_creation_application,omitempty"`
+	Status                 UserStatus              `json:"status"`
 	FreezeReason        string     `json:"freeze_reason,omitempty"`
 	MFAEnabled          bool       `json:"mfa_enabled"`
 	MFAMethod           string     `json:"mfa_method,omitempty"`

@@ -38,6 +38,7 @@ type UserStore interface {
 	GetUser(id string) (domain.User, error)
 	ListUsers() []domain.User
 	ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error)
+	ListOrgCreationApplications(statusFilter string) ([]domain.User, error)
 	CountUsers(statusFilter string) (int, error)
 	UpdateUser(user domain.User) error
 	UpdateUserAndInvalidateAuth(user domain.User) error

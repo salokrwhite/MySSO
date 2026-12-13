@@ -1,5 +1,6 @@
-import { Button, Drawer, Form, Input, Select, Space } from "antd";
+import { Button, Drawer, Form, Input, Select, Space, Switch } from "antd";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { fetchPublicSettings } from "../../../../publicSettings";
 import { getAllowedCountries } from "../../../../utils/countries";
 import { useAdminI18n } from "../../i18n";
@@ -25,6 +26,7 @@ function toInitialValues(user?: User): UpdateUserInput {
     status: user?.status || "active",
     country: user?.country || "CN",
     gender: user?.gender || undefined,
+    can_create_org: Boolean(user?.can_create_org),
   };
 }
 
@@ -38,6 +40,7 @@ export function EditUserModal({
 }: EditUserModalProps) {
   const [form] = Form.useForm<UpdateUserInput>();
   const { t, locale } = useAdminI18n();
+  const { t: globalT } = useTranslation();
   const [allowedCountries, setAllowedCountries] = useState<string[] | undefined>(undefined);
   const countryOptions = getAllowedCountries(locale, allowedCountries, user?.country ? [user.country] : undefined);
   const status = Form.useWatch("status", form);
@@ -78,6 +81,8 @@ export function EditUserModal({
         password: values.password?.trim() || undefined,
         country: values.country,
         gender: values.gender || undefined,
+        can_create_org:
+          user.account_type === "managed" ? false : Boolean(values.can_create_org),
       });
       onCancel();
     });
@@ -186,6 +191,16 @@ export function EditUserModal({
               showCount
               placeholder={t("admin.optionalItWillBeShown")}
             />
+          </Form.Item>
+        ) : null}
+        {user?.account_type !== "managed" ? (
+          <Form.Item
+            name="can_create_org"
+            label={globalT("orgApplication.canCreateOrgLabel")}
+            valuePropName="checked"
+            extra={globalT("orgApplication.canCreateOrgHint")}
+          >
+            <Switch />
           </Form.Item>
         ) : null}
       </Form>

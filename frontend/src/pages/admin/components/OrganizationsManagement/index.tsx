@@ -1,5 +1,6 @@
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
+  Badge,
   Button,
   Card,
   Form,
@@ -9,22 +10,30 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Typography,
   message,
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../../../../api/client";
+import { useAdminI18n } from "../../i18n";
 import {
   formatOrgStatusLabel,
   formatOrgTypeLabel,
 } from "../../../../utils/roleDisplay";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
 import type { OrganizationItem } from "../../../org/orgApi";
+import { OrgCreationApplicationsTab } from "./OrgCreationApplicationsTab";
 
 export function OrganizationsManagement() {
   const { t } = useTranslation();
+  const { t: adminT } = useAdminI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab =
+    searchParams.get("tab") === "applications" ? "applications" : "orgs";
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrganizationItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -36,6 +45,7 @@ export function OrganizationsManagement() {
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingAppCount, setPendingAppCount] = useState(0);
   const [form] = Form.useForm();
 
   const load = useCallback(async () => {
@@ -119,7 +129,7 @@ export function OrganizationsManagement() {
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 16,
+          marginBottom: 12,
           flexWrap: "wrap",
           gap: 12,
         }}
@@ -127,26 +137,55 @@ export function OrganizationsManagement() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("adminNav.organizations")}
         </Typography.Title>
-        <Space>
-          <Input.Search
-            allowClear
-            style={{ width: 220 }}
-            onSearch={(val) => {
-              setPage(1);
-              setKeyword(val);
-            }}
-          />
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => setModalOpen(true)}
-          >
-            {t("orgSection.createOrg")}
-          </Button>
-        </Space>
       </div>
 
-      <Table
+      <Tabs
+        activeKey={activeTab}
+        onChange={(nextKey) => {
+          const next = new URLSearchParams(searchParams);
+          next.set("tab", nextKey);
+          setSearchParams(next, { replace: true });
+        }}
+        items={[
+          {
+            key: "orgs",
+            label: t("adminNav.organizations"),
+            children: (
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginBottom: 16,
+                  }}
+                >
+                  <Space>
+                    <Input.Search
+                      allowClear
+                      style={{ width: 220 }}
+                      onSearch={(val) => {
+                        setPage(1);
+                        setKeyword(val);
+                      }}
+                    />
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={loading}
+                      onClick={() => void load()}
+                    >
+                      {adminT("admin.refresh")}
+                    </Button>
+                    <Button
+                      type="primary"
+                      icon={<PlusOutlined />}
+                      onClick={() => setModalOpen(true)}
+                    >
+                      {t("orgSection.createOrg")}
+                    </Button>
+                  </Space>
+                </div>
+
+                <Table
         rowKey="id"
         loading={loading}
         dataSource={items}
@@ -219,6 +258,25 @@ export function OrganizationsManagement() {
                   <Button danger>{t("orgWorkspace.delete")}</Button>
                 </Popconfirm>
               </Space>
+            ),
+          },
+        ]}
+      />
+              </>
+            ),
+          },
+          {
+            key: "applications",
+            label: (
+              <Space size={6}>
+                <span>{t("orgApplication.adminTabTitle")}</span>
+                {pendingAppCount > 0 ? <Badge count={pendingAppCount} /> : null}
+              </Space>
+            ),
+            children: (
+              <OrgCreationApplicationsTab
+                onPendingCountChange={setPendingAppCount}
+              />
             ),
           },
         ]}

@@ -177,6 +177,10 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		passwordUpdated = true
 	}
 
+	if input.CanCreateOrg != nil && user.AccountType != domain.AccountTypeManaged {
+		user.CanCreateOrg = *input.CanCreateOrg
+	}
+
 	requiresAuthInvalidation := passwordUpdated || (before.Status == domain.UserActive && user.Status != domain.UserActive)
 	if requiresAuthInvalidation {
 		user.AuthVersion++
@@ -196,8 +200,9 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 			"status":        [2]domain.UserStatus{before.Status, user.Status},
 			"freeze_reason": [2]string{before.FreezeReason, user.FreezeReason},
 			"country":       [2]string{before.Country, user.Country},
-			"gender":        [2]string{before.Gender, user.Gender},
-			"password":      passwordUpdated,
+			"gender":         [2]string{before.Gender, user.Gender},
+			"can_create_org": [2]bool{before.CanCreateOrg, user.CanCreateOrg},
+			"password":       passwordUpdated,
 		},
 	})
 	return user, nil

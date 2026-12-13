@@ -160,6 +160,7 @@ func (s *Server) handleUpdateUser(c *gin.Context) {
 		FreezeReason: req.FreezeReason,
 		Country:      req.Country,
 		Gender:       req.Gender,
+		CanCreateOrg: req.CanCreateOrg,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

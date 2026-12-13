@@ -137,6 +137,8 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 	cols := []colDef{
 		{"users", "account_type", "ALTER TABLE users ADD COLUMN account_type VARCHAR(32) NOT NULL DEFAULT 'personal' AFTER role"},
 		{"users", "home_org_id", "ALTER TABLE users ADD COLUMN home_org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER account_type"},
+		{"users", "can_create_org", "ALTER TABLE users ADD COLUMN can_create_org TINYINT(1) NOT NULL DEFAULT 0 AFTER home_org_id"},
+		{"users", "org_creation_application_json", "ALTER TABLE users ADD COLUMN org_creation_application_json TEXT NULL AFTER can_create_org"},
 		{"client_apps", "org_id", "ALTER TABLE client_apps ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
 		{"developer_groups", "org_id", "ALTER TABLE developer_groups ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
 		{"developer_access_logs", "org_id", "ALTER TABLE developer_access_logs ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},

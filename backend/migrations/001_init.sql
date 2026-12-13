@@ -380,6 +380,8 @@ CREATE TABLE `users` (
   `role` varchar(32) NOT NULL,
   `account_type` varchar(32) NOT NULL DEFAULT 'personal',
   `home_org_id` varchar(64) NOT NULL DEFAULT '',
+  `can_create_org` tinyint(1) NOT NULL DEFAULT '0',
+  `org_creation_application_json` text,
   `status` varchar(32) NOT NULL,
   `freeze_reason` varchar(500) NOT NULL DEFAULT '',
   `mfa_enabled` tinyint(1) NOT NULL DEFAULT '0',

@@ -462,6 +462,7 @@ type updateAdminUserRequest struct {
 	FreezeReason string  `json:"freeze_reason"`
 	Country      string  `json:"country"`
 	Gender       *string `json:"gender"`
+	CanCreateOrg *bool   `json:"can_create_org"`
 }
 
 type batchUsersRequest struct {

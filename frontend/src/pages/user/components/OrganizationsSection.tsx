@@ -6,6 +6,7 @@ import {
   RightOutlined,
 } from "@ant-design/icons";
 import {
+  Alert,
   Avatar,
   Button,
   Card,
@@ -25,9 +26,14 @@ import { api } from "../../../api/client";
 import { formatBuiltinRoleLabel } from "../../../utils/roleDisplay";
 import { formatOrgApiError } from "../../../utils/orgErrorMessage";
 import {
+  OrgCreationApplicationPanel,
+  type OrgCreationApplicationFormValues,
+} from "./OrgCreationApplicationPanel";
+import {
   fetchAndSyncIdentityContext,
   readIdentityContext,
   switchActiveIdentity,
+  type OrgCreationAttachment,
   type StoredIdentityContext,
 } from "../../../identitySession";
 
@@ -41,12 +47,16 @@ export function OrganizationsSection() {
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [attachments, setAttachments] = useState<OrgCreationAttachment[]>([]);
   const [actingToken, setActingToken] = useState("");
   const [form] = Form.useForm<{
     name: string;
     slug?: string;
     description?: string;
   }>();
+  const [applyForm] = Form.useForm<OrgCreationApplicationFormValues>();
 
   async function reload() {
     setLoading(true);
@@ -137,8 +147,52 @@ export function OrganizationsSection() {
     }
   }
 
+  async function handleSubmitApplication(
+    values: OrgCreationApplicationFormValues,
+  ) {
+    setApplying(true);
+    try {
+      await api("/me/org-creation-application", {
+        method: "POST",
+        body: JSON.stringify({
+          ...values,
+          attachments,
+        }),
+      });
+      messageApi.success(t("orgApplication.submitSuccess"));
+      setApplyOpen(false);
+      applyForm.resetFields();
+      setAttachments([]);
+      const next = await fetchAndSyncIdentityContext();
+      setCtx(next);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("orgApplication.submitFailed")),
+      );
+    } finally {
+      setApplying(false);
+    }
+  }
+
   const orgs = ctx?.organizations || [];
   const pendingInvitations = ctx?.pendingInvitations || [];
+  const canCreateOrg = Boolean(ctx?.canCreateOrg);
+  const application = ctx?.orgCreationApplication || null;
+
+  function openInlineApplication() {
+    if (application) {
+      applyForm.setFieldsValue({
+        org_name: application.org_name,
+        entity_type: application.entity_type || "company",
+        contact_name: application.contact_name,
+        contact_info: application.contact_info,
+        purpose: application.purpose,
+        material_note: application.material_note,
+      });
+      setAttachments(application.attachments || []);
+    }
+    setApplyOpen(true);
+  }
 
   return (
     <div className="account-panel">
@@ -162,7 +216,7 @@ export function OrganizationsSection() {
               {t("orgSection.subtitle")}
             </Typography.Text>
           </div>
-          {ctx?.accountType !== "managed" ? (
+          {ctx?.accountType !== "managed" && canCreateOrg ? (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -232,6 +286,59 @@ export function OrganizationsSection() {
         {orgs.length === 0 && !loading ? (
           <Card style={{ borderRadius: 14 }}>
             <Empty description={t("orgSection.empty")} />
+            {!canCreateOrg && ctx?.accountType !== "managed" ? (
+              <div
+                style={{
+                  marginTop: 20,
+                  paddingTop: 20,
+                  borderTop: "1px solid #f0f0f0",
+                  textAlign: "center",
+                }}
+              >
+                {application?.status === "pending" ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ textAlign: "left" }}
+                    message={t("orgApplication.pendingTitle")}
+                    description={t("orgApplication.pendingDesc", {
+                      orgName: application.org_name,
+                    })}
+                  />
+                ) : (
+                  <>
+                    {application?.status === "rejected" ? (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        style={{ textAlign: "left", marginBottom: 16 }}
+                        message={t("orgApplication.rejectedTitle")}
+                        description={t("orgApplication.rejectedDesc", {
+                          reason: application.review_comment || "-",
+                        })}
+                      />
+                    ) : (
+                      <>
+                        <Typography.Title level={5} style={{ marginBottom: 6 }}>
+                          {t("orgApplication.noPermissionTitle")}
+                        </Typography.Title>
+                        <Typography.Paragraph
+                          type="secondary"
+                          style={{ marginBottom: 16 }}
+                        >
+                          {t("orgApplication.noPermissionDesc")}
+                        </Typography.Paragraph>
+                      </>
+                    )}
+                    <Button type="primary" onClick={openInlineApplication}>
+                      {application?.status === "rejected"
+                        ? t("orgApplication.reapplyButton")
+                        : t("orgApplication.applyButton")}
+                    </Button>
+                  </>
+                )}
+              </div>
+            ) : null}
           </Card>
         ) : (
           <div
@@ -292,6 +399,61 @@ export function OrganizationsSection() {
             ))}
           </div>
         )}
+
+        {orgs.length > 0 && !canCreateOrg && ctx?.accountType !== "managed" ? (
+          <Card size="small" style={{ marginTop: 16, borderRadius: 14 }}>
+            {application?.status === "pending" ? (
+              <Alert
+                type="info"
+                showIcon
+                message={t("orgApplication.pendingTitle")}
+                description={t("orgApplication.pendingDesc", {
+                  orgName: application.org_name,
+                })}
+              />
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div>
+                  <Typography.Text strong style={{ display: "block" }}>
+                    {application?.status === "rejected"
+                      ? t("orgApplication.rejectedTitle")
+                      : t("orgApplication.noPermissionTitle")}
+                  </Typography.Text>
+                  <Typography.Text type="secondary">
+                    {application?.status === "rejected"
+                      ? t("orgApplication.rejectedDesc", {
+                          reason: application.review_comment || "-",
+                        })
+                      : t("orgApplication.noPermissionDesc")}
+                  </Typography.Text>
+                </div>
+                <Button type="primary" onClick={openInlineApplication}>
+                  {application?.status === "rejected"
+                    ? t("orgApplication.reapplyButton")
+                    : t("orgApplication.applyButton")}
+                </Button>
+              </div>
+            )}
+          </Card>
+        ) : null}
+
+        <OrgCreationApplicationPanel
+          open={applyOpen && !canCreateOrg && ctx?.accountType !== "managed"}
+          submitting={applying}
+          form={applyForm}
+          attachments={attachments}
+          onAttachmentsChange={setAttachments}
+          onCancel={() => setApplyOpen(false)}
+          onSubmit={(values) => void handleSubmitApplication(values)}
+        />
       </div>
 
       <Modal

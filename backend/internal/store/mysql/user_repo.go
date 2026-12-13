@@ -2,12 +2,24 @@ package mysql
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
 )
+
+func marshalOrgCreationApp(app *domain.OrgCreationApplication) any {
+	if app == nil || strings.TrimSpace(app.Status) == "" {
+		return nil
+	}
+	raw, err := json.Marshal(app)
+	if err != nil {
+		return nil
+	}
+	return string(raw)
+}
 
 func (s *MySQLStore) CreateUser(user domain.User) error {
 	authVersion := user.AuthVersion
@@ -18,9 +30,9 @@ func (s *MySQLStore) CreateUser(user domain.User) error {
 		user.AccountType = domain.AccountTypePersonal
 	}
 	_, err := s.db.Exec(`
-		INSERT INTO users (id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, account_type, home_org_id, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
+		INSERT INTO users (id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, account_type, home_org_id, can_create_org, org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return fmt.Errorf("user already exists")
@@ -32,28 +44,28 @@ func (s *MySQLStore) CreateUser(user domain.User) error {
 
 func (s *MySQLStore) FindUserByEmail(email string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE email = ?
 	`, email))
 }
 
 func (s *MySQLStore) FindUserByPhone(phone string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE phone = ? AND phone <> ''
 	`, phone))
 }
 
 func (s *MySQLStore) GetUser(id string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE id = ?
 	`, id))
 }
 
 func (s *MySQLStore) ListUsers() []domain.User {
 	rows, err := s.db.Query(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -116,7 +128,7 @@ func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, status
 	offset := (page - 1) * pageSize
 	queryArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := s.db.Query(fmt.Sprintf(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users
 		WHERE %s
 		ORDER BY created_at DESC
@@ -172,9 +184,9 @@ func (s *MySQLStore) UpdateUser(user domain.User) error {
 	}
 	_, err := s.db.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
 	return err
 }
 
@@ -203,9 +215,9 @@ func (s *MySQLStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	}
 	if _, err := tx.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
 		return err
 	}
 
@@ -293,12 +305,6 @@ func (s *MySQLStore) DeleteUser(id string) error {
 	}
 
 	for _, appID := range appIDs {
-		if _, err := tx.Exec(`DELETE FROM client_redirect_uris WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM client_scopes WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(`DELETE FROM app_user_access_states WHERE app_id = ?`, appID); err != nil {
 			return err
 		}
@@ -355,9 +361,36 @@ func (s *MySQLStore) DeleteUser(id string) error {
 	return tx.Commit()
 }
 
+func (s *MySQLStore) ListOrgCreationApplications(statusFilter string) ([]domain.User, error) {
+	rows, err := s.db.Query(`
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		FROM users
+		WHERE org_creation_application_json IS NOT NULL AND org_creation_application_json <> ''
+		ORDER BY updated_at DESC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	normalized := strings.ToLower(strings.TrimSpace(statusFilter))
+	items := make([]domain.User, 0)
+	for rows.Next() {
+		user, scanErr := scanUserFromRows(rows)
+		if scanErr != nil || user.OrgCreationApplication == nil {
+			continue
+		}
+		if normalized != "" && normalized != "all" && strings.ToLower(user.OrgCreationApplication.Status) != normalized {
+			continue
+		}
+		items = append(items, user)
+	}
+	return items, nil
+}
+
 func (s *MySQLStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
 	rows, err := s.db.Query(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users
 		WHERE deletion_scheduled_at IS NOT NULL AND deletion_scheduled_at <= ?
 		ORDER BY deletion_scheduled_at ASC

@@ -53,6 +53,10 @@ func (s *Server) handleSelfCreateOrganization(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "managed accounts cannot self-create organizations"})
 		return
 	}
+	if !s.services.Org.CanUserCreateOrganization(user) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "organization creation permission required"})
+		return
+	}
 	var req struct {
 		Name        string `json:"name"`
 		Slug        string `json:"slug"`
@@ -91,4 +95,112 @@ func (s *Server) handleDeclineInvitation(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleSubmitOrgCreationApplication(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	var req struct {
+		OrgName      string                         `json:"org_name"`
+		EntityType   string                         `json:"entity_type"`
+		ContactName  string                         `json:"contact_name"`
+		ContactInfo  string                         `json:"contact_info"`
+		Purpose      string                         `json:"purpose"`
+		MaterialNote string                         `json:"material_note"`
+		Attachments  []domain.OrgCreationAttachment `json:"attachments"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	validatedAttachments, err := validateUserOrgAttachments(user.ID, req.Attachments)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	app, err := s.services.Org.SubmitOrgCreationApplication(
+		user,
+		req.OrgName,
+		req.EntityType,
+		req.ContactName,
+		req.ContactInfo,
+		req.Purpose,
+		req.MaterialNote,
+		validatedAttachments,
+	)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Audit.Record(user.ID, user.Role, "org.creation_application.submit", user.ID, map[string]any{
+		"org_name":         app.OrgName,
+		"entity_type":      app.EntityType,
+		"attachment_count": len(app.Attachments),
+	})
+	c.JSON(http.StatusOK, gin.H{"application": app})
+}
+
+func (s *Server) handleAdminListOrgCreationApplications(c *gin.Context) {
+	statusFilter := strings.TrimSpace(c.Query("status"))
+	users, err := s.services.Org.ListOrgCreationApplications(statusFilter)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	items := make([]gin.H, 0, len(users))
+	for _, u := range users {
+		if u.OrgCreationApplication == nil {
+			continue
+		}
+		items = append(items, gin.H{
+			"user_id":        u.ID,
+			"email":          u.Email,
+			"display_name":   u.DisplayName,
+			"can_create_org": u.CanCreateOrg,
+			"application":    u.OrgCreationApplication,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": len(items)})
+}
+
+func (s *Server) handleAdminReviewOrgCreationApplication(c *gin.Context) {
+	admin := c.MustGet("user").(domain.User)
+	targetUserID := strings.TrimSpace(c.Param("userId"))
+	var req struct {
+		Decision string `json:"decision"`
+		Comment  string `json:"comment"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updated, err := s.services.Org.ReviewOrgCreationApplication(admin.ID, targetUserID, req.Decision, req.Comment)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Audit.Record(admin.ID, admin.Role, "admin.org_creation_application.review", targetUserID, map[string]any{
+		"decision":       req.Decision,
+		"comment":        req.Comment,
+		"can_create_org": updated.CanCreateOrg,
+	})
+	c.JSON(http.StatusOK, gin.H{
+		"user_id":        updated.ID,
+		"can_create_org": updated.CanCreateOrg,
+		"application":    updated.OrgCreationApplication,
+	})
+}
+
+func (s *Server) handleAdminDeleteOrgCreationApplication(c *gin.Context) {
+	admin := c.MustGet("user").(domain.User)
+	targetUserID := strings.TrimSpace(c.Param("userId"))
+	attachments, err := s.services.Org.DeleteOrgCreationApplication(targetUserID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	removedFiles := removeOrgAttachments(attachments)
+	s.services.Audit.Record(admin.ID, admin.Role, "admin.org_creation_application.delete", targetUserID, map[string]any{
+		"removed_attachments": removedFiles,
+	})
+	c.JSON(http.StatusOK, gin.H{"deleted": true, "removed_attachments": removedFiles})
 }

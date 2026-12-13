@@ -11,6 +11,8 @@ export type User = {
   display_name?: string;
   freeze_reason?: string;
   role: string;
+  account_type?: "personal" | "managed";
+  can_create_org?: boolean;
   status: string;
   mfa_enabled: boolean;
   passkey_count?: number;
@@ -87,6 +89,8 @@ export type CreateUserInput = {
   display_name: string;
   password: string;
   role: string;
+  account_type?: "personal" | "managed";
+  can_create_org?: boolean;
   status: string;
   country: string;
   freeze_reason?: string;
@@ -102,6 +106,7 @@ export type UpdateUserInput = {
   country: string;
   gender?: string;
   freeze_reason?: string;
+  can_create_org?: boolean;
 };
 
 export type AppItem = {

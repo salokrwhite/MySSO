@@ -11,10 +11,11 @@ import (
 
 func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error) {
 	var item domain.User
+	var orgCreationAppJSON sql.NullString
 	var lastLoginAt sql.NullTime
 	var deletionRequestedAt sql.NullTime
 	var deletionScheduledAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.Phone, &item.DisplayName, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.Status, &item.FreezeReason, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.Phone, &item.DisplayName, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.CanCreateOrg, &orgCreationAppJSON, &item.Status, &item.FreezeReason, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.User{}, ErrNotFound
 		}
@@ -22,6 +23,12 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error)
 	}
 	if item.AccountType == "" {
 		item.AccountType = domain.AccountTypePersonal
+	}
+	if orgCreationAppJSON.Valid && strings.TrimSpace(orgCreationAppJSON.String) != "" {
+		var app domain.OrgCreationApplication
+		if err := json.Unmarshal([]byte(orgCreationAppJSON.String), &app); err == nil && strings.TrimSpace(app.Status) != "" {
+			item.OrgCreationApplication = &app
+		}
 	}
 	if lastLoginAt.Valid {
 		t := lastLoginAt.Time

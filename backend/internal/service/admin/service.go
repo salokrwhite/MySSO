@@ -41,6 +41,7 @@ type UpdateUserInput struct {
 	FreezeReason string
 	Country      string
 	Gender       *string
+	CanCreateOrg *bool
 }
 
 type AdminPasskeyLogs struct {

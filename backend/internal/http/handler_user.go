@@ -72,12 +72,14 @@ func (s *Server) handleMe(c *gin.Context) {
 		pendingInvitations = []domain.OrgInvitation{}
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"user":                 buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
-		"active_org_id":        activeOrgID,
-		"platform_permissions": platformPerms,
-		"organizations":        orgSummaries,
-		"identities":           identities,
-		"pending_invitations":  pendingInvitations,
+		"user":                     buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
+		"can_create_org":           s.services.Org.CanUserCreateOrganization(user),
+		"org_creation_application": user.OrgCreationApplication,
+		"active_org_id":            activeOrgID,
+		"platform_permissions":     platformPerms,
+		"organizations":            orgSummaries,
+		"identities":               identities,
+		"pending_invitations":      pendingInvitations,
 	})
 }
 
