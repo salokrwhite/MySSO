@@ -1,0 +1,461 @@
+package auth
+
+import (
+	"fmt"
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/authutil"
+	riskservice "mysso/backend/internal/service/risk"
+	"mysso/backend/internal/service/settings"
+	"strings"
+	"time"
+)
+
+func (s *AuthService) StartPasswordLogin(email, password, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.StartPasswordLoginWithMFACaptcha(email, password, ip, deviceID, nil, PasswordLoginRiskOptions{}, binding...)
+}
+
+func (s *AuthService) StartPasswordLoginWithMFACaptcha(email, password, ip, deviceID string, verifyMFACaptcha func() error, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.StartPasswordLoginWithRisk(email, password, ip, deviceID, verifyMFACaptcha, riskservice.ClientInfo{}, riskOptions, binding...)
+}
+
+func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	password = strings.TrimSpace(password)
+	attempt := authAttemptAuditContext{
+		Kind:       "password_login",
+		Identifier: email,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	user, err := s.deps.Store.FindUserByEmail(email)
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
+	}
+	attempt.User = &user
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid credentials")
+	}
+	if !security.VerifyPassword(password, user.Password) {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
+	}
+	s.resetAuthAttempt(attempt)
+	if authutil.EffectiveUserMFAEnabled(user) {
+		challenge, err := s.createMFALoginChallengeWithRisk(user, verifyMFACaptcha, clientRisk)
+		if err != nil {
+			return PasswordLoginResult{}, err
+		}
+		return PasswordLoginResult{
+			RequiresMFA:    true,
+			ChallengeToken: challenge.Token,
+			MFAMethod:      challenge.Method,
+			MaskedTarget:   maskMFATarget(challenge.Method, challenge.Target),
+			User:           user,
+		}, nil
+	}
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, "password", "urn:mysso:acr:password", clientRisk, postAuthRiskOptions{RiskCaptchaSatisfied: riskOptions.CaptchaSatisfied, RiskCaptchaAllowed: true}, binding...)
+}
+
+func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	challenge, user, err := s.loadMFALoginChallenge(challengeToken)
+	if err != nil {
+		return PasswordLoginResult{}, err
+	}
+	attempt := authAttemptAuditContext{
+		Kind:       "mfa_login",
+		Identifier: user.ID,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+		User:       &user,
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	switch challenge.Method {
+	case "email":
+		verification, err := s.deps.Store.GetEmailVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
+		if err != nil {
+			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+				return PasswordLoginResult{}, limitErr
+			}
+			return PasswordLoginResult{}, fmt.Errorf("invalid mfa code")
+		}
+		if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+			return PasswordLoginResult{}, err
+		}
+	case "sms":
+		verification, err := s.deps.Store.GetSMSVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
+		if err != nil {
+			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+				return PasswordLoginResult{}, limitErr
+			}
+			return PasswordLoginResult{}, fmt.Errorf("invalid mfa code")
+		}
+		if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+			return PasswordLoginResult{}, err
+		}
+	default:
+		return PasswordLoginResult{}, fmt.Errorf("unsupported mfa method")
+	}
+	if err := s.deps.Store.ConsumeMFALoginChallenge(challenge.Token, time.Now().UTC()); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	_ = s.deps.Store.DeleteMFALoginChallenge(challenge.Token)
+	s.resetAuthAttempt(attempt)
+	return s.continuePostAuthenticationWithRisk(user, ip, "password", "urn:mysso:acr:password+mfa", decodeRiskClient(challenge.RiskClientJSON), binding...)
+}
+
+func (s *AuthService) LoginWithOTP(email, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.LoginWithOTPWithRisk(email, otp, ip, deviceID, riskservice.ClientInfo{}, binding...)
+}
+
+func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	attempt := authAttemptAuditContext{
+		Kind:       "email_otp_login",
+		Identifier: email,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	user, err := s.deps.Store.FindUserByEmail(email)
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
+	attempt.User = &user
+	verification, err := s.deps.Store.GetEmailVerificationCode(email, "login", strings.TrimSpace(otp))
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
+	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid otp code")
+	}
+	s.resetAuthAttempt(attempt)
+	return s.continuePostAuthenticationWithRisk(user, ip, "email_otp", "urn:mysso:acr:email-otp", clientRisk, binding...)
+}
+
+func (s *AuthService) LoginWithPhoneOTP(phone, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID, riskservice.ClientInfo{}, binding...)
+}
+
+func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	if !s.settings.IsPhoneVerificationEnabled() {
+		return PasswordLoginResult{}, fmt.Errorf("phone verification is disabled")
+	}
+	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	phone = strings.TrimSpace(phone)
+	attempt := authAttemptAuditContext{
+		Kind:       "sms_otp_login",
+		Identifier: phone,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	user, err := s.deps.Store.FindUserByPhone(phone)
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
+	attempt.User = &user
+	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "login", strings.TrimSpace(otp))
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
+	if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid otp code")
+	}
+	s.resetAuthAttempt(attempt)
+	return s.continuePostAuthenticationWithRisk(user, ip, "sms_otp", "urn:mysso:acr:sms-otp", clientRisk, binding...)
+}
+
+func (s *AuthService) ConfirmDeletionLogin(challengeToken, ip string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	challenge, err := s.deps.Store.GetDeletionLoginChallenge(strings.TrimSpace(challengeToken))
+	if err != nil {
+		return PasswordLoginResult{}, fmt.Errorf("deletion login challenge expired or invalid")
+	}
+	user, err := s.deps.Store.GetUser(challenge.UserID)
+	if err != nil {
+		return PasswordLoginResult{}, fmt.Errorf("user not found")
+	}
+	if user.Status != domain.UserActive {
+		return PasswordLoginResult{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
+	}
+	if err := s.deps.Store.ConsumeDeletionLoginChallenge(challenge.Token, time.Now().UTC()); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	_ = s.deps.Store.DeleteDeletionLoginChallenge(challenge.Token)
+	if user.DeletionScheduledAt != nil {
+		user, err = cancelUserDeletion(s.deps, s.audit, user, "deletion_login_confirm")
+		if err != nil {
+			return PasswordLoginResult{}, err
+		}
+	}
+	return s.continuePostAuthenticationWithRisk(user, ip, deriveLoginMethodFromACR(challenge.ACR), challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), binding...)
+}
+
+func (s *AuthService) createDeletionLoginChallenge(user domain.User, acr string) (domain.DeletionLoginChallenge, error) {
+	return s.createDeletionLoginChallengeWithRisk(user, acr, riskservice.ClientInfo{})
+}
+
+func (s *AuthService) createDeletionLoginChallengeWithRisk(user domain.User, acr string, clientRisk riskservice.ClientInfo) (domain.DeletionLoginChallenge, error) {
+	if user.DeletionScheduledAt == nil {
+		return domain.DeletionLoginChallenge{}, fmt.Errorf("no deletion is pending")
+	}
+	challenge := domain.DeletionLoginChallenge{
+		Token:               uuid.NewString(),
+		UserID:              user.ID,
+		ACR:                 strings.TrimSpace(acr),
+		RiskClientJSON:      encodeRiskClient(clientRisk),
+		DeletionScheduledAt: *user.DeletionScheduledAt,
+		ExpiresAt:           time.Now().UTC().Add(10 * time.Minute),
+		CreatedAt:           time.Now().UTC(),
+	}
+	if err := s.deps.Store.SaveDeletionLoginChallenge(challenge); err != nil {
+		return domain.DeletionLoginChallenge{}, err
+	}
+	return challenge, nil
+}
+
+func (s *AuthService) ResendPasswordLoginMFAChallenge(challengeToken, ip, deviceID string) (int, string, string, error) {
+	challenge, user, err := s.loadMFALoginChallenge(challengeToken)
+	if err != nil {
+		return 0, "", "", err
+	}
+	attempt := authAttemptAuditContext{
+		Kind:       "mfa_resend",
+		Identifier: user.ID,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+		User:       &user,
+	}
+	cooldownSeconds, err := s.sendMFALoginCode(challenge.Method, challenge.Target)
+	if err != nil {
+		return cooldownSeconds, "", "", err
+	}
+	s.auditAuthAttempt(attempt, "sent", "resent")
+	return cooldownSeconds, challenge.Method, maskMFATarget(challenge.Method, challenge.Target), nil
+}
+
+func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceID string) (int, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	password = strings.TrimSpace(password)
+	if email == "" || password == "" {
+		return 0, "", fmt.Errorf("email and password are required")
+	}
+	attempt := authAttemptAuditContext{
+		Kind:       "password_login",
+		Identifier: email,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return 0, "", err
+	}
+	user, err := s.deps.Store.FindUserByEmail(email)
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
+			return 0, "", limitErr
+		}
+		return 0, "", fmt.Errorf("invalid credentials")
+	}
+	attempt.User = &user
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
+			return 0, "", limitErr
+		}
+		return 0, "", loginBlockedByUserStatus(user, "invalid credentials")
+	}
+	if !security.VerifyPassword(password, user.Password) {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
+			return 0, "", limitErr
+		}
+		return 0, "", fmt.Errorf("invalid credentials")
+	}
+	s.resetAuthAttempt(attempt)
+	if !authutil.EffectiveUserMFAEnabled(user) {
+		return 0, "", fmt.Errorf("mfa is not enabled")
+	}
+
+	switch authutil.EffectiveUserMFAMethod(user) {
+	case "email":
+		cooldownSeconds, err := s.SendEmailVerificationCode(user.Email, user.Country, "mfa_login")
+		return cooldownSeconds, "email", err
+	case "sms":
+		cooldownSeconds, err := s.SendSMSVerificationCode(user.Phone, "mfa_login")
+		return cooldownSeconds, "sms", err
+	default:
+		return 0, "", fmt.Errorf("current account uses a manual mfa code")
+	}
+}
+
+func (s *AuthService) createMFALoginChallenge(user domain.User) (domain.MFALoginChallenge, error) {
+	return s.createMFALoginChallengeWithCaptcha(user, nil)
+}
+
+func (s *AuthService) createMFALoginChallengeWithCaptcha(user domain.User, verifyMFACaptcha func() error) (domain.MFALoginChallenge, error) {
+	return s.createMFALoginChallengeWithRisk(user, verifyMFACaptcha, riskservice.ClientInfo{})
+}
+
+func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
+	method, target, err := resolveMFAMethodAndTarget(user)
+	if err != nil {
+		return domain.MFALoginChallenge{}, err
+	}
+	if verifyMFACaptcha != nil {
+		if err := verifyMFACaptcha(); err != nil {
+			return domain.MFALoginChallenge{}, err
+		}
+	}
+	if _, err := s.sendMFALoginCode(method, target); err != nil {
+		return domain.MFALoginChallenge{}, err
+	}
+	challenge := domain.MFALoginChallenge{
+		Token:          uuid.NewString(),
+		UserID:         user.ID,
+		Method:         method,
+		Target:         target,
+		RiskClientJSON: encodeRiskClient(clientRisk),
+		ExpiresAt:      time.Now().UTC().Add(10 * time.Minute),
+		CreatedAt:      time.Now().UTC(),
+	}
+	if err := s.deps.Store.SaveMFALoginChallenge(challenge); err != nil {
+		return domain.MFALoginChallenge{}, err
+	}
+	return challenge, nil
+}
+
+func (s *AuthService) loadMFALoginChallenge(challengeToken string) (domain.MFALoginChallenge, domain.User, error) {
+	challengeToken = strings.TrimSpace(challengeToken)
+	if challengeToken == "" {
+		return domain.MFALoginChallenge{}, domain.User{}, fmt.Errorf("mfa challenge token is required")
+	}
+	challenge, err := s.deps.Store.GetMFALoginChallenge(challengeToken)
+	if err != nil {
+		return domain.MFALoginChallenge{}, domain.User{}, fmt.Errorf("mfa challenge expired or invalid")
+	}
+	user, err := s.deps.Store.GetUser(challenge.UserID)
+	if err != nil {
+		return domain.MFALoginChallenge{}, domain.User{}, fmt.Errorf("user not found")
+	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		return domain.MFALoginChallenge{}, domain.User{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
+	}
+	return challenge, user, nil
+}
+
+func loginBlockedByUserStatus(user domain.User, fallback string) error {
+	if user.Status != domain.UserFrozen {
+		return fmt.Errorf("%s", fallback)
+	}
+	if reason := strings.TrimSpace(user.FreezeReason); reason != "" {
+		return fmt.Errorf("该账户已冻结，理由 %s", reason)
+	}
+	return fmt.Errorf("该账户已冻结")
+}
+
+func (s *AuthService) sendMFALoginCode(method, target string) (int, error) {
+	switch method {
+	case "email":
+		return s.SendEmailVerificationCode(target, "", "mfa_login")
+	case "sms":
+		return s.SendSMSVerificationCode(target, "mfa_login")
+	default:
+		return 0, fmt.Errorf("unsupported mfa method")
+	}
+}
+
+func resolveMFAMethodAndTarget(user domain.User) (string, string, error) {
+	switch authutil.EffectiveUserMFAMethod(user) {
+	case "email":
+		if strings.TrimSpace(user.Email) == "" {
+			return "", "", fmt.Errorf("email is not bound")
+		}
+		return "email", strings.TrimSpace(user.Email), nil
+	case "sms":
+		if strings.TrimSpace(user.Phone) == "" {
+			return "", "", fmt.Errorf("phone is not bound")
+		}
+		return "sms", strings.TrimSpace(user.Phone), nil
+	default:
+		if strings.TrimSpace(user.Email) != "" {
+			return "email", strings.TrimSpace(user.Email), nil
+		}
+		if strings.TrimSpace(user.Phone) != "" {
+			return "sms", strings.TrimSpace(user.Phone), nil
+		}
+		return "", "", fmt.Errorf("current account uses a manual mfa code")
+	}
+}
+
+func maskMFATarget(method, target string) string {
+	switch method {
+	case "email":
+		parts := strings.Split(strings.TrimSpace(target), "@")
+		if len(parts) != 2 {
+			return target
+		}
+		local := parts[0]
+		if len(local) <= 2 {
+			local = local[:1] + "***"
+		} else {
+			local = local[:2] + "***"
+		}
+		return local + "@" + parts[1]
+	case "sms":
+		digits := strings.TrimSpace(target)
+		if len(digits) <= 7 {
+			return digits
+		}
+		return digits[:3] + "****" + digits[len(digits)-4:]
+	default:
+		return target
+	}
+}

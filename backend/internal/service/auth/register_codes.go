@@ -1,0 +1,412 @@
+package auth
+
+import (
+	"fmt"
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/notify"
+	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/templateutil"
+	riskservice "mysso/backend/internal/service/risk"
+	"mysso/backend/internal/service/settings"
+	"strings"
+	"time"
+)
+
+func preferredLocaleForRegistrationCountry(country string) string {
+	switch strings.ToUpper(strings.TrimSpace(country)) {
+	case "CN":
+		return "zh-CN"
+	case "HK", "MO", "TW":
+		return "zh-TW"
+	case "JP":
+		return "ja-JP"
+	case "KR":
+		return "ko-KR"
+	case "DE", "AT":
+		return "de-DE"
+	case "FR":
+		return "fr-FR"
+	case "ID":
+		return "id-ID"
+	case "TH":
+		return "th-TH"
+	case "MX", "AR", "CO", "CL", "PE", "ES":
+		return "es-MX"
+	case "VN":
+		return "vi-VN"
+	case "TR":
+		return "tr-TR"
+	case "BR", "PT":
+		return "pt-BR"
+	case "SA", "AE", "EG", "QA", "KW", "BH", "OM":
+		return "ar-SA"
+	case "RU":
+		return "ru-RU"
+	default:
+		return "en-US"
+	}
+}
+
+func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, error) {
+	if !input.AgreementAccepted || !input.PrivacyAccepted {
+		return RegisterResult{}, fmt.Errorf("agreement and privacy policy must be accepted")
+	}
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	country := strings.ToUpper(strings.TrimSpace(input.Country))
+	code := strings.TrimSpace(input.Code)
+	password := input.Password
+
+	if !s.settings.IsUserRegistrationAllowed() {
+		return RegisterResult{}, fmt.Errorf("current system does not allow registration")
+	}
+	if email == "" || country == "" || code == "" || password == "" {
+		return RegisterResult{}, fmt.Errorf("country, email, password and verification code are required")
+	}
+	if len(password) < 8 {
+		return RegisterResult{}, fmt.Errorf("password must be at least 8 characters")
+	}
+	if input.Role != domain.RoleUser {
+		return RegisterResult{}, fmt.Errorf("unsupported self-registration role")
+	}
+	attempt := authAttemptAuditContext{
+		Kind:       "register_code_verify",
+		Identifier: email,
+		IP:         strings.TrimSpace(input.IP),
+		DeviceID:   strings.TrimSpace(input.DeviceID),
+	}
+	if err := s.checkAuthAttempt(attempt); err != nil {
+		return RegisterResult{}, err
+	}
+	if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
+		if limitErr := s.failAuthAttempt(attempt, "user_exists"); limitErr != nil {
+			return RegisterResult{}, limitErr
+		}
+		return RegisterResult{}, fmt.Errorf("user already exists")
+	}
+
+	verification, err := s.deps.Store.GetEmailVerificationCode(email, "register", code)
+	if err != nil {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+			return RegisterResult{}, limitErr
+		}
+		return RegisterResult{}, fmt.Errorf("invalid or expired verification code")
+	}
+	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+		return RegisterResult{}, err
+	}
+	if s.risk != nil {
+		registrationRisk, riskErr := s.risk.AssessLogin(riskservice.LoginParams{
+			UserID: "",
+			IP:     strings.TrimSpace(input.IP),
+			Client: riskservice.ClientInfo{
+				Fingerprint: strings.TrimSpace(input.DeviceID),
+				ClientType:  "web",
+				Signals:     []string{"register"},
+			},
+		})
+		if riskErr != nil {
+			return RegisterResult{}, riskErr
+		}
+		if registrationRisk.Action != riskservice.ActionAllow {
+			s.risk.RecordLogin("", input.IP, "", riskservice.ClientInfo{ClientType: "web", Fingerprint: strings.TrimSpace(input.DeviceID), Signals: []string{"register"}}, registrationRisk, false)
+			return RegisterResult{}, fmt.Errorf("access_denied")
+		}
+	}
+	passwordHash, err := security.HashPassword(password)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+
+	now := time.Now().UTC()
+	riskMode, err := s.selectPhoneBindingRiskMode(country)
+	if err != nil {
+		return RegisterResult{}, err
+	}
+	status := domain.UserActive
+	riskRequired := false
+	if riskMode == phoneBindingModeImmediate {
+		status = domain.UserPending
+		riskRequired = true
+	}
+	user := domain.User{
+		ID:              uuid.NewString(),
+		Country:         country,
+		Email:           email,
+		Phone:           "",
+		DisplayName:     templateutil.DeriveDisplayName(email),
+		Password:        passwordHash,
+		Role:            input.Role,
+		Status:          status,
+		PreferredLocale: preferredLocaleForRegistrationCountry(country),
+		MFAEnabled:      false,
+		MFASecret:       "",
+		CreatedAt:       now,
+	}
+	if err := s.deps.Store.CreateUser(user); err != nil {
+		return RegisterResult{}, err
+	}
+	rollbackUser := func(cause error) error {
+		if deleteErr := s.deps.Store.DeleteUser(user.ID); deleteErr != nil {
+			return fmt.Errorf("%w (rollback user failed: %v)", cause, deleteErr)
+		}
+		return cause
+	}
+	if riskMode != phoneBindingModeNone || riskRequired {
+		if err := s.savePhoneBindingRiskState(user.ID, phoneBindingRiskState{
+			Mode:       riskMode,
+			Required:   riskRequired,
+			LoginCount: 0,
+		}); err != nil {
+			return RegisterResult{}, rollbackUser(err)
+		}
+	}
+	s.audit.Record(user.ID, user.Role, "user.register", user.ID, map[string]any{
+		"country": country,
+		"ip":      input.IP,
+	})
+	result := RegisterResult{User: user}
+	if riskMode == phoneBindingModeImmediate {
+		challenge, challengeErr := s.createPhoneBindingChallenge(user, "post_register", "urn:mysso:acr:phone-binding")
+		if challengeErr != nil {
+			return RegisterResult{}, rollbackUser(challengeErr)
+		}
+		result.RequiresPhoneBinding = true
+		result.PhoneBindingChallengeToken = challenge.Token
+		result.PhoneBindingReason = "post_register"
+	}
+	s.resetAuthAttempt(attempt)
+	return result, nil
+}
+
+func (s *AuthService) SendPublicEmailVerificationCode(email, country, purpose string) (int, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	cooldownSeconds, err := s.sendEmailVerificationCode(email, country, purpose, false)
+	if shouldMaskPublicVerificationError(err) {
+		return s.settings.GetVerificationCodeCooldownSeconds(), nil
+	}
+	return cooldownSeconds, err
+}
+
+func (s *AuthService) SendPublicSMSVerificationCode(phone, purpose string) (int, error) {
+	phone = strings.TrimSpace(phone)
+	if strings.EqualFold(strings.TrimSpace(purpose), "login") && !s.settings.IsPhoneVerificationEnabled() {
+		return 0, fmt.Errorf("phone verification is disabled")
+	}
+	cooldownSeconds, err := s.sendSMSVerificationCode(phone, purpose, false)
+	if shouldMaskPublicVerificationError(err) {
+		return s.settings.GetVerificationCodeCooldownSeconds(), nil
+	}
+	return cooldownSeconds, err
+}
+
+func (s *AuthService) SendEmailVerificationCode(email, country, purpose string) (int, error) {
+	return s.sendEmailVerificationCode(email, country, purpose, true)
+}
+
+func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, enforceCooldown bool) (int, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	country = strings.ToUpper(strings.TrimSpace(country))
+	purpose = strings.ToLower(strings.TrimSpace(purpose))
+	if email == "" {
+		return 0, fmt.Errorf("email is required")
+	}
+	if purpose != "register" && purpose != "login" && purpose != "mfa_login" && purpose != "login_step_up" && purpose != "login_mfa_enrollment" && purpose != "change_email" && purpose != "reset_password" && purpose != "delete_account" {
+		return 0, fmt.Errorf("unsupported verification purpose")
+	}
+	if purpose == "register" {
+		if !s.settings.IsUserRegistrationAllowed() {
+			return 0, fmt.Errorf("current system does not allow registration")
+		}
+		if country == "" {
+			return 0, fmt.Errorf("country is required")
+		}
+		if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
+			return 0, fmt.Errorf("user already exists")
+		}
+	}
+	if purpose == "change_email" {
+		if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
+			return 0, fmt.Errorf("user already exists")
+		}
+	}
+	if purpose != "register" {
+		if user, err := s.deps.Store.FindUserByEmail(email); err == nil {
+			country = strings.ToUpper(strings.TrimSpace(user.Country))
+		}
+	}
+	if purpose == "mfa_login" || purpose == "login_step_up" || purpose == "login_mfa_enrollment" {
+		if _, err := s.deps.Store.FindUserByEmail(email); err != nil {
+			return 0, fmt.Errorf("user not found")
+		}
+	}
+	if purpose == "reset_password" {
+		if _, err := s.deps.Store.FindUserByEmail(email); err != nil {
+			return 0, fmt.Errorf("user not found")
+		}
+	}
+	if purpose == "delete_account" {
+		if _, err := s.deps.Store.FindUserByEmail(email); err != nil {
+			return 0, fmt.Errorf("user not found")
+		}
+	}
+	if !s.deps.Mail.Enabled() {
+		return 0, fmt.Errorf("smtp not configured")
+	}
+
+	cooldownSeconds := s.settings.GetVerificationCodeCooldownSeconds()
+	dailyLimit := s.settings.GetVerificationCodeDailyLimit()
+	now := time.Now().UTC()
+	if dailyLimit.Email > 0 {
+		startAt, endAt := settings.ChinaDayRange(now)
+		count, err := s.deps.Store.CountEmailVerificationCodes(email, startAt, endAt)
+		if err != nil {
+			return 0, err
+		}
+		if count >= dailyLimit.Email {
+			return cooldownSeconds, settings.VerificationDailyLimitError(now)
+		}
+	}
+	if enforceCooldown && cooldownSeconds > 0 {
+		if latest, err := s.deps.Store.GetLatestEmailVerificationCode(email, purpose); err == nil {
+			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
+			if nextAvailableAt.After(now) {
+				remaining := int(nextAvailableAt.Sub(now).Seconds())
+				if remaining < 1 {
+					remaining = 1
+				}
+				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
+			}
+		}
+	}
+
+	code, err := authutil.GenerateNumericCode(6)
+	if err != nil {
+		return 0, err
+	}
+	record := domain.EmailVerificationCode{
+		ID:        uuid.NewString(),
+		Email:     email,
+		Country:   country,
+		Purpose:   purpose,
+		Code:      code,
+		ExpiresAt: now.Add(s.deps.Cfg.SMTP.VerificationCodeTTL),
+		Consumed:  false,
+		CreatedAt: now,
+	}
+	if dailyLimit.Email > 0 {
+		startAt, endAt := settings.ChinaDayRange(now)
+		saved, err := s.deps.Store.SaveEmailVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.Email)
+		if err != nil {
+			return 0, err
+		}
+		if !saved {
+			return cooldownSeconds, settings.VerificationDailyLimitError(now)
+		}
+	} else if err := s.deps.Store.SaveEmailVerificationCode(record); err != nil {
+		return 0, err
+	}
+
+	subject, body := s.settings.BuildVerificationEmailContent(purpose, email, country, code)
+	if err := s.deps.Mail.Send(email, subject, body); err != nil {
+		return 0, err
+	}
+	s.deps.AppendEmailSendLog(email, fmt.Sprintf("主题：%s\n%s", subject, body), s.deps.LookupUserEmailByEmail(email))
+	return cooldownSeconds, nil
+}
+
+func (s *AuthService) SendSMSVerificationCode(phone, purpose string) (int, error) {
+	return s.sendSMSVerificationCode(phone, purpose, true)
+}
+
+func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCooldown bool) (int, error) {
+	phone = strings.TrimSpace(phone)
+	purpose = strings.ToLower(strings.TrimSpace(purpose))
+	if phone == "" {
+		return 0, fmt.Errorf("phone is required")
+	}
+	if purpose != "change_phone" && purpose != "login" && purpose != "mfa_login" && purpose != "login_step_up" && purpose != "login_mfa_enrollment" && purpose != "risk_phone_binding" && purpose != "delete_account" {
+		return 0, fmt.Errorf("unsupported sms verification purpose")
+	}
+	if purpose == "change_phone" {
+		if _, err := s.deps.Store.FindUserByPhone(phone); err == nil {
+			return 0, fmt.Errorf("phone already bound")
+		}
+	}
+	if purpose == "risk_phone_binding" {
+		if _, err := s.deps.Store.FindUserByPhone(phone); err == nil {
+			return 0, fmt.Errorf("phone already bound")
+		}
+	}
+	if purpose == "mfa_login" || purpose == "login_step_up" || purpose == "login_mfa_enrollment" || purpose == "delete_account" {
+		if _, err := s.deps.Store.FindUserByPhone(phone); err != nil {
+			return 0, fmt.Errorf("user not found")
+		}
+	}
+	if !s.deps.SMS.Enabled() {
+		return 0, fmt.Errorf("sms not configured")
+	}
+
+	cooldownSeconds := s.settings.GetVerificationCodeCooldownSeconds()
+	dailyLimit := s.settings.GetVerificationCodeDailyLimit()
+	now := time.Now().UTC()
+	if dailyLimit.SMS > 0 {
+		startAt, endAt := settings.ChinaDayRange(now)
+		count, err := s.deps.Store.CountSMSVerificationCodes(phone, startAt, endAt)
+		if err != nil {
+			return 0, err
+		}
+		if count >= dailyLimit.SMS {
+			return cooldownSeconds, settings.VerificationDailyLimitError(now)
+		}
+	}
+	if enforceCooldown && cooldownSeconds > 0 {
+		if latest, err := s.deps.Store.GetLatestSMSVerificationCode(phone, purpose); err == nil {
+			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
+			if nextAvailableAt.After(now) {
+				remaining := int(nextAvailableAt.Sub(now).Seconds())
+				if remaining < 1 {
+					remaining = 1
+				}
+				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
+			}
+		}
+	}
+
+	code, err := authutil.GenerateNumericCode(6)
+	if err != nil {
+		return 0, err
+	}
+	record := domain.SMSVerificationCode{
+		ID:        uuid.NewString(),
+		Phone:     phone,
+		Purpose:   purpose,
+		Code:      code,
+		ExpiresAt: now.Add(s.deps.Cfg.SMTP.VerificationCodeTTL),
+		Consumed:  false,
+		CreatedAt: now,
+	}
+	if dailyLimit.SMS > 0 {
+		startAt, endAt := settings.ChinaDayRange(now)
+		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)
+		if err != nil {
+			return 0, err
+		}
+		if !saved {
+			return cooldownSeconds, settings.VerificationDailyLimitError(now)
+		}
+	} else if err := s.deps.Store.SaveSMSVerificationCode(record); err != nil {
+		return 0, err
+	}
+
+	content := s.settings.BuildSMSVerificationContent(purpose, phone, code)
+	if err := s.deps.SMS.Send(phone, purpose, content, notify.SendOptions{
+		Code:    code,
+		Minutes: int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes()),
+	}); err != nil {
+		return 0, err
+	}
+	s.deps.AppendPhoneSendLog(phone, content, s.deps.LookupUserEmailByPhone(phone))
+	return cooldownSeconds, nil
+}

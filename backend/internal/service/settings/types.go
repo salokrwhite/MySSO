@@ -1,0 +1,214 @@
+package settings
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/deps"
+)
+
+type SystemSettings struct {
+	AllowUserRegistration                bool     `json:"allow_user_registration"`
+	EnablePhoneVerification              bool     `json:"enable_phone_verification"`
+	EnableQRLogin                        bool     `json:"enable_qr_login"`
+	APPCurrentVersionCode                int      `json:"app_current_version_code"`
+	APPCurrentVersionName                string   `json:"app_current_version_name"`
+	APPDownloadURL                       string   `json:"app_download_url"`
+	APPForceUpdate                       bool     `json:"app_force_update"`
+	SiteName                             string   `json:"site_name"`
+	SiteNameEN                           string   `json:"site_name_en"`
+	SiteBrowserTitle                     string   `json:"site_browser_title"`
+	SiteBrowserTitleEN                   string   `json:"site_browser_title_en"`
+	SiteLogoDataURL                      string   `json:"site_logo_data_url"`
+	SiteFooterText                       string   `json:"site_footer_text"`
+	SiteICPRecordNumber                  string   `json:"site_icp_record_number"`
+	SitePublicSecurityRecordNumber       string   `json:"site_public_security_record_number"`
+	HomePageAnnouncementEnabled          bool     `json:"home_page_announcement_enabled"`
+	HomePageAnnouncementContent          string   `json:"home_page_announcement_content"`
+	UserCenterAnnouncementEnabled        bool     `json:"user_center_announcement_enabled"`
+	UserCenterAnnouncementContent        string   `json:"user_center_announcement_content"`
+	DeveloperAnnouncementEnabled         bool     `json:"developer_announcement_enabled"`
+	DeveloperAnnouncementContent         string   `json:"developer_announcement_content"`
+	PublicBaseURL                        string   `json:"public_base_url"`
+	FrontendBaseURL                      string   `json:"frontend_base_url"`
+	OIDCFirstPartyClientID               string   `json:"oidc_first_party_client_id"`
+	OIDCFirstPartyClientSecret           string   `json:"oidc_first_party_client_secret"`
+	OIDCFirstPartyClientSecretConfigured bool     `json:"oidc_first_party_client_secret_configured"`
+	OIDCFirstPartyScope                  string   `json:"oidc_first_party_scope"`
+	OIDCAutoApproveClientIDs             string   `json:"oidc_auto_approve_client_ids"`
+	OIDCAutoApproveRedirectHosts         string   `json:"oidc_auto_approve_redirect_hosts"`
+	AllowedCountries                     []string `json:"allowed_countries"`
+	SMTPHost                             string   `json:"smtp_host"`
+	SMTPPort                             string   `json:"smtp_port"`
+	SMTPUsername                         string   `json:"smtp_username"`
+	SMTPPassword                         string   `json:"smtp_password"`
+	SMTPPasswordConfigured               bool     `json:"smtp_password_configured"`
+	SMTPFrom                             string   `json:"smtp_from"`
+	SMTPForceSSL                         bool     `json:"smtp_force_ssl"`
+	SMTPVerificationCodeTTLMinute        int      `json:"smtp_verification_code_ttl_minutes"`
+	SMTPVerificationCodeCooldownSecond   int      `json:"smtp_verification_code_cooldown_seconds"`
+	EmailVerificationCodeDailyLimit      int      `json:"email_verification_code_daily_limit"`
+	SMSVerificationCodeDailyLimit        int      `json:"sms_verification_code_daily_limit"`
+	CaptchaEnabled                       bool     `json:"captcha_enabled"`
+	CaptchaMode                          int      `json:"captcha_mode"`
+	CaptchaComplexOfNoiseText            int      `json:"captcha_ComplexOfNoiseText"`
+	CaptchaComplexOfNoiseDot             int      `json:"captcha_ComplexOfNoiseDot"`
+	CaptchaIsShowHollowLine              bool     `json:"captcha_IsShowHollowLine"`
+	CaptchaIsShowNoiseDot                bool     `json:"captcha_IsShowNoiseDot"`
+	CaptchaIsShowNoiseText               bool     `json:"captcha_IsShowNoiseText"`
+	CaptchaIsShowSlimeLine               bool     `json:"captcha_IsShowSlimeLine"`
+	CaptchaIsShowSineLine                bool     `json:"captcha_IsShowSineLine"`
+	CaptchaLength                        int      `json:"captcha_CaptchaLen"`
+	CaptchaTTLSeconds                    int      `json:"captcha_ttl_seconds"`
+	CaptchaImageRateLimitPerMinute       int      `json:"captcha_image_rate_limit_per_minute"`
+	CaptchaPrecheckRateLimitPerMinute    int      `json:"captcha_precheck_rate_limit_per_minute"`
+	CaptchaTargetRateLimitPerMinute      int      `json:"captcha_target_rate_limit_per_minute"`
+	LoginCodeSubjectTemplate             string   `json:"login_code_subject_template"`
+	LoginCodeBodyTemplate                string   `json:"login_code_body_template"`
+	LoginCodeSubjectTemplateEN           string   `json:"login_code_subject_template_en"`
+	LoginCodeBodyTemplateEN              string   `json:"login_code_body_template_en"`
+	RegisterCodeSubjectTemplate          string   `json:"register_code_subject_template"`
+	RegisterCodeBodyTemplate             string   `json:"register_code_body_template"`
+	RegisterCodeSubjectTemplateEN        string   `json:"register_code_subject_template_en"`
+	RegisterCodeBodyTemplateEN           string   `json:"register_code_body_template_en"`
+	ResetPasswordCodeSubjectTemplate     string   `json:"reset_password_code_subject_template"`
+	ResetPasswordCodeBodyTemplate        string   `json:"reset_password_code_body_template"`
+	ResetPasswordCodeSubjectTemplateEN   string   `json:"reset_password_code_subject_template_en"`
+	ResetPasswordCodeBodyTemplateEN      string   `json:"reset_password_code_body_template_en"`
+	DeleteAccountCodeSubjectTemplate     string   `json:"delete_account_code_subject_template"`
+	DeleteAccountCodeBodyTemplate        string   `json:"delete_account_code_body_template"`
+	DeleteAccountCodeSubjectTemplateEN   string   `json:"delete_account_code_subject_template_en"`
+	DeleteAccountCodeBodyTemplateEN      string   `json:"delete_account_code_body_template_en"`
+	ChangeEmailCodeSubjectTemplate       string   `json:"change_email_code_subject_template"`
+	ChangeEmailCodeBodyTemplate          string   `json:"change_email_code_body_template"`
+	ChangeEmailCodeSubjectTemplateEN     string   `json:"change_email_code_subject_template_en"`
+	ChangeEmailCodeBodyTemplateEN        string   `json:"change_email_code_body_template_en"`
+	SMSProvider                          string   `json:"sms_provider"`
+	SMSTemplateProvider                  string   `json:"sms_template_provider"`
+	SMSAPIBase                           string   `json:"sms_api_base"`
+	SMSUsername                          string   `json:"sms_username"`
+	SMSPassword                          string   `json:"sms_password"`
+	SMSPasswordConfigured                bool     `json:"sms_password_configured"`
+	SMSSignature                         string   `json:"sms_signature"`
+	SMSLoginTemplate                     string   `json:"sms_login_template"`
+	SMSRegisterTemplate                  string   `json:"sms_register_template"`
+	SMSResetPasswordTemplate             string   `json:"sms_reset_password_template"`
+	SMSBindPhoneTemplate                 string   `json:"sms_bind_phone_template"`
+	SMSDeleteAccountTemplate             string   `json:"sms_delete_account_template"`
+	AliyunSMSAccessKeyID                 string   `json:"aliyun_sms_access_key_id"`
+	AliyunSMSAccessKeySecret             string   `json:"aliyun_sms_access_key_secret"`
+	AliyunSMSAccessKeySecretConfigured   bool     `json:"aliyun_sms_access_key_secret_configured"`
+	AliyunSMSEndpoint                    string   `json:"aliyun_sms_endpoint"`
+	AliyunSMSRegionID                    string   `json:"aliyun_sms_region_id"`
+	AliyunSMSSignName                    string   `json:"aliyun_sms_sign_name"`
+	AliyunSMSLoginTemplateCode           string   `json:"aliyun_sms_login_template_code"`
+	AliyunSMSRegisterTemplateCode        string   `json:"aliyun_sms_register_template_code"`
+	AliyunSMSResetTemplateCode           string   `json:"aliyun_sms_reset_template_code"`
+	AliyunSMSBindPhoneTemplateCode       string   `json:"aliyun_sms_bind_phone_template_code"`
+	AliyunSMSDeleteTemplateCode          string   `json:"aliyun_sms_delete_template_code"`
+	RiskControlEnabled                   bool     `json:"risk_control_enabled"`
+	RiskPhoneBindingEnabled              bool     `json:"risk_phone_binding_enabled"`
+	RiskImmediateBindProbability         int      `json:"risk_immediate_bind_probability"`
+	RiskDelayedBindProbability           int      `json:"risk_delayed_bind_probability"`
+	RiskDelayedBindLoginCount            int      `json:"risk_delayed_bind_login_count"`
+	RiskMediumThreshold                  int      `json:"risk_medium_threshold"`
+	RiskHighThreshold                    int      `json:"risk_high_threshold"`
+	RiskCriticalThreshold                int      `json:"risk_critical_threshold"`
+	RiskAutoBlockThreshold               int      `json:"risk_auto_block_threshold"`
+	RiskMaxFailedLogins                  int      `json:"risk_max_failed_logins"`
+	RiskLockoutMinutes                   int      `json:"risk_lockout_minutes"`
+	RiskScoreWindowDays                  int      `json:"risk_score_window_days"`
+	RiskFailedLoginScoreWeight           int      `json:"risk_failed_login_score_weight"`
+	RiskFailedLoginScoreCap              int      `json:"risk_failed_login_score_cap"`
+	RiskEnableGeoCheck                   bool     `json:"risk_enable_geo_check"`
+	RiskEnableDeviceCheck                bool     `json:"risk_enable_device_check"`
+	RiskEnableBehaviorCheck              bool     `json:"risk_enable_behavior_check"`
+	RiskEnableIPBlacklist                bool     `json:"risk_enable_ip_blacklist"`
+	RiskEnableMitigation                 bool     `json:"risk_enable_mitigation"`
+	RiskAllowBlockStepUp                 bool     `json:"risk_allow_block_step_up"`
+	RiskTrustedDeviceDays                int      `json:"risk_trusted_device_days"`
+	RiskMitigationHours                  int      `json:"risk_mitigation_hours"`
+	RiskTrustedDeviceScoreDiscount       int      `json:"risk_trusted_device_score_discount"`
+	RiskMitigationScoreDiscount          int      `json:"risk_mitigation_score_discount"`
+	RiskHighRiskGeoDiscount              int      `json:"risk_high_risk_geo_discount"`
+	RiskNewDeviceDiscount                int      `json:"risk_new_device_discount"`
+	RiskIPChangeDiscount                 int      `json:"risk_ip_change_discount"`
+	RiskTrustedIPs                       string   `json:"risk_trusted_ips"`
+	RiskHighRiskCountries                string   `json:"risk_high_risk_countries"`
+	DeveloperManagedUsersSearchWindowSec int      `json:"developer_managed_users_search_window_seconds"`
+	DeveloperManagedUsersSearchLimit     int      `json:"developer_managed_users_search_limit"`
+}
+
+type VerificationCooldownError struct {
+	RetryAfterSeconds int
+	Message           string
+}
+
+type DeviceBindingInput struct {
+	KeyID     string
+	PublicKey string
+}
+
+type DeveloperManagedUsersSearchRateLimit struct {
+	WindowSeconds int
+	Limit         int
+}
+
+type CaptchaRateLimit struct {
+	ImagePerMinute    int
+	PrecheckPerMinute int
+	TargetPerMinute   int
+}
+
+func (e *VerificationCooldownError) Error() string {
+	if strings.TrimSpace(e.Message) != "" {
+		return e.Message
+	}
+	return fmt.Sprintf("please wait %d seconds before requesting another verification code", e.RetryAfterSeconds)
+}
+
+type RegisterInput struct {
+	Country           string
+	Email             string
+	Code              string
+	Password          string
+	AgreementAccepted bool
+	PrivacyAccepted   bool
+	Role              domain.Role
+	IP                string
+	DeviceID          string
+	Device            DeviceBindingInput
+}
+
+type SettingsService struct {
+	deps *deps.Deps
+}
+
+type Service = SettingsService
+
+type VerificationCodeDailyLimit struct {
+	Email int
+	SMS   int
+}
+
+func ChinaDayRange(now time.Time) (time.Time, time.Time) {
+	location := time.FixedZone("UTC+8", 8*60*60)
+	localNow := now.In(location)
+	startLocal := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, location)
+	endLocal := startLocal.Add(24 * time.Hour)
+	return startLocal.UTC(), endLocal.UTC()
+}
+
+func VerificationDailyLimitError(now time.Time) *VerificationCooldownError {
+	_, endAt := ChinaDayRange(now)
+	retryAfter := int(endAt.Sub(now.UTC()).Seconds())
+	if retryAfter < 1 {
+		retryAfter = 1
+	}
+	return &VerificationCooldownError{
+		RetryAfterSeconds: retryAfter,
+		Message:           "verification code daily send limit exceeded",
+	}
+}

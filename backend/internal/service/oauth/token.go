@@ -1,0 +1,390 @@
+package oauth
+
+import (
+	"fmt"
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/appurl"
+	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/store"
+	"strings"
+	"time"
+)
+
+func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectURI, verifier string) (map[string]any, error) {
+	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
+	if err != nil {
+		return nil, err
+	}
+	return s.ExchangeAuthorizationCode(
+		clientID,
+		clientSecret,
+		codeValue,
+		redirectURI,
+		verifier,
+	)
+}
+
+func (s *OAuthService) ExchangeFirstPartyRefreshToken(refreshToken string) (map[string]any, error) {
+	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
+	if err != nil {
+		return nil, err
+	}
+	return s.ExchangeRefreshToken(
+		clientID,
+		clientSecret,
+		refreshToken,
+	)
+}
+
+func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier string) (map[string]any, error) {
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil {
+		return nil, fmt.Errorf("application not found")
+	}
+	if app.Status != domain.AppApproved {
+		return nil, appApprovalError(app)
+	}
+	if !matchesClientSecret(clientSecret, app.ClientSecret) {
+		return nil, appurl.ErrInvalidClientCredentials
+	}
+	code, err := s.deps.Store.ConsumeAuthorizationCode(codeValue, clientID, redirectURI, authutil.DerivePKCEChallenge(verifier))
+	if err != nil {
+		if err == store.ErrNotFound {
+			return nil, fmt.Errorf("invalid code")
+		}
+		if err == store.ErrAuthorizationCodeUnavailable {
+			return nil, fmt.Errorf("authorization code expired or used")
+		}
+		if err == store.ErrAuthorizationCodeRequestMismatch {
+			return nil, fmt.Errorf("authorization request mismatch")
+		}
+		if err == store.ErrAuthorizationCodePKCEMismatch {
+			return nil, fmt.Errorf("pkce verification failed")
+		}
+		return nil, err
+	}
+
+	user, err := s.deps.Store.GetUser(code.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !authutil.AllowsAuthenticatedAccess(user) {
+		return nil, fmt.Errorf("user inactive")
+	}
+	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+	idTokenClaims := map[string]any{
+		"nonce":     code.Nonce,
+		"auth_time": code.AuthTime.Unix(),
+		"acr":       code.ACR,
+	}
+	if authutil.Contains(code.Scopes, "email") {
+		idTokenClaims["email"] = user.Email
+	}
+	if authutil.Contains(code.Scopes, "phone") {
+		idTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(code.Scopes, "profile") {
+		idTokenClaims["name"] = user.DisplayName
+	}
+	if authutil.Contains(code.Scopes, "role") {
+		idTokenClaims["role"] = string(user.Role)
+	}
+	accessTokenClaims := map[string]any{
+		"scope":   strings.Join(code.Scopes, " "),
+		"ver":     effectiveAuthVersion(user.AuthVersion),
+		"azp":     clientID,
+		"app_ver": appAccessVersion,
+	}
+	if authutil.Contains(code.Scopes, "email") {
+		accessTokenClaims["email"] = user.Email
+	}
+	if authutil.Contains(code.Scopes, "phone") {
+		accessTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(code.Scopes, "role") {
+		accessTokenClaims["role"] = string(user.Role)
+	}
+	accessToken, err := s.deps.JWT.Sign(user.ID, s.deps.Cfg.OIDC.DefaultAudience, s.deps.Cfg.OIDC.AccessTokenTTL, accessTokenClaims)
+	if err != nil {
+		return nil, err
+	}
+	idToken, err := s.deps.JWT.Sign(user.ID, clientID, s.deps.Cfg.OIDC.AccessTokenTTL, idTokenClaims)
+	if err != nil {
+		return nil, err
+	}
+	refreshToken := domain.RefreshToken{
+		Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
+		UserID:    user.ID,
+		ClientID:  clientID,
+		Scopes:    code.Scopes,
+		CreatedAt: time.Now().UTC(),
+		ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
+	}
+	s.deps.Store.SaveRefreshToken(refreshToken)
+	s.audit.Record(user.ID, user.Role, "oauth.token", clientID, map[string]any{"grant_type": "authorization_code"})
+
+	return map[string]any{
+		"token_type":    "Bearer",
+		"expires_in":    int(s.deps.Cfg.OIDC.AccessTokenTTL.Seconds()),
+		"access_token":  accessToken,
+		"id_token":      idToken,
+		"refresh_token": refreshToken.Token,
+		"scope":         strings.Join(code.Scopes, " "),
+	}, nil
+}
+
+func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshTokenValue string) (map[string]any, error) {
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil {
+		return nil, fmt.Errorf("application not found")
+	}
+	if app.Status != domain.AppApproved {
+		return nil, appApprovalError(app)
+	}
+	if !matchesClientSecret(clientSecret, app.ClientSecret) {
+		return nil, appurl.ErrInvalidClientCredentials
+	}
+	nextRefreshToken := domain.RefreshToken{
+		Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
+		ClientID:  clientID,
+		CreatedAt: time.Now().UTC(),
+		ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
+	}
+	token, err := s.deps.Store.RotateRefreshToken(strings.TrimSpace(refreshTokenValue), clientID, nextRefreshToken)
+	if err != nil {
+		if err == store.ErrNotFound {
+			return nil, fmt.Errorf("invalid refresh token")
+		}
+		if err == store.ErrRefreshTokenClientMismatch {
+			return nil, fmt.Errorf("refresh token client mismatch")
+		}
+		if err == store.ErrRefreshTokenReuseDetected {
+			_ = s.deps.Store.RevokeRefreshTokensByUserClient(token.UserID, token.ClientID)
+			s.audit.Record(token.UserID, domain.RoleUser, "oauth.refresh_token.reuse_detected", clientID, map[string]any{
+				"refresh_token": token.Token,
+			})
+			return nil, fmt.Errorf("refresh token reuse detected")
+		}
+		if err == store.ErrRefreshTokenRevoked {
+			return nil, fmt.Errorf("refresh token revoked")
+		}
+		if err == store.ErrRefreshTokenExpired {
+			return nil, fmt.Errorf("refresh token expired")
+		}
+		return nil, err
+	}
+	nextRefreshToken.UserID = token.UserID
+	nextRefreshToken.ClientID = token.ClientID
+	nextRefreshToken.Scopes = token.Scopes
+	nextRefreshToken.RotatedFrom = token.Token
+	user, err := s.deps.Store.GetUser(token.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !authutil.AllowsAuthenticatedAccess(user) {
+		return nil, fmt.Errorf("user inactive")
+	}
+	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
+		return nil, err
+	}
+	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+	accessTokenClaims := map[string]any{
+		"scope":   strings.Join(token.Scopes, " "),
+		"ver":     effectiveAuthVersion(user.AuthVersion),
+		"azp":     clientID,
+		"app_ver": appAccessVersion,
+	}
+	if authutil.Contains(token.Scopes, "email") {
+		accessTokenClaims["email"] = user.Email
+	}
+	if authutil.Contains(token.Scopes, "phone") {
+		accessTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(token.Scopes, "role") {
+		accessTokenClaims["role"] = string(user.Role)
+	}
+	accessToken, err := s.deps.JWT.Sign(user.ID, s.deps.Cfg.OIDC.DefaultAudience, s.deps.Cfg.OIDC.AccessTokenTTL, accessTokenClaims)
+	if err != nil {
+		return nil, err
+	}
+	idTokenClaims := map[string]any{
+		"auth_time": token.CreatedAt.Unix(),
+	}
+	if authutil.Contains(token.Scopes, "email") {
+		idTokenClaims["email"] = user.Email
+	}
+	if authutil.Contains(token.Scopes, "phone") {
+		idTokenClaims["phone"] = user.Phone
+	}
+	if authutil.Contains(token.Scopes, "profile") {
+		idTokenClaims["name"] = user.DisplayName
+	}
+	if authutil.Contains(token.Scopes, "role") {
+		idTokenClaims["role"] = string(user.Role)
+	}
+	idToken, err := s.deps.JWT.Sign(user.ID, clientID, s.deps.Cfg.OIDC.AccessTokenTTL, idTokenClaims)
+	if err != nil {
+		return nil, err
+	}
+	s.audit.Record(user.ID, user.Role, "oauth.token", clientID, map[string]any{
+		"grant_type":    "refresh_token",
+		"rotated_from":  token.Token,
+		"refresh_token": nextRefreshToken.Token,
+	})
+	return map[string]any{
+		"token_type":    "Bearer",
+		"expires_in":    int(s.deps.Cfg.OIDC.AccessTokenTTL.Seconds()),
+		"access_token":  accessToken,
+		"id_token":      idToken,
+		"refresh_token": nextRefreshToken.Token,
+		"scope":         strings.Join(token.Scopes, " "),
+	}, nil
+}
+
+func (s *OAuthService) RevokeToken(token string) error {
+	return s.deps.Store.RevokeRefreshToken(token)
+}
+
+func (s *OAuthService) RevokeTokenByClient(clientID, clientSecret, token string) error {
+	clientID = strings.TrimSpace(clientID)
+	token = strings.TrimSpace(token)
+	if _, err := s.authenticateConfidentialClient(clientID, clientSecret); err != nil {
+		return err
+	}
+	if token == "" {
+		return nil
+	}
+	refreshToken, err := s.deps.Store.GetRefreshToken(token)
+	if err != nil {
+		if err == store.ErrNotFound {
+			return nil
+		}
+		return err
+	}
+	if refreshToken.ClientID != clientID {
+		return nil
+	}
+	if refreshToken.Revoked {
+		return nil
+	}
+	return s.deps.Store.RevokeRefreshToken(token)
+}
+
+func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
+	claims, err := s.deps.JWT.Parse(accessToken)
+	if err != nil {
+		return nil, err
+	}
+	userID, _ := claims["sub"].(string)
+	user, err := s.deps.Store.GetUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	if !authutil.AllowsAuthenticatedAccess(user) || !s.tokenClaimsStillValid(claims, user) {
+		return nil, fmt.Errorf("token expired")
+	}
+	scopeString, _ := claims["scope"].(string)
+	scopes := authutil.ParseScope(scopeString)
+	result := map[string]any{
+		"sub": user.ID,
+	}
+	if authutil.Contains(scopes, "email") {
+		result["email"] = user.Email
+	}
+	if authutil.Contains(scopes, "phone") {
+		result["phone"] = user.Phone
+	}
+	if authutil.Contains(scopes, "profile") {
+		result["name"] = user.DisplayName
+	}
+	if authutil.Contains(scopes, "role") {
+		result["role"] = user.Role
+	}
+	return result, nil
+}
+
+func (s *OAuthService) ValidateAccessTokenClaims(accessToken string) (map[string]any, error) {
+	claims, err := s.deps.JWT.Parse(accessToken)
+	if err != nil {
+		return nil, err
+	}
+	userID, _ := claims["sub"].(string)
+	user, err := s.deps.Store.GetUser(userID)
+	if err != nil || !authutil.AllowsAuthenticatedAccess(user) || !s.tokenClaimsStillValid(claims, user) {
+		return nil, fmt.Errorf("invalid token")
+	}
+	return claims, nil
+}
+
+func (s *OAuthService) Introspect(clientID, clientSecret, accessToken string) (map[string]any, error) {
+	client, err := s.authenticateConfidentialClient(clientID, clientSecret)
+	if err != nil {
+		return nil, err
+	}
+	claims, err := s.ValidateAccessTokenClaims(accessToken)
+	if err != nil {
+		return map[string]any{"active": false}, nil
+	}
+	authorizedParty := claimString(claims["azp"])
+	if authorizedParty == "" || authorizedParty != client.ClientID {
+		return map[string]any{"active": false}, nil
+	}
+	result := map[string]any{
+		"active":     true,
+		"token_type": "Bearer",
+		"client_id":  authorizedParty,
+	}
+	if issuer := claimString(claims["iss"]); issuer != "" {
+		result["iss"] = issuer
+	}
+	if subject := claimString(claims["sub"]); subject != "" {
+		result["sub"] = subject
+	}
+	if scope := claimString(claims["scope"]); scope != "" {
+		result["scope"] = scope
+	}
+	if exp, ok := claims["exp"]; ok {
+		result["exp"] = exp
+	}
+	if iat, ok := claims["iat"]; ok {
+		result["iat"] = iat
+	}
+	if audience := claimString(claims["aud"]); audience != "" {
+		result["aud"] = audience
+	}
+	return result, nil
+}
+
+func tokenVersionMatchesUser(claims map[string]any, user domain.User) bool {
+	claimVersion := claimInt(claims["ver"])
+	if claimVersion <= 0 {
+		return false
+	}
+	return claimVersion == effectiveAuthVersion(user.AuthVersion)
+}
+
+func (s *OAuthService) tokenClaimsStillValid(claims map[string]any, user domain.User) bool {
+	if !tokenVersionMatchesUser(claims, user) {
+		return false
+	}
+	clientID := claimString(claims["azp"])
+	if clientID == "" {
+		return false
+	}
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil {
+		return false
+	}
+	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
+		return false
+	}
+	claimAppVersion := claimInt(claims["app_ver"])
+	if claimAppVersion <= 0 {
+		return false
+	}
+	return claimAppVersion == s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+}

@@ -1,0 +1,202 @@
+package user
+
+import (
+	"bytes"
+	"encoding/csv"
+	"fmt"
+	"mysso/backend/internal/appdefaults"
+	"mysso/backend/internal/domain"
+	"strings"
+	"time"
+	"unicode"
+)
+
+func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, phoneCode, ip, deviceID string) (domain.User, error) {
+	currentPassword = strings.TrimSpace(currentPassword)
+	emailCode = strings.TrimSpace(emailCode)
+	phoneCode = strings.TrimSpace(phoneCode)
+	if currentPassword == "" {
+		return domain.User{}, fmt.Errorf("current password is required")
+	}
+	user, err := s.deps.Store.GetUser(userID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
+		return domain.User{}, err
+	}
+	email := strings.ToLower(strings.TrimSpace(user.Email))
+	if email == "" {
+		return domain.User{}, fmt.Errorf("email is not bound")
+	}
+	if emailCode == "" {
+		return domain.User{}, fmt.Errorf("email verification code is required")
+	}
+	emailAttempt := userAttemptAuditContext{
+		Kind:       "email_code_verify",
+		Identifier: user.ID,
+		IP:         strings.TrimSpace(ip),
+		DeviceID:   strings.TrimSpace(deviceID),
+		User:       &user,
+	}
+	if err := s.checkUserAttempt(emailAttempt); err != nil {
+		return domain.User{}, err
+	}
+	emailVerification, err := s.deps.Store.GetEmailVerificationCode(email, "delete_account", emailCode)
+	if err != nil {
+		if limitErr := s.failUserAttempt(emailAttempt, "invalid_code"); limitErr != nil {
+			return domain.User{}, limitErr
+		}
+		return domain.User{}, fmt.Errorf("invalid or expired email verification code")
+	}
+	if err := s.deps.Store.ConsumeEmailVerificationCode(emailVerification.ID); err != nil {
+		return domain.User{}, err
+	}
+	s.resetUserAttempt(emailAttempt)
+	phone := strings.TrimSpace(user.Phone)
+	if phone != "" {
+		if phoneCode == "" {
+			return domain.User{}, fmt.Errorf("phone verification code is required")
+		}
+		smsAttempt := userAttemptAuditContext{
+			Kind:       "sms_code_verify",
+			Identifier: user.ID,
+			IP:         strings.TrimSpace(ip),
+			DeviceID:   strings.TrimSpace(deviceID),
+			User:       &user,
+		}
+		if err := s.checkUserAttempt(smsAttempt); err != nil {
+			return domain.User{}, err
+		}
+		phoneVerification, err := s.deps.Store.GetSMSVerificationCode(phone, "delete_account", phoneCode)
+		if err != nil {
+			if limitErr := s.failUserAttempt(smsAttempt, "invalid_code"); limitErr != nil {
+				return domain.User{}, limitErr
+			}
+			return domain.User{}, fmt.Errorf("invalid or expired phone verification code")
+		}
+		if err := s.deps.Store.ConsumeSMSVerificationCode(phoneVerification.ID); err != nil {
+			return domain.User{}, err
+		}
+		s.resetUserAttempt(smsAttempt)
+	}
+	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "delete_account"); err != nil {
+		return domain.User{}, err
+	}
+	now := time.Now().UTC()
+	deletionAt := now.Add(appdefaults.AccountDeletionGracePeriod)
+	user.DeletionRequestedAt = &now
+	user.DeletionScheduledAt = &deletionAt
+	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
+		return domain.User{}, err
+	}
+	s.audit.Record(user.ID, user.Role, "user.account.deletion_requested", user.ID, map[string]any{
+		"deletion_scheduled_at": deletionAt,
+	})
+	s.deps.AppendUserOperationLog(user.ID, "user.account.deletion_requested", user.ID, map[string]any{
+		"deletion_scheduled_at": deletionAt,
+	})
+	return user, nil
+}
+
+func (s *UserService) CleanupExpiredDeletionRequests() error {
+	users, err := s.deps.Store.ListUsersPendingDeletion(time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	for _, user := range users {
+		if err := s.deps.Store.DeleteUser(user.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *UserService) ExportUserDataCSV(userID, currentPassword, ip, deviceID string) ([]byte, string, error) {
+	currentPassword = strings.TrimSpace(currentPassword)
+	if currentPassword == "" {
+		return nil, "", fmt.Errorf("current password is required")
+	}
+
+	user, err := s.deps.Store.GetUser(userID)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
+		return nil, "", err
+	}
+	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "export_user_data"); err != nil {
+		return nil, "", err
+	}
+
+	consents := s.deps.Store.ListConsentsByUser(userID)
+	avatarURL, err := s.GetUserAvatarURL(userID)
+	if err != nil {
+		return nil, "", err
+	}
+	buffer := &bytes.Buffer{}
+	buffer.WriteString("\uFEFF")
+	writer := csv.NewWriter(buffer)
+
+	rows := [][]string{
+		{"section", "item_key", "item_label", "value", "extra"},
+		{"profile", "id", "User ID", user.ID, ""},
+		{"profile", "display_name", "Display Name", user.DisplayName, ""},
+		{"profile", "gender", "Gender", user.Gender, ""},
+		{"profile", "preferred_locale", "Preferred Locale", user.PreferredLocale, ""},
+		{"profile", "avatar_url", "Avatar URL", avatarURL, ""},
+		{"profile", "email", "Email", user.Email, ""},
+		{"profile", "phone", "Phone Number", user.Phone, ""},
+		{"profile", "country", "Registration Country", user.Country, ""},
+		{"profile", "created_at", "Registered At", user.CreatedAt.Format(time.RFC3339), ""},
+	}
+
+	for _, consent := range consents {
+		rows = append(rows, []string{
+			"consent",
+			consent.ID,
+			consent.AppName,
+			consent.ClientID,
+			fmt.Sprintf("authorized_at=%s;scopes=%s", consent.CreatedAt.Format(time.RFC3339), strings.Join(consent.Scopes, "|")),
+		})
+	}
+	sanitizeCSVRows(rows)
+
+	if err := writer.WriteAll(rows); err != nil {
+		return nil, "", err
+	}
+	if err := writer.Error(); err != nil {
+		return nil, "", err
+	}
+
+	s.audit.Record(user.ID, user.Role, "user.privacy.export_data", user.ID, map[string]any{
+		"consent_count": len(consents),
+	})
+	s.deps.AppendUserOperationLog(user.ID, "user.privacy.export_data", user.ID, map[string]any{
+		"consent_count": len(consents),
+	})
+
+	fileName := fmt.Sprintf("user-data-%s-%s.csv", user.ID, time.Now().UTC().Format("20060102150405"))
+	return buffer.Bytes(), fileName, nil
+}
+
+func sanitizeCSVRows(rows [][]string) {
+	for rowIndex := range rows {
+		for cellIndex := range rows[rowIndex] {
+			rows[rowIndex][cellIndex] = sanitizeCSVCell(rows[rowIndex][cellIndex])
+		}
+	}
+}
+
+func sanitizeCSVCell(value string) string {
+	trimmed := strings.TrimLeftFunc(value, unicode.IsSpace)
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	default:
+		return value
+	}
+}

@@ -1,0 +1,220 @@
+package install
+
+import (
+	"database/sql"
+	"strconv"
+	"strings"
+	"time"
+
+	"mysso/backend/internal/config"
+)
+
+func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
+	if db == nil || cfg == nil {
+		return nil
+	}
+	schemaSteps := []func(*sql.DB) error{
+		ensureUserGenderColumn,
+		ensureUserMFAMethodColumn,
+		ensureUserAuthVersionColumn,
+		ensureUserFreezeReasonColumn,
+		ensureUserDeletionColumns,
+		ensureSessionAuthColumns,
+		ensureAuthorizationCodeOIDCColumns,
+		ensureRefreshTokenRotationColumns,
+		ensureCleanupIndexes,
+		ensureConsentIndexes,
+		ensureDeveloperAccessIndexes,
+		ensureEmailLookupIndexes,
+		ensureStabilityIndexes,
+		ensureVerificationCodesTable,
+		migrateLegacyVerificationCodes,
+		ensureAuthChallengesTable,
+		migrateLegacyAuthChallenges,
+		ensurePasskeysTable,
+		ensurePasskeyUsageLogsTable,
+		ensureClientAppIconColumn,
+		ensureClientAppFrontChannelLogoutColumn,
+		ensureClientAppAllowGetSessionLogoutColumn,
+		ensureClientRedirectURIsShape,
+		migrateLegacyClientPostLogoutRedirectURIs,
+		ensureSendLogsTable,
+		migrateLegacySendLogs,
+		ensureAppUserAccessStatesTable,
+		migrateLegacyAppUserAccessStates,
+		ensureScopeDefinitionsTable,
+		ensureRiskControlTables,
+		func(db *sql.DB) error { return ensureDefaultGatewayPolicy(db, time.Now().UTC()) },
+		seedDefaultScopeDefinitions,
+	}
+	for _, step := range schemaSteps {
+		if err := step(db); err != nil {
+			return err
+		}
+	}
+
+	var count int
+	if err := db.QueryRow(`
+		SELECT COUNT(*) FROM information_schema.tables
+		WHERE table_schema = DATABASE() AND table_name = 'system_settings'
+	`).Scan(&count); err != nil {
+		return err
+	}
+	if count == 0 {
+		return nil
+	}
+
+	rows, err := db.Query(`
+		SELECT setting_key, setting_value
+		FROM system_settings
+		WHERE setting_key IN (
+			'public_base_url',
+			'frontend_base_url',
+			'site_name',
+			'site_logo_data_url',
+			'site_icp_record_number',
+			'site_public_security_record_number',
+			'oidc_issuer',
+			'smtp_host',
+			'smtp_port',
+			'smtp_username',
+			'smtp_password',
+			'smtp_from',
+			'smtp_force_ssl',
+			'smtp_verification_code_ttl_minutes',
+			'sms_provider',
+			'sms_template_provider',
+			'sms_api_base',
+			'sms_username',
+			'sms_password',
+			'sms_signature',
+			'sms_login_template',
+			'sms_register_template',
+			'sms_reset_password_template',
+			'sms_bind_phone_template',
+			'sms_delete_account_template',
+			'aliyun_sms_access_key_id',
+			'aliyun_sms_access_key_secret',
+			'aliyun_sms_endpoint',
+			'aliyun_sms_region_id',
+			'aliyun_sms_sign_name',
+			'aliyun_sms_login_template_code',
+			'aliyun_sms_register_template_code',
+			'aliyun_sms_reset_template_code',
+			'aliyun_sms_bind_phone_template_code',
+			'aliyun_sms_delete_template_code'
+		)
+	`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	settings := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return err
+		}
+		settings[key] = value
+	}
+
+	if value := strings.TrimSpace(settings["public_base_url"]); value != "" {
+		cfg.HTTP.PublicBase = value
+	}
+	if value := strings.TrimSpace(settings["frontend_base_url"]); value != "" {
+		cfg.HTTP.FrontendBase = value
+	}
+	if value := strings.TrimSpace(settings["oidc_issuer"]); value != "" {
+		cfg.OIDC.Issuer = value
+	}
+	if value := strings.TrimSpace(settings["smtp_host"]); value != "" {
+		cfg.SMTP.Host = value
+	}
+	if value := strings.TrimSpace(settings["smtp_port"]); value != "" {
+		cfg.SMTP.Port = value
+	}
+	if value := strings.TrimSpace(settings["smtp_username"]); value != "" {
+		cfg.SMTP.Username = value
+	}
+	if value := settings["smtp_password"]; value != "" {
+		cfg.SMTP.Password = value
+	}
+	if value := strings.TrimSpace(settings["smtp_from"]); value != "" {
+		cfg.SMTP.From = value
+	}
+	if value := strings.TrimSpace(settings["smtp_force_ssl"]); value != "" {
+		if enabled, err := strconv.ParseBool(value); err == nil {
+			cfg.SMTP.ForceSSL = enabled
+		}
+	}
+	if value := strings.TrimSpace(settings["smtp_verification_code_ttl_minutes"]); value != "" {
+		if minutes, err := strconv.Atoi(value); err == nil && minutes > 0 {
+			cfg.SMTP.VerificationCodeTTL = time.Duration(minutes) * time.Minute
+		}
+	}
+	if value := strings.TrimSpace(settings["sms_provider"]); value != "" {
+		cfg.SMS.Provider = value
+	}
+	if value := strings.TrimSpace(settings["sms_template_provider"]); value != "" {
+		cfg.SMS.TemplateProvider = value
+	}
+	if value := strings.TrimSpace(settings["sms_api_base"]); value != "" {
+		cfg.SMS.APIBase = value
+	}
+	if value := strings.TrimSpace(settings["sms_username"]); value != "" {
+		cfg.SMS.Username = value
+	}
+	if value := settings["sms_password"]; value != "" {
+		cfg.SMS.Password = value
+	}
+	if value := strings.TrimSpace(settings["sms_signature"]); value != "" {
+		cfg.SMS.Signature = value
+	}
+	if value := settings["sms_login_template"]; value != "" {
+		cfg.SMS.LoginTemplate = value
+	}
+	if value := settings["sms_register_template"]; value != "" {
+		cfg.SMS.RegisterTemplate = value
+	}
+	if value := settings["sms_reset_password_template"]; value != "" {
+		cfg.SMS.ResetPasswordTemplate = value
+	}
+	if value := settings["sms_bind_phone_template"]; value != "" {
+		cfg.SMS.BindPhoneTemplate = value
+	}
+	if value := settings["sms_delete_account_template"]; value != "" {
+		cfg.SMS.DeleteAccountTemplate = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_access_key_id"]); value != "" {
+		cfg.SMS.AliyunAccessKeyID = value
+	}
+	if value := settings["aliyun_sms_access_key_secret"]; value != "" {
+		cfg.SMS.AliyunAccessKeySecret = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_endpoint"]); value != "" {
+		cfg.SMS.AliyunEndpoint = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_region_id"]); value != "" {
+		cfg.SMS.AliyunRegionID = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_sign_name"]); value != "" {
+		cfg.SMS.AliyunSignName = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_login_template_code"]); value != "" {
+		cfg.SMS.AliyunLoginTemplateCode = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_register_template_code"]); value != "" {
+		cfg.SMS.AliyunRegisterTemplateCode = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_reset_template_code"]); value != "" {
+		cfg.SMS.AliyunResetTemplateCode = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_bind_phone_template_code"]); value != "" {
+		cfg.SMS.AliyunBindPhoneTemplateCode = value
+	}
+	if value := strings.TrimSpace(settings["aliyun_sms_delete_template_code"]); value != "" {
+		cfg.SMS.AliyunDeleteTemplateCode = value
+	}
+	return nil
+}
