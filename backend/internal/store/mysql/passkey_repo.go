@@ -259,21 +259,73 @@ func (s *MySQLStore) DeletePasskeyLoginChallenges(tokens []string) error {
 	return s.deleteAuthChallenges(tokens, authChallengeTypePasskeyLogin)
 }
 
+const passkeyUsageActionPrefix = "passkey_usage."
+
+type passkeyUsageLogDetail struct {
+	PasskeyID     string `json:"passkey_id"`
+	CredentialID  string `json:"credential_id"`
+	EventType     string `json:"event_type"`
+	SourceIP      string `json:"source_ip"`
+	UserAgent     string `json:"user_agent"`
+	Result        string `json:"result"`
+	FailureReason string `json:"failure_reason,omitempty"`
+}
+
+func scanPasskeyUsageLogRow(rows *sql.Rows) (domain.PasskeyUsageLog, error) {
+	var id, userID, action, targetID, detailJSON string
+	var createdAt time.Time
+	if err := rows.Scan(&id, &userID, &action, &targetID, &detailJSON, &createdAt); err != nil {
+		return domain.PasskeyUsageLog{}, err
+	}
+	var detail passkeyUsageLogDetail
+	_ = json.Unmarshal([]byte(detailJSON), &detail)
+	eventType := detail.EventType
+	if eventType == "" {
+		eventType = strings.TrimPrefix(action, passkeyUsageActionPrefix)
+	}
+	passkeyID := detail.PasskeyID
+	if passkeyID == "" {
+		passkeyID = targetID
+	}
+	return domain.PasskeyUsageLog{
+		ID:            id,
+		UserID:        userID,
+		PasskeyID:     passkeyID,
+		CredentialID:  detail.CredentialID,
+		EventType:     eventType,
+		SourceIP:      detail.SourceIP,
+		UserAgent:     detail.UserAgent,
+		Result:        detail.Result,
+		FailureReason: detail.FailureReason,
+		CreatedAt:     createdAt,
+	}, nil
+}
+
 func (s *MySQLStore) AppendPasskeyUsageLog(log domain.PasskeyUsageLog) error {
+	detail, _ := json.Marshal(passkeyUsageLogDetail{
+		PasskeyID:     log.PasskeyID,
+		CredentialID:  log.CredentialID,
+		EventType:     log.EventType,
+		SourceIP:      log.SourceIP,
+		UserAgent:     log.UserAgent,
+		Result:        log.Result,
+		FailureReason: log.FailureReason,
+	})
 	_, err := s.db.Exec(`
-		INSERT INTO passkey_usage_logs (id, user_id, passkey_id, credential_id, event_type, source_ip, user_agent, result, failure_reason, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, log.ID, log.UserID, log.PasskeyID, log.CredentialID, log.EventType, log.SourceIP, log.UserAgent, log.Result, log.FailureReason, log.CreatedAt)
+		INSERT INTO user_operation_logs (id, user_id, action, target_id, detail_json, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, log.ID, log.UserID, passkeyUsageActionPrefix+strings.TrimSpace(log.EventType), log.PasskeyID, string(detail), log.CreatedAt)
 	return err
 }
 
 func (s *MySQLStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
 	rows, err := s.db.Query(`
-		SELECT id, user_id, passkey_id, credential_id, event_type, source_ip, user_agent, result, failure_reason, created_at
-		FROM passkey_usage_logs
+		SELECT id, user_id, action, target_id, detail_json, created_at
+		FROM user_operation_logs
+		WHERE action LIKE ?
 		ORDER BY created_at DESC
 		LIMIT 1000
-	`)
+	`, passkeyUsageActionPrefix+"%")
 	if err != nil {
 		return nil
 	}
@@ -281,8 +333,8 @@ func (s *MySQLStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
 
 	items := make([]domain.PasskeyUsageLog, 0)
 	for rows.Next() {
-		var item domain.PasskeyUsageLog
-		if err := rows.Scan(&item.ID, &item.UserID, &item.PasskeyID, &item.CredentialID, &item.EventType, &item.SourceIP, &item.UserAgent, &item.Result, &item.FailureReason, &item.CreatedAt); err != nil {
+		item, err := scanPasskeyUsageLogRow(rows)
+		if err != nil {
 			continue
 		}
 		items = append(items, item)
@@ -292,12 +344,12 @@ func (s *MySQLStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
 
 func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyUsageLog {
 	rows, err := s.db.Query(`
-		SELECT id, user_id, passkey_id, credential_id, event_type, source_ip, user_agent, result, failure_reason, created_at
-		FROM passkey_usage_logs
-		WHERE user_id = ?
+		SELECT id, user_id, action, target_id, detail_json, created_at
+		FROM user_operation_logs
+		WHERE user_id = ? AND action LIKE ?
 		ORDER BY created_at DESC
 		LIMIT 1000
-	`, userID)
+	`, userID, passkeyUsageActionPrefix+"%")
 	if err != nil {
 		return nil
 	}
@@ -305,8 +357,8 @@ func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyU
 
 	items := make([]domain.PasskeyUsageLog, 0)
 	for rows.Next() {
-		var item domain.PasskeyUsageLog
-		if err := rows.Scan(&item.ID, &item.UserID, &item.PasskeyID, &item.CredentialID, &item.EventType, &item.SourceIP, &item.UserAgent, &item.Result, &item.FailureReason, &item.CreatedAt); err != nil {
+		item, err := scanPasskeyUsageLogRow(rows)
+		if err != nil {
 			continue
 		}
 		items = append(items, item)
@@ -319,13 +371,15 @@ func (s *MySQLStore) DeletePasskeyUsageLogs(ids []string) error {
 		return nil
 	}
 	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, passkeyUsageActionPrefix+"%")
 	for i, id := range ids {
 		placeholders[i] = "?"
 		args = append(args, id)
 	}
+	// #nosec G202 -- placeholders are generated from slice length; values are bound parameters.
 	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM passkey_usage_logs WHERE id IN (%s)", strings.Join(placeholders, ",")),
+		fmt.Sprintf("DELETE FROM user_operation_logs WHERE action LIKE ? AND id IN (%s)", strings.Join(placeholders, ",")),
 		args...,
 	)
 	return err

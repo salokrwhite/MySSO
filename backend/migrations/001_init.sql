@@ -13,6 +13,7 @@ CREATE TABLE `audit_logs` (
 CREATE TABLE `authorization_codes` (
   `code` varchar(128) NOT NULL,
   `user_id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `client_id` varchar(128) NOT NULL,
   `redirect_uri` varchar(512) NOT NULL,
   `scopes` text NOT NULL,
@@ -31,6 +32,7 @@ CREATE TABLE `authorization_codes` (
 CREATE TABLE `client_apps` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `name` varchar(255) NOT NULL,
   `icon_url` varchar(255) NOT NULL DEFAULT '',
   `client_id` varchar(128) NOT NULL,
@@ -38,6 +40,9 @@ CREATE TABLE `client_apps` (
   `description` text,
   `frontchannel_logout_uri` varchar(255) NOT NULL DEFAULT '',
   `allow_get_session_logout` tinyint(1) NOT NULL DEFAULT '0',
+  `redirect_uris_json` text,
+  `post_logout_redirect_uris_json` text,
+  `scopes_json` text,
   `status` varchar(32) NOT NULL,
   `review_comment` varchar(255) DEFAULT '',
   `created_at` datetime NOT NULL,
@@ -45,26 +50,9 @@ CREATE TABLE `client_apps` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `client_id` (`client_id`),
   KEY `idx_client_apps_owner_user_id` (`owner_user_id`),
+  KEY `idx_client_apps_org_id` (`org_id`),
   KEY `idx_client_apps_status` (`status`),
   KEY `idx_client_apps_created_at` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE `client_redirect_uris` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `app_id` varchar(64) NOT NULL,
-  `uri_type` varchar(32) NOT NULL DEFAULT 'login',
-  `uri` varchar(512) NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_app_redirect_uri` (`app_id`,`uri_type`,`uri`),
-  KEY `idx_client_redirect_uris_app_type` (`app_id`,`uri_type`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE `client_scopes` (
-  `id` bigint(20) NOT NULL AUTO_INCREMENT,
-  `app_id` varchar(64) NOT NULL,
-  `scope` varchar(128) NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_app_scope` (`app_id`,`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `consents` (
@@ -109,13 +97,15 @@ CREATE TABLE `auth_challenges` (
 CREATE TABLE `developer_groups` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `name` varchar(128) NOT NULL,
   `description` varchar(500) NOT NULL DEFAULT '',
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_developer_group_owner_name` (`owner_user_id`,`name`),
-  KEY `idx_developer_groups_owner_user_id` (`owner_user_id`)
+  KEY `idx_developer_groups_owner_user_id` (`owner_user_id`),
+  KEY `idx_developer_groups_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `developer_group_members` (
@@ -159,6 +149,7 @@ CREATE TABLE `app_user_access_states` (
 CREATE TABLE `developer_access_logs` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `actor_id` varchar(64) NOT NULL,
   `action` varchar(128) NOT NULL,
   `target_type` varchar(64) NOT NULL DEFAULT '',
@@ -215,23 +206,6 @@ CREATE TABLE `gateway_policies` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `passkey_usage_logs` (
-  `id` varchar(64) NOT NULL,
-  `user_id` varchar(64) NOT NULL,
-  `passkey_id` varchar(64) NOT NULL,
-  `credential_id` varchar(512) NOT NULL,
-  `event_type` varchar(32) NOT NULL,
-  `source_ip` varchar(64) NOT NULL DEFAULT '',
-  `user_agent` text NOT NULL,
-  `result` varchar(32) NOT NULL,
-  `failure_reason` varchar(255) NOT NULL DEFAULT '',
-  `created_at` datetime NOT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_passkey_usage_logs_user_id` (`user_id`),
-  KEY `idx_passkey_usage_logs_passkey_id` (`passkey_id`),
-  KEY `idx_passkey_usage_logs_created_at` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE `passkeys` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
@@ -252,6 +226,7 @@ CREATE TABLE `passkeys` (
 CREATE TABLE `refresh_tokens` (
   `token` varchar(255) NOT NULL,
   `user_id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `client_id` varchar(128) NOT NULL,
   `scopes` text NOT NULL,
   `rotated_from_token` varchar(255) NOT NULL DEFAULT '',
@@ -279,6 +254,7 @@ CREATE TABLE `sessions` (
   `token` varchar(255) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `role` varchar(32) NOT NULL,
+  `active_org_id` varchar(64) NOT NULL DEFAULT '',
   `authenticated_at` datetime DEFAULT NULL,
   `acr` varchar(255) NOT NULL DEFAULT '',
   `device_key_id` varchar(128) NOT NULL DEFAULT '',
@@ -307,20 +283,6 @@ CREATE TABLE `user_operation_logs` (
   KEY `idx_user_operation_logs_user_created_at` (`user_id`,`created_at`),
   KEY `idx_user_operation_logs_action` (`action`),
   KEY `idx_user_operation_logs_created_at` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE `user_security_policies` (
-  `user_id` varchar(64) NOT NULL,
-  `force_phone_binding_next_login` tinyint(1) NOT NULL DEFAULT '0',
-  `force_mfa_enrollment_next_login` tinyint(1) NOT NULL DEFAULT '0',
-  `login_step_up_mode` varchar(32) NOT NULL DEFAULT 'none',
-  `phone_binding_risk_mode` varchar(32) NOT NULL DEFAULT '',
-  `phone_binding_risk_required` tinyint(1) NOT NULL DEFAULT '0',
-  `phone_binding_risk_login_count` int(11) NOT NULL DEFAULT '0',
-  `created_at` datetime NOT NULL,
-  `updated_at` datetime NOT NULL,
-  PRIMARY KEY (`user_id`),
-  KEY `idx_user_security_policies_updated_at` (`updated_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `risk_events` (
@@ -416,11 +378,14 @@ CREATE TABLE `users` (
   `display_name` varchar(255) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
   `role` varchar(32) NOT NULL,
+  `account_type` varchar(32) NOT NULL DEFAULT 'personal',
+  `home_org_id` varchar(64) NOT NULL DEFAULT '',
   `status` varchar(32) NOT NULL,
   `freeze_reason` varchar(500) NOT NULL DEFAULT '',
   `mfa_enabled` tinyint(1) NOT NULL DEFAULT '0',
   `mfa_method` varchar(32) NOT NULL DEFAULT '',
   `mfa_secret` varchar(255) DEFAULT '',
+  `security_policy_json` text,
   `auth_version` int(11) NOT NULL DEFAULT '1',
   `last_login_at` datetime DEFAULT NULL,
   `last_device_ip` varchar(64) DEFAULT '',
@@ -586,18 +551,12 @@ CREATE TABLE IF NOT EXISTS `roles` (
   `description` varchar(500) NOT NULL DEFAULT '',
   `is_builtin` tinyint(1) NOT NULL DEFAULT '0',
   `data_scope` varchar(32) NOT NULL DEFAULT 'all',
+  `permissions_json` text,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_roles_scope_org_code` (`scope`,`org_id`,`code`),
   KEY `idx_roles_scope_org` (`scope`,`org_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS `role_permissions` (
-  `role_id` varchar(64) NOT NULL,
-  `permission_code` varchar(128) NOT NULL,
-  PRIMARY KEY (`role_id`,`permission_code`),
-  KEY `idx_role_permissions_code` (`permission_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `role_bindings` (

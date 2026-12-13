@@ -330,7 +330,6 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM sessions WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM refresh_tokens WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM auth_challenges WHERE user_id = ?`, args: []any{id}},
-		{query: `DELETE FROM passkey_usage_logs WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM passkeys WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE user_id = ?`, args: []any{id}},
@@ -345,7 +344,6 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM org_member_departments WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_members WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM role_bindings WHERE subject_type = 'user' AND subject_id = ?`, args: []any{id}},
-		{query: `DELETE FROM user_security_policies WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM users WHERE id = ?`, args: []any{id}},
 	}
 	for _, stmt := range statements {

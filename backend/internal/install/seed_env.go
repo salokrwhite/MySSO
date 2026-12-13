@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -135,22 +136,14 @@ func seedInitialData(db *sql.DB, req CompleteRequest, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("hash first-party client secret: %w", err)
 	}
+	redirectURIsJSON, _ := json.Marshal([]string{strings.TrimRight(cfg.HTTP.FrontendBase, "/") + "/callback"})
+	postLogoutURIsJSON, _ := json.Marshal([]string{strings.TrimRight(cfg.HTTP.FrontendBase, "/") + "/login"})
+	scopesJSON, _ := json.Marshal(strings.Fields(strings.TrimSpace(cfg.OIDC.FirstPartyScope)))
 	if _, err := db.Exec(`
-		INSERT INTO client_apps (id, owner_user_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, status, review_comment, created_at, updated_at)
-		VALUES (?, ?, ?, '', ?, ?, ?, '', 'approved', '', ?, ?)
-	`, appID, appdefaults.FirstPartyClientOwnerID, appdefaults.FirstPartyWebPortalName, cfg.OIDC.FirstPartyClientID, hashedFirstPartySecret, appdefaults.FirstPartyWebPortalDescription, now, now); err != nil {
+		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at)
+		VALUES (?, ?, '', ?, '', ?, ?, ?, '', 0, ?, ?, ?, 'approved', '', ?, ?)
+	`, appID, appdefaults.FirstPartyClientOwnerID, appdefaults.FirstPartyWebPortalName, cfg.OIDC.FirstPartyClientID, hashedFirstPartySecret, appdefaults.FirstPartyWebPortalDescription, string(redirectURIsJSON), string(postLogoutURIsJSON), string(scopesJSON), now, now); err != nil {
 		return fmt.Errorf("create first-party app: %w", err)
-	}
-	if _, err := db.Exec(`INSERT INTO client_redirect_uris (app_id, uri_type, uri) VALUES (?, 'login', ?)`, appID, strings.TrimRight(cfg.HTTP.FrontendBase, "/")+"/callback"); err != nil {
-		return fmt.Errorf("create first-party redirect uri: %w", err)
-	}
-	if _, err := db.Exec(`INSERT INTO client_redirect_uris (app_id, uri_type, uri) VALUES (?, 'post_logout', ?)`, appID, strings.TrimRight(cfg.HTTP.FrontendBase, "/")+"/login"); err != nil {
-		return fmt.Errorf("create first-party post logout redirect uri: %w", err)
-	}
-	for _, scope := range strings.Fields(strings.TrimSpace(cfg.OIDC.FirstPartyScope)) {
-		if _, err := db.Exec(`INSERT INTO client_scopes (app_id, scope) VALUES (?, ?)`, appID, scope); err != nil {
-			return fmt.Errorf("create first-party scope: %w", err)
-		}
 	}
 	return nil
 }

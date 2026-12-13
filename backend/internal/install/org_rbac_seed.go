@@ -66,6 +66,7 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 	}
 
 	for _, seed := range seeds {
+		permsJSON, _ := json.Marshal(seed.perms)
 		var existingID string
 		err := db.QueryRow(
 			`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
@@ -74,20 +75,13 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 		if err == sql.ErrNoRows {
 			existingID = seed.id
 			if _, err := db.Exec(`
-				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at)
-				VALUES (?, 'platform', '', ?, ?, ?, 1, 'all', ?, ?)
-			`, existingID, seed.code, seed.name, seed.description, now, now); err != nil {
+				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at)
+				VALUES (?, 'platform', '', ?, ?, ?, 1, 'all', ?, ?, ?)
+			`, existingID, seed.code, seed.name, seed.description, string(permsJSON), now, now); err != nil {
 				return err
 			}
 		} else if err != nil {
 			return err
-		}
-		for _, perm := range seed.perms {
-			if _, err := db.Exec(`
-				INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)
-			`, existingID, perm); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -176,6 +170,7 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 
 	var ownerRoleID string
 	for _, seed := range seeds {
+		permsJSON, _ := json.Marshal(seed.perms)
 		var roleID string
 		err := db.QueryRow(
 			`SELECT id FROM roles WHERE scope = 'org' AND org_id = ? AND code = ? LIMIT 1`,
@@ -184,20 +179,13 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 		if err == sql.ErrNoRows {
 			roleID = "role_" + uuid.NewString()
 			if _, err := db.Exec(`
-				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at)
-				VALUES (?, 'org', ?, ?, ?, ?, 1, 'all', ?, ?)
-			`, roleID, orgID, seed.code, seed.name, seed.description, now, now); err != nil {
+				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at)
+				VALUES (?, 'org', ?, ?, ?, ?, 1, 'all', ?, ?, ?)
+			`, roleID, orgID, seed.code, seed.name, seed.description, string(permsJSON), now, now); err != nil {
 				return "", err
 			}
 		} else if err != nil {
 			return "", err
-		}
-		for _, perm := range seed.perms {
-			if _, err := db.Exec(`
-				INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)
-			`, roleID, perm); err != nil {
-				return "", err
-			}
 		}
 		if seed.code == domain.RoleCodeOrgOwner {
 			ownerRoleID = roleID

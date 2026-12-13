@@ -99,17 +99,12 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			description VARCHAR(500) NOT NULL DEFAULT '',
 			is_builtin TINYINT(1) NOT NULL DEFAULT 0,
 			data_scope VARCHAR(32) NOT NULL DEFAULT 'all',
+			permissions_json TEXT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_roles_scope_org_code (scope, org_id, code),
 			KEY idx_roles_scope_org (scope, org_id)
-		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS role_permissions (
-			role_id VARCHAR(64) NOT NULL,
-			permission_code VARCHAR(128) NOT NULL,
-			PRIMARY KEY (role_id, permission_code),
-			KEY idx_role_permissions_code (permission_code)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE IF NOT EXISTS role_bindings (
 			id VARCHAR(64) NOT NULL,

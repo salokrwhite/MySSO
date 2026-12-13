@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -9,39 +10,21 @@ import (
 )
 
 func (s *MySQLStore) GetUserSecurityPolicy(userID string) (domain.UserSecurityPolicy, error) {
-	row := s.db.QueryRow(`
-		SELECT user_id,
-			force_phone_binding_next_login,
-			force_mfa_enrollment_next_login,
-			login_step_up_mode,
-			phone_binding_risk_mode,
-			phone_binding_risk_required,
-			phone_binding_risk_login_count,
-			created_at,
-			updated_at
-		FROM user_security_policies
-		WHERE user_id = ?
-		LIMIT 1
-	`, userID)
-	var item domain.UserSecurityPolicy
-	var loginStepUpMode string
-	if err := row.Scan(
-		&item.UserID,
-		&item.ForcePhoneBindingNextLogin,
-		&item.ForceMFAEnrollmentNextLogin,
-		&loginStepUpMode,
-		&item.PhoneBindingRiskMode,
-		&item.PhoneBindingRiskRequired,
-		&item.PhoneBindingRiskLoginCount,
-		&item.CreatedAt,
-		&item.UpdatedAt,
-	); err != nil {
+	var raw sql.NullString
+	if err := s.db.QueryRow(`SELECT security_policy_json FROM users WHERE id = ? LIMIT 1`, userID).Scan(&raw); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.UserSecurityPolicy{}, ErrNotFound
 		}
 		return domain.UserSecurityPolicy{}, err
 	}
-	item.LoginStepUpMode = domain.LoginStepUpMode(loginStepUpMode)
+	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
+		return domain.UserSecurityPolicy{}, ErrNotFound
+	}
+	var item domain.UserSecurityPolicy
+	if err := json.Unmarshal([]byte(raw.String), &item); err != nil {
+		return domain.UserSecurityPolicy{}, ErrNotFound
+	}
+	item.UserID = userID
 	if item.LoginStepUpMode == "" {
 		item.LoginStepUpMode = domain.LoginStepUpModeNone
 	}
@@ -52,28 +35,11 @@ func (s *MySQLStore) UpsertUserSecurityPolicy(policy domain.UserSecurityPolicy) 
 	if policy.LoginStepUpMode == "" {
 		policy.LoginStepUpMode = domain.LoginStepUpModeNone
 	}
-	_, err := s.db.Exec(`
-		INSERT INTO user_security_policies (
-			user_id,
-			force_phone_binding_next_login,
-			force_mfa_enrollment_next_login,
-			login_step_up_mode,
-			phone_binding_risk_mode,
-			phone_binding_risk_required,
-			phone_binding_risk_login_count,
-			created_at,
-			updated_at
-		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			force_phone_binding_next_login = VALUES(force_phone_binding_next_login),
-			force_mfa_enrollment_next_login = VALUES(force_mfa_enrollment_next_login),
-			login_step_up_mode = VALUES(login_step_up_mode),
-			phone_binding_risk_mode = VALUES(phone_binding_risk_mode),
-			phone_binding_risk_required = VALUES(phone_binding_risk_required),
-			phone_binding_risk_login_count = VALUES(phone_binding_risk_login_count),
-			updated_at = VALUES(updated_at)
-	`, policy.UserID, policy.ForcePhoneBindingNextLogin, policy.ForceMFAEnrollmentNextLogin, string(policy.LoginStepUpMode), policy.PhoneBindingRiskMode, policy.PhoneBindingRiskRequired, policy.PhoneBindingRiskLoginCount, policy.CreatedAt, policy.UpdatedAt)
+	raw, err := json.Marshal(policy)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE users SET security_policy_json = ? WHERE id = ?`, string(raw), policy.UserID)
 	return err
 }
 
@@ -82,30 +48,26 @@ func (s *MySQLStore) UpdatePhoneBindingRiskState(userID, mode string, required b
 		loginCount = 0
 	}
 	now := time.Now().UTC()
-	_, err := s.db.Exec(`
-		INSERT INTO user_security_policies (
-			user_id,
-			force_phone_binding_next_login,
-			force_mfa_enrollment_next_login,
-			login_step_up_mode,
-			phone_binding_risk_mode,
-			phone_binding_risk_required,
-			phone_binding_risk_login_count,
-			created_at,
-			updated_at
-		)
-		VALUES (?, 0, 0, 'none', ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			phone_binding_risk_mode = VALUES(phone_binding_risk_mode),
-			phone_binding_risk_required = VALUES(phone_binding_risk_required),
-			phone_binding_risk_login_count = VALUES(phone_binding_risk_login_count),
-			updated_at = VALUES(updated_at)
-	`, userID, strings.TrimSpace(mode), required, loginCount, now, now)
-	return err
+	policy, err := s.GetUserSecurityPolicy(userID)
+	if err != nil {
+		if err != ErrNotFound {
+			return err
+		}
+		policy = domain.UserSecurityPolicy{
+			UserID:          userID,
+			LoginStepUpMode: domain.LoginStepUpModeNone,
+			CreatedAt:       now,
+		}
+	}
+	policy.PhoneBindingRiskMode = strings.TrimSpace(mode)
+	policy.PhoneBindingRiskRequired = required
+	policy.PhoneBindingRiskLoginCount = loginCount
+	policy.UpdatedAt = now
+	return s.UpsertUserSecurityPolicy(policy)
 }
 
 func (s *MySQLStore) DeleteUserSecurityPolicy(userID string) error {
-	_, err := s.db.Exec(`DELETE FROM user_security_policies WHERE user_id = ?`, userID)
+	_, err := s.db.Exec(`UPDATE users SET security_policy_json = NULL WHERE id = ?`, userID)
 	return err
 }
 

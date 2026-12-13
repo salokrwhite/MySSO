@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"strings"
 
 	"mysso/backend/internal/domain"
 )
@@ -86,9 +87,27 @@ func (s *MySQLStore) DeleteScope(key string) error {
 }
 
 func (s *MySQLStore) CountAppsByScope(scope string) (int, error) {
-	var count int
-	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT app_id) FROM client_scopes WHERE scope = ?`, scope).Scan(&count); err != nil {
+	target := strings.TrimSpace(scope)
+	if target == "" {
+		return 0, nil
+	}
+	rows, err := s.db.Query(`SELECT scopes_json FROM client_apps`)
+	if err != nil {
 		return 0, err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var raw sql.NullString
+		if err := rows.Scan(&raw); err != nil {
+			continue
+		}
+		for _, item := range unmarshalStringSliceJSON(raw) {
+			if item == target {
+				count++
+				break
+			}
+		}
 	}
 	return count, nil
 }

@@ -2,12 +2,38 @@ package mysql
 
 import (
 	"database/sql"
-	"fmt"
+	"encoding/json"
 	"strings"
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
 )
+
+func marshalStringSliceJSON(items []string) string {
+	cleaned := make([]string, 0, len(items))
+	for _, item := range items {
+		trimmed := strings.TrimSpace(item)
+		if trimmed != "" {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	raw, err := json.Marshal(cleaned)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func unmarshalStringSliceJSON(raw sql.NullString) []string {
+	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
+		return []string{}
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw.String), &out); err != nil || out == nil {
+		return []string{}
+	}
+	return out
+}
 
 func (s *MySQLStore) ListAppsByOwner(ownerID string) []domain.ClientApp {
 	return s.listApps(`WHERE owner_user_id = ?`, ownerID)
@@ -30,6 +56,7 @@ func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKey
 	}
 	where, args := buildAppListFilters(statusFilter, nameKeyword)
 	var total int
+	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM client_apps`+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
@@ -38,7 +65,7 @@ func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKey
 	queryArgs = append(queryArgs, pageSize, offset)
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
 	rows, err := s.db.Query(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
 		FROM client_apps
 		`+where+`
 		ORDER BY created_at DESC
@@ -92,25 +119,21 @@ func (s *MySQLStore) CreateApp(app domain.ClientApp) domain.ClientApp {
 	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	_, _ = s.db.Exec(`
-		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, status, review_comment, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, app.Status, app.ReviewComment, app.CreatedAt, app.UpdatedAt)
-	s.replaceAppCollections(app)
+		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, app.ReviewComment, app.CreatedAt, app.UpdatedAt)
 	return app
 }
 
 func (s *MySQLStore) UpdateApp(app domain.ClientApp) error {
 	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
-	if _, err := s.db.Exec(`
+	_, err := s.db.Exec(`
 		UPDATE client_apps
-		SET owner_user_id = ?, org_id = ?, name = ?, icon_url = ?, client_id = ?, client_secret = ?, description = ?, frontchannel_logout_uri = ?, allow_get_session_logout = ?, status = ?, review_comment = ?, updated_at = ?
+		SET owner_user_id = ?, org_id = ?, name = ?, icon_url = ?, client_id = ?, client_secret = ?, description = ?, frontchannel_logout_uri = ?, allow_get_session_logout = ?, redirect_uris_json = ?, post_logout_redirect_uris_json = ?, scopes_json = ?, status = ?, review_comment = ?, updated_at = ?
 		WHERE id = ?
-	`, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, app.Status, app.ReviewComment, app.UpdatedAt, app.ID); err != nil {
-		return err
-	}
-	s.replaceAppCollections(app)
-	return nil
+	`, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, app.ReviewComment, app.UpdatedAt, app.ID)
+	return err
 }
 
 func normalizeAppClientSecret(secret string) string {
@@ -144,8 +167,6 @@ func (s *MySQLStore) DeleteApp(id string) error {
 		query string
 		args  []any
 	}{
-		{query: `DELETE FROM client_redirect_uris WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM client_scopes WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM refresh_tokens WHERE client_id = ?`, args: []any{clientID}},
@@ -164,23 +185,23 @@ func (s *MySQLStore) DeleteApp(id string) error {
 
 func (s *MySQLStore) FindAppByClientID(clientID string) (domain.ClientApp, error) {
 	row := s.db.QueryRow(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
 		FROM client_apps WHERE client_id = ?
 	`, clientID)
-	return s.scanApp(row)
+	return s.scanAppBase(row)
 }
 
 func (s *MySQLStore) GetApp(id string) (domain.ClientApp, error) {
 	row := s.db.QueryRow(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
 		FROM client_apps WHERE id = ?
 	`, id)
-	return s.scanApp(row)
+	return s.scanAppBase(row)
 }
 
 func (s *MySQLStore) listApps(whereClause string, arg any) []domain.ClientApp {
 	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
 		FROM client_apps
 	`
 	args := []any{}
@@ -203,28 +224,39 @@ func (s *MySQLStore) listApps(whereClause string, arg any) []domain.ClientApp {
 			items = append(items, app)
 		}
 	}
-	s.hydrateAppCollections(items)
 	return items
-}
-
-func (s *MySQLStore) scanApp(scanner interface{ Scan(dest ...any) error }) (domain.ClientApp, error) {
-	item, err := s.scanAppBase(scanner)
-	if err != nil {
-		return domain.ClientApp{}, err
-	}
-	items := []domain.ClientApp{item}
-	s.hydrateAppCollections(items)
-	return items[0], nil
 }
 
 func (s *MySQLStore) scanAppBase(scanner interface{ Scan(dest ...any) error }) (domain.ClientApp, error) {
 	var item domain.ClientApp
-	if err := scanner.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.IconURL, &item.ClientID, &item.ClientSecret, &item.Description, &item.FrontChannelLogoutURI, &item.AllowGetSessionLogout, &item.Status, &item.ReviewComment, &item.CreatedAt, &item.UpdatedAt); err != nil {
+	var redirectURIsJSON, postLogoutURIsJSON, scopesJSON sql.NullString
+	if err := scanner.Scan(
+		&item.ID,
+		&item.OwnerUserID,
+		&item.OrgID,
+		&item.Name,
+		&item.IconURL,
+		&item.ClientID,
+		&item.ClientSecret,
+		&item.Description,
+		&item.FrontChannelLogoutURI,
+		&item.AllowGetSessionLogout,
+		&redirectURIsJSON,
+		&postLogoutURIsJSON,
+		&scopesJSON,
+		&item.Status,
+		&item.ReviewComment,
+		&item.CreatedAt,
+		&item.UpdatedAt,
+	); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.ClientApp{}, ErrNotFound
 		}
 		return domain.ClientApp{}, err
 	}
+	item.RedirectURIs = unmarshalStringSliceJSON(redirectURIsJSON)
+	item.PostLogoutRedirectURIs = unmarshalStringSliceJSON(postLogoutURIsJSON)
+	item.Scopes = unmarshalStringSliceJSON(scopesJSON)
 	item.HasClientSecret = strings.TrimSpace(item.ClientSecret) != ""
 	return item, nil
 }
@@ -241,86 +273,5 @@ func (s *MySQLStore) scanAppRows(rows *sql.Rows) ([]domain.ClientApp, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	s.hydrateAppCollections(items)
 	return items, nil
-}
-
-func (s *MySQLStore) hydrateAppCollections(items []domain.ClientApp) {
-	if len(items) == 0 {
-		return
-	}
-	indexByID := make(map[string]int, len(items))
-	ids := make([]string, 0, len(items))
-	for index, item := range items {
-		indexByID[item.ID] = index
-		ids = append(ids, item.ID)
-	}
-	s.hydrateAppStringCollection(items, indexByID, ids, "client_redirect_uris", "uri", "uri_type = 'login'", func(app *domain.ClientApp, value string) {
-		app.RedirectURIs = append(app.RedirectURIs, value)
-	})
-	s.hydrateAppStringCollection(items, indexByID, ids, "client_redirect_uris", "uri", "uri_type = 'post_logout'", func(app *domain.ClientApp, value string) {
-		app.PostLogoutRedirectURIs = append(app.PostLogoutRedirectURIs, value)
-	})
-	s.hydrateAppStringCollection(items, indexByID, ids, "client_scopes", "scope", "", func(app *domain.ClientApp, value string) {
-		app.Scopes = append(app.Scopes, value)
-	})
-}
-
-func (s *MySQLStore) hydrateAppStringCollection(items []domain.ClientApp, indexByID map[string]int, appIDs []string, table, column, extraWhere string, appendValue func(*domain.ClientApp, string)) {
-	placeholders := make([]string, len(appIDs))
-	args := make([]any, 0, len(appIDs))
-	for i, id := range appIDs {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	where := fmt.Sprintf("app_id IN (%s)", strings.Join(placeholders, ","))
-	if strings.TrimSpace(extraWhere) != "" {
-		where += " AND " + extraWhere
-	}
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT app_id, %s FROM %s WHERE %s ORDER BY id ASC`, column, table, where), args...)
-	if err != nil {
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var appID string
-		var value string
-		if err := rows.Scan(&appID, &value); err != nil {
-			continue
-		}
-		if index, ok := indexByID[appID]; ok {
-			appendValue(&items[index], value)
-		}
-	}
-}
-
-func (s *MySQLStore) replaceAppCollections(app domain.ClientApp) {
-	_, _ = s.db.Exec(`DELETE FROM client_redirect_uris WHERE app_id = ?`, app.ID)
-	_, _ = s.db.Exec(`DELETE FROM client_scopes WHERE app_id = ?`, app.ID)
-	for _, uri := range app.RedirectURIs {
-		_, _ = s.db.Exec(`INSERT INTO client_redirect_uris (app_id, uri_type, uri) VALUES (?, 'login', ?)`, app.ID, uri)
-	}
-	for _, uri := range app.PostLogoutRedirectURIs {
-		_, _ = s.db.Exec(`INSERT INTO client_redirect_uris (app_id, uri_type, uri) VALUES (?, 'post_logout', ?)`, app.ID, uri)
-	}
-	for _, scope := range app.Scopes {
-		_, _ = s.db.Exec(`INSERT INTO client_scopes (app_id, scope) VALUES (?, ?)`, app.ID, scope)
-	}
-}
-
-func (s *MySQLStore) listAppStrings(table, column, appID string) []string {
-	rows, err := s.db.Query(fmt.Sprintf(`SELECT %s FROM %s WHERE app_id = ? ORDER BY id ASC`, column, table), appID)
-	if err != nil {
-		return []string{}
-	}
-	defer rows.Close()
-
-	items := []string{}
-	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err == nil {
-			items = append(items, value)
-		}
-	}
-	return items
 }

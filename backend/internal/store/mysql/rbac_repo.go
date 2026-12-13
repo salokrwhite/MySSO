@@ -8,88 +8,59 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-func (s *MySQLStore) loadRolePermissions(roleID string) []string {
-	rows, err := s.db.Query(`SELECT permission_code FROM role_permissions WHERE role_id = ? ORDER BY permission_code ASC`, roleID)
-	if err != nil {
-		return []string{}
-	}
-	defer rows.Close()
-	perms := []string{}
-	for rows.Next() {
-		var code string
-		if err := rows.Scan(&code); err == nil {
-			perms = append(perms, code)
-		}
-	}
-	return perms
-}
-
 func (s *MySQLStore) CreateRole(role domain.RBACRole) error {
 	if role.DataScope == "" {
 		role.DataScope = domain.RoleDataScopeAll
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.Exec(`
-		INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, role.ID, role.Scope, role.OrgID, strings.TrimSpace(role.Code), strings.TrimSpace(role.Name), role.Description, role.IsBuiltin, role.DataScope, role.CreatedAt, role.UpdatedAt); err != nil {
+	if _, err := s.db.Exec(`
+		INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, role.ID, role.Scope, role.OrgID, strings.TrimSpace(role.Code), strings.TrimSpace(role.Name), role.Description, role.IsBuiltin, role.DataScope, marshalStringSliceJSON(role.Permissions), role.CreatedAt, role.UpdatedAt); err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return fmt.Errorf("role code already exists")
 		}
 		return err
 	}
-	for _, perm := range role.Permissions {
-		perm = strings.TrimSpace(perm)
-		if perm == "" {
-			continue
-		}
-		if _, err := tx.Exec(`INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)`, role.ID, perm); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *MySQLStore) GetRole(id string) (domain.RBACRole, error) {
 	var r domain.RBACRole
+	var permsJSON sql.NullString
 	err := s.db.QueryRow(`
-		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at
+		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at
 		FROM roles WHERE id = ?
-	`, id).Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &r.CreatedAt, &r.UpdatedAt)
+	`, id).Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &permsJSON, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return domain.RBACRole{}, ErrNotFound
 		}
 		return domain.RBACRole{}, err
 	}
-	r.Permissions = s.loadRolePermissions(r.ID)
+	r.Permissions = unmarshalStringSliceJSON(permsJSON)
 	return r, nil
 }
 
 func (s *MySQLStore) FindRoleByCode(scope domain.RoleScope, orgID, code string) (domain.RBACRole, error) {
 	var r domain.RBACRole
+	var permsJSON sql.NullString
 	err := s.db.QueryRow(`
-		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at
+		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at
 		FROM roles WHERE scope = ? AND org_id = ? AND code = ?
-	`, scope, orgID, strings.TrimSpace(code)).Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &r.CreatedAt, &r.UpdatedAt)
+	`, scope, orgID, strings.TrimSpace(code)).Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &permsJSON, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return domain.RBACRole{}, ErrNotFound
 		}
 		return domain.RBACRole{}, err
 	}
-	r.Permissions = s.loadRolePermissions(r.ID)
+	r.Permissions = unmarshalStringSliceJSON(permsJSON)
 	return r, nil
 }
 
 func (s *MySQLStore) ListRoles(scope domain.RoleScope, orgID string) ([]domain.RBACRole, error) {
 	rows, err := s.db.Query(`
-		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at
+		SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at
 		FROM roles
 		WHERE scope = ? AND org_id = ?
 		ORDER BY is_builtin DESC, created_at ASC
@@ -102,12 +73,11 @@ func (s *MySQLStore) ListRoles(scope domain.RoleScope, orgID string) ([]domain.R
 	items := []domain.RBACRole{}
 	for rows.Next() {
 		var r domain.RBACRole
-		if err := rows.Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &r.CreatedAt, &r.UpdatedAt); err == nil {
+		var permsJSON sql.NullString
+		if err := rows.Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &permsJSON, &r.CreatedAt, &r.UpdatedAt); err == nil {
+			r.Permissions = unmarshalStringSliceJSON(permsJSON)
 			items = append(items, r)
 		}
-	}
-	for i := range items {
-		items[i].Permissions = s.loadRolePermissions(items[i].ID)
 	}
 	return items, nil
 }
@@ -116,36 +86,15 @@ func (s *MySQLStore) UpdateRole(role domain.RBACRole) error {
 	if role.DataScope == "" {
 		role.DataScope = domain.RoleDataScopeAll
 	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	if _, err := tx.Exec(`
-		UPDATE roles SET name = ?, description = ?, data_scope = ?, updated_at = ?
+	_, err := s.db.Exec(`
+		UPDATE roles SET name = ?, description = ?, data_scope = ?, permissions_json = ?, updated_at = ?
 		WHERE id = ?
-	`, strings.TrimSpace(role.Name), role.Description, role.DataScope, role.UpdatedAt, role.ID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM role_permissions WHERE role_id = ?`, role.ID); err != nil {
-		return err
-	}
-	for _, perm := range role.Permissions {
-		perm = strings.TrimSpace(perm)
-		if perm == "" {
-			continue
-		}
-		if _, err := tx.Exec(`INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)`, role.ID, perm); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	`, strings.TrimSpace(role.Name), role.Description, role.DataScope, marshalStringSliceJSON(role.Permissions), role.UpdatedAt, role.ID)
+	return err
 }
 
 func (s *MySQLStore) DeleteRole(id string) error {
 	_, _ = s.db.Exec(`DELETE FROM role_bindings WHERE role_id = ?`, id)
-	_, _ = s.db.Exec(`DELETE FROM role_permissions WHERE role_id = ?`, id)
 	res, err := s.db.Exec(`DELETE FROM roles WHERE id = ?`, id)
 	if err != nil {
 		return err
