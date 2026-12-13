@@ -239,6 +239,12 @@ const locale = {
       appNotFound: "應用不存在",
       accessDenied: "授權被拒絕",
       tokenExchangeFailed: "令牌交換失敗",
+      callbackContextExpiredTitle: "登入授權上下文已失效",
+      callbackContextExpiredDesc: "您可能在登入頁停留時間過長、使用了舊的收藏連結，或切換了瀏覽器分頁。請點擊下方「重新登入」按鈕發起新的安全登入。",
+      callbackMissingParams: "回調參數缺失或無效",
+      callbackActionHint: "請點擊下方按鈕重新發起登入，如多次失敗請重新整理頁面後重試。",
+      retryLogin: "重新登入",
+      backToHome: "返回首頁",
       authorize: {
         title: "使用 {{siteName}} 登入 {{appName}}",
         desc: "該應用正在申請訪問以下資料和權限，確認後將跳轉回業務系統完成登入。",

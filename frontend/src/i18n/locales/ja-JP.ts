@@ -239,6 +239,12 @@ const locale = {
       appNotFound: "アプリが見つかりません",
       accessDenied: "アクセスが拒否されました",
       tokenExchangeFailed: "トークン交換に失敗しました",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "{{appName}}にログインするために{{siteName}}を使用",
         desc: "このアプリは以下の情報と権限へのアクセスを要求しています。確認後、ビジネスシステムに戻ってログインを完了します。",

@@ -9,12 +9,22 @@ import {
   type AccountLocale
 } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
-import { clearPendingAuthorization, getPendingAuthorization, validateIDToken } from "./oidc";
+import {
+  buildFirstPartyLoginPath,
+  clearPendingAuthorization,
+  getPendingAuthorization,
+  validateIDToken
+} from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { clearLegacyOIDCTokens, readUserRole } from "../../authSession";
 
 const OIDC_EXCHANGE_LOCK_PREFIX = "oidc_exchange_lock_";
 const OIDC_CALLBACK_TIMEOUT_MS = 15000;
+
+type CallbackErrorState = {
+  title: string;
+  description: string;
+};
 
 function formatCallbackError(
   errorCode: string,
@@ -49,12 +59,23 @@ function formatCallbackError(
   return code || messages.tokenExchangeFailed;
 }
 
+function getRoleHomePathByRole(role?: string) {
+  if (role === "admin") {
+    return "/admin";
+  }
+  if (role === "developer") {
+    return "/developer";
+  }
+  return "/me";
+}
+
 export function CallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const [error, setError] = useState<string>("");
+  const [errorState, setErrorState] = useState<CallbackErrorState | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const accountLocale = normalizeAccountLocale(i18n.language);
 
@@ -72,84 +93,153 @@ export function CallbackPage() {
     );
   }
 
-  function getRoleHome() {
-    const currentRole = readUserRole();
-    if (currentRole === "admin") {
-      return "/admin";
+  async function handleRetryLogin() {
+    setRetrying(true);
+    try {
+      const path = await buildFirstPartyLoginPath();
+      navigate(path, { replace: true });
+    } catch {
+      navigate("/login", { replace: true });
+    } finally {
+      setRetrying(false);
     }
-    if (currentRole === "developer") {
-      return "/developer";
-    }
-    return "/me";
   }
 
-  async function exchangeCode() {
-    setError("");
-    clearLegacyOIDCTokens();
+  async function tryRecoverActiveSession() {
     try {
-      const authorizeError = search.get("error") || "";
-      const authorizeErrorDescription = search.get("error_description") || "";
-      if (authorizeError || authorizeErrorDescription) {
-        throw new Error(
-          formatCallbackError(authorizeError, authorizeErrorDescription, {
+      const me = await api<{ user?: { role?: string } }>("/auth/me", {
+        timeout_ms: 5000
+      });
+      if (me?.user) {
+        navigate(getRoleHomePathByRole(me.user.role || readUserRole()), { replace: true });
+        return true;
+      }
+    } catch {
+      // No active session
+    }
+    return false;
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function exchangeCode() {
+      setErrorState(null);
+      clearLegacyOIDCTokens();
+      const params = new URLSearchParams(location.search);
+      const code = params.get("code") || "";
+      const state = params.get("state") || "";
+      const authorizeError = params.get("error") || "";
+      const authorizeErrorDescription = params.get("error_description") || "";
+
+      try {
+        if (authorizeError || authorizeErrorDescription) {
+          const messageText = formatCallbackError(authorizeError, authorizeErrorDescription, {
             appRejected: t("auth.appRejected"),
             appRejectedWithReason: t("auth.appRejectedWithReason"),
             appNotFound: t("auth.appNotFound"),
             accessDenied: t("auth.accessDenied"),
             tokenExchangeFailed: t("auth.tokenExchangeFailed")
+          });
+          if (!cancelled) {
+            setErrorState({
+              title: messageText,
+              description: t("auth.callbackActionHint")
+            });
+          }
+          return;
+        }
+
+        if (!code || !state) {
+          if (await tryRecoverActiveSession()) {
+            return;
+          }
+          if (!cancelled) {
+            setErrorState({
+              title: t("auth.callbackMissingParams"),
+              description: t("auth.callbackActionHint")
+            });
+          }
+          return;
+        }
+
+        const pending = getPendingAuthorization(state);
+        if (!pending) {
+          // If the user already completed sign-in and has an active session cookie, recover seamlessly.
+          if (await tryRecoverActiveSession()) {
+            return;
+          }
+          if (!cancelled) {
+            setErrorState({
+              title: t("auth.callbackContextExpiredTitle"),
+              description: t("auth.callbackContextExpiredDesc")
+            });
+          }
+          return;
+        }
+
+        const exchangeLockKey = `${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`;
+        if (sessionStorage.getItem(exchangeLockKey) === "1") {
+          return;
+        }
+        sessionStorage.setItem(exchangeLockKey, "1");
+        const payload = await api<{
+          id_token?: string;
+        }>("/auth/oidc-exchange", {
+          method: "POST",
+          timeout_ms: OIDC_CALLBACK_TIMEOUT_MS,
+          body: JSON.stringify({
+            code,
+            redirect_uri: pending.redirectUri,
+            code_verifier: pending.codeVerifier
           })
-        );
+        });
+        await validateIDToken(String(payload.id_token || ""), pending);
+        const postLoginRedirect = pending.postLoginRedirect?.trim() || "";
+        clearPendingAuthorization(state);
+        sessionStorage.removeItem(exchangeLockKey);
+        if (!cancelled) {
+          navigate(postLoginRedirect || getRoleHomePathByRole(readUserRole()), { replace: true });
+        }
+      } catch (err) {
+        if (code && state) {
+          sessionStorage.removeItem(`${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`);
+        }
+        const rawMessage = err instanceof Error ? err.message : "";
+        if (
+          rawMessage.includes("authorization code expired") ||
+          rawMessage.includes("invalid code") ||
+          rawMessage.includes("pkce")
+        ) {
+          if (await tryRecoverActiveSession()) {
+            return;
+          }
+          if (!cancelled) {
+            setErrorState({
+              title: t("auth.callbackContextExpiredTitle"),
+              description: t("auth.callbackContextExpiredDesc")
+            });
+          }
+          return;
+        }
+        const nextError =
+          err instanceof Error && err.name === "AbortError"
+            ? t("auth.tokenExchangeFailed")
+            : rawMessage || t("auth.tokenExchangeFailed");
+        if (!cancelled) {
+          setErrorState({
+            title: nextError,
+            description: t("auth.callbackActionHint")
+          });
+        }
       }
-
-      const code = search.get("code") || "";
-      const state = search.get("state") || "";
-      if (!code || !state) {
-        throw new Error("missing code or state");
-      }
-      const pending = getPendingAuthorization(state);
-      if (!pending) {
-        throw new Error("authorization context not found or expired");
-      }
-      const exchangeLockKey = `${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`;
-      if (sessionStorage.getItem(exchangeLockKey) === "1") {
-        return;
-      }
-      sessionStorage.setItem(exchangeLockKey, "1");
-      const payload = await api<{
-        id_token?: string;
-      }>("/auth/oidc-exchange", {
-        method: "POST",
-        timeout_ms: OIDC_CALLBACK_TIMEOUT_MS,
-        body: JSON.stringify({
-          code,
-          redirect_uri: pending.redirectUri,
-          code_verifier: pending.codeVerifier
-        })
-      });
-      await validateIDToken(String(payload.id_token || ""), pending);
-      const postLoginRedirect = pending.postLoginRedirect?.trim() || "";
-      clearPendingAuthorization(state);
-      sessionStorage.removeItem(exchangeLockKey);
-      navigate(postLoginRedirect || getRoleHome(), { replace: true });
-    } catch (err) {
-      const code = search.get("code") || "";
-      const state = search.get("state") || "";
-      if (code && state) {
-        sessionStorage.removeItem(`${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`);
-      }
-      const nextError =
-        err instanceof Error && err.name === "AbortError"
-          ? t("auth.tokenExchangeFailed")
-          : err instanceof Error
-            ? err.message
-            : t("auth.tokenExchangeFailed");
-      setError(nextError);
     }
-  }
 
-  useEffect(() => {
     void exchangeCode();
-  }, [accountLocale, location.search]);
+    return () => {
+      cancelled = true;
+    };
+  }, [location.search]);
 
   useEffect(() => {
     const locale = search.get("locale");
@@ -161,7 +251,7 @@ export function CallbackPage() {
     void i18n.changeLanguage(normalizedLocale);
   }, [i18n, search]);
 
-  if (!error) {
+  if (!errorState) {
     return null;
   }
 
@@ -174,8 +264,23 @@ export function CallbackPage() {
       </div>
       <Card className="auth-card">
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
-          <Typography.Title level={3}>{t("auth.oidcCallbackFailed")}</Typography.Title>
-          {error ? <Alert type="error" message={error} /> : null}
+          <Typography.Title level={3} style={{ marginBottom: 0 }}>
+            {t("auth.oidcCallbackFailed")}
+          </Typography.Title>
+          <Alert
+            type="warning"
+            showIcon
+            message={errorState.title}
+            description={errorState.description}
+          />
+          <Space wrap style={{ width: "100%", justifyContent: "center" }}>
+            <Button type="primary" loading={retrying} onClick={() => void handleRetryLogin()}>
+              {t("auth.retryLogin")}
+            </Button>
+            <Button onClick={() => navigate("/", { replace: true })}>
+              {t("auth.backToHome")}
+            </Button>
+          </Space>
         </Space>
       </Card>
       <AccountLanguageModal

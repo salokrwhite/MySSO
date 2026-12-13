@@ -259,6 +259,12 @@ securityP3:
       appNotFound: "Aplicación no encontrada",
       accessDenied: "Acceso denegado",
       tokenExchangeFailed: "El intercambio de token falló",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "Use {{siteName}} para iniciar sesión en {{appName}}",
         desc: "Esta aplicación está solicitando la siguiente información y permisos. Después de confirmar, regresará a la aplicación comercial para completar el inicio de sesión.",

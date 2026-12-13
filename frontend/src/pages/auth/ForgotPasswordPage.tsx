@@ -16,7 +16,7 @@ import {
   normalizeAccountLocale,
   type AccountLocale,
 } from "../../i18n/accountLocale";
-import { buildFirstPartyForgotPasswordPath } from "./oidc";
+import { buildFirstPartyForgotPasswordPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
@@ -85,7 +85,7 @@ export function ForgotPasswordPage() {
 
   useEffect(() => {
     let active = true;
-    if (hasAuthorizationContext) {
+    if (!needsFirstPartyAuthorizationRefresh(location.search)) {
       return () => {
         active = false;
       };
@@ -101,7 +101,7 @@ export function ForgotPasswordPage() {
         }
         const currentPath = `${location.pathname}${location.search}`;
         if (path !== currentPath) {
-          window.location.replace(path);
+          navigate(path, { replace: true });
         }
       })
       .catch((err) => {

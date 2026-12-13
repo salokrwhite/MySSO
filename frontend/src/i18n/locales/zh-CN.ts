@@ -239,6 +239,12 @@ const locale = {
       appNotFound: "应用不存在",
       accessDenied: "授权被拒绝",
       tokenExchangeFailed: "令牌交换失败",
+      callbackContextExpiredTitle: "登录授权上下文已失效",
+      callbackContextExpiredDesc: "您可能在登录页停留时间过长、使用了旧的收藏链接，或切换了浏览器标签页。请点击下方“重新登录”按钮发起新的安全登录。",
+      callbackMissingParams: "回调参数缺失或无效",
+      callbackActionHint: "请点击下方按钮重新发起登录，如多次失败请刷新页面后重试。",
+      retryLogin: "重新登录",
+      backToHome: "返回首页",
       authorize: {
         title: "使用 {{siteName}} 登录 {{appName}}",
         desc: "该应用正在申请访问以下资料和权限，确认后将跳转回业务系统完成登录。",

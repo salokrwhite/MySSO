@@ -239,6 +239,12 @@ const locale = {
       appNotFound: "응용 프로그램이 존재하지 않습니다",
       accessDenied: "접근이 거부되었습니다",
       tokenExchangeFailed: "토큰 교환 실패",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "{{siteName}}을 사용하여 {{appName}}에 로그인",
         desc: "이 응용 프로그램이 다음 정보와 권한에 대한 접근을 요청하고 있습니다. 확인 후 업무 시스템으로 돌아가 로그인을 완료할 것입니다.",

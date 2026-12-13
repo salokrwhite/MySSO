@@ -13,7 +13,7 @@ import {
   type AccountLocale
 } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
-import { buildFirstPartyLoginPath } from "./oidc";
+import { buildFirstPartyLoginPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
@@ -312,7 +312,7 @@ export function LoginPage() {
 
   useEffect(() => {
     let active = true;
-    if (hasAuthorizationContext) {
+    if (!needsFirstPartyAuthorizationRefresh(location.search)) {
       return () => {
         active = false;
       };
@@ -325,7 +325,7 @@ export function LoginPage() {
         }
         const currentPath = `${location.pathname}${location.search}`;
         if (path !== currentPath) {
-          window.location.replace(path);
+          navigate(path, { replace: true });
         }
       })
       .catch((err) => {

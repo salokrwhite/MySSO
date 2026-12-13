@@ -11,7 +11,7 @@ import {
   type AccountLocale
 } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
-import { buildFirstPartyRegisterPath } from "./oidc";
+import { buildFirstPartyRegisterPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { getAllowedCountries } from "../../utils/countries";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
@@ -63,7 +63,7 @@ export function RegisterPage() {
 
   useEffect(() => {
     let active = true;
-    if (hasAuthorizationContext) {
+    if (!needsFirstPartyAuthorizationRefresh(location.search)) {
       return () => {
         active = false;
       };
@@ -76,7 +76,7 @@ export function RegisterPage() {
         }
         const currentPath = `${location.pathname}${location.search}`;
         if (path !== currentPath) {
-          window.location.replace(path);
+          navigate(path, { replace: true });
         }
       })
       .catch((err) => {

@@ -2,6 +2,8 @@ import { api, getPreferredBackendOrigin } from "../../api/client";
 import { pickAllowedSearchParams } from "../../utils/urlState";
 
 const PENDING_AUTH_STORAGE_KEY = "oidc_pending_auth";
+const PENDING_AUTH_TTL_MS = 30 * 60 * 1000;
+const PENDING_AUTH_MAX_ENTRIES = 10;
 const OIDC_FETCH_TIMEOUT_MS = 15000;
 
 export type PendingAuthorization = {
@@ -12,6 +14,7 @@ export type PendingAuthorization = {
   codeVerifier: string;
   maxAge?: string;
   postLoginRedirect?: string;
+  createdAt?: number;
 };
 
 const PROMPT_LOGIN_SATISFIED_PREFIX = "oidc_prompt_login_satisfied_";
@@ -51,16 +54,50 @@ async function createCodeChallenge(verifier: string) {
   return encodeBase64Url(new Uint8Array(digest));
 }
 
+function prunePendingMap(raw: Record<string, PendingAuthorization>): Record<string, PendingAuthorization> {
+  const now = Date.now();
+  const validEntries = Object.entries(raw).filter(([, item]) => {
+    if (!item || !item.state || !item.codeVerifier) {
+      return false;
+    }
+    if (typeof item.createdAt === "number" && now - item.createdAt > PENDING_AUTH_TTL_MS) {
+      return false;
+    }
+    return true;
+  });
+  validEntries.sort((a, b) => (b[1].createdAt || 0) - (a[1].createdAt || 0));
+  return Object.fromEntries(validEntries.slice(0, PENDING_AUTH_MAX_ENTRIES));
+}
+
 function getStorage() {
+  const merged: Record<string, PendingAuthorization> = {};
   try {
-    return JSON.parse(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
+    const legacy = JSON.parse(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
+    Object.assign(merged, legacy);
   } catch {
-    return {};
+    // Ignore sessionStorage read errors
   }
+  try {
+    const current = JSON.parse(localStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
+    Object.assign(merged, current);
+  } catch {
+    // Ignore localStorage read errors
+  }
+  return prunePendingMap(merged);
 }
 
 function setStorage(value: Record<string, PendingAuthorization>) {
-  sessionStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(value));
+  const pruned = prunePendingMap(value);
+  try {
+    localStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(pruned));
+  } catch {
+    // Fallback to sessionStorage if localStorage is unavailable
+  }
+  try {
+    sessionStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(pruned));
+  } catch {
+    // Ignore sessionStorage write errors
+  }
 }
 
 type BuildFirstPartyAuthPathOptions = {
@@ -126,7 +163,8 @@ async function buildFirstPartyAuthPath(options: BuildFirstPartyAuthPathOptions) 
     clientId,
     codeVerifier,
     maxAge: maxAge || undefined,
-    postLoginRedirect
+    postLoginRedirect,
+    createdAt: Date.now()
   };
   setStorage(pending);
 
@@ -161,6 +199,36 @@ async function buildFirstPartyAuthPath(options: BuildFirstPartyAuthPathOptions) 
   }
 
   return `${targetPath}?${query.toString()}`;
+}
+
+export function isFirstPartyCallbackRedirect(redirectUri: string) {
+  const trimmed = redirectUri.trim();
+  if (!trimmed || typeof window === "undefined") {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    return parsed.origin === window.location.origin && parsed.pathname.replace(/\/+$/, "") === "/callback";
+  } catch {
+    return false;
+  }
+}
+
+export function needsFirstPartyAuthorizationRefresh(searchString: string) {
+  const params = new URLSearchParams(searchString);
+  const clientId = params.get("client_id")?.trim() || "";
+  const redirectUri = params.get("redirect_uri")?.trim() || "";
+  if (!clientId || !redirectUri) {
+    return true;
+  }
+  if (!isFirstPartyCallbackRedirect(redirectUri)) {
+    return false;
+  }
+  const state = params.get("state")?.trim() || "";
+  if (!state) {
+    return true;
+  }
+  return !getPendingAuthorization(state);
 }
 
 export function getPendingAuthorization(state: string) {

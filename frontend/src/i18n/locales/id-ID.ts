@@ -239,6 +239,12 @@ securityP3:
       appNotFound: "Aplikasi tidak ditemukan",
       accessDenied: "Akses ditolak",
       tokenExchangeFailed: "Pertukaran token gagal",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "Gunakan {{siteName}} untuk masuk ke {{appName}}",
         desc: "Aplikasi ini sedang meminta akses ke data dan izin berikut, setelah dikonfirmasi, Anda akan diarahkan kembali ke sistem bisnis untuk menyelesaikan login.",

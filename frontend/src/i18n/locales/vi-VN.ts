@@ -239,6 +239,12 @@ securityP3:
       appNotFound: "Ứng dụng không tồn tại",
       accessDenied: "Truy cập bị từ chối",
       tokenExchangeFailed: "Trao đổi token thất bại",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "Sử dụng {{siteName}} để đăng nhập {{appName}}",
         desc: "Ứng dụng này đang yêu cầu truy cập các thông tin và quyền sau, sau khi xác nhận sẽ chuyển hướng trở lại hệ thống kinh doanh để hoàn thành đăng nhập.",

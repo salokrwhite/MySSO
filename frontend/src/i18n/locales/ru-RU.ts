@@ -259,6 +259,12 @@ securityP3:
       appNotFound: "Приложение не найдено",
       accessDenied: "Доступ запрещён",
       tokenExchangeFailed: "Ошибка обмена токенов",
+      callbackContextExpiredTitle: "Sign-in session expired or unavailable",
+      callbackContextExpiredDesc: "You may have stayed on the sign-in page too long, opened a bookmarked link, or switched browser tabs. Click Sign In Again below to start a fresh secure sign-in.",
+      callbackMissingParams: "Callback parameters are missing or invalid",
+      callbackActionHint: "Click the button below to start a fresh sign-in. If the issue persists, refresh the page and try again.",
+      retryLogin: "Sign In Again",
+      backToHome: "Back to Home",
       authorize: {
         title: "Использовать {{siteName}} для входа в {{appName}}",
         desc: "Данное приложение запрашивает доступ к следующей информации и разрешениям. После подтверждения вы вернётесь в приложение для завершения входа.",
