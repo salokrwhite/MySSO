@@ -116,9 +116,9 @@ func (s *MySQLStore) BumpAppUserAccessVersion(appID, userID string, updatedAt ti
 
 func (s *MySQLStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
 	_, err := s.db.Exec(`
-		INSERT INTO developer_access_logs (id, owner_user_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, log.ID, log.OwnerUserID, log.ActorID, log.Action, log.TargetType, log.TargetID, log.AppID, log.UserID, log.GroupID, mustJSON(log.Detail), log.CreatedAt, nullableTime(log.DeletedAt))
+		INSERT INTO developer_access_logs (id, owner_user_id, org_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, log.ID, log.OwnerUserID, log.OrgID, log.ActorID, log.Action, log.TargetType, log.TargetID, log.AppID, log.UserID, log.GroupID, mustJSON(log.Detail), log.CreatedAt, nullableTime(log.DeletedAt))
 	return err
 }
 
@@ -126,7 +126,7 @@ func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domai
 	var item domain.DeveloperAccessLog
 	var detail string
 	var deletedAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.OwnerUserID, &item.ActorID, &item.Action, &item.TargetType, &item.TargetID, &item.AppID, &item.UserID, &item.GroupID, &detail, &item.CreatedAt, &deletedAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.ActorID, &item.Action, &item.TargetType, &item.TargetID, &item.AppID, &item.UserID, &item.GroupID, &detail, &item.CreatedAt, &deletedAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.DeveloperAccessLog{}, ErrNotFound
 		}
@@ -142,7 +142,7 @@ func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domai
 
 func (s *MySQLStore) ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
 	query := `
-		SELECT id, owner_user_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
 		FROM developer_access_logs
 		WHERE owner_user_id = ?
 	`
@@ -185,7 +185,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includ
 	}
 
 	query := `
-		SELECT id, owner_user_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
 		FROM developer_access_logs
 		WHERE owner_user_id = ?
 	`
@@ -213,9 +213,53 @@ func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includ
 	return items, total, nil
 }
 
+func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	countQuery := `SELECT COUNT(*) FROM developer_access_logs WHERE org_id = ?`
+	countArgs := []any{orgID}
+	if !includeDeleted {
+		countQuery += ` AND deleted_at IS NULL`
+	}
+	var total int
+	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	offset := (page - 1) * pageSize
+	query := `
+		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
+		FROM developer_access_logs
+		WHERE org_id = ?
+	`
+	args := []any{orgID}
+	if !includeDeleted {
+		query += ` AND deleted_at IS NULL`
+	}
+	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+	args = append(args, pageSize, offset)
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	items := make([]domain.DeveloperAccessLog, 0, pageSize)
+	for rows.Next() {
+		item, err := scanDeveloperAccessLog(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		items = append(items, item)
+	}
+	return items, total, nil
+}
+
 func (s *MySQLStore) ListAllDeveloperAccessLogs(includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
 	query := `
-		SELECT id, owner_user_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
 		FROM developer_access_logs
 	`
 	if !includeDeleted {
@@ -255,7 +299,7 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 	}
 
 	query := `
-		SELECT id, owner_user_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
 		FROM developer_access_logs
 	`
 	if !includeDeleted {

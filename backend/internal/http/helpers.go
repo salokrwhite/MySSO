@@ -60,6 +60,10 @@ func buildUserResponse(
 		mfaEnabled = false
 		mfaMethod = ""
 	}
+	accountType := user.AccountType
+	if accountType == "" {
+		accountType = domain.AccountTypePersonal
+	}
 	return gin.H{
 		"id":                            user.ID,
 		"country":                       user.Country,
@@ -68,6 +72,8 @@ func buildUserResponse(
 		"phone":                         user.Phone,
 		"display_name":                  user.DisplayName,
 		"role":                          user.Role,
+		"account_type":                  accountType,
+		"home_org_id":                   user.HomeOrgID,
 		"status":                        user.Status,
 		"mfa_enabled":                   mfaEnabled,
 		"mfa_method":                    mfaMethod,

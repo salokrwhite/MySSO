@@ -505,9 +505,10 @@ export type SettingsTabKey =
 
 export type AdminPageType =
   | "dashboard"
-  | "profile"
   | "users"
   | "apps"
+  | "organizations"
+  | "roles"
   | "emailSendLogs"
   | "phoneSendLogs"
   | "auditLogs"

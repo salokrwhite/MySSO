@@ -188,7 +188,7 @@ func (s *OAuthService) buildFrontChannelLogoutURIs(userID, initiatingClientID st
 	urls := make([]string, 0, len(clientIDs))
 	for clientID := range clientIDs {
 		app, err := s.deps.Store.FindAppByClientID(clientID)
-		if err != nil || strings.TrimSpace(app.FrontChannelLogoutURI) == "" {
+		if err != nil || app.Status != domain.AppApproved || strings.TrimSpace(app.FrontChannelLogoutURI) == "" {
 			continue
 		}
 		if !appurl.IsSafeFrontChannelLogoutURL(app.FrontChannelLogoutURI, app.RedirectURIs, app.PostLogoutRedirectURIs) {

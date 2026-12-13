@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Spin } from "antd";
-import { readUserRole } from "../authSession";
+import { useLocation } from "react-router-dom";
 
 const UserAppLayout = lazy(() =>
   import("./UserAppLayout").then((m) => ({ default: m.UserAppLayout })),
@@ -25,10 +25,11 @@ function LayoutFallback() {
 }
 
 export function AppLayout() {
-  const currentRole = readUserRole();
+  const location = useLocation();
+  const isUserCenter = location.pathname === "/me" || location.pathname.startsWith("/me/");
   return (
     <Suspense fallback={<LayoutFallback />}>
-      {currentRole === "user" ? <UserAppLayout /> : <ConsoleAppLayout />}
+      {isUserCenter ? <UserAppLayout /> : <ConsoleAppLayout />}
     </Suspense>
   );
 }

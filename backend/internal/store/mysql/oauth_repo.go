@@ -13,16 +13,16 @@ type sqlRowQuerier interface {
 
 func (s *MySQLStore) SaveAuthorizationCode(code domain.AuthorizationCode) {
 	_, _ = s.db.Exec(`
-		INSERT INTO authorization_codes (code, user_id, client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, code.Code, code.UserID, code.ClientID, code.RedirectURI, mustJSON(code.Scopes), code.CodeChallenge, code.CodeChallengeMeth, code.Nonce, code.State, nullableTime(&code.AuthTime), code.ACR, code.ExpiresAt, code.Used)
+		INSERT INTO authorization_codes (code, user_id, org_id, client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, code.Code, code.UserID, code.OrgID, code.ClientID, code.RedirectURI, mustJSON(code.Scopes), code.CodeChallenge, code.CodeChallengeMeth, code.Nonce, code.State, nullableTime(&code.AuthTime), code.ACR, code.ExpiresAt, code.Used)
 }
 
 func scanAuthorizationCode(scanner interface{ Scan(dest ...any) error }) (domain.AuthorizationCode, error) {
 	var item domain.AuthorizationCode
 	var scopes string
 	var authTime sql.NullTime
-	if err := scanner.Scan(&item.Code, &item.UserID, &item.ClientID, &item.RedirectURI, &scopes, &item.CodeChallenge, &item.CodeChallengeMeth, &item.Nonce, &item.State, &authTime, &item.ACR, &item.ExpiresAt, &item.Used); err != nil {
+	if err := scanner.Scan(&item.Code, &item.UserID, &item.OrgID, &item.ClientID, &item.RedirectURI, &scopes, &item.CodeChallenge, &item.CodeChallengeMeth, &item.Nonce, &item.State, &authTime, &item.ACR, &item.ExpiresAt, &item.Used); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.AuthorizationCode{}, ErrNotFound
 		}
@@ -61,7 +61,7 @@ func (s *MySQLStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expe
 	}
 	if rowsAffected != 1 {
 		code, err := getAuthorizationCode(tx, `
-			SELECT code, user_id, client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
+			SELECT code, user_id, COALESCE(org_id, ''), client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
 			FROM authorization_codes WHERE code = ?
 		`, value)
 		if err != nil {
@@ -83,7 +83,7 @@ func (s *MySQLStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expe
 	}
 
 	code, err := getAuthorizationCode(tx, `
-		SELECT code, user_id, client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
+		SELECT code, user_id, COALESCE(org_id, ''), client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
 		FROM authorization_codes WHERE code = ?
 	`, value)
 	if err != nil {
@@ -171,16 +171,16 @@ func (s *MySQLStore) RevokeConsent(id string) error {
 
 func (s *MySQLStore) SaveRefreshToken(token domain.RefreshToken) {
 	_, _ = s.db.Exec(`
-		INSERT INTO refresh_tokens (token, user_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, token.Token, token.UserID, token.ClientID, mustJSON(token.Scopes), token.RotatedFrom, token.ReplacedByToken, token.CreatedAt, token.ExpiresAt, token.Revoked, nullableTime(token.RevokedAt))
+		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, token.Token, token.UserID, token.OrgID, token.ClientID, mustJSON(token.Scopes), token.RotatedFrom, token.ReplacedByToken, token.CreatedAt, token.ExpiresAt, token.Revoked, nullableTime(token.RevokedAt))
 }
 
 func scanRefreshToken(scanner interface{ Scan(dest ...any) error }) (domain.RefreshToken, error) {
 	var item domain.RefreshToken
 	var scopes string
 	var revokedAt sql.NullTime
-	if err := scanner.Scan(&item.Token, &item.UserID, &item.ClientID, &scopes, &item.RotatedFrom, &item.ReplacedByToken, &item.CreatedAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
+	if err := scanner.Scan(&item.Token, &item.UserID, &item.OrgID, &item.ClientID, &scopes, &item.RotatedFrom, &item.ReplacedByToken, &item.CreatedAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.RefreshToken{}, ErrNotFound
 		}
@@ -207,7 +207,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	defer func() { _ = tx.Rollback() }()
 
 	current, err := getRefreshToken(tx, `
-		SELECT token, user_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 		FROM refresh_tokens WHERE token = ? FOR UPDATE
 	`, oldToken)
 	if err != nil {
@@ -226,6 +226,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 		return current, ErrRefreshTokenExpired
 	}
 	next.UserID = current.UserID
+	next.OrgID = current.OrgID
 	next.ClientID = current.ClientID
 	next.Scopes = current.Scopes
 	next.RotatedFrom = current.Token
@@ -244,7 +245,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	}
 	if rowsAffected != 1 {
 		latest, err := getRefreshToken(tx, `
-			SELECT token, user_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+			SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 			FROM refresh_tokens WHERE token = ? FOR UPDATE
 		`, oldToken)
 		if err != nil {
@@ -263,9 +264,9 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	}
 
 	if _, err := tx.Exec(`
-		INSERT INTO refresh_tokens (token, user_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, next.Token, next.UserID, next.ClientID, mustJSON(next.Scopes), next.RotatedFrom, next.ReplacedByToken, next.CreatedAt, next.ExpiresAt, next.Revoked, nullableTime(next.RevokedAt)); err != nil {
+		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, next.Token, next.UserID, next.OrgID, next.ClientID, mustJSON(next.Scopes), next.RotatedFrom, next.ReplacedByToken, next.CreatedAt, next.ExpiresAt, next.Revoked, nullableTime(next.RevokedAt)); err != nil {
 		return domain.RefreshToken{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -276,7 +277,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 
 func (s *MySQLStore) GetRefreshToken(value string) (domain.RefreshToken, error) {
 	return getRefreshToken(s.db, `
-		SELECT token, user_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 		FROM refresh_tokens WHERE token = ?
 	`, value)
 }

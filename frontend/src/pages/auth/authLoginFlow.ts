@@ -4,6 +4,11 @@ import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePrefere
 import { saveAuthorizationSession } from "./oidc";
 import { authorizeAndRedirect, readAuthorizationParams, shouldAutoApproveAuthorization } from "./authorizationFlow";
 import { buildStoredSessionMeta, persistBrowserAndTabSessionMeta, persistSessionAuth } from "../../authSession";
+import {
+  fetchAndSyncIdentityContext,
+  persistIdentityContext,
+  resolvePostLoginDestination,
+} from "../../identitySession";
 
 export type AuthFlowUser = {
   id?: string;
@@ -52,6 +57,7 @@ export async function handleLoginSuccessResult(
   if (hasAuthorizationContext && usesAuthorizationFlowSession) {
     saveAuthorizationSession(result.user.role, authenticatedAt);
   } else {
+    persistIdentityContext(null);
     persistSessionAuth(result.user.role, authenticatedAt);
   }
   const profile =
@@ -82,16 +88,21 @@ export async function handleLoginSuccessResult(
     return true;
   }
   const redirect = getSafeRedirect(locationSearch);
+  const identityCtx = await fetchAndSyncIdentityContext().catch(() => null);
+  if (identityCtx) {
+    const dest = resolvePostLoginDestination(identityCtx, {
+      redirect,
+      requestedOrg: searchParams.get("org") || "",
+    });
+    navigate(dest, { replace: true });
+    return true;
+  }
   if (redirect) {
     navigate(redirect, { replace: true });
     return true;
   }
   navigate(
-    result.user.role === "admin"
-      ? "/admin"
-      : result.user.role === "developer"
-        ? "/developer"
-        : "/me",
+    result.user.role === "admin" ? "/admin" : "/me",
     { replace: true },
   );
   return true;

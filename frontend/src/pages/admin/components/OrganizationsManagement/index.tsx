@@ -1,0 +1,268 @@
+import { PlusOutlined } from "@ant-design/icons";
+import {
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../../../../api/client";
+import {
+  formatOrgStatusLabel,
+  formatOrgTypeLabel,
+} from "../../../../utils/roleDisplay";
+import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
+import type { OrganizationItem } from "../../../org/orgApi";
+
+export function OrganizationsManagement() {
+  const { t } = useTranslation();
+  const [messageApi, contextHolder] = message.useMessage();
+  const [items, setItems] = useState<OrganizationItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [keyword, setKeyword] = useState("");
+  const [users, setUsers] = useState<
+    Array<{ id: string; email: string; display_name?: string }>
+  >([]);
+  const [loading, setLoading] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [form] = Form.useForm();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [oRes, uRes] = await Promise.all([
+        api<{ items: OrganizationItem[]; total: number }>(
+          `/admin/organizations?page=${page}&page_size=20&keyword=${encodeURIComponent(keyword)}`,
+        ),
+        api<{
+          items: Array<{ id: string; email: string; display_name?: string }>;
+        }>("/admin/users?page=1&page_size=200").catch(() => ({ items: [] })),
+      ]);
+      setItems(oRes.items || []);
+      setTotal(oRes.total || 0);
+      setUsers(uRes.items || []);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.loadingFailed")),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [keyword, messageApi, page, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleCreate(values: {
+    name: string;
+    slug?: string;
+    description?: string;
+    owner_user_id?: string;
+  }) {
+    setSubmitting(true);
+    try {
+      await api("/admin/organizations", {
+        method: "POST",
+        body: JSON.stringify(values),
+      });
+      messageApi.success(t("orgSection.createSuccess"));
+      setModalOpen(false);
+      form.resetFields();
+      await load();
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("orgSection.createFailed")),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function toggleStatus(org: OrganizationItem) {
+    const nextStatus = org.status === "active" ? "disabled" : "active";
+    try {
+      await api(`/admin/organizations/${org.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: org.name,
+          slug: org.slug,
+          description: org.description,
+          status: nextStatus,
+        }),
+      });
+      messageApi.success(t("orgWorkspace.saved"));
+      await load();
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.loadingFailed")),
+      );
+    }
+  }
+
+  return (
+    <Card variant="borderless" style={{ borderRadius: 16 }}>
+      {contextHolder}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 16,
+          flexWrap: "wrap",
+          gap: 12,
+        }}
+      >
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          {t("adminNav.organizations")}
+        </Typography.Title>
+        <Space>
+          <Input.Search
+            allowClear
+            style={{ width: 220 }}
+            onSearch={(val) => {
+              setPage(1);
+              setKeyword(val);
+            }}
+          />
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setModalOpen(true)}
+          >
+            {t("orgSection.createOrg")}
+          </Button>
+        </Space>
+      </div>
+
+      <Table
+        rowKey="id"
+        loading={loading}
+        dataSource={items}
+        scroll={{ x: 820 }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total,
+          onChange: setPage,
+        }}
+        columns={[
+          {
+            title: t("orgSection.orgName"),
+            render: (_, r) => (
+              <div>
+                <Typography.Text strong>{r.name}</Typography.Text>
+                <div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    @{r.slug}
+                  </Typography.Text>
+                </div>
+              </div>
+            ),
+          },
+          {
+            title: t("orgWorkspace.orgType"),
+            dataIndex: "org_type",
+            width: 150,
+            render: (v: string) => (
+              <Tag color={v === "enterprise" ? "blue" : "default"}>
+                {formatOrgTypeLabel(t, v)}
+              </Tag>
+            ),
+          },
+          {
+            title: t("orgWorkspace.statusColumn"),
+            dataIndex: "status",
+            width: 110,
+            render: (v: string) => (
+              <Tag color={v === "active" ? "green" : "red"}>
+                {formatOrgStatusLabel(t, v)}
+              </Tag>
+            ),
+          },
+          {
+            title: t("orgWorkspace.timeColumn"),
+            dataIndex: "created_at",
+            width: 180,
+            render: (v: string) => new Date(v).toLocaleString(),
+          },
+          {
+            title: t("orgWorkspace.actionsColumn"),
+            fixed: "right",
+            width: 220,
+            render: (_, r) => (
+              <Space size={8}>
+                <Button onClick={() => void toggleStatus(r)}>
+                  {r.status === "active"
+                    ? t("orgWorkspace.disable")
+                    : t("orgWorkspace.enable")}
+                </Button>
+                <Popconfirm
+                  title={t("orgWorkspace.deleteOrgConfirm")}
+                  onConfirm={() =>
+                    void api(`/admin/organizations/${r.id}`, {
+                      method: "DELETE",
+                    }).then(() => load())
+                  }
+                >
+                  <Button danger>{t("orgWorkspace.delete")}</Button>
+                </Popconfirm>
+              </Space>
+            ),
+          },
+        ]}
+      />
+
+      <Modal
+        open={modalOpen}
+        title={t("orgSection.createOrg")}
+        destroyOnHidden
+        confirmLoading={submitting}
+        onCancel={() => setModalOpen(false)}
+        onOk={() => form.submit()}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={(v) => void handleCreate(v)}
+        >
+          <Form.Item
+            name="name"
+            label={t("orgSection.orgName")}
+            rules={[{ required: true }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item name="slug" label={t("orgSection.orgSlug")}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="owner_user_id" label={t("orgWorkspace.ownerUser")}>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={users.map((u) => ({
+                value: u.id,
+                label: u.display_name ? `${u.display_name} (${u.email})` : u.email,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item name="description" label={t("orgSection.orgDescription")}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </Card>
+  );
+}

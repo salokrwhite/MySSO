@@ -1,23 +1,49 @@
+import { readIdentityContext, hasPlatformPermission } from "./identitySession";
+
 export type AccountRole = "admin" | "developer" | "user";
 
 export function getRoleHomePath(role: AccountRole) {
+  const ctx = readIdentityContext();
+  if (ctx) {
+    if (ctx.identities.length > 1) {
+      return "/select-identity";
+    }
+    if (ctx.identities.length === 1) {
+      return ctx.identities[0].entry_path;
+    }
+  }
   if (role === "admin") {
     return "/admin";
-  }
-  if (role === "developer") {
-    return "/developer";
   }
   return "/me";
 }
 
 export function isPathAllowedForRole(path: string, role: AccountRole) {
-  if (role === "admin") {
-    return path === "/admin" || path.startsWith("/admin/");
+  if (path === "/select-identity") {
+    return true;
   }
-  if (role === "developer") {
-    return path === "/developer" || path.startsWith("/developer/");
+  const ctx = readIdentityContext();
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    if (ctx) {
+      return hasPlatformPermission(ctx.platformPermissions);
+    }
+    return role === "admin";
   }
-  return path === "/me" || path.startsWith("/me/");
+  if (path.startsWith("/org/")) {
+    if (!ctx) {
+      return true;
+    }
+    const parts = path.split("/").filter(Boolean);
+    const orgId = parts[1] || "";
+    return ctx.organizations.some((item) => item.org_id === orgId);
+  }
+  if (path === "/me" || path.startsWith("/me/")) {
+    if (ctx && ctx.accountType === "managed") {
+      return false;
+    }
+    return true;
+  }
+  return false;
 }
 
 export function resolveRoleAwareRedirect(redirect: string, role: AccountRole) {

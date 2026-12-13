@@ -44,8 +44,12 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		migrateLegacyAppUserAccessStates,
 		ensureScopeDefinitionsTable,
 		ensureRiskControlTables,
+		ensureOrgAndRBACTables,
+		ensureOrgAndRBACColumns,
 		func(db *sql.DB) error { return ensureDefaultGatewayPolicy(db, time.Now().UTC()) },
 		seedDefaultScopeDefinitions,
+		seedBuiltinPlatformRoles,
+		migrateLegacyAdminsAndDevelopers,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

@@ -1,0 +1,344 @@
+package install
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
+)
+
+func seedBuiltinPlatformRoles(db *sql.DB) error {
+	now := time.Now().UTC()
+	type roleSeed struct {
+		id          string
+		code        string
+		name        string
+		description string
+		perms       []string
+	}
+	seeds := []roleSeed{
+		{
+			id:          "role_platform_super_admin",
+			code:        domain.RoleCodePlatformSuperAdmin,
+			name:        "Super Administrator",
+			description: "Full access to all platform governance, security, RBAC, and organization features.",
+			perms:       []string{domain.PermPlatformWildcard},
+		},
+		{
+			id:          "role_platform_security_admin",
+			code:        domain.RoleCodePlatformSecurityAdmin,
+			name:        "Security & Audit Administrator",
+			description: "Manage risk control, IP blacklist, audit logs, and send logs.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformRiskRead,
+				domain.PermPlatformRiskWrite,
+				domain.PermPlatformAuditRead,
+				domain.PermPlatformSendLogsRead,
+			},
+		},
+		{
+			id:          "role_platform_app_reviewer",
+			code:        domain.RoleCodePlatformAppReviewer,
+			name:        "Application Reviewer",
+			description: "Review, approve, reject, or disable OIDC client applications.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformAppsRead,
+				domain.PermPlatformAppsReview,
+			},
+		},
+		{
+			id:          "role_platform_user_operator",
+			code:        domain.RoleCodePlatformUserOperator,
+			name:        "User Operations Administrator",
+			description: "Inspect users, freeze/unfreeze accounts, and manage user security policies.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformUsersRead,
+				domain.PermPlatformUsersWrite,
+			},
+		},
+	}
+
+	for _, seed := range seeds {
+		var existingID string
+		err := db.QueryRow(
+			`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
+			seed.code,
+		).Scan(&existingID)
+		if err == sql.ErrNoRows {
+			existingID = seed.id
+			if _, err := db.Exec(`
+				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at)
+				VALUES (?, 'platform', '', ?, ?, ?, 1, 'all', ?, ?)
+			`, existingID, seed.code, seed.name, seed.description, now, now); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		for _, perm := range seed.perms {
+			if _, err := db.Exec(`
+				INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)
+			`, existingID, perm); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Seed enterprise OIDC scopes into scope_definitions if not present.
+	orgScopes := []struct {
+		key  string
+		name string
+		desc string
+	}{
+		{"org", "Organization Info", "Access active organization ID, slug, and name"},
+		{"groups", "Organization Groups", "Access user's custom group memberships in the active organization"},
+		{"roles", "Organization Roles", "Access user's assigned roles in the active organization"},
+	}
+	for _, sc := range orgScopes {
+		if _, err := db.Exec(`
+			INSERT IGNORE INTO scope_definitions (scope_key, display_name, description, enabled, developer_selectable, is_system, updated_at)
+			VALUES (?, ?, ?, 1, 1, 1, ?)
+		`, sc.key, sc.name, sc.desc, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, error) {
+	type roleSeed struct {
+		code        string
+		name        string
+		description string
+		perms       []string
+	}
+	seeds := []roleSeed{
+		{
+			code:        domain.RoleCodeOrgOwner,
+			name:        "Organization Owner",
+			description: "Full administrative control over the organization, members, roles, apps, and settings.",
+			perms:       []string{domain.PermOrgWildcard},
+		},
+		{
+			code:        domain.RoleCodeOrgAdmin,
+			name:        "Organization Admin",
+			description: "Manage members, departments, custom groups, roles, apps, and settings.",
+			perms: []string{
+				domain.PermOrgOverviewRead,
+				domain.PermOrgMembersRead,
+				domain.PermOrgMembersWrite,
+				domain.PermOrgDepartmentsRead,
+				domain.PermOrgDepartmentsWrite,
+				domain.PermOrgGroupsRead,
+				domain.PermOrgGroupsWrite,
+				domain.PermOrgAppsRead,
+				domain.PermOrgAppsWrite,
+				domain.PermOrgAccessRead,
+				domain.PermOrgAccessWrite,
+				domain.PermOrgRolesRead,
+				domain.PermOrgRolesWrite,
+				domain.PermOrgAuditRead,
+				domain.PermOrgSettingsRead,
+				domain.PermOrgSettingsWrite,
+			},
+		},
+		{
+			code:        domain.RoleCodeOrgDeveloper,
+			name:        "Application Developer",
+			description: "Manage OIDC applications, access control groups, and view analytics/audit logs.",
+			perms: []string{
+				domain.PermOrgOverviewRead,
+				domain.PermOrgAppsRead,
+				domain.PermOrgAppsWrite,
+				domain.PermOrgGroupsRead,
+				domain.PermOrgGroupsWrite,
+				domain.PermOrgAccessRead,
+				domain.PermOrgAccessWrite,
+				domain.PermOrgAuditRead,
+			},
+		},
+		{
+			code:        domain.RoleCodeOrgMember,
+			name:        "Organization Member",
+			description: "Standard organization member with overview access.",
+			perms: []string{
+				domain.PermOrgOverviewRead,
+			},
+		},
+	}
+
+	var ownerRoleID string
+	for _, seed := range seeds {
+		var roleID string
+		err := db.QueryRow(
+			`SELECT id FROM roles WHERE scope = 'org' AND org_id = ? AND code = ? LIMIT 1`,
+			orgID, seed.code,
+		).Scan(&roleID)
+		if err == sql.ErrNoRows {
+			roleID = "role_" + uuid.NewString()
+			if _, err := db.Exec(`
+				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, created_at, updated_at)
+				VALUES (?, 'org', ?, ?, ?, ?, 1, 'all', ?, ?)
+			`, roleID, orgID, seed.code, seed.name, seed.description, now, now); err != nil {
+				return "", err
+			}
+		} else if err != nil {
+			return "", err
+		}
+		for _, perm := range seed.perms {
+			if _, err := db.Exec(`
+				INSERT IGNORE INTO role_permissions (role_id, permission_code) VALUES (?, ?)
+			`, roleID, perm); err != nil {
+				return "", err
+			}
+		}
+		if seed.code == domain.RoleCodeOrgOwner {
+			ownerRoleID = roleID
+		}
+	}
+	return ownerRoleID, nil
+}
+
+func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
+	now := time.Now().UTC()
+
+	// 1. Ensure all legacy role='admin' users have platform_super_admin binding.
+	var superAdminRoleID string
+	if err := db.QueryRow(
+		`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
+		domain.RoleCodePlatformSuperAdmin,
+	).Scan(&superAdminRoleID); err != nil {
+		return err
+	}
+
+	adminRows, err := db.Query(`SELECT id FROM users WHERE role = 'admin'`)
+	if err != nil {
+		return err
+	}
+	var adminUserIDs []string
+	for adminRows.Next() {
+		var uid string
+		if err := adminRows.Scan(&uid); err != nil {
+			adminRows.Close()
+			return err
+		}
+		adminUserIDs = append(adminUserIDs, uid)
+	}
+	adminRows.Close()
+
+	for _, uid := range adminUserIDs {
+		var bindCount int
+		if err := db.QueryRow(
+			`SELECT COUNT(*) FROM role_bindings WHERE scope = 'platform' AND org_id = '' AND subject_type = 'user' AND subject_id = ?`,
+			uid,
+		).Scan(&bindCount); err != nil {
+			return err
+		}
+		if bindCount == 0 {
+			if _, err := db.Exec(`
+				INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+				VALUES (?, 'platform', '', 'user', ?, ?, ?)
+			`, "rb_"+uuid.NewString(), uid, superAdminRoleID, now); err != nil {
+				return err
+			}
+		}
+	}
+
+	// 2. Migrate legacy developers (and any user owning apps/groups without org_id) into personal_workspace orgs.
+	devRows, err := db.Query(`
+		SELECT DISTINCT u.id, u.display_name, u.email
+		FROM users u
+		WHERE u.role = 'developer'
+		   OR EXISTS (SELECT 1 FROM client_apps a WHERE a.owner_user_id = u.id AND a.org_id = '')
+		   OR EXISTS (SELECT 1 FROM developer_groups g WHERE g.owner_user_id = u.id AND g.org_id = '')
+	`)
+	if err != nil {
+		return err
+	}
+	type devUser struct {
+		id          string
+		displayName string
+		email       string
+	}
+	var devUsers []devUser
+	for devRows.Next() {
+		var d devUser
+		if err := devRows.Scan(&d.id, &d.displayName, &d.email); err != nil {
+			devRows.Close()
+			return err
+		}
+		devUsers = append(devUsers, d)
+	}
+	devRows.Close()
+
+	defaultSettingsJSON, _ := json.Marshal(domain.DefaultOrgSettings())
+	for _, dev := range devUsers {
+		var orgID string
+		err := db.QueryRow(
+			`SELECT id FROM organizations WHERE owner_user_id = ? AND org_type = 'personal_workspace' LIMIT 1`,
+			dev.id,
+		).Scan(&orgID)
+		if err == sql.ErrNoRows {
+			orgID = "org_" + uuid.NewString()
+			wsName := strings.TrimSpace(dev.displayName)
+			if wsName == "" {
+				wsName = strings.TrimSpace(strings.Split(dev.email, "@")[0])
+			}
+			if wsName == "" {
+				wsName = "Workspace"
+			}
+			wsName = fmt.Sprintf("%s Workspace", wsName)
+			slugSuffix := strings.ReplaceAll(dev.id, "_", "-")
+			if len(slugSuffix) > 24 {
+				slugSuffix = slugSuffix[len(slugSuffix)-24:]
+			}
+			slug := strings.ToLower("ws-" + slugSuffix)
+			if _, err := db.Exec(`
+				INSERT INTO organizations (id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, created_at, updated_at)
+				VALUES (?, ?, ?, '', '', 'personal_workspace', 'active', ?, ?, ?, ?)
+			`, orgID, slug, wsName, dev.id, string(defaultSettingsJSON), now, now); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+
+		ownerRoleID, err := ensureBuiltinRolesForOrg(db, orgID, now)
+		if err != nil {
+			return err
+		}
+		if _, err := db.Exec(`
+			INSERT IGNORE INTO org_members (id, org_id, user_id, status, employee_no, title, joined_at, updated_at)
+			VALUES (?, ?, ?, 'active', '', 'Owner', ?, ?)
+		`, "om_"+uuid.NewString(), orgID, dev.id, now, now); err != nil {
+			return err
+		}
+		if ownerRoleID != "" {
+			if _, err := db.Exec(`
+				INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+				VALUES (?, 'org', ?, 'user', ?, ?, ?)
+			`, "rb_"+uuid.NewString(), orgID, dev.id, ownerRoleID, now); err != nil {
+				return err
+			}
+		}
+
+		if _, err := db.Exec(`UPDATE client_apps SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`UPDATE developer_groups SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`UPDATE developer_access_logs SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}

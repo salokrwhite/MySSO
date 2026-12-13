@@ -17,6 +17,11 @@ import {
 } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { clearLegacyOIDCTokens, readUserRole } from "../../authSession";
+import {
+  fetchAndSyncIdentityContext,
+  resolvePostLoginDestination,
+  resolvePostLoginPath,
+} from "../../identitySession";
 
 const OIDC_EXCHANGE_LOCK_PREFIX = "oidc_exchange_lock_";
 const OIDC_CALLBACK_TIMEOUT_MS = 15000;
@@ -63,9 +68,6 @@ function getRoleHomePathByRole(role?: string) {
   if (role === "admin") {
     return "/admin";
   }
-  if (role === "developer") {
-    return "/developer";
-  }
   return "/me";
 }
 
@@ -107,11 +109,9 @@ export function CallbackPage() {
 
   async function tryRecoverActiveSession() {
     try {
-      const me = await api<{ user?: { role?: string } }>("/auth/me", {
-        timeout_ms: 5000
-      });
-      if (me?.user) {
-        navigate(getRoleHomePathByRole(me.user.role || readUserRole()), { replace: true });
+      const ctx = await fetchAndSyncIdentityContext();
+      if (ctx?.userId) {
+        navigate(resolvePostLoginPath(ctx, search.get("org") || ""), { replace: true });
         return true;
       }
     } catch {
@@ -199,7 +199,21 @@ export function CallbackPage() {
         clearPendingAuthorization(state);
         sessionStorage.removeItem(exchangeLockKey);
         if (!cancelled) {
-          navigate(postLoginRedirect || getRoleHomePathByRole(readUserRole()), { replace: true });
+          const ctx = await fetchAndSyncIdentityContext().catch(() => null);
+          const requestedOrg = search.get("org") || "";
+          if (ctx) {
+            navigate(
+              resolvePostLoginDestination(ctx, {
+                redirect: postLoginRedirect,
+                requestedOrg,
+              }),
+              { replace: true }
+            );
+          } else {
+            navigate(postLoginRedirect || getRoleHomePathByRole(readUserRole()), {
+              replace: true
+            });
+          }
         }
       } catch (err) {
         if (code && state) {

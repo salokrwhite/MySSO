@@ -14,7 +14,7 @@ func mysqlAppUserKey(appID, userID string) []any {
 func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error) {
 	// #nosec G202 -- app/email/group SQL fragments are fixed predicates; all values are bound parameters.
 	rows, err := s.db.Query(`
-		SELECT id, owner_user_id, name, description, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
 		FROM developer_groups
 		WHERE owner_user_id = ?
 		ORDER BY name ASC, created_at ASC
@@ -26,7 +26,29 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 	items := make([]domain.DeveloperGroup, 0)
 	for rows.Next() {
 		var item domain.DeveloperGroup
-		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func (s *MySQLStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error) {
+	rows, err := s.db.Query(`
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
+		FROM developer_groups
+		WHERE org_id = ?
+		ORDER BY name ASC, created_at ASC
+	`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]domain.DeveloperGroup, 0)
+	for rows.Next() {
+		var item domain.DeveloperGroup
+		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -37,10 +59,10 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error) {
 	var item domain.DeveloperGroup
 	err := s.db.QueryRow(`
-		SELECT id, owner_user_id, name, description, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
 		FROM developer_groups
 		WHERE id = ?
-	`, id).Scan(&item.ID, &item.OwnerUserID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
+	`, id).Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return domain.DeveloperGroup{}, ErrNotFound
@@ -52,9 +74,9 @@ func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
 
 func (s *MySQLStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 	_, err := s.db.Exec(`
-		INSERT INTO developer_groups (id, owner_user_id, name, description, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, group.ID, group.OwnerUserID, group.Name, group.Description, group.CreatedAt, group.UpdatedAt)
+		INSERT INTO developer_groups (id, owner_user_id, org_id, name, description, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, group.ID, group.OwnerUserID, group.OrgID, group.Name, group.Description, group.CreatedAt, group.UpdatedAt)
 	return err
 }
 
@@ -126,7 +148,7 @@ func (s *MySQLStore) RemoveDeveloperGroupMember(groupID, userID string) error {
 
 func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error) {
 	rows, err := s.db.Query(`
-		SELECT g.id, g.owner_user_id, g.name, g.description, g.created_at, g.updated_at
+		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
 		FROM developer_groups g
 		INNER JOIN developer_group_members m ON m.group_id = g.id
 		WHERE g.owner_user_id = ? AND m.user_id = ?
@@ -139,7 +161,30 @@ func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain
 	items := make([]domain.DeveloperGroup, 0)
 	for rows.Next() {
 		var item domain.DeveloperGroup
-		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error) {
+	rows, err := s.db.Query(`
+		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
+		FROM developer_groups g
+		INNER JOIN developer_group_members m ON m.group_id = g.id
+		WHERE g.org_id = ? AND m.user_id = ?
+		ORDER BY g.name ASC, g.created_at ASC
+	`, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]domain.DeveloperGroup, 0)
+	for rows.Next() {
+		var item domain.DeveloperGroup
+		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

@@ -1,4 +1,5 @@
 import {
+  ApartmentOutlined,
   InfoCircleOutlined,
   MenuOutlined,
   QuestionCircleOutlined,
@@ -21,6 +22,7 @@ export function getSectionItems(t: TFunction): UserSectionItem[] {
     { key: "profile", label: t("nav.profile"), icon: <UserOutlined /> },
     { key: "privacy", label: t("nav.privacy"), icon: <InfoCircleOutlined /> },
     { key: "bindings", label: t("nav.bindings"), icon: <MenuOutlined /> },
+    { key: "organizations", label: t("nav.organizations"), icon: <ApartmentOutlined /> },
     { key: "help", label: t("nav.help"), icon: <QuestionCircleOutlined /> }
   ];
 }

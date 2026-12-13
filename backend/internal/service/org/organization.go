@@ -1,0 +1,119 @@
+package org
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
+)
+
+func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoURL string, orgType domain.OrganizationType) (domain.Organization, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return domain.Organization{}, fmt.Errorf("organization name is required")
+	}
+	owner, err := s.store.GetUser(ownerUserID)
+	if err != nil {
+		return domain.Organization{}, fmt.Errorf("owner user not found")
+	}
+	if owner.Status != domain.UserActive {
+		return domain.Organization{}, fmt.Errorf("owner user must be active")
+	}
+	normalizedSlug := sanitizeSlug(slug, name)
+	if !slugPattern.MatchString(normalizedSlug) {
+		return domain.Organization{}, fmt.Errorf("invalid organization slug")
+	}
+	if orgType == "" {
+		orgType = domain.OrgTypeEnterprise
+	}
+
+	now := time.Now().UTC()
+	org := domain.Organization{
+		ID:          "org_" + uuid.NewString(),
+		Slug:        normalizedSlug,
+		Name:        name,
+		LogoURL:     strings.TrimSpace(logoURL),
+		Description: strings.TrimSpace(description),
+		OrgType:     orgType,
+		Status:      domain.OrgStatusActive,
+		OwnerUserID: owner.ID,
+		Settings:    domain.DefaultOrgSettings(),
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+	if err := s.store.CreateOrganization(org); err != nil {
+		return domain.Organization{}, err
+	}
+
+	ownerRoleID, _, err := s.rbac.EnsureBuiltinOrgRoles(org.ID)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+
+	member := domain.OrgMember{
+		ID:        "om_" + uuid.NewString(),
+		OrgID:     org.ID,
+		UserID:    owner.ID,
+		Status:    domain.OrgMemberActive,
+		Title:     "Owner",
+		JoinedAt:  now,
+		UpdatedAt: now,
+	}
+	if err := s.store.UpsertOrgMember(member); err != nil {
+		return domain.Organization{}, err
+	}
+	if ownerRoleID != "" {
+		_, _ = s.rbac.BindRole(domain.RoleScopeOrg, org.ID, domain.RoleSubjectUser, owner.ID, ownerRoleID)
+	}
+	return org, nil
+}
+
+func (s *Service) GetOrganization(id string) (domain.Organization, error) {
+	return s.store.GetOrganization(id)
+}
+
+func (s *Service) FindBySlug(slug string) (domain.Organization, error) {
+	return s.store.FindOrganizationBySlug(slug)
+}
+
+func (s *Service) ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error) {
+	return s.store.ListOrganizations(page, pageSize, keyword, statusFilter)
+}
+
+func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL string, settings *domain.OrgSettings, status domain.OrganizationStatus) (domain.Organization, error) {
+	existing, err := s.store.GetOrganization(orgID)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	if trimmed := strings.TrimSpace(name); trimmed != "" {
+		existing.Name = trimmed
+	}
+	if trimmed := strings.TrimSpace(slug); trimmed != "" {
+		normalized := sanitizeSlug(trimmed, existing.Name)
+		if !slugPattern.MatchString(normalized) {
+			return domain.Organization{}, fmt.Errorf("invalid organization slug")
+		}
+		existing.Slug = normalized
+	}
+	existing.Description = strings.TrimSpace(description)
+	if logoURL != "" {
+		existing.LogoURL = strings.TrimSpace(logoURL)
+	}
+	if settings != nil {
+		existing.Settings = *settings
+	}
+	if status == domain.OrgStatusActive || status == domain.OrgStatusDisabled {
+		existing.Status = status
+	}
+	existing.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateOrganization(existing); err != nil {
+		return domain.Organization{}, err
+	}
+	return existing, nil
+}
+
+func (s *Service) DeleteOrganization(orgID string) error {
+	return s.store.DeleteOrganization(orgID)
+}

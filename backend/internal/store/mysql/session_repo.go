@@ -9,16 +9,16 @@ import (
 
 func (s *MySQLStore) CreateSession(session domain.Session) {
 	_, _ = s.db.Exec(`
-		INSERT INTO sessions (token, user_id, role, authenticated_at, acr, device_key_id, device_public_key, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`, session.Token, session.UserID, session.Role, session.AuthenticatedAt, session.ACR, strings.TrimSpace(session.DeviceKeyID), strings.TrimSpace(session.DevicePublicKey), session.ExpiresAt)
+		INSERT INTO sessions (token, user_id, role, active_org_id, authenticated_at, acr, device_key_id, device_public_key, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, session.Token, session.UserID, session.Role, strings.TrimSpace(session.ActiveOrgID), session.AuthenticatedAt, session.ACR, strings.TrimSpace(session.DeviceKeyID), strings.TrimSpace(session.DevicePublicKey), session.ExpiresAt)
 }
 
 func (s *MySQLStore) GetSession(token string) (domain.Session, error) {
-	row := s.db.QueryRow(`SELECT token, user_id, role, authenticated_at, acr, COALESCE(device_key_id, ''), COALESCE(device_public_key, ''), expires_at FROM sessions WHERE token = ?`, token)
+	row := s.db.QueryRow(`SELECT token, user_id, role, COALESCE(active_org_id, ''), authenticated_at, acr, COALESCE(device_key_id, ''), COALESCE(device_public_key, ''), expires_at FROM sessions WHERE token = ?`, token)
 	var item domain.Session
 	var authenticatedAt sql.NullTime
-	if err := row.Scan(&item.Token, &item.UserID, &item.Role, &authenticatedAt, &item.ACR, &item.DeviceKeyID, &item.DevicePublicKey, &item.ExpiresAt); err != nil {
+	if err := row.Scan(&item.Token, &item.UserID, &item.Role, &item.ActiveOrgID, &authenticatedAt, &item.ACR, &item.DeviceKeyID, &item.DevicePublicKey, &item.ExpiresAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.Session{}, ErrNotFound
 		}
@@ -28,6 +28,21 @@ func (s *MySQLStore) GetSession(token string) (domain.Session, error) {
 		item.AuthenticatedAt = authenticatedAt.Time
 	}
 	return item, nil
+}
+
+func (s *MySQLStore) UpdateSessionActiveOrg(token, activeOrgID string) error {
+	res, err := s.db.Exec(`UPDATE sessions SET active_org_id = ? WHERE token = ?`, strings.TrimSpace(activeOrgID), token)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE token = ?`, token).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeleteSession(token string) error {

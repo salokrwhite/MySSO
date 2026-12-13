@@ -14,11 +14,14 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error)
 	var lastLoginAt sql.NullTime
 	var deletionRequestedAt sql.NullTime
 	var deletionScheduledAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.Phone, &item.DisplayName, &item.Password, &item.Role, &item.Status, &item.FreezeReason, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.Phone, &item.DisplayName, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.Status, &item.FreezeReason, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.User{}, ErrNotFound
 		}
 		return domain.User{}, err
+	}
+	if item.AccountType == "" {
+		item.AccountType = domain.AccountTypePersonal
 	}
 	if lastLoginAt.Valid {
 		t := lastLoginAt.Time

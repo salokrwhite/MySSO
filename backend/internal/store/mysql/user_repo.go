@@ -14,10 +14,13 @@ func (s *MySQLStore) CreateUser(user domain.User) error {
 	if authVersion < 1 {
 		authVersion = 1
 	}
+	if user.AccountType == "" {
+		user.AccountType = domain.AccountTypePersonal
+	}
 	_, err := s.db.Exec(`
-		INSERT INTO users (id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
+		INSERT INTO users (id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, account_type, home_org_id, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return fmt.Errorf("user already exists")
@@ -29,28 +32,28 @@ func (s *MySQLStore) CreateUser(user domain.User) error {
 
 func (s *MySQLStore) FindUserByEmail(email string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE email = ?
 	`, email))
 }
 
 func (s *MySQLStore) FindUserByPhone(phone string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE phone = ? AND phone <> ''
 	`, phone))
 }
 
 func (s *MySQLStore) GetUser(id string) (domain.User, error) {
 	return scanUser(s.db.QueryRow(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users WHERE id = ?
 	`, id))
 }
 
 func (s *MySQLStore) ListUsers() []domain.User {
 	rows, err := s.db.Query(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -113,7 +116,7 @@ func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, status
 	offset := (page - 1) * pageSize
 	queryArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := s.db.Query(fmt.Sprintf(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users
 		WHERE %s
 		ORDER BY created_at DESC
@@ -164,11 +167,14 @@ func (s *MySQLStore) UpdateUser(user domain.User) error {
 	if authVersion < 1 {
 		authVersion = 1
 	}
+	if user.AccountType == "" {
+		user.AccountType = domain.AccountTypePersonal
+	}
 	_, err := s.db.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
 	return err
 }
 
@@ -192,11 +198,14 @@ func (s *MySQLStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 		return err
 	}
 
+	if user.AccountType == "" {
+		user.AccountType = domain.AccountTypePersonal
+	}
 	if _, err := tx.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, status = ?, freeze_reason = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.Status, user.FreezeReason, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
 		return err
 	}
 
@@ -333,6 +342,9 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM system_settings WHERE setting_key = ?`, args: []any{"user_avatar_" + strings.TrimSpace(id)}},
 		{query: `DELETE FROM system_settings WHERE setting_key = ?`, args: []any{domain.UserAnnouncementEnabledKey(id)}},
 		{query: `DELETE FROM system_settings WHERE setting_key = ?`, args: []any{domain.UserAnnouncementContentKey(id)}},
+		{query: `DELETE FROM org_member_departments WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM org_members WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM role_bindings WHERE subject_type = 'user' AND subject_id = ?`, args: []any{id}},
 		{query: `DELETE FROM user_security_policies WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM users WHERE id = ?`, args: []any{id}},
 	}
@@ -347,7 +359,7 @@ func (s *MySQLStore) DeleteUser(id string) error {
 
 func (s *MySQLStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
 	rows, err := s.db.Query(`
-		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
+		SELECT id, country, gender, preferred_locale, email, phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), status, freeze_reason, mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at
 		FROM users
 		WHERE deletion_scheduled_at IS NOT NULL AND deletion_scheduled_at <= ?
 		ORDER BY deletion_scheduled_at ASC

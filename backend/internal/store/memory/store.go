@@ -60,6 +60,13 @@ type MemoryStore struct {
 	policies              map[string]domain.GatewayPolicy
 	scopes                map[string]domain.ScopeDefinition
 	settings              map[string]string
+	organizations         map[string]domain.Organization
+	orgMembers            map[string]domain.OrgMember
+	orgInvitations        map[string]domain.OrgInvitation
+	orgDepartments        map[string]domain.OrgDepartment
+	orgMemberDepartments  map[string][]domain.OrgMemberDepartment
+	roles                 map[string]domain.RBACRole
+	roleBindings          map[string]domain.RoleBinding
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -196,7 +203,14 @@ func NewStore() *MemoryStore {
 			"role":         {Key: "role", DisplayName: "账号角色信息", Description: "允许读取账号当前角色标识，例如 user、developer、admin。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"gateway.read": {Key: "gateway.read", DisplayName: "网关受保护资源读取", Description: "允许访问系统里受 scope 保护的网关或 API 资源。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		},
-		settings: map[string]string{},
+		settings:             map[string]string{},
+		organizations:        map[string]domain.Organization{},
+		orgMembers:           map[string]domain.OrgMember{},
+		orgInvitations:       map[string]domain.OrgInvitation{},
+		orgDepartments:       map[string]domain.OrgDepartment{},
+		orgMemberDepartments: map[string][]domain.OrgMemberDepartment{},
+		roles:                map[string]domain.RBACRole{},
+		roleBindings:         map[string]domain.RoleBinding{},
 	}
 }
 

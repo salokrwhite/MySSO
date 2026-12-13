@@ -88,6 +88,20 @@ func (s *MySQLStore) HasManagedUser(ownerUserID, userID string) (bool, error) {
 }
 
 func (s *MySQLStore) ListManagedUsersPaginated(ownerUserID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
+	return s.listManagedUsersByScope("owner", ownerUserID, page, pageSize, appID, emailKeyword, groupIDs, now)
+}
+
+func (s *MySQLStore) ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
+	return s.listManagedUsersByScope("org", orgID, page, pageSize, appID, emailKeyword, groupIDs, now)
+}
+
+func (s *MySQLStore) listManagedUsersByScope(scopeType, scopeID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
+	scopeCol := "a.owner_user_id"
+	groupScopeCol := "g.owner_user_id"
+	if scopeType == "org" {
+		scopeCol = "a.org_id"
+		groupScopeCol = "g.org_id"
+	}
 	if page <= 0 {
 		page = 1
 	}
@@ -97,18 +111,19 @@ func (s *MySQLStore) ListManagedUsersPaginated(ownerUserID string, page, pageSiz
 	appClause, appArgs := managedUsersAppPredicate(appID)
 	emailClause, emailArgs := managedUsersEmailPredicate(emailKeyword)
 	groupClause, groupArgs := managedUsersGroupPredicate(groupIDs)
-	baseArgs := []any{ownerUserID}
+	baseArgs := []any{scopeID}
 	baseArgs = append(baseArgs, appArgs...)
 	baseArgs = append(baseArgs, emailArgs...)
 	baseArgs = append(baseArgs, groupArgs...)
 
+	// #nosec G202 -- scopeCol is selected from fixed internal constants; values are bound parameters.
 	countQuery := `
 		SELECT COUNT(*) FROM (
 			SELECT c.user_id
 			FROM client_apps a
 			INNER JOIN consents c ON c.client_id = a.client_id
 			INNER JOIN users u ON u.id = c.user_id
-			WHERE a.owner_user_id = ?` + appClause + emailClause + groupClause + `
+			WHERE ` + scopeCol + ` = ?` + appClause + emailClause + groupClause + `
 			GROUP BY c.user_id
 		) managed_users
 	`
@@ -123,7 +138,7 @@ func (s *MySQLStore) ListManagedUsersPaginated(ownerUserID string, page, pageSiz
 	offset := (page - 1) * pageSize
 	pageArgs := append([]any{}, baseArgs...)
 	pageArgs = append(pageArgs, pageSize, offset)
-	rows, err := s.db.Query(managedUsersPageQuery(appClause, emailClause, groupClause), pageArgs...)
+	rows, err := s.db.Query(managedUsersPageQuery(scopeCol, appClause, emailClause, groupClause), pageArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -156,41 +171,41 @@ func (s *MySQLStore) ListManagedUsersPaginated(ownerUserID string, page, pageSiz
 		return items, total, nil
 	}
 
-	if err := s.loadManagedUserAuthorizedApps(ownerUserID, appID, userIDs, itemByUserID); err != nil {
+	if err := s.loadManagedUserAuthorizedApps(scopeCol, scopeID, appID, userIDs, itemByUserID); err != nil {
 		return nil, 0, err
 	}
-	if err := s.loadManagedUserGroups(ownerUserID, userIDs, itemByUserID); err != nil {
+	if err := s.loadManagedUserGroups(groupScopeCol, scopeID, userIDs, itemByUserID); err != nil {
 		return nil, 0, err
 	}
-	if err := s.loadManagedUserBans(ownerUserID, appID, userIDs, now, itemByUserID); err != nil {
+	if err := s.loadManagedUserBans(scopeCol, scopeID, appID, userIDs, now, itemByUserID); err != nil {
 		return nil, 0, err
 	}
 	return items, total, nil
 }
 
-func managedUsersPageQuery(appClause, emailClause, groupClause string) string {
+func managedUsersPageQuery(scopeCol, appClause, emailClause, groupClause string) string {
 	// #nosec G202 -- clauses are fixed predicates returned by managedUsers*Predicate; values are bound parameters.
 	return `
 		SELECT c.user_id, u.display_name, u.email, u.phone, MAX(c.created_at) AS last_authorized_at
 		FROM client_apps a
 		INNER JOIN consents c ON c.client_id = a.client_id
 		INNER JOIN users u ON u.id = c.user_id
-		WHERE a.owner_user_id = ?` + appClause + emailClause + groupClause + `
+		WHERE ` + scopeCol + ` = ?` + appClause + emailClause + groupClause + `
 		GROUP BY c.user_id, u.display_name, u.email, u.phone
 		ORDER BY last_authorized_at DESC, c.user_id ASC
 		LIMIT ? OFFSET ?
 	`
 }
 
-func (s *MySQLStore) loadManagedUserAuthorizedApps(ownerUserID, appID string, userIDs []string, itemByUserID map[string]*domain.DeveloperManagedUser) error {
+func (s *MySQLStore) loadManagedUserAuthorizedApps(scopeCol, scopeID, appID string, userIDs []string, itemByUserID map[string]*domain.DeveloperManagedUser) error {
 	appClause, appArgs := managedUsersAppPredicate(appID)
 	// #nosec G202 -- app predicate and IN placeholders are fixed fragments; all values are bound parameters.
 	query := `
 		SELECT c.user_id, a.id, a.client_id, a.name, MAX(c.created_at) AS last_authorized_at
 		FROM client_apps a
 		INNER JOIN consents c ON c.client_id = a.client_id
-		WHERE a.owner_user_id = ?` + appClause + ` AND c.user_id IN (`
-	args := []any{ownerUserID}
+		WHERE ` + scopeCol + ` = ?` + appClause + ` AND c.user_id IN (`
+	args := []any{scopeID}
 	args = append(args, appArgs...)
 	query, args = appendUserIDInClause(query, args, userIDs)
 	query += `
@@ -215,14 +230,14 @@ func (s *MySQLStore) loadManagedUserAuthorizedApps(ownerUserID, appID string, us
 	return rows.Err()
 }
 
-func (s *MySQLStore) loadManagedUserGroups(ownerUserID string, userIDs []string, itemByUserID map[string]*domain.DeveloperManagedUser) error {
+func (s *MySQLStore) loadManagedUserGroups(groupScopeCol, scopeID string, userIDs []string, itemByUserID map[string]*domain.DeveloperManagedUser) error {
 	// #nosec G202 -- app predicate and IN placeholders are fixed fragments; all values are bound parameters.
 	query := `
 		SELECT m.user_id, g.id, g.name
 		FROM developer_group_members m
 		INNER JOIN developer_groups g ON g.id = m.group_id
-		WHERE g.owner_user_id = ? AND m.user_id IN (`
-	args := []any{ownerUserID}
+		WHERE ` + groupScopeCol + ` = ? AND m.user_id IN (`
+	args := []any{scopeID}
 	query, args = appendUserIDInClause(query, args, userIDs)
 	query += ` ORDER BY m.user_id ASC, g.name ASC, g.created_at ASC`
 	rows, err := s.db.Query(query, args...)
@@ -243,15 +258,15 @@ func (s *MySQLStore) loadManagedUserGroups(ownerUserID string, userIDs []string,
 	return rows.Err()
 }
 
-func (s *MySQLStore) loadManagedUserBans(ownerUserID, appID string, userIDs []string, now time.Time, itemByUserID map[string]*domain.DeveloperManagedUser) error {
+func (s *MySQLStore) loadManagedUserBans(scopeCol, scopeID, appID string, userIDs []string, now time.Time, itemByUserID map[string]*domain.DeveloperManagedUser) error {
 	appClause, appArgs := managedUsersAppPredicate(appID)
 	// #nosec G202 -- app predicate and IN placeholders are fixed fragments; all values are bound parameters.
 	query := `
 		SELECT b.ban_id, b.app_id, b.user_id, b.ban_reason, b.ban_expires_at, b.ban_created_at, b.ban_updated_at
 		FROM app_user_access_states b
 		INNER JOIN client_apps a ON a.id = b.app_id
-		WHERE a.owner_user_id = ?` + appClause + ` AND b.user_id IN (`
-	args := []any{ownerUserID}
+		WHERE ` + scopeCol + ` = ?` + appClause + ` AND b.user_id IN (`
+	args := []any{scopeID}
 	args = append(args, appArgs...)
 	query, args = appendUserIDInClause(query, args, userIDs)
 	query += ` AND b.ban_id <> '' AND (b.ban_expires_at IS NULL OR b.ban_expires_at > ?)

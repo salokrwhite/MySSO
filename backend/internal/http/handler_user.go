@@ -51,6 +51,11 @@ func (s *Server) handleSendProfileSMSCode(c *gin.Context) {
 
 func (s *Server) handleMe(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
+	sess, _ := c.Get("session")
+	activeOrgID := ""
+	if typedSess, ok := sess.(domain.Session); ok {
+		activeOrgID = typedSess.ActiveOrgID
+	}
 	avatarURL, err := s.services.User.GetUserAvatarURL(user.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -61,7 +66,19 @@ func (s *Server) handleMe(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(user, avatarURL, announcementEnabled, announcementContent)})
+	identities, platformPerms, orgSummaries := s.services.Org.BuildUserIdentities(user)
+	pendingInvitations, _ := s.services.Org.ListPendingInvitationsForUser(user.Email)
+	if pendingInvitations == nil {
+		pendingInvitations = []domain.OrgInvitation{}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"user":                 buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
+		"active_org_id":        activeOrgID,
+		"platform_permissions": platformPerms,
+		"organizations":        orgSummaries,
+		"identities":           identities,
+		"pending_invitations":  pendingInvitations,
+	})
 }
 
 func (s *Server) handleListPasskeys(c *gin.Context) {

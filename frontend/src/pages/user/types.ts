@@ -42,4 +42,10 @@ export type Consent = {
   expires_at?: string;
 };
 
-export type UserSectionKey = "security" | "profile" | "privacy" | "bindings" | "help";
+export type UserSectionKey =
+  | "security"
+  | "profile"
+  | "privacy"
+  | "bindings"
+  | "organizations"
+  | "help";

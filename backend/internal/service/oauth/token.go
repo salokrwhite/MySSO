@@ -102,12 +102,18 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if authutil.Contains(code.Scopes, "role") {
 		idTokenClaims["role"] = string(user.Role)
 	}
+	effectiveOrgID := strings.TrimSpace(code.OrgID)
+	if effectiveOrgID == "" {
+		effectiveOrgID = strings.TrimSpace(app.OrgID)
+	}
+	s.attachOrgClaims(idTokenClaims, code.Scopes, user.ID, effectiveOrgID)
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(code.Scopes, " "),
 		"ver":     effectiveAuthVersion(user.AuthVersion),
 		"azp":     clientID,
 		"app_ver": appAccessVersion,
 	}
+	s.attachOrgClaims(accessTokenClaims, code.Scopes, user.ID, effectiveOrgID)
 	if authutil.Contains(code.Scopes, "email") {
 		accessTokenClaims["email"] = user.Email
 	}

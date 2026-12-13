@@ -17,6 +17,7 @@ import { withUpdatedSearch } from "../../utils/urlState";
 import { LoginPage } from "./LoginPage";
 import { clearAuthorizationSession, getAuthorizationSession } from "./oidc";
 import { clearBrowserSessionMeta, readFirstPartySessionContext, readSessionToken, readUserRole } from "../../authSession";
+import { getRoleHomePath } from "../../roleRouting";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 
 import {
@@ -111,13 +112,7 @@ export function AuthorizePage() {
   }
 
   function getRoleHome() {
-    if (currentRole === "admin") {
-      return "/admin";
-    }
-    if (currentRole === "developer") {
-      return "/developer";
-    }
-    return "/me";
+    return getRoleHomePath(currentRole);
   }
 
   function getReauthSearch() {

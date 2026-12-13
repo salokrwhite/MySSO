@@ -1,5 +1,6 @@
 import { BindingsSection } from "./BindingsSection";
 import { HelpSection } from "./HelpSection";
+import { OrganizationsSection } from "./OrganizationsSection";
 import { PrivacySection } from "./PrivacySection";
 import { ProfileSection } from "./ProfileSection";
 import { SecuritySection } from "./SecuritySection";
@@ -145,6 +146,10 @@ export function UserSectionContent({
         onOpenBatchRevoke={onOpenBatchRevoke}
       />
     );
+  }
+
+  if (activeSection === "organizations") {
+    return <OrganizationsSection />;
   }
 
   return <HelpSection />;

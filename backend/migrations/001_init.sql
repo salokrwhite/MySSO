@@ -498,3 +498,118 @@ VALUES
 ON DUPLICATE KEY UPDATE
     setting_value = VALUES(setting_value),
     updated_at = VALUES(updated_at);
+
+CREATE TABLE IF NOT EXISTS `organizations` (
+  `id` varchar(64) NOT NULL,
+  `slug` varchar(128) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `logo_url` varchar(512) NOT NULL DEFAULT '',
+  `description` text,
+  `org_type` varchar(32) NOT NULL DEFAULT 'enterprise',
+  `status` varchar(32) NOT NULL DEFAULT 'active',
+  `owner_user_id` varchar(64) NOT NULL DEFAULT '',
+  `settings_json` json DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_organizations_slug` (`slug`),
+  KEY `idx_organizations_owner_user_id` (`owner_user_id`),
+  KEY `idx_organizations_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `org_members` (
+  `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL,
+  `user_id` varchar(64) NOT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'active',
+  `employee_no` varchar(128) NOT NULL DEFAULT '',
+  `title` varchar(128) NOT NULL DEFAULT '',
+  `joined_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_org_member` (`org_id`,`user_id`),
+  KEY `idx_org_members_user_id` (`user_id`),
+  KEY `idx_org_members_org_status` (`org_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `org_invitations` (
+  `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `inviter_user_id` varchar(64) NOT NULL DEFAULT '',
+  `role_id` varchar(64) NOT NULL DEFAULT '',
+  `department_id` varchar(64) NOT NULL DEFAULT '',
+  `token` varchar(128) NOT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'pending',
+  `expires_at` datetime NOT NULL,
+  `accepted_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_org_invitation_token` (`token`),
+  KEY `idx_org_invitations_org_status` (`org_id`,`status`),
+  KEY `idx_org_invitations_email_status` (`email`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `org_departments` (
+  `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL,
+  `parent_id` varchar(64) NOT NULL DEFAULT '',
+  `path` varchar(1024) NOT NULL DEFAULT '',
+  `name` varchar(255) NOT NULL,
+  `sort_order` int(11) NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_org_departments_org_parent` (`org_id`,`parent_id`),
+  KEY `idx_org_departments_org_path` (`org_id`,`path`(255))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `org_member_departments` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT,
+  `org_id` varchar(64) NOT NULL,
+  `user_id` varchar(64) NOT NULL,
+  `department_id` varchar(64) NOT NULL,
+  `is_primary` tinyint(1) NOT NULL DEFAULT '0',
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_org_member_dept` (`org_id`,`user_id`,`department_id`),
+  KEY `idx_org_member_dept_user` (`org_id`,`user_id`),
+  KEY `idx_org_member_dept_dept` (`department_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `roles` (
+  `id` varchar(64) NOT NULL,
+  `scope` varchar(32) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
+  `code` varchar(128) NOT NULL,
+  `name` varchar(128) NOT NULL,
+  `description` varchar(500) NOT NULL DEFAULT '',
+  `is_builtin` tinyint(1) NOT NULL DEFAULT '0',
+  `data_scope` varchar(32) NOT NULL DEFAULT 'all',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_roles_scope_org_code` (`scope`,`org_id`,`code`),
+  KEY `idx_roles_scope_org` (`scope`,`org_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `role_permissions` (
+  `role_id` varchar(64) NOT NULL,
+  `permission_code` varchar(128) NOT NULL,
+  PRIMARY KEY (`role_id`,`permission_code`),
+  KEY `idx_role_permissions_code` (`permission_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `role_bindings` (
+  `id` varchar(64) NOT NULL,
+  `scope` varchar(32) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
+  `subject_type` varchar(32) NOT NULL,
+  `subject_id` varchar(64) NOT NULL,
+  `role_id` varchar(64) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_role_binding` (`scope`,`org_id`,`subject_type`,`subject_id`,`role_id`),
+  KEY `idx_role_bindings_subject` (`scope`,`org_id`,`subject_type`,`subject_id`),
+  KEY `idx_role_bindings_role_id` (`role_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

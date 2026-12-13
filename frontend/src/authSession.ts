@@ -61,6 +61,7 @@ function clearStoredBrowserSessionMeta() {
   localStorage.removeItem(SESSION_AUTHENTICATED_AT_STORAGE_KEY);
   localStorage.removeItem(BROWSER_SESSION_META_KEY);
   localStorage.removeItem(FIRST_PARTY_SESSION_CONTEXT_KEY);
+  localStorage.removeItem("mysso_identity_context");
   clearLegacyOIDCTokens();
 }
 

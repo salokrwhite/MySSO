@@ -15,7 +15,8 @@ export const AUTHORIZED_QUERY_KEYS = [
   "prompt_login_satisfied",
   "auth_flow",
   "max_age",
-  "acr_values"
+  "acr_values",
+  "org"
 ] as const;
 
 type AuthorizedQueryKey = (typeof AUTHORIZED_QUERY_KEYS)[number];

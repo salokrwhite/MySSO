@@ -1,0 +1,581 @@
+package memory
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"mysso/backend/internal/domain"
+)
+
+func (s *MemoryStore) UpdateSessionActiveOrg(token, activeOrgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[token]
+	if !ok {
+		return ErrNotFound
+	}
+	sess.ActiveOrgID = strings.TrimSpace(activeOrgID)
+	s.sessions[token] = sess
+	return nil
+}
+
+func (s *MemoryStore) ListAppsByOrg(orgID string) []domain.ClientApp {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.ClientApp{}
+	for _, app := range s.apps {
+		if app.OrgID == orgID {
+			items = append(items, app)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	return items
+}
+
+func (s *MemoryStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.DeveloperGroup{}
+	for _, g := range s.developerGroups {
+		if g.OrgID == orgID {
+			items = append(items, g)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Name != items[j].Name {
+			return items[i].Name < items[j].Name
+		}
+		return items[i].CreatedAt.Before(items[j].CreatedAt)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.DeveloperGroup{}
+	for _, g := range s.developerGroups {
+		if g.OrgID != orgID {
+			continue
+		}
+		if members, ok := s.developerGroupMembers[g.ID]; ok {
+			if _, exists := members[userID]; exists {
+				items = append(items, g)
+			}
+		}
+	}
+	return items, nil
+}
+
+func (s *MemoryStore) ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
+	return []domain.DeveloperManagedUser{}, 0, nil
+}
+
+func (s *MemoryStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	filtered := []domain.DeveloperAccessLog{}
+	for _, l := range s.developerAccessLogs {
+		if l.OrgID != orgID {
+			continue
+		}
+		if !includeDeleted && l.DeletedAt != nil {
+			continue
+		}
+		filtered = append(filtered, l)
+	}
+	sort.Slice(filtered, func(i, j int) bool {
+		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+	})
+	total := len(filtered)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.DeveloperAccessLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return filtered[start:end], total, nil
+}
+
+func (s *MemoryStore) CreateOrganization(org domain.Organization) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	slug := strings.ToLower(strings.TrimSpace(org.Slug))
+	for _, existing := range s.organizations {
+		if existing.Slug == slug {
+			return fmt.Errorf("organization slug already exists")
+		}
+	}
+	org.Slug = slug
+	if org.OrgType == "" {
+		org.OrgType = domain.OrgTypeEnterprise
+	}
+	if org.Status == "" {
+		org.Status = domain.OrgStatusActive
+	}
+	s.organizations[org.ID] = org
+	return nil
+}
+
+func (s *MemoryStore) GetOrganization(id string) (domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	org, ok := s.organizations[id]
+	if !ok {
+		return domain.Organization{}, ErrNotFound
+	}
+	return org, nil
+}
+
+func (s *MemoryStore) FindOrganizationBySlug(slug string) (domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	target := strings.ToLower(strings.TrimSpace(slug))
+	for _, org := range s.organizations {
+		if org.Slug == target {
+			return org, nil
+		}
+	}
+	return domain.Organization{}, ErrNotFound
+}
+
+func (s *MemoryStore) ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	st := strings.TrimSpace(statusFilter)
+	items := []domain.Organization{}
+	for _, org := range s.organizations {
+		if kw != "" && !strings.Contains(strings.ToLower(org.Name), kw) && !strings.Contains(strings.ToLower(org.Slug), kw) {
+			continue
+		}
+		if st != "" && st != "all" && string(org.Status) != st {
+			continue
+		}
+		items = append(items, org)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	total := len(items)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.Organization{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return items[start:end], total, nil
+}
+
+func (s *MemoryStore) ListOrganizationsByUser(userID string) ([]domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.Organization{}
+	for _, m := range s.orgMembers {
+		if m.UserID != userID || m.Status != domain.OrgMemberActive {
+			continue
+		}
+		if org, ok := s.organizations[m.OrgID]; ok && org.Status == domain.OrgStatusActive {
+			items = append(items, org)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.Before(items[j].CreatedAt)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) UpdateOrganization(org domain.Organization) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.organizations[org.ID]; !ok {
+		return ErrNotFound
+	}
+	org.Slug = strings.ToLower(strings.TrimSpace(org.Slug))
+	for id, existing := range s.organizations {
+		if id != org.ID && existing.Slug == org.Slug {
+			return fmt.Errorf("organization slug already exists")
+		}
+	}
+	s.organizations[org.ID] = org
+	return nil
+}
+
+func (s *MemoryStore) DeleteOrganization(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.organizations[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.organizations, id)
+	for k, m := range s.orgMembers {
+		if m.OrgID == id {
+			delete(s.orgMembers, k)
+		}
+	}
+	for k, inv := range s.orgInvitations {
+		if inv.OrgID == id {
+			delete(s.orgInvitations, k)
+		}
+	}
+	for k, d := range s.orgDepartments {
+		if d.OrgID == id {
+			delete(s.orgDepartments, k)
+		}
+	}
+	for k, r := range s.roles {
+		if r.Scope == domain.RoleScopeOrg && r.OrgID == id {
+			delete(s.roles, k)
+		}
+	}
+	for k, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopeOrg && b.OrgID == id {
+			delete(s.roleBindings, k)
+		}
+	}
+	return nil
+}
+
+func orgMemberKey(orgID, userID string) string {
+	return orgID + "::" + userID
+}
+
+func (s *MemoryStore) UpsertOrgMember(member domain.OrgMember) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if member.Status == "" {
+		member.Status = domain.OrgMemberActive
+	}
+	s.orgMembers[orgMemberKey(member.OrgID, member.UserID)] = member
+	return nil
+}
+
+func (s *MemoryStore) GetOrgMember(orgID, userID string) (domain.OrgMember, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	m, ok := s.orgMembers[orgMemberKey(orgID, userID)]
+	if !ok {
+		return domain.OrgMember{}, ErrNotFound
+	}
+	if u, exists := s.users[userID]; exists {
+		m.Email = u.Email
+		m.Phone = u.Phone
+		m.DisplayName = u.DisplayName
+		m.AccountType = u.AccountType
+		m.UserStatus = u.Status
+	}
+	return m, nil
+}
+
+func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	st := strings.TrimSpace(statusFilter)
+	deptPrefix := ""
+	if departmentID != "" {
+		if dept, ok := s.orgDepartments[departmentID]; ok {
+			deptPrefix = dept.Path
+		}
+	}
+	items := []domain.OrgMember{}
+	for _, m := range s.orgMembers {
+		if m.OrgID != orgID {
+			continue
+		}
+		if st != "" && st != "all" && string(m.Status) != st {
+			continue
+		}
+		if u, exists := s.users[m.UserID]; exists {
+			m.Email = u.Email
+			m.Phone = u.Phone
+			m.DisplayName = u.DisplayName
+			m.AccountType = u.AccountType
+			m.UserStatus = u.Status
+		}
+		if kw != "" && !strings.Contains(strings.ToLower(m.Email), kw) && !strings.Contains(strings.ToLower(m.DisplayName), kw) && !strings.Contains(strings.ToLower(m.EmployeeNo), kw) {
+			continue
+		}
+		if departmentID != "" {
+			matched := false
+			for _, md := range s.orgMemberDepartments[orgMemberKey(orgID, m.UserID)] {
+				if md.DepartmentID == departmentID {
+					matched = true
+					break
+				}
+				if deptPrefix != "" {
+					if d, ok := s.orgDepartments[md.DepartmentID]; ok && strings.HasPrefix(d.Path, deptPrefix+"/") {
+						matched = true
+						break
+					}
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		items = append(items, m)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].JoinedAt.After(items[j].JoinedAt)
+	})
+	total := len(items)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.OrgMember{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return items[start:end], total, nil
+}
+
+func (s *MemoryStore) ListOrgMembersByUser(userID string) ([]domain.OrgMember, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.OrgMember{}
+	for _, m := range s.orgMembers {
+		if m.UserID == userID {
+			items = append(items, m)
+		}
+	}
+	return items, nil
+}
+
+func (s *MemoryStore) DeleteOrgMember(orgID, userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := orgMemberKey(orgID, userID)
+	if _, ok := s.orgMembers[k]; !ok {
+		return ErrNotFound
+	}
+	delete(s.orgMembers, k)
+	delete(s.orgMemberDepartments, k)
+	for bk, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopeOrg && b.OrgID == orgID && b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
+			delete(s.roleBindings, bk)
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) CreateOrgInvitation(inv domain.OrgInvitation) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if inv.Status == "" {
+		inv.Status = domain.OrgInvitationPending
+	}
+	inv.Email = strings.ToLower(strings.TrimSpace(inv.Email))
+	s.orgInvitations[inv.Token] = inv
+	return nil
+}
+
+func (s *MemoryStore) GetOrgInvitationByToken(token string) (domain.OrgInvitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	inv, ok := s.orgInvitations[token]
+	if !ok {
+		return domain.OrgInvitation{}, ErrNotFound
+	}
+	if org, exists := s.organizations[inv.OrgID]; exists {
+		inv.OrgName = org.Name
+		inv.OrgSlug = org.Slug
+		inv.OrgLogoURL = org.LogoURL
+	}
+	return inv, nil
+}
+
+func (s *MemoryStore) ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.OrgInvitation{}
+	for _, inv := range s.orgInvitations {
+		if inv.OrgID == orgID {
+			items = append(items, inv)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	target := strings.ToLower(strings.TrimSpace(email))
+	now := time.Now().UTC()
+	items := []domain.OrgInvitation{}
+	for _, inv := range s.orgInvitations {
+		if inv.Email == target && inv.Status == domain.OrgInvitationPending && inv.ExpiresAt.After(now) {
+			if org, ok := s.organizations[inv.OrgID]; ok && org.Status == domain.OrgStatusActive {
+				inv.OrgName = org.Name
+				inv.OrgSlug = org.Slug
+				inv.OrgLogoURL = org.LogoURL
+				items = append(items, inv)
+			}
+		}
+	}
+	return items, nil
+}
+
+func (s *MemoryStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, inv := range s.orgInvitations {
+		if inv.ID == id {
+			inv.Status = status
+			inv.AcceptedAt = acceptedAt
+			s.orgInvitations[k] = inv
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (s *MemoryStore) CreateOrgDepartment(dept domain.OrgDepartment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orgDepartments[dept.ID] = dept
+	return nil
+}
+
+func (s *MemoryStore) GetOrgDepartment(id string) (domain.OrgDepartment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	d, ok := s.orgDepartments[id]
+	if !ok {
+		return domain.OrgDepartment{}, ErrNotFound
+	}
+	return d, nil
+}
+
+func (s *MemoryStore) ListOrgDepartments(orgID string) ([]domain.OrgDepartment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.OrgDepartment{}
+	for _, d := range s.orgDepartments {
+		if d.OrgID == orgID {
+			items = append(items, d)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].SortOrder != items[j].SortOrder {
+			return items[i].SortOrder < items[j].SortOrder
+		}
+		return items[i].CreatedAt.Before(items[j].CreatedAt)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) UpdateOrgDepartment(dept domain.OrgDepartment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.orgDepartments[dept.ID]; !ok {
+		return ErrNotFound
+	}
+	s.orgDepartments[dept.ID] = dept
+	return nil
+}
+
+func (s *MemoryStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, d := range s.orgDepartments {
+		if d.OrgID != orgID {
+			continue
+		}
+		if d.Path == oldPrefix || strings.HasPrefix(d.Path, oldPrefix+"/") {
+			d.Path = newPrefix + strings.TrimPrefix(d.Path, oldPrefix)
+			s.orgDepartments[id] = d
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) DeleteOrgDepartment(orgID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.orgDepartments[id]
+	if !ok || d.OrgID != orgID {
+		return ErrNotFound
+	}
+	delete(s.orgDepartments, id)
+	for k, list := range s.orgMemberDepartments {
+		filtered := make([]domain.OrgMemberDepartment, 0, len(list))
+		for _, md := range list {
+			if md.DepartmentID != id {
+				filtered = append(filtered, md)
+			}
+		}
+		s.orgMemberDepartments[k] = filtered
+	}
+	for bk, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopeOrg && b.OrgID == orgID && b.SubjectType == domain.RoleSubjectDepartment && b.SubjectID == id {
+			delete(s.roleBindings, bk)
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list := make([]domain.OrgMemberDepartment, 0, len(departmentIDs))
+	seen := map[string]struct{}{}
+	for i, deptID := range departmentIDs {
+		deptID = strings.TrimSpace(deptID)
+		if deptID == "" {
+			continue
+		}
+		if _, ok := seen[deptID]; ok {
+			continue
+		}
+		seen[deptID] = struct{}{}
+		list = append(list, domain.OrgMemberDepartment{
+			OrgID:        orgID,
+			UserID:       userID,
+			DepartmentID: deptID,
+			IsPrimary:    deptID == primaryDeptID || (primaryDeptID == "" && i == 0),
+			CreatedAt:    createdAt,
+		})
+	}
+	s.orgMemberDepartments[orgMemberKey(orgID, userID)] = list
+	return nil
+}
+
+func (s *MemoryStore) ListOrgMemberDepartments(orgID, userID string) ([]domain.OrgMemberDepartment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	list := s.orgMemberDepartments[orgMemberKey(orgID, userID)]
+	out := make([]domain.OrgMemberDepartment, len(list))
+	copy(out, list)
+	return out, nil
+}

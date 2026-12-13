@@ -26,9 +26,11 @@ type User struct {
 	Email               string     `json:"email"`
 	Phone               string     `json:"phone"`
 	DisplayName         string     `json:"display_name"`
-	Password            string     `json:"-"`
-	Role                Role       `json:"role"`
-	Status              UserStatus `json:"status"`
+	Password            string      `json:"-"`
+	Role                Role        `json:"role"`
+	AccountType         AccountType `json:"account_type"`
+	HomeOrgID           string      `json:"home_org_id,omitempty"`
+	Status              UserStatus  `json:"status"`
 	FreezeReason        string     `json:"freeze_reason,omitempty"`
 	MFAEnabled          bool       `json:"mfa_enabled"`
 	MFAMethod           string     `json:"mfa_method,omitempty"`
@@ -155,6 +157,7 @@ type ClientApp struct {
 	Name                   string    `json:"name"`
 	IconURL                string    `json:"icon_url"`
 	OwnerUserID            string    `json:"owner_user_id"`
+	OrgID                  string    `json:"org_id"`
 	ClientID               string    `json:"client_id"`
 	ClientSecret           string    `json:"-"`
 	HasClientSecret        bool      `json:"has_client_secret"`
@@ -174,6 +177,7 @@ type Session struct {
 	Token           string    `json:"token"`
 	UserID          string    `json:"user_id"`
 	Role            Role      `json:"role"`
+	ActiveOrgID     string    `json:"active_org_id,omitempty"`
 	AuthenticatedAt time.Time `json:"authenticated_at"`
 	ACR             string    `json:"acr,omitempty"`
 	DeviceKeyID     string    `json:"device_key_id,omitempty"`
@@ -184,6 +188,7 @@ type Session struct {
 type AuthorizationCode struct {
 	Code              string
 	UserID            string
+	OrgID             string
 	ClientID          string
 	RedirectURI       string
 	Scopes            []string
@@ -315,6 +320,7 @@ type Consent struct {
 type RefreshToken struct {
 	Token           string     `json:"token"`
 	UserID          string     `json:"user_id"`
+	OrgID           string     `json:"org_id,omitempty"`
 	ClientID        string     `json:"client_id"`
 	Scopes          []string   `json:"scopes"`
 	RotatedFrom     string     `json:"rotated_from,omitempty"`
@@ -478,6 +484,7 @@ type ScopeDefinition struct {
 type DeveloperGroup struct {
 	ID          string    `json:"id"`
 	OwnerUserID string    `json:"owner_user_id"`
+	OrgID       string    `json:"org_id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
@@ -530,6 +537,7 @@ type DeveloperManagedUser struct {
 type DeveloperAccessLog struct {
 	ID          string         `json:"id"`
 	OwnerUserID string         `json:"owner_user_id"`
+	OrgID       string         `json:"org_id"`
 	ActorID     string         `json:"actor_id"`
 	Action      string         `json:"action"`
 	TargetType  string         `json:"target_type"`

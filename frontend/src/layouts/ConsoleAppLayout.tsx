@@ -1,4 +1,5 @@
 import {
+  ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
   DownOutlined,
@@ -11,8 +12,9 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PhoneOutlined,
-  ReadOutlined,
+  SafetyCertificateOutlined,
   SettingOutlined,
+  TeamOutlined,
   UserOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
@@ -37,6 +39,12 @@ import {
 } from "../i18n/accountLocale";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
+import { IdentitySwitcher } from "../components/IdentitySwitcher";
+import {
+  hasOrgPermission,
+  hasPlatformPermission,
+  readIdentityContext,
+} from "../identitySession";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
 import {
   persistFirstPartySessionContext,
@@ -60,17 +68,6 @@ import {
 } from "../siteBranding";
 import { updateUserProfile } from "../pages/user/services/userApi";
 import { fetchPublicSettings, mergePublicSettingsCache } from "../publicSettings";
-
-import {
-  csharpMenuIcon,
-  goMenuIcon,
-  javaMenuIcon,
-  nodejsMenuIcon,
-  phpMenuIcon,
-  pythonMenuIcon,
-  rubyMenuIcon,
-  rustMenuIcon,
-} from "./languageIcons";
 
 const { Header, Content, Sider } = Layout;
 
@@ -129,194 +126,132 @@ export function ConsoleAppLayout() {
     }
     return [];
   }, [location.pathname]);
-  const menuItems =
-    currentRole === "admin"
-      ? [
-          {
-            key: "/admin",
-            icon: <HomeOutlined />,
-            label: adminT("admin.dashboard"),
-          },
-          {
-            key: "/admin/profile",
-            icon: <UserOutlined />,
-            label: adminT("admin.profile"),
-          },
-          {
-            key: "/admin/users",
-            icon: <UsergroupAddOutlined />,
-            label: adminT("admin.userManagement"),
-          },
-          {
-            key: "/admin/apps",
-            icon: <AppstoreOutlined />,
-            label: adminT("admin.applicationManagement"),
-          },
-          {
-            key: "/admin/send-logs",
-            icon: <FileTextOutlined />,
-            label: adminT("admin.sendLogs"),
-            children: [
-              {
-                key: "/admin/send-logs/emails",
-                icon: <MailOutlined />,
-                label: adminT("admin.emailSendLogs"),
-              },
-              {
-                key: "/admin/send-logs/phones",
-                icon: <PhoneOutlined />,
-                label: adminT("admin.smsSendLogs"),
-              },
-            ],
-          },
-          {
-            key: "/admin/logs",
-            icon: <MenuOutlined />,
-            label: adminT("admin.logs"),
-            children: [
-              {
-                key: "/admin/audit-logs",
-                icon: <MenuOutlined />,
-                label: adminT("admin.auditLogs"),
-              },
-              {
-                key: "/admin/developer-access-logs",
-                icon: <FileTextOutlined />,
-                label: adminT("admin.developerAccessLogs"),
-              },
-            ],
-          },
-          {
-            key: "/admin/risk-logs",
-            icon: <BarChartOutlined />,
-            label: adminT("admin.riskLogs"),
-          },
-          {
-            key: "/admin/settings",
-            icon: <SettingOutlined />,
-            label: adminT("admin.systemSettings"),
-          },
-        ]
-      : currentRole === "developer"
+  const isOrgRoute = location.pathname.startsWith("/org/");
+  const activeOrgId = isOrgRoute
+    ? location.pathname.split("/").filter(Boolean)[1] || ""
+    : "";
+  const identityCtx = readIdentityContext();
+  const activeOrgSummary = identityCtx?.organizations.find(
+    (item) => item.org_id === activeOrgId,
+  );
+  const platformPerms = identityCtx?.platformPermissions || [];
+  const orgPerms = activeOrgSummary?.permissions || [];
+
+  const menuItems = useMemo(() => {
+    if (isOrgRoute && activeOrgId) {
+      const base = `/org/${activeOrgId}`;
+      const list = [
+        {
+          key: `${base}/overview`,
+          icon: <HomeOutlined />,
+          label: t("orgWorkspace.overviewMenu"),
+          visible: true,
+        },
+        {
+          key: `${base}/apps`,
+          icon: <AppstoreOutlined />,
+          label: t("orgWorkspace.appsTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.apps:read"),
+        },
+        {
+          key: `${base}/members`,
+          icon: <TeamOutlined />,
+          label: t("orgWorkspace.membersTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.members:read"),
+        },
+        {
+          key: `${base}/departments`,
+          icon: <ApartmentOutlined />,
+          label: t("orgWorkspace.departmentsTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.departments:read"),
+        },
+        {
+          key: `${base}/groups`,
+          icon: <UsergroupAddOutlined />,
+          label: t("orgWorkspace.groupsTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.groups:read"),
+        },
+        {
+          key: `${base}/roles`,
+          icon: <SafetyCertificateOutlined />,
+          label: t("orgWorkspace.rolesTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.roles:read"),
+        },
+        {
+          key: `${base}/audit`,
+          icon: <FileTextOutlined />,
+          label: t("orgWorkspace.auditTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.audit:read"),
+        },
+        {
+          key: `${base}/settings`,
+          icon: <SettingOutlined />,
+          label: t("orgWorkspace.settingsTitle"),
+          visible: !orgPerms.length || hasOrgPermission(orgPerms, "org.settings:read"),
+        },
+      ];
+      return list.filter((i) => i.visible).map(({ visible: _v, ...rest }) => rest);
+    }
+
+    const can = (perm: string) =>
+      !platformPerms.length
+        ? currentRole === "admin"
+        : hasPlatformPermission(platformPerms, perm);
+
+    return [
+      ...(can("platform.dashboard:read")
+        ? [{ key: "/admin", icon: <HomeOutlined />, label: adminT("admin.dashboard") }]
+        : []),
+      ...(can("platform.users:read")
+        ? [{ key: "/admin/users", icon: <UsergroupAddOutlined />, label: adminT("admin.userManagement") }]
+        : []),
+      ...(can("platform.orgs:read")
+        ? [{ key: "/admin/organizations", icon: <ApartmentOutlined />, label: t("adminNav.organizations") }]
+        : []),
+      ...(can("platform.roles:read")
+        ? [{ key: "/admin/roles", icon: <SafetyCertificateOutlined />, label: t("adminNav.roles") }]
+        : []),
+      ...(can("platform.apps:read")
+        ? [{ key: "/admin/apps", icon: <AppstoreOutlined />, label: adminT("admin.applicationManagement") }]
+        : []),
+      ...(can("platform.send_logs:read")
         ? [
             {
-              key: "/developer",
-              icon: <HomeOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.dashboard", { ns: "developer" })
-                : developerFallback.menu.dashboard,
-            },
-            {
-              key: "/developer/profile",
-              icon: <UserOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.profile", { ns: "developer" })
-                : developerFallback.menu.profile,
-            },
-            {
-              key: "/developer/console",
-              icon: <AppstoreOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.console", { ns: "developer" })
-                : developerFallback.menu.console,
-            },
-            {
-              key: "/developer/user-access",
-              icon: <UsergroupAddOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.userAccess", { ns: "developer" })
-                : developerFallback.menu.userAccess,
-            },
-            {
-              key: "/developer/audit-logs",
+              key: "/admin/send-logs",
               icon: <FileTextOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.auditLogs", { ns: "developer" })
-                : developerFallback.menu.auditLogs,
-            },
-            {
-              key: "/developer/user-analytics",
-              icon: <BarChartOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.analytics", { ns: "developer" })
-                : developerFallback.menu.analytics,
-            },
-            {
-              key: "/developer/integration",
-              icon: <ReadOutlined />,
-              label: developerTranslationsReady
-                ? t("menu.integration", { ns: "developer" })
-                : developerFallback.menu.integration,
+              label: adminT("admin.sendLogs"),
               children: [
-                {
-                  key: "/developer/docs/manual",
-                  icon: <ReadOutlined />,
-                  label: developerTranslationsReady
-                    ? t("menu.docsManual", { ns: "developer" })
-                    : developerFallback.menu.docsManual,
-                },
-                {
-                  key: "/developer/docs/examples",
-                  icon: <FileTextOutlined />,
-                  label: developerTranslationsReady
-                    ? t("menu.docsExamples", { ns: "developer" })
-                    : developerFallback.menu.docsExamples,
-                  children: [
-                    {
-                      key: "/developer/docs/examples/go",
-                      icon: goMenuIcon(),
-                      label: "Go",
-                    },
-                    {
-                      key: "/developer/docs/examples/csharp",
-                      icon: csharpMenuIcon(),
-                      label: "C#",
-                    },
-                    {
-                      key: "/developer/docs/examples/php",
-                      icon: phpMenuIcon(),
-                      label: "PHP",
-                    },
-                    {
-                      key: "/developer/docs/examples/java",
-                      icon: javaMenuIcon(),
-                      label: "Java",
-                    },
-                    {
-                      key: "/developer/docs/examples/nodejs",
-                      icon: nodejsMenuIcon(),
-                      label: "Node.js",
-                    },
-                    {
-                      key: "/developer/docs/examples/python",
-                      icon: pythonMenuIcon(),
-                      label: "Python",
-                    },
-                    {
-                      key: "/developer/docs/examples/ruby",
-                      icon: rubyMenuIcon(),
-                      label: "Ruby",
-                    },
-                    {
-                      key: "/developer/docs/examples/rust",
-                      icon: rustMenuIcon(),
-                      label: "Rust",
-                    },
-                  ],
-                },
+                { key: "/admin/send-logs/emails", icon: <MailOutlined />, label: adminT("admin.emailSendLogs") },
+                { key: "/admin/send-logs/phones", icon: <PhoneOutlined />, label: adminT("admin.smsSendLogs") },
               ],
             },
           ]
-        : [{ key: "/me", icon: <UserOutlined />, label: "用户中心" }];
+        : []),
+      ...(can("platform.audit:read")
+        ? [
+            {
+              key: "/admin/logs",
+              icon: <MenuOutlined />,
+              label: adminT("admin.logs"),
+              children: [
+                { key: "/admin/audit-logs", icon: <MenuOutlined />, label: adminT("admin.auditLogs") },
+                { key: "/admin/developer-access-logs", icon: <FileTextOutlined />, label: adminT("admin.developerAccessLogs") },
+              ],
+            },
+          ]
+        : []),
+      ...(can("platform.risk:read")
+        ? [{ key: "/admin/risk-logs", icon: <BarChartOutlined />, label: adminT("admin.riskLogs") }]
+        : []),
+      ...(can("platform.settings:read")
+        ? [{ key: "/admin/settings", icon: <SettingOutlined />, label: adminT("admin.systemSettings") }]
+        : []),
+    ];
+  }, [activeOrgId, adminT, currentRole, isOrgRoute, orgPerms, platformPerms, t]);
 
-  const roleTitle =
-    currentRole === "admin"
-      ? adminT("admin.adminConsole")
-      : currentRole === "developer"
-        ? developerTranslationsReady
-          ? t("appLayout.title", { ns: "developer" })
-          : developerFallback.appLayout.title
-        : "用户中心";
+  const roleTitle = isOrgRoute
+    ? activeOrgSummary?.name || t("orgWorkspace.workspaceTitle")
+    : adminT("admin.adminConsole");
   const roleLabel =
     currentRole === "admin"
       ? adminT("admin.administrator")
@@ -571,6 +506,7 @@ export function ConsoleAppLayout() {
             </Space>
           </div>
           <Space size={12}>
+            <IdentitySwitcher />
             <Button
               type="text"
               className="app-header-user"

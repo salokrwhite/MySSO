@@ -120,6 +120,7 @@ type SecurityPolicyStore interface {
 type SessionStore interface {
 	CreateSession(session domain.Session)
 	GetSession(token string) (domain.Session, error)
+	UpdateSessionActiveOrg(token, activeOrgID string) error
 	DeleteSession(token string) error
 	DeleteSessionsByUser(userID string) error
 }
@@ -135,6 +136,7 @@ type QRLoginStore interface {
 
 type AppStore interface {
 	ListAppsByOwner(ownerID string) []domain.ClientApp
+	ListAppsByOrg(orgID string) []domain.ClientApp
 	ListApps() []domain.ClientApp
 	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) ([]domain.ClientApp, int, error)
 	CountApps(status string) (int, error)
@@ -162,6 +164,7 @@ type OAuthStore interface {
 
 type DeveloperAccessStore interface {
 	ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error)
+	ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error)
 	GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
 	CreateDeveloperGroup(group domain.DeveloperGroup) error
 	UpdateDeveloperGroup(group domain.DeveloperGroup) error
@@ -170,11 +173,13 @@ type DeveloperAccessStore interface {
 	AddDeveloperGroupMember(groupID, userID string) error
 	RemoveDeveloperGroupMember(groupID, userID string) error
 	ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error)
+	ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error)
 	ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error)
 	ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error
 	ListAppIDsByGroup(groupID string) ([]string, error)
 	HasManagedUser(ownerUserID, userID string) (bool, error)
 	ListManagedUsersPaginated(ownerUserID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error)
+	ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error)
 	CreateOrUpdateAppUserBan(ban domain.AppUserBan) error
 	GetActiveAppUserBan(appID, userID string, now time.Time) (domain.AppUserBan, error)
 	ListAppUserBans(appID string, includeExpired bool, now time.Time) ([]domain.AppUserBan, error)
@@ -184,6 +189,7 @@ type DeveloperAccessStore interface {
 	AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error
 	ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error)
 	ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
+	ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
 	ListAllDeveloperAccessLogs(includeDeleted bool) ([]domain.DeveloperAccessLog, error)
 	ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
 	SoftDeleteDeveloperAccessLogs(ownerUserID string, ids []string, deletedAt time.Time) error
@@ -249,6 +255,49 @@ type CleanupStore interface {
 	CleanupRuntimeData(plan CleanupPlan) error
 }
 
+type OrganizationStore interface {
+	CreateOrganization(org domain.Organization) error
+	GetOrganization(id string) (domain.Organization, error)
+	FindOrganizationBySlug(slug string) (domain.Organization, error)
+	ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error)
+	ListOrganizationsByUser(userID string) ([]domain.Organization, error)
+	UpdateOrganization(org domain.Organization) error
+	DeleteOrganization(id string) error
+	UpsertOrgMember(member domain.OrgMember) error
+	GetOrgMember(orgID, userID string) (domain.OrgMember, error)
+	ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error)
+	ListOrgMembersByUser(userID string) ([]domain.OrgMember, error)
+	DeleteOrgMember(orgID, userID string) error
+	CreateOrgInvitation(inv domain.OrgInvitation) error
+	GetOrgInvitationByToken(token string) (domain.OrgInvitation, error)
+	ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error)
+	ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error)
+	UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error
+	CreateOrgDepartment(dept domain.OrgDepartment) error
+	GetOrgDepartment(id string) (domain.OrgDepartment, error)
+	ListOrgDepartments(orgID string) ([]domain.OrgDepartment, error)
+	UpdateOrgDepartment(dept domain.OrgDepartment) error
+	UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error
+	DeleteOrgDepartment(orgID, id string) error
+	ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error
+	ListOrgMemberDepartments(orgID, userID string) ([]domain.OrgMemberDepartment, error)
+}
+
+type RBACStore interface {
+	CreateRole(role domain.RBACRole) error
+	GetRole(id string) (domain.RBACRole, error)
+	FindRoleByCode(scope domain.RoleScope, orgID, code string) (domain.RBACRole, error)
+	ListRoles(scope domain.RoleScope, orgID string) ([]domain.RBACRole, error)
+	UpdateRole(role domain.RBACRole) error
+	DeleteRole(id string) error
+	CreateRoleBinding(binding domain.RoleBinding) error
+	DeleteRoleBinding(id string) error
+	DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error
+	ListRoleBindings(scope domain.RoleScope, orgID string) ([]domain.RoleBinding, error)
+	ListRoleBindingsBySubjects(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectIDs []string) ([]domain.RoleBinding, error)
+	ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error)
+}
+
 type Store interface {
 	UserStore
 	VerificationStore
@@ -264,4 +313,6 @@ type Store interface {
 	RiskStore
 	ScopeStore
 	CleanupStore
+	OrganizationStore
+	RBACStore
 }

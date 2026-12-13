@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Outlet } from "react-router-dom";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
+import { IdentitySwitcher } from "../components/IdentitySwitcher";
 import type { AccountLocale } from "../i18n/accountLocale";
 
 const { Header, Content } = Layout;
@@ -62,7 +63,8 @@ export function UserShellLayout({
             onClick={() => onMobileUserMenuOpenChange(true)}
           />
         ) : (
-          <Space size={28} className="user-shell-links">
+          <Space size={20} className="user-shell-links">
+            <IdentitySwitcher buttonType="link" />
             <Button type="link" onClick={() => onLanguageModalOpenChange(true)}>
               {t("header.language")}
             </Button>

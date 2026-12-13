@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { getSettingsTabs } from "./constants";
 import { AppReview } from "./components/AppReview";
-import { AdminProfile } from "./components/AdminProfile";
 import { AuditLogsPanel } from "./components/AuditLogs";
 import { Dashboard } from "./components/Dashboard";
 import { DeveloperAccessLogsPanel } from "./components/DeveloperAccessLogs";
+import { OrganizationsManagement } from "./components/OrganizationsManagement";
 import { RiskLogsPanel } from "./components/RiskLogs";
+import { RolesManagement } from "./components/RolesManagement";
 import { EmailSendLogsPanel, PhoneSendLogsPanel } from "./components/SendLogs";
 import { SystemSettingsPanel } from "./components/SystemSettings";
 import { UserManagement } from "./components/UserManagement";
@@ -79,14 +80,17 @@ export function AdminPage() {
   const settingsTabs = useMemo(() => getSettingsTabs(t), [t]);
 
   const pageType = useMemo<AdminPageType>(() => {
-    if (location.pathname === "/admin/profile") {
-      return "profile";
-    }
     if (location.pathname === "/admin/users") {
       return "users";
     }
     if (location.pathname === "/admin/apps") {
       return "apps";
+    }
+    if (location.pathname === "/admin/organizations") {
+      return "organizations";
+    }
+    if (location.pathname === "/admin/roles") {
+      return "roles";
     }
     if (location.pathname === "/admin/send-logs/emails") {
       return "emailSendLogs";
@@ -551,10 +555,6 @@ export function AdminPage() {
         />
       ) : null}
 
-      {pageType === "profile" ? (
-        <AdminProfile sessionToken={sessionToken} />
-      ) : null}
-
       {pageType === "users" ? (
         <UserManagement
           sessionToken={sessionToken}
@@ -826,6 +826,8 @@ export function AdminPage() {
           onSendTestSMS={() => void systemSettings.sendTestSMS()}
         />
       ) : null}
+      {pageType === "organizations" ? <OrganizationsManagement /> : null}
+      {pageType === "roles" ? <RolesManagement /> : null}
     </Space>
   );
 }

@@ -1,0 +1,262 @@
+package domain
+
+import "time"
+
+type AccountType string
+
+const (
+	AccountTypePersonal AccountType = "personal"
+	AccountTypeManaged  AccountType = "managed"
+)
+
+type OrganizationType string
+
+const (
+	OrgTypeEnterprise        OrganizationType = "enterprise"
+	OrgTypePersonalWorkspace OrganizationType = "personal_workspace"
+)
+
+type OrganizationStatus string
+
+const (
+	OrgStatusActive   OrganizationStatus = "active"
+	OrgStatusDisabled OrganizationStatus = "disabled"
+)
+
+type OrgMemberStatus string
+
+const (
+	OrgMemberActive    OrgMemberStatus = "active"
+	OrgMemberSuspended OrgMemberStatus = "suspended"
+)
+
+type OrgInvitationStatus string
+
+const (
+	OrgInvitationPending  OrgInvitationStatus = "pending"
+	OrgInvitationAccepted OrgInvitationStatus = "accepted"
+	OrgInvitationRevoked  OrgInvitationStatus = "revoked"
+	OrgInvitationExpired  OrgInvitationStatus = "expired"
+)
+
+type RoleScope string
+
+const (
+	RoleScopePlatform RoleScope = "platform"
+	RoleScopeOrg      RoleScope = "org"
+)
+
+type RoleSubjectType string
+
+const (
+	RoleSubjectUser       RoleSubjectType = "user"
+	RoleSubjectGroup      RoleSubjectType = "group"
+	RoleSubjectDepartment RoleSubjectType = "department"
+)
+
+type RoleDataScope string
+
+const (
+	RoleDataScopeAll              RoleDataScope = "all"
+	RoleDataScopeDepartmentAndSub RoleDataScope = "department_and_sub"
+	RoleDataScopeSelf             RoleDataScope = "self"
+)
+
+// Platform-level builtin role codes.
+const (
+	RoleCodePlatformSuperAdmin    = "platform_super_admin"
+	RoleCodePlatformSecurityAdmin = "platform_security_admin"
+	RoleCodePlatformAppReviewer   = "platform_app_reviewer"
+	RoleCodePlatformUserOperator  = "platform_user_operator"
+)
+
+// Organization-level builtin role codes.
+const (
+	RoleCodeOrgOwner     = "org_owner"
+	RoleCodeOrgAdmin     = "org_admin"
+	RoleCodeOrgDeveloper = "org_developer"
+	RoleCodeOrgMember    = "org_member"
+)
+
+// Platform permission codes.
+const (
+	PermPlatformWildcard      = "platform:*"
+	PermPlatformDashboardRead = "platform.dashboard:read"
+	PermPlatformUsersRead     = "platform.users:read"
+	PermPlatformUsersWrite    = "platform.users:write"
+	PermPlatformAppsRead      = "platform.apps:read"
+	PermPlatformAppsReview    = "platform.apps:review"
+	PermPlatformAppsWrite     = "platform.apps:write"
+	PermPlatformOrgsRead      = "platform.orgs:read"
+	PermPlatformOrgsWrite     = "platform.orgs:write"
+	PermPlatformRolesRead     = "platform.roles:read"
+	PermPlatformRolesWrite    = "platform.roles:write"
+	PermPlatformRiskRead      = "platform.risk:read"
+	PermPlatformRiskWrite     = "platform.risk:write"
+	PermPlatformAuditRead     = "platform.audit:read"
+	PermPlatformSendLogsRead  = "platform.send_logs:read"
+	PermPlatformSettingsRead  = "platform.settings:read"
+	PermPlatformSettingsWrite = "platform.settings:write"
+)
+
+// Organization permission codes.
+const (
+	PermOrgWildcard         = "org:*"
+	PermOrgOverviewRead     = "org.overview:read"
+	PermOrgMembersRead      = "org.members:read"
+	PermOrgMembersWrite     = "org.members:write"
+	PermOrgDepartmentsRead  = "org.departments:read"
+	PermOrgDepartmentsWrite = "org.departments:write"
+	PermOrgGroupsRead       = "org.groups:read"
+	PermOrgGroupsWrite      = "org.groups:write"
+	PermOrgAppsRead         = "org.apps:read"
+	PermOrgAppsWrite        = "org.apps:write"
+	PermOrgAccessRead       = "org.access:read"
+	PermOrgAccessWrite      = "org.access:write"
+	PermOrgRolesRead        = "org.roles:read"
+	PermOrgRolesWrite       = "org.roles:write"
+	PermOrgAuditRead        = "org.audit:read"
+	PermOrgSettingsRead     = "org.settings:read"
+	PermOrgSettingsWrite    = "org.settings:write"
+)
+
+type OrgSettings struct {
+	RequireMFA           bool     `json:"require_mfa"`
+	EnablePasswordLogin  bool     `json:"enable_password_login"`
+	EnableEmailOTPLogin  bool     `json:"enable_email_otp_login"`
+	EnablePasskeyLogin   bool     `json:"enable_passkey_login"`
+	RestrictAppLoginToOrg bool    `json:"restrict_app_login_to_org"`
+	AllowedEmailDomains  []string `json:"allowed_email_domains,omitempty"`
+}
+
+func DefaultOrgSettings() OrgSettings {
+	return OrgSettings{
+		RequireMFA:            false,
+		EnablePasswordLogin:   true,
+		EnableEmailOTPLogin:   true,
+		EnablePasskeyLogin:    true,
+		RestrictAppLoginToOrg: false,
+	}
+}
+
+type Organization struct {
+	ID          string             `json:"id"`
+	Slug        string             `json:"slug"`
+	Name        string             `json:"name"`
+	LogoURL     string             `json:"logo_url"`
+	Description string             `json:"description"`
+	OrgType     OrganizationType   `json:"org_type"`
+	Status      OrganizationStatus `json:"status"`
+	OwnerUserID string             `json:"owner_user_id"`
+	Settings    OrgSettings        `json:"settings"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
+}
+
+type OrgMember struct {
+	ID            string          `json:"id"`
+	OrgID         string          `json:"org_id"`
+	UserID        string          `json:"user_id"`
+	Status        OrgMemberStatus `json:"status"`
+	EmployeeNo    string          `json:"employee_no"`
+	Title         string          `json:"title"`
+	JoinedAt      time.Time       `json:"joined_at"`
+	UpdatedAt     time.Time       `json:"updated_at"`
+	Email         string          `json:"email,omitempty"`
+	Phone         string          `json:"phone,omitempty"`
+	DisplayName   string          `json:"display_name,omitempty"`
+	AccountType   AccountType     `json:"account_type,omitempty"`
+	UserStatus    UserStatus      `json:"user_status,omitempty"`
+	DepartmentIDs []string        `json:"department_ids,omitempty"`
+	RoleIDs       []string        `json:"role_ids,omitempty"`
+	RoleNames     []string        `json:"role_names,omitempty"`
+}
+
+type OrgInvitation struct {
+	ID            string              `json:"id"`
+	OrgID         string              `json:"org_id"`
+	OrgName       string              `json:"org_name,omitempty"`
+	OrgSlug       string              `json:"org_slug,omitempty"`
+	OrgLogoURL    string              `json:"org_logo_url,omitempty"`
+	Email         string              `json:"email"`
+	InviterUserID string              `json:"inviter_user_id"`
+	RoleID        string              `json:"role_id"`
+	DepartmentID  string              `json:"department_id"`
+	Token         string              `json:"token"`
+	Status        OrgInvitationStatus `json:"status"`
+	ExpiresAt     time.Time           `json:"expires_at"`
+	AcceptedAt    *time.Time          `json:"accepted_at,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
+}
+
+type OrgDepartment struct {
+	ID        string    `json:"id"`
+	OrgID     string    `json:"org_id"`
+	ParentID  string    `json:"parent_id"`
+	Path      string    `json:"path"`
+	Name      string    `json:"name"`
+	SortOrder int       `json:"sort_order"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type OrgMemberDepartment struct {
+	ID           int64     `json:"id"`
+	OrgID        string    `json:"org_id"`
+	UserID       string    `json:"user_id"`
+	DepartmentID string    `json:"department_id"`
+	IsPrimary    bool      `json:"is_primary"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type RBACRole struct {
+	ID          string        `json:"id"`
+	Scope       RoleScope     `json:"scope"`
+	OrgID       string        `json:"org_id"`
+	Code        string        `json:"code"`
+	Name        string        `json:"name"`
+	Description string        `json:"description"`
+	IsBuiltin   bool          `json:"is_builtin"`
+	DataScope   RoleDataScope `json:"data_scope"`
+	Permissions []string      `json:"permissions"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
+}
+
+type RoleBinding struct {
+	ID          string          `json:"id"`
+	Scope       RoleScope       `json:"scope"`
+	OrgID       string          `json:"org_id"`
+	SubjectType RoleSubjectType `json:"subject_type"`
+	SubjectID   string          `json:"subject_id"`
+	RoleID      string          `json:"role_id"`
+	RoleCode    string          `json:"role_code,omitempty"`
+	RoleName    string          `json:"role_name,omitempty"`
+	SubjectName string          `json:"subject_name,omitempty"`
+	CreatedAt   time.Time       `json:"created_at"`
+}
+
+type UserOrgSummary struct {
+	OrgID       string           `json:"org_id"`
+	Slug        string           `json:"slug"`
+	Name        string           `json:"name"`
+	LogoURL     string           `json:"logo_url"`
+	OrgType     OrganizationType `json:"org_type"`
+	MemberTitle string           `json:"member_title,omitempty"`
+	Roles       []string         `json:"roles"`
+	RoleNames   []string         `json:"role_names"`
+	Permissions []string         `json:"permissions"`
+}
+
+type IdentityOption struct {
+	Type        string           `json:"type"` // "personal" | "org" | "platform_admin"
+	OrgID       string           `json:"org_id,omitempty"`
+	OrgSlug     string           `json:"org_slug,omitempty"`
+	Name        string           `json:"name"`
+	LogoURL     string           `json:"logo_url,omitempty"`
+	OrgType     OrganizationType `json:"org_type,omitempty"`
+	Roles       []string         `json:"roles,omitempty"`
+	RoleNames   []string         `json:"role_names,omitempty"`
+	Permissions []string         `json:"permissions,omitempty"`
+	EntryPath   string           `json:"entry_path"`
+}

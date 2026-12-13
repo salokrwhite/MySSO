@@ -61,9 +61,14 @@ const SessionConflictPage = lazy(() =>
     default: m.SessionConflictPage,
   })),
 );
-const DeveloperPage = lazy(() =>
-  import("./pages/developer/DeveloperPage").then((m) => ({
-    default: m.DeveloperPage,
+const SelectIdentityPage = lazy(() =>
+  import("./pages/auth/SelectIdentityPage").then((m) => ({
+    default: m.SelectIdentityPage,
+  })),
+);
+const OrgWorkspacePage = lazy(() =>
+  import("./pages/org/OrgWorkspacePage").then((m) => ({
+    default: m.OrgWorkspacePage,
   })),
 );
 const AdminPage = lazy(() =>
@@ -351,63 +356,16 @@ export function App() {
       <Route path="/legal/:kind" element={<LegalPage />} />
       <Route element={<RequireAuth />}>
         <Route element={<RequireSingleBrowserAccount />}>
+          <Route path="/select-identity" element={<SelectIdentityPage />} />
           <Route element={<RequireRoleRouteMatch />}>
             <Route element={<AppLayout />}>
               <Route path="/me/help/:docId" element={<UserPage />} />
               <Route path="/me/:section?" element={<UserPage />} />
-              <Route path="/developer" element={<DeveloperPage />} />
-              <Route path="/developer/profile" element={<DeveloperPage />} />
-              <Route path="/developer/console" element={<DeveloperPage />} />
-              <Route path="/developer/user-access" element={<DeveloperPage />} />
-              <Route path="/developer/audit-logs" element={<DeveloperPage />} />
-              <Route
-                path="/developer/user-analytics"
-                element={<DeveloperPage />}
-              />
-              <Route path="/developer/docs" element={<DeveloperPage />} />
-              <Route
-                path="/developer/docs/manual"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/go"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/csharp"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/php"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/java"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/nodejs"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/python"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/ruby"
-                element={<DeveloperPage />}
-              />
-              <Route
-                path="/developer/docs/examples/rust"
-                element={<DeveloperPage />}
-              />
+              <Route path="/org/:orgId/:section?" element={<OrgWorkspacePage />} />
               <Route path="/admin" element={<AdminPage />} />
-              <Route path="/admin/profile" element={<AdminPage />} />
               <Route path="/admin/users" element={<AdminPage />} />
+              <Route path="/admin/organizations" element={<AdminPage />} />
+              <Route path="/admin/roles" element={<AdminPage />} />
               <Route path="/admin/apps" element={<AdminPage />} />
               <Route path="/admin/send-logs/emails" element={<AdminPage />} />
               <Route path="/admin/send-logs/phones" element={<AdminPage />} />

@@ -1,0 +1,243 @@
+import { api } from "../../../api/client";
+import type {
+  OrgAccessLogItem,
+  OrgAppItem,
+  OrgDepartmentItem,
+  OrgGroupItem,
+  OrgInvitationRecord,
+  OrgMemberItem,
+  OrgOverviewResponse,
+  OrgSettings,
+  OrganizationItem,
+  PermissionMetaItem,
+  RBACRoleItem,
+  RoleBindingItem,
+} from "../types";
+
+export const orgApi = {
+  getOverview: (orgId: string) =>
+    api<OrgOverviewResponse>(`/orgs/${orgId}/overview`),
+  updateSettings: (
+    orgId: string,
+    payload: {
+      name: string;
+      slug: string;
+      description: string;
+      settings: OrgSettings;
+    },
+  ) =>
+    api<{ organization: OrganizationItem }>(`/orgs/${orgId}/settings`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  listMembers: (
+    orgId: string,
+    page = 1,
+    pageSize = 20,
+    keyword = "",
+    departmentId = "",
+  ) =>
+    api<{ items: OrgMemberItem[]; total: number }>(
+      `/orgs/${orgId}/members?page=${page}&page_size=${pageSize}&keyword=${encodeURIComponent(keyword)}&department_id=${encodeURIComponent(departmentId)}`,
+    ),
+  inviteMember: (
+    orgId: string,
+    payload: { email: string; role_id?: string; department_id?: string },
+  ) =>
+    api<{ invitation: OrgInvitationRecord }>(`/orgs/${orgId}/invitations`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listInvitations: (orgId: string) =>
+    api<{ items: OrgInvitationRecord[] }>(`/orgs/${orgId}/invitations`),
+  revokeInvitation: (orgId: string, invId: string) =>
+    api(`/orgs/${orgId}/invitations/${invId}`, { method: "DELETE" }),
+  createManagedMember: (
+    orgId: string,
+    payload: {
+      email: string;
+      display_name: string;
+      password: string;
+      employee_no?: string;
+      title?: string;
+      role_id?: string;
+      department_ids?: string[];
+    },
+  ) =>
+    api<{ member: OrgMemberItem }>(`/orgs/${orgId}/members/managed`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateMember: (
+    orgId: string,
+    userId: string,
+    payload: {
+      status?: "active" | "suspended";
+      employee_no?: string;
+      title?: string;
+      department_ids?: string[];
+      role_ids?: string[];
+    },
+  ) =>
+    api<{ member: OrgMemberItem }>(`/orgs/${orgId}/members/${userId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  resetManagedPassword: (orgId: string, userId: string, password: string) =>
+    api(`/orgs/${orgId}/members/${userId}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ password }),
+    }),
+  removeMember: (orgId: string, userId: string) =>
+    api(`/orgs/${orgId}/members/${userId}`, { method: "DELETE" }),
+
+  listDepartments: (orgId: string) =>
+    api<{ items: OrgDepartmentItem[] }>(`/orgs/${orgId}/departments`),
+  createDepartment: (
+    orgId: string,
+    payload: { parent_id?: string; name: string; sort_order?: number },
+  ) =>
+    api<{ department: OrgDepartmentItem }>(`/orgs/${orgId}/departments`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateDepartment: (
+    orgId: string,
+    deptId: string,
+    payload: { parent_id?: string; name: string; sort_order?: number },
+  ) =>
+    api<{ department: OrgDepartmentItem }>(
+      `/orgs/${orgId}/departments/${deptId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+    ),
+  deleteDepartment: (orgId: string, deptId: string) =>
+    api(`/orgs/${orgId}/departments/${deptId}`, { method: "DELETE" }),
+
+  listGroups: (orgId: string) =>
+    api<{ items: OrgGroupItem[] }>(`/orgs/${orgId}/groups`),
+  createGroup: (orgId: string, payload: { name: string; description?: string }) =>
+    api<{ group: OrgGroupItem }>(`/orgs/${orgId}/groups`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateGroup: (
+    orgId: string,
+    groupId: string,
+    payload: { name: string; description?: string },
+  ) =>
+    api<{ group: OrgGroupItem }>(`/orgs/${orgId}/groups/${groupId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  replaceGroupMembers: (orgId: string, groupId: string, userIds: string[]) =>
+    api(`/orgs/${orgId}/groups/${groupId}/members`, {
+      method: "PUT",
+      body: JSON.stringify({ user_ids: userIds }),
+    }),
+  deleteGroup: (orgId: string, groupId: string) =>
+    api(`/orgs/${orgId}/groups/${groupId}`, { method: "DELETE" }),
+
+  listApps: (orgId: string) =>
+    api<{ items: OrgAppItem[] }>(`/orgs/${orgId}/apps`),
+  createApp: (
+    orgId: string,
+    payload: {
+      name: string;
+      description?: string;
+      redirect_uris: string[];
+      scopes: string[];
+    },
+  ) =>
+    api<{ app: OrgAppItem; client_secret: string }>(`/orgs/${orgId}/apps`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateApp: (
+    orgId: string,
+    appId: string,
+    payload: {
+      name: string;
+      description?: string;
+      redirect_uris: string[];
+      scopes: string[];
+    },
+  ) =>
+    api<{ app: OrgAppItem }>(`/orgs/${orgId}/apps/${appId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  resetAppSecret: (orgId: string, appId: string) =>
+    api<{ client_secret: string }>(`/orgs/${orgId}/apps/${appId}/reset-secret`, {
+      method: "POST",
+    }),
+  deleteApp: (orgId: string, appId: string) =>
+    api(`/orgs/${orgId}/apps/${appId}`, { method: "DELETE" }),
+  listAppAccessGroups: (orgId: string, appId: string) =>
+    api<{ items: Array<{ group_id: string; group_name?: string }> }>(
+      `/orgs/${orgId}/apps/${appId}/access-groups`,
+    ),
+  updateAppAccessGroups: (orgId: string, appId: string, groupIds: string[]) =>
+    api(`/orgs/${orgId}/apps/${appId}/access-groups`, {
+      method: "PUT",
+      body: JSON.stringify({ group_ids: groupIds }),
+    }),
+
+  listPermissionCatalog: (orgId: string) =>
+    api<{ items: PermissionMetaItem[] }>(`/orgs/${orgId}/permissions`),
+  listRoles: (orgId: string) =>
+    api<{ items: RBACRoleItem[] }>(`/orgs/${orgId}/roles`),
+  createRole: (
+    orgId: string,
+    payload: {
+      code: string;
+      name: string;
+      description?: string;
+      data_scope?: "all" | "department_and_sub" | "self";
+      permissions: string[];
+    },
+  ) =>
+    api<{ role: RBACRoleItem }>(`/orgs/${orgId}/roles`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateRole: (
+    orgId: string,
+    roleId: string,
+    payload: {
+      name: string;
+      description?: string;
+      data_scope?: "all" | "department_and_sub" | "self";
+      permissions: string[];
+    },
+  ) =>
+    api<{ role: RBACRoleItem }>(`/orgs/${orgId}/roles/${roleId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteRole: (orgId: string, roleId: string) =>
+    api(`/orgs/${orgId}/roles/${roleId}`, { method: "DELETE" }),
+  listRoleBindings: (orgId: string) =>
+    api<{ items: RoleBindingItem[] }>(`/orgs/${orgId}/role-bindings`),
+  createRoleBinding: (
+    orgId: string,
+    payload: {
+      subject_type: "user" | "group" | "department";
+      subject_id: string;
+      role_id: string;
+    },
+  ) =>
+    api<{ binding: RoleBindingItem }>(`/orgs/${orgId}/role-bindings`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteRoleBinding: (orgId: string, bindingId: string) =>
+    api(`/orgs/${orgId}/role-bindings/${bindingId}`, { method: "DELETE" }),
+
+  listAccessLogs: (orgId: string, page = 1, pageSize = 20) =>
+    api<{ items: OrgAccessLogItem[]; total: number }>(
+      `/orgs/${orgId}/access-logs?page=${page}&page_size=${pageSize}`,
+    ),
+};

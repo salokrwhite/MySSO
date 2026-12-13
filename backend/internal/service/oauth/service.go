@@ -6,8 +6,10 @@ import (
 	"mysso/backend/internal/service/accesscontrol"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/appurl"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/scopeutil"
+	"mysso/backend/internal/service/rbac"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"strconv"
@@ -20,6 +22,7 @@ type OAuthService struct {
 	settings      *settings.Service
 	accessControl *accesscontrol.Service
 	risk          *riskservice.Service
+	rbac          *rbac.Service
 }
 
 type Service = OAuthService
@@ -30,6 +33,57 @@ func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *
 
 func (s *OAuthService) SetRiskService(riskService *riskservice.Service) {
 	s.risk = riskService
+}
+
+func (s *OAuthService) SetRBACService(rbacService *rbac.Service) {
+	s.rbac = rbacService
+}
+
+func (s *OAuthService) attachOrgClaims(claims map[string]any, scopes []string, userID, orgID string) {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		return
+	}
+	wantOrg := authutil.Contains(scopes, "org")
+	wantGroups := authutil.Contains(scopes, "groups")
+	wantRoles := authutil.Contains(scopes, "roles")
+	if !wantOrg && !wantGroups && !wantRoles {
+		return
+	}
+	if _, err := s.deps.Store.GetOrgMember(orgID, userID); err != nil {
+		return
+	}
+	if wantOrg {
+		if orgItem, err := s.deps.Store.GetOrganization(orgID); err == nil {
+			claims["org_id"] = orgItem.ID
+			claims["org_slug"] = orgItem.Slug
+			claims["org_name"] = orgItem.Name
+		}
+		if memberDepts, err := s.deps.Store.ListOrgMemberDepartments(orgID, userID); err == nil {
+			deptIDs := make([]string, 0, len(memberDepts))
+			for _, d := range memberDepts {
+				deptIDs = append(deptIDs, d.DepartmentID)
+			}
+			claims["org_departments"] = deptIDs
+		}
+	}
+	if wantGroups {
+		if groups, err := s.deps.Store.ListUserGroupsByOrg(orgID, userID); err == nil {
+			groupNames := make([]string, 0, len(groups))
+			for _, g := range groups {
+				groupNames = append(groupNames, g.Name)
+			}
+			claims["org_groups"] = groupNames
+		}
+	}
+	if wantRoles && s.rbac != nil {
+		roles, _ := s.rbac.ResolveOrgRolesAndPermissions(orgID, userID)
+		roleCodes := make([]string, 0, len(roles))
+		for _, r := range roles {
+			roleCodes = append(roleCodes, r.Code)
+		}
+		claims["org_roles"] = roleCodes
+	}
 }
 
 func claimInt(value any) int {

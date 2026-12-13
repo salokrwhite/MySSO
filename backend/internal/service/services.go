@@ -22,7 +22,9 @@ import (
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/consent"
 	"mysso/backend/internal/service/oauth"
+	"mysso/backend/internal/service/org"
 	"mysso/backend/internal/service/passkey"
+	"mysso/backend/internal/service/rbac"
 	"mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"mysso/backend/internal/service/user"
@@ -41,6 +43,8 @@ type Services struct {
 	Consent       *consent.Service
 	Audit         *audit.Service
 	Risk          *risk.Service
+	RBAC          *rbac.Service
+	Org           *org.Service
 }
 
 func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
@@ -75,6 +79,8 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 
 	services := &Services{}
 	services.Audit = audit.New(dependencies)
+	services.RBAC = rbac.NewService(dataStore)
+	services.Org = org.NewService(dataStore, services.RBAC)
 	services.Settings = settings.New(dependencies)
 	services.Risk = risk.New(dependencies)
 	services.AccessControl = accesscontrol.New(dependencies, services.Audit)
@@ -84,9 +90,11 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 	services.Passkey = passkey.New(dependencies, services.Audit, services.Settings, services.User, services.Risk)
 	services.OAuth = oauth.New(dependencies, services.Audit, services.Settings, services.AccessControl)
 	services.OAuth.SetRiskService(services.Risk)
+	services.OAuth.SetRBACService(services.RBAC)
 	services.Apps = apps.New(dependencies, services.Audit)
 	services.Admin = admin.New(dependencies, services.Audit)
 	services.Consent = consent.New(dependencies, services.Audit, services.AccessControl)
+	_ = services.RBAC.EnsureBuiltinPlatformRoles()
 	if err := services.Apps.MigrateLegacyClientSecrets(); err != nil {
 		return nil, err
 	}

@@ -1,6 +1,8 @@
 package http
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
@@ -357,6 +359,64 @@ func (s *Server) redirectAuthorizeToFrontend(c *gin.Context) {
 	c.Redirect(http.StatusFound, u.String())
 }
 
+type logoutFrontChannelEntry struct {
+	uris      []string
+	expiresAt time.Time
+}
+
+func (s *Server) storeLogoutFrontChannelURIs(uris []string) string {
+	clean := make([]string, 0, len(uris))
+	for _, item := range uris {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			clean = append(clean, trimmed)
+		}
+	}
+	if len(clean) == 0 {
+		return ""
+	}
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return ""
+	}
+	tx := hex.EncodeToString(buf)
+	now := time.Now().UTC()
+	s.logoutFrontChannelMu.Lock()
+	defer s.logoutFrontChannelMu.Unlock()
+	if s.logoutFrontChannel == nil {
+		s.logoutFrontChannel = map[string]logoutFrontChannelEntry{}
+	}
+	for k, v := range s.logoutFrontChannel {
+		if now.After(v.expiresAt) {
+			delete(s.logoutFrontChannel, k)
+		}
+	}
+	s.logoutFrontChannel[tx] = logoutFrontChannelEntry{
+		uris:      clean,
+		expiresAt: now.Add(60 * time.Second),
+	}
+	return tx
+}
+
+func (s *Server) handleGetLogoutFrontChannel(c *gin.Context) {
+	tx := strings.TrimSpace(c.Query("tx"))
+	if tx == "" {
+		c.JSON(http.StatusOK, gin.H{"uris": []string{}})
+		return
+	}
+	now := time.Now().UTC()
+	s.logoutFrontChannelMu.Lock()
+	entry, ok := s.logoutFrontChannel[tx]
+	if ok {
+		delete(s.logoutFrontChannel, tx)
+	}
+	s.logoutFrontChannelMu.Unlock()
+	if !ok || now.After(entry.expiresAt) {
+		c.JSON(http.StatusOK, gin.H{"uris": []string{}})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"uris": entry.uris})
+}
+
 func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
 	target := strings.TrimRight(s.cfg.HTTP.PublicBase, "/")
 	if s.services != nil && s.services.Settings != nil {
@@ -375,10 +435,8 @@ func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
 	if result.State != "" {
 		query.Set("state", result.State)
 	}
-	for _, item := range result.FrontChannelLogoutURIs {
-		if strings.TrimSpace(item) != "" {
-			query.Add("frontchannel_logout_uri", item)
-		}
+	if tx := s.storeLogoutFrontChannelURIs(result.FrontChannelLogoutURIs); tx != "" {
+		query.Set("logout_tx", tx)
 	}
 	u.RawQuery = query.Encode()
 	return u.String()

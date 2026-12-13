@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Spin, Typography } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
+import { api } from "../../api/client";
 import { clearAllSessionMeta } from "../../authSession";
 import { useTranslation } from "react-i18next";
 import { ACCOUNT_LOCALE_STORAGE_KEY, getBrowserAccountLocale } from "../../i18n/accountLocale";
@@ -68,27 +69,84 @@ export function LogoutCompletePage() {
   const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const postLogoutRedirectURI = search.get("post_logout_redirect_uri") || "";
   const state = search.get("state") || "";
-  const frontChannelLogoutURIs = search
-    .getAll("frontchannel_logout_uri")
-    .map((item) => item.trim())
-    .filter((item) => item && isSafeFrontChannelLogoutURL(item));
+  const logoutTx = search.get("logout_tx") || "";
+  const initialQueryFrontChannelURIs = useMemo(
+    () =>
+      search
+        .getAll("frontchannel_logout_uri")
+        .map((item) => item.trim())
+        .filter((item) => item && isSafeFrontChannelLogoutURL(item)),
+    [search]
+  );
+  const [frontChannelLogoutURIs, setFrontChannelLogoutURIs] = useState<string[]>(
+    initialQueryFrontChannelURIs
+  );
 
   useEffect(() => {
     clearBrowserSession();
     localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
 
-    const browserLocale = getBrowserAccountLocale();
-    const redirectTarget = appendLocaleForAuthRoute(appendState(postLogoutRedirectURI, state) || "/login", browserLocale);
-    const timer = window.setTimeout(() => {
-      if (redirectTarget.startsWith("http://") || redirectTarget.startsWith("https://")) {
-        window.location.assign(redirectTarget);
-        return;
-      }
-      navigate(redirectTarget, { replace: true });
-    }, frontChannelLogoutURIs.length > 0 ? 1200 : 250);
+    if (logoutTx || initialQueryFrontChannelURIs.length > 0) {
+      const cleanParams = new URLSearchParams(location.search);
+      cleanParams.delete("logout_tx");
+      cleanParams.delete("frontchannel_logout_uri");
+      const cleanSearch = cleanParams.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}`
+      );
+    }
 
-    return () => window.clearTimeout(timer);
-  }, [frontChannelLogoutURIs.length, navigate, postLogoutRedirectURI, state]);
+    let cancelled = false;
+    let timer: number | undefined;
+    const browserLocale = getBrowserAccountLocale();
+    const redirectTarget = appendLocaleForAuthRoute(
+      appendState(postLogoutRedirectURI, state) || "/login",
+      browserLocale
+    );
+
+    const scheduleRedirect = (delayMs: number) => {
+      timer = window.setTimeout(() => {
+        if (cancelled) {
+          return;
+        }
+        if (redirectTarget.startsWith("http://") || redirectTarget.startsWith("https://")) {
+          window.location.assign(redirectTarget);
+          return;
+        }
+        navigate(redirectTarget, { replace: true });
+      }, delayMs);
+    };
+
+    if (logoutTx) {
+      void api<{ uris?: string[] }>(`/auth/logout-frontchannel?tx=${encodeURIComponent(logoutTx)}`)
+        .then((res) => {
+          if (cancelled) {
+            return;
+          }
+          const safeURIs = (res.uris || [])
+            .map((item) => item.trim())
+            .filter((item) => item && isSafeFrontChannelLogoutURL(item));
+          setFrontChannelLogoutURIs(safeURIs);
+          scheduleRedirect(safeURIs.length > 0 ? 1200 : 250);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            scheduleRedirect(250);
+          }
+        });
+    } else {
+      scheduleRedirect(initialQueryFrontChannelURIs.length > 0 ? 1200 : 250);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [initialQueryFrontChannelURIs.length, location.pathname, location.search, logoutTx, navigate, postLogoutRedirectURI, state]);
 
   return (
     <div className="center-page">
