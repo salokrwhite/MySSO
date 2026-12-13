@@ -12,12 +12,14 @@ import { OrgMembersPanel } from "./OrgMembersPanel";
 import { OrgOverviewPanel } from "./OrgOverviewPanel";
 import { OrgRolesPanel } from "./OrgRolesPanel";
 import { OrgSettingsPanel } from "./OrgSettingsPanel";
+import { GatewayPoliciesManagement } from "../admin/components/GatewayPolicies";
 import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import type { OrgOverviewResponse } from "./types";
 
 const SECTION_READ_PERMISSIONS: Record<string, string> = {
   apps: "org.apps:read",
+  "gateway-policies": "org.gateway:read",
   members: "org.members:read",
   departments: "org.departments:read",
   groups: "org.groups:read",
@@ -113,6 +115,13 @@ export function OrgWorkspacePage() {
         <OrgAppsPanel
           orgId={orgId}
           canWrite={hasOrgPermission(perms, "org.apps:write")}
+        />
+      ) : section === "gateway-policies" ? (
+        <GatewayPoliciesManagement
+          scopes={[]}
+          apiPrefix={`/orgs/${orgId}`}
+          verifyPath={`/api/orgs/${orgId}/gateway/verify`}
+          canWrite={hasOrgPermission(perms, "org.gateway:write")}
         />
       ) : section === "members" ? (
         <OrgMembersPanel

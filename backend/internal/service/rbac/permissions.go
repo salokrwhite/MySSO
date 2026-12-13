@@ -51,6 +51,8 @@ func OrgPermissionCatalog() []PermissionMeta {
 		{Code: domain.PermOrgRolesRead, Group: "roles", Label: "Org Roles Read", Description: "View organization roles and bindings"},
 		{Code: domain.PermOrgRolesWrite, Group: "roles", Label: "Org Roles Write", Description: "Create, edit, delete organization roles and bind to users/groups/departments"},
 		{Code: domain.PermOrgAuditRead, Group: "audit", Label: "Org Audit Logs Read", Description: "View organization access and operation logs"},
+		{Code: domain.PermOrgGatewayRead, Group: "gateway", Label: "Gateway Policies Read", Description: "View organization ForwardAuth gateway policies and run simulations"},
+		{Code: domain.PermOrgGatewayWrite, Group: "gateway", Label: "Gateway Policies Write", Description: "Create, edit, delete organization gateway policies and manage gateway security config"},
 		{Code: domain.PermOrgSettingsRead, Group: "settings", Label: "Org Settings Read", Description: "View organization profile and security settings"},
 		{Code: domain.PermOrgSettingsWrite, Group: "settings", Label: "Org Settings Write", Description: "Modify organization profile, login policies, and MFA requirements"},
 	}

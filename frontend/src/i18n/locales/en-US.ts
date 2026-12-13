@@ -855,6 +855,8 @@ const locale = {
       "org_roles_read": "View Organization Roles",
       "org_roles_write": "Manage Organization Roles",
       "org_audit_read": "View Organization Audit Logs",
+      "org_gateway_read": "View Gateway Policies",
+      "org_gateway_write": "Manage Gateway Policies",
       "org_settings_read": "View Organization Settings",
       "org_settings_write": "Modify Organization Settings"
     },
@@ -933,6 +935,7 @@ const locale = {
       "workspaceTitle": "Organization Workspace",
       "overviewMenu": "Overview",
       "appsTitle": "Applications",
+      "gatewayTitle": "Gateway Policies",
       "membersTitle": "Members & Invitations",
       "departmentsTitle": "Departments",
       "groupsTitle": "Custom Groups",

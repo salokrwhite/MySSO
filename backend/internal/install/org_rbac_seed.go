@@ -330,3 +330,85 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 
 	return nil
 }
+
+func ensureGatewayPolicyOrgIDColumn(db *sql.DB) error {
+	if db == nil {
+		return nil
+	}
+	var colCount int
+	if err := db.QueryRow(`
+		SELECT COUNT(*)
+		FROM information_schema.COLUMNS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gateway_policies' AND COLUMN_NAME = 'org_id'
+	`).Scan(&colCount); err != nil {
+		return fmt.Errorf("check gateway_policies.org_id: %w", err)
+	}
+	if colCount == 0 {
+		if _, err := db.Exec(`ALTER TABLE gateway_policies ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER id`); err != nil {
+			return fmt.Errorf("add gateway_policies.org_id: %w", err)
+		}
+	}
+
+	var idxCount int
+	if err := db.QueryRow(`
+		SELECT COUNT(*)
+		FROM information_schema.STATISTICS
+		WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'gateway_policies' AND INDEX_NAME = 'idx_gateway_policies_org_enabled'
+	`).Scan(&idxCount); err != nil {
+		return fmt.Errorf("check idx_gateway_policies_org_enabled: %w", err)
+	}
+	if idxCount == 0 {
+		if _, err := db.Exec(`ALTER TABLE gateway_policies ADD INDEX idx_gateway_policies_org_enabled (org_id, enabled)`); err != nil {
+			return fmt.Errorf("add idx_gateway_policies_org_enabled: %w", err)
+		}
+	}
+
+	// Ensure existing builtin org_admin and org_developer roles include org.gateway:read/write.
+	rows, err := db.Query(`
+		SELECT id, permissions_json
+		FROM roles
+		WHERE scope = 'org' AND is_builtin = 1 AND code IN ('org_admin', 'org_developer')
+	`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	type rolePermRow struct {
+		id    string
+		perms []string
+	}
+	updates := []rolePermRow{}
+	for rows.Next() {
+		var id, raw string
+		if scanErr := rows.Scan(&id, &raw); scanErr != nil {
+			continue
+		}
+		var perms []string
+		_ = json.Unmarshal([]byte(raw), &perms)
+		hasRead := false
+		hasWrite := false
+		for _, p := range perms {
+			if p == domain.PermOrgGatewayRead || p == domain.PermOrgWildcard {
+				hasRead = true
+			}
+			if p == domain.PermOrgGatewayWrite || p == domain.PermOrgWildcard {
+				hasWrite = true
+			}
+		}
+		if !hasRead || !hasWrite {
+			if !hasRead {
+				perms = append(perms, domain.PermOrgGatewayRead)
+			}
+			if !hasWrite {
+				perms = append(perms, domain.PermOrgGatewayWrite)
+			}
+			updates = append(updates, rolePermRow{id: id, perms: perms})
+		}
+	}
+	for _, u := range updates {
+		raw, _ := json.Marshal(u.perms)
+		_, _ = db.Exec(`UPDATE roles SET permissions_json = ?, updated_at = ? WHERE id = ?`, string(raw), time.Now().UTC(), u.id)
+	}
+	return nil
+}

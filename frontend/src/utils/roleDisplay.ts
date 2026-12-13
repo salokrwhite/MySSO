@@ -88,6 +88,8 @@ const PERMISSION_KEYS: Record<string, string> = {
   "org.roles:read": "org_roles_read",
   "org.roles:write": "org_roles_write",
   "org.audit:read": "org_audit_read",
+  "org.gateway:read": "org_gateway_read",
+  "org.gateway:write": "org_gateway_write",
   "org.settings:read": "org_settings_read",
   "org.settings:write": "org_settings_write",
 };

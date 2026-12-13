@@ -253,6 +253,8 @@ func (s *Server) registerRoutes() {
 	api.POST("/gateway/introspect", s.handleIntrospect)
 	api.GET("/gateway/verify", s.handleGatewayVerify)
 	api.POST("/gateway/verify", s.handleGatewayVerify)
+	api.GET("/orgs/:orgId/gateway/verify", s.handleOrgGatewayVerify)
+	api.POST("/orgs/:orgId/gateway/verify", s.handleOrgGatewayVerify)
 	api.GET("/gateway/protected", s.requireBearerScope("gateway.read"), func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "protected resource granted", "claims": c.MustGet("claims")})
 	})
@@ -297,6 +299,14 @@ func (s *Server) registerRoutes() {
 	orgGroup.DELETE("/role-bindings/:bindingId", s.requireOrgPermission(domain.PermOrgRolesWrite), s.handleOrgDeleteRoleBinding)
 	orgGroup.GET("/managed-users", s.requireOrgPermission(domain.PermOrgAccessRead), s.handleOrgListManagedUsers)
 	orgGroup.GET("/access-logs", s.requireOrgPermission(domain.PermOrgAuditRead), s.handleOrgListAccessLogs)
+	orgGroup.GET("/gateway-policies", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleOrgListGatewayPolicies)
+	orgGroup.POST("/gateway-policies", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgUpsertGatewayPolicy)
+	orgGroup.PUT("/gateway-policies/:id", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgUpsertGatewayPolicy)
+	orgGroup.DELETE("/gateway-policies/:id", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgDeleteGatewayPolicy)
+	orgGroup.POST("/gateway-policies/simulate", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleOrgSimulateGatewayPolicy)
+	orgGroup.GET("/gateway-config", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleOrgGetGatewayConfig)
+	orgGroup.PUT("/gateway-config", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgUpdateGatewayConfig)
+	orgGroup.GET("/gateway-scopes", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleDeveloperScopes)
 
 	admin := api.Group("/admin", s.requireSession())
 	admin.GET("/dashboard-summary", s.requirePlatformPermission(domain.PermPlatformDashboardRead), s.handleAdminDashboardSummary)

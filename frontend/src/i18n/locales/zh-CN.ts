@@ -765,6 +765,8 @@ const locale = {
       "org_roles_read": "查看组织角色与绑定",
       "org_roles_write": "管理组织角色与绑定",
       "org_audit_read": "查看组织审计日志",
+      "org_gateway_read": "查看网关策略",
+      "org_gateway_write": "管理网关策略",
       "org_settings_read": "查看组织设置",
       "org_settings_write": "修改组织设置"
     },
@@ -843,6 +845,7 @@ const locale = {
       "workspaceTitle": "组织工作台",
       "overviewMenu": "工作台概览",
       "appsTitle": "应用接入",
+      "gatewayTitle": "网关策略",
       "membersTitle": "成员与邀请",
       "departmentsTitle": "部门架构",
       "groupsTitle": "自定义用户组",

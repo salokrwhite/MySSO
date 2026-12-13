@@ -116,6 +116,8 @@ const (
 	PermOrgRolesRead        = "org.roles:read"
 	PermOrgRolesWrite       = "org.roles:write"
 	PermOrgAuditRead        = "org.audit:read"
+	PermOrgGatewayRead      = "org.gateway:read"
+	PermOrgGatewayWrite     = "org.gateway:write"
 	PermOrgSettingsRead     = "org.settings:read"
 	PermOrgSettingsWrite    = "org.settings:write"
 )

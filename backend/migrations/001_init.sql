@@ -195,6 +195,7 @@ CREATE TABLE `verification_codes` (
 
 CREATE TABLE `gateway_policies` (
   `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
   `name` varchar(255) NOT NULL,
   `path` varchar(255) NOT NULL,
   `method` varchar(16) NOT NULL,
@@ -203,7 +204,8 @@ CREATE TABLE `gateway_policies` (
   `enabled` tinyint(1) NOT NULL DEFAULT '1',
   `description` text,
   `updated_at` datetime NOT NULL,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_gateway_policies_org_enabled` (`org_id`,`enabled`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `passkeys` (

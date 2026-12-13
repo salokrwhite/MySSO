@@ -112,3 +112,59 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 		t.Fatalf("expected empty secret to pass when unconfigured")
 	}
 }
+
+func TestGatewayOrgMultiTenantIsolation(t *testing.T) {
+	svc := newTestAdminService()
+
+	_, err := svc.UpsertGatewayPolicyForOrg("org-a", "user-a", domain.GatewayPolicy{
+		ID:      "p-org-a",
+		Name:    "Org A Orders",
+		Method:  "GET",
+		Path:    "/api/orders/*",
+		Scopes:  []string{"orders.a"},
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("upsert org-a policy: %v", err)
+	}
+	_, err = svc.UpsertGatewayPolicyForOrg("org-b", "user-b", domain.GatewayPolicy{
+		ID:      "p-org-b",
+		Name:    "Org B Orders",
+		Method:  "GET",
+		Path:    "/api/orders/*",
+		Scopes:  []string{"orders.b"},
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("upsert org-b policy: %v", err)
+	}
+
+	// Independent secrets & default-deny modes
+	if _, err := svc.UpdateGatewayConfigForOrg("org-a", "user-a", true, "secret-a", false); err != nil {
+		t.Fatalf("update org-a config: %v", err)
+	}
+	if _, err := svc.UpdateGatewayConfigForOrg("org-b", "user-b", false, "secret-b", false); err != nil {
+		t.Fatalf("update org-b config: %v", err)
+	}
+	if !svc.VerifyGatewaySecretForOrg("org-a", "secret-a") || svc.VerifyGatewaySecretForOrg("org-a", "secret-b") {
+		t.Fatalf("org-a secret isolation failed")
+	}
+	if !svc.VerifyGatewaySecretForOrg("org-b", "secret-b") || svc.VerifyGatewaySecretForOrg("org-b", "secret-a") {
+		t.Fatalf("org-b secret isolation failed")
+	}
+
+	// Same path /api/orders/1 evaluates against each org's own policy
+	decA := svc.EvaluateGatewayRequestForOrg("org-a", "GET", "/api/orders/1", map[string]any{"scope": "orders.b"})
+	if decA.Allowed || decA.PolicyID != "p-org-a" {
+		t.Fatalf("expected org-a deny for orders.b scope, got %+v", decA)
+	}
+	decB := svc.EvaluateGatewayRequestForOrg("org-b", "GET", "/api/orders/1", map[string]any{"scope": "orders.b"})
+	if !decB.Allowed || decB.PolicyID != "p-org-b" {
+		t.Fatalf("expected org-b allow for orders.b scope, got %+v", decB)
+	}
+
+	// Cross-tenant delete must fail
+	if err := svc.DeleteGatewayPolicyForOrg("org-b", "user-b", "p-org-a"); err == nil {
+		t.Fatalf("expected cross-tenant delete to fail")
+	}
+}

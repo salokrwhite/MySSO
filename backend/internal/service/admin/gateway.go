@@ -43,49 +43,82 @@ type GatewayDecision struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
-type gatewayRuntimeCache struct {
-	mu           sync.RWMutex
+type gatewayCacheEntry struct {
 	loadedAt     time.Time
 	policies     []domain.GatewayPolicy
 	defaultDeny  bool
 	sharedSecret string
 }
 
-func (s *AdminService) InvalidateGatewayCache() {
-	s.gateway.mu.Lock()
-	s.gateway.loadedAt = time.Time{}
-	s.gateway.mu.Unlock()
+type gatewayRuntimeCache struct {
+	mu      sync.RWMutex
+	entries map[string]gatewayCacheEntry
 }
 
-func (s *AdminService) loadGatewaySnapshot() ([]domain.GatewayPolicy, bool, string) {
+func gatewaySettingKeys(orgID string) (defaultDenyKey string, secretKey string) {
+	trimmed := strings.TrimSpace(orgID)
+	if trimmed == "" {
+		return settingGatewayDefaultDeny, settingGatewaySharedSecret
+	}
+	return "org_gateway_default_deny:" + trimmed, "org_gateway_shared_secret:" + trimmed
+}
+
+func (s *AdminService) InvalidateGatewayCache(orgIDs ...string) {
+	s.gateway.mu.Lock()
+	defer s.gateway.mu.Unlock()
+	if s.gateway.entries == nil {
+		return
+	}
+	if len(orgIDs) == 0 {
+		s.gateway.entries = map[string]gatewayCacheEntry{}
+		return
+	}
+	for _, orgID := range orgIDs {
+		delete(s.gateway.entries, strings.TrimSpace(orgID))
+	}
+}
+
+func (s *AdminService) loadGatewaySnapshot(orgID string) ([]domain.GatewayPolicy, bool, string) {
+	key := strings.TrimSpace(orgID)
 	now := time.Now()
 	s.gateway.mu.RLock()
-	if !s.gateway.loadedAt.IsZero() && now.Sub(s.gateway.loadedAt) < gatewayCacheTTL {
-		policies := s.gateway.policies
-		defaultDeny := s.gateway.defaultDeny
-		sharedSecret := s.gateway.sharedSecret
+	if entry, ok := s.gateway.entries[key]; ok && !entry.loadedAt.IsZero() && now.Sub(entry.loadedAt) < gatewayCacheTTL {
 		s.gateway.mu.RUnlock()
-		return policies, defaultDeny, sharedSecret
+		return entry.policies, entry.defaultDeny, entry.sharedSecret
 	}
 	s.gateway.mu.RUnlock()
 
-	policies := s.deps.Store.ListPolicies()
-	settings, _ := s.deps.Store.GetSettings(settingGatewayDefaultDeny, settingGatewaySharedSecret)
-	defaultDeny := strings.EqualFold(strings.TrimSpace(settings[settingGatewayDefaultDeny]), "true")
-	sharedSecret := strings.TrimSpace(settings[settingGatewaySharedSecret])
+	policies := s.deps.Store.ListPoliciesByOrg(key)
+	denyKey, secretKey := gatewaySettingKeys(key)
+	settings, _ := s.deps.Store.GetSettings(denyKey, secretKey)
+	defaultDeny := strings.EqualFold(strings.TrimSpace(settings[denyKey]), "true")
+	sharedSecret := strings.TrimSpace(settings[secretKey])
 
 	s.gateway.mu.Lock()
-	s.gateway.policies = policies
-	s.gateway.defaultDeny = defaultDeny
-	s.gateway.sharedSecret = sharedSecret
-	s.gateway.loadedAt = now
+	if s.gateway.entries == nil {
+		s.gateway.entries = map[string]gatewayCacheEntry{}
+	}
+	s.gateway.entries[key] = gatewayCacheEntry{
+		loadedAt:     now,
+		policies:     policies,
+		defaultDeny:  defaultDeny,
+		sharedSecret: sharedSecret,
+	}
 	s.gateway.mu.Unlock()
 
 	return policies, defaultDeny, sharedSecret
 }
 
+func (s *AdminService) ListGatewayPoliciesByOrg(orgID string) []domain.GatewayPolicy {
+	return s.deps.Store.ListPoliciesByOrg(strings.TrimSpace(orgID))
+}
+
 func (s *AdminService) GetGatewayConfig() GatewayConfig {
-	_, defaultDeny, sharedSecret := s.loadGatewaySnapshot()
+	return s.GetGatewayConfigForOrg("")
+}
+
+func (s *AdminService) GetGatewayConfigForOrg(orgID string) GatewayConfig {
+	_, defaultDeny, sharedSecret := s.loadGatewaySnapshot(orgID)
 	return GatewayConfig{
 		DefaultDeny:            defaultDeny,
 		SharedSecretConfigured: sharedSecret != "",
@@ -93,26 +126,39 @@ func (s *AdminService) GetGatewayConfig() GatewayConfig {
 }
 
 func (s *AdminService) UpdateGatewayConfig(adminID string, defaultDeny bool, sharedSecret string, clearSecret bool) (GatewayConfig, error) {
+	return s.UpdateGatewayConfigForOrg("", adminID, defaultDeny, sharedSecret, clearSecret)
+}
+
+func (s *AdminService) UpdateGatewayConfigForOrg(orgID, actorID string, defaultDeny bool, sharedSecret string, clearSecret bool) (GatewayConfig, error) {
+	key := strings.TrimSpace(orgID)
+	denyKey, secretKey := gatewaySettingKeys(key)
 	updates := map[string]string{
-		settingGatewayDefaultDeny: fmt.Sprintf("%t", defaultDeny),
+		denyKey: fmt.Sprintf("%t", defaultDeny),
 	}
 	if clearSecret {
-		updates[settingGatewaySharedSecret] = ""
+		updates[secretKey] = ""
 	} else if trimmed := strings.TrimSpace(sharedSecret); trimmed != "" {
-		updates[settingGatewaySharedSecret] = trimmed
+		updates[secretKey] = trimmed
 	}
 	if err := s.deps.Store.UpsertSettings(updates); err != nil {
 		return GatewayConfig{}, err
 	}
-	s.InvalidateGatewayCache()
+	s.InvalidateGatewayCache(key)
 	if s.audit != nil {
-		s.audit.Record(adminID, domain.RoleAdmin, "admin.gateway_config.update", "gateway_config", map[string]any{
+		action := "admin.gateway_config.update"
+		target := "gateway_config"
+		if key != "" {
+			action = "org.gateway_config.update"
+			target = key
+		}
+		s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
+			"org_id":               key,
 			"default_deny":         defaultDeny,
 			"shared_secret_update": clearSecret || strings.TrimSpace(sharedSecret) != "",
 			"shared_secret_clear":  clearSecret,
 		})
 	}
-	return s.GetGatewayConfig(), nil
+	return s.GetGatewayConfigForOrg(key), nil
 }
 
 func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, error) {
@@ -141,6 +187,7 @@ func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, e
 
 	return domain.GatewayPolicy{
 		ID:          id,
+		OrgID:       strings.TrimSpace(input.OrgID),
 		Name:        name,
 		Path:        rawPath,
 		Method:      method,
@@ -170,6 +217,17 @@ func normalizeClaimRules(items []string) []string {
 }
 
 func (s *AdminService) UpsertGatewayPolicy(adminID string, input domain.GatewayPolicy) (domain.GatewayPolicy, error) {
+	return s.UpsertGatewayPolicyForOrg("", adminID, input)
+}
+
+func (s *AdminService) UpsertGatewayPolicyForOrg(orgID, actorID string, input domain.GatewayPolicy) (domain.GatewayPolicy, error) {
+	key := strings.TrimSpace(orgID)
+	input.OrgID = key
+	if existingID := strings.TrimSpace(input.ID); existingID != "" {
+		if existing, err := s.deps.Store.GetPolicy(existingID); err == nil && existing.OrgID != key {
+			return domain.GatewayPolicy{}, fmt.Errorf("policy does not belong to target scope")
+		}
+	}
 	policy, err := normalizeGatewayPolicy(input)
 	if err != nil {
 		return domain.GatewayPolicy{}, err
@@ -177,9 +235,14 @@ func (s *AdminService) UpsertGatewayPolicy(adminID string, input domain.GatewayP
 	if err := s.deps.Store.UpsertPolicy(policy); err != nil {
 		return domain.GatewayPolicy{}, err
 	}
-	s.InvalidateGatewayCache()
+	s.InvalidateGatewayCache(key)
 	if s.audit != nil {
-		s.audit.Record(adminID, domain.RoleAdmin, "admin.gateway_policy.upsert", policy.ID, map[string]any{
+		action := "admin.gateway_policy.upsert"
+		if key != "" {
+			action = "org.gateway_policy.upsert"
+		}
+		s.audit.Record(actorID, domain.RoleAdmin, action, policy.ID, map[string]any{
+			"org_id":  key,
 			"name":    policy.Name,
 			"method":  policy.Method,
 			"path":    policy.Path,
@@ -192,22 +255,35 @@ func (s *AdminService) UpsertGatewayPolicy(adminID string, input domain.GatewayP
 }
 
 func (s *AdminService) DeleteGatewayPolicy(adminID, id string) error {
+	return s.DeleteGatewayPolicyForOrg("", adminID, id)
+}
+
+func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) error {
+	key := strings.TrimSpace(orgID)
 	trimmedID := strings.TrimSpace(id)
 	if trimmedID == "" {
 		return fmt.Errorf("policy id is required")
 	}
-	if err := s.deps.Store.DeletePolicy(trimmedID); err != nil {
+	if err := s.deps.Store.DeletePolicyByOrg(key, trimmedID); err != nil {
 		return err
 	}
-	s.InvalidateGatewayCache()
+	s.InvalidateGatewayCache(key)
 	if s.audit != nil {
-		s.audit.Record(adminID, domain.RoleAdmin, "admin.gateway_policy.delete", trimmedID, nil)
+		action := "admin.gateway_policy.delete"
+		if key != "" {
+			action = "org.gateway_policy.delete"
+		}
+		s.audit.Record(actorID, domain.RoleAdmin, action, trimmedID, map[string]any{"org_id": key})
 	}
 	return nil
 }
 
 func (s *AdminService) VerifyGatewaySecret(provided string) bool {
-	_, _, expected := s.loadGatewaySnapshot()
+	return s.VerifyGatewaySecretForOrg("", provided)
+}
+
+func (s *AdminService) VerifyGatewaySecretForOrg(orgID, provided string) bool {
+	_, _, expected := s.loadGatewaySnapshot(orgID)
 	if expected == "" {
 		return true
 	}
@@ -216,6 +292,24 @@ func (s *AdminService) VerifyGatewaySecret(provided string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(trimmed), []byte(expected)) == 1
+}
+
+func (s *AdminService) IsTokenAuthorizedForOrg(orgID, userID, clientID string) bool {
+	trimmedOrg := strings.TrimSpace(orgID)
+	if trimmedOrg == "" {
+		return true
+	}
+	if trimmedUser := strings.TrimSpace(userID); trimmedUser != "" {
+		if member, err := s.deps.Store.GetOrgMember(trimmedOrg, trimmedUser); err == nil && member.Status == domain.OrgMemberActive {
+			return true
+		}
+	}
+	if trimmedClient := strings.TrimSpace(clientID); trimmedClient != "" {
+		if app, err := s.deps.Store.FindAppByClientID(trimmedClient); err == nil && app.OrgID == trimmedOrg {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeRequestPath(rawPath string) string {
@@ -280,7 +374,7 @@ func matchPolicyPath(pattern, reqPath string) (bool, int) {
 }
 
 func (s *AdminService) MatchGatewayPolicy(method, rawPath string) (*domain.GatewayPolicy, bool) {
-	policies, _, _ := s.loadGatewaySnapshot()
+	policies, _, _ := s.loadGatewaySnapshot("")
 	return matchGatewayPolicyFromList(policies, method, rawPath)
 }
 
@@ -323,7 +417,11 @@ func matchGatewayPolicyFromList(policies []domain.GatewayPolicy, method, rawPath
 }
 
 func (s *AdminService) EvaluateGatewayRequest(method, rawPath string, claims map[string]any) GatewayDecision {
-	policies, defaultDeny, _ := s.loadGatewaySnapshot()
+	return s.EvaluateGatewayRequestForOrg("", method, rawPath, claims)
+}
+
+func (s *AdminService) EvaluateGatewayRequestForOrg(orgID, method, rawPath string, claims map[string]any) GatewayDecision {
+	policies, defaultDeny, _ := s.loadGatewaySnapshot(orgID)
 	policy, matched := matchGatewayPolicyFromList(policies, method, rawPath)
 	if !matched {
 		if defaultDeny {

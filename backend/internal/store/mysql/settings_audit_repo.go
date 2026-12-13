@@ -301,10 +301,16 @@ func (s *MySQLStore) DeletePhoneSendLogs(ids []string) error {
 }
 
 func (s *MySQLStore) ListPolicies() []domain.GatewayPolicy {
+	return s.ListPoliciesByOrg("")
+}
+
+func (s *MySQLStore) ListPoliciesByOrg(orgID string) []domain.GatewayPolicy {
 	rows, err := s.db.Query(`
-		SELECT id, name, path, method, scopes, claims, enabled, description, updated_at
-		FROM gateway_policies ORDER BY updated_at DESC
-	`)
+		SELECT id, org_id, name, path, method, scopes, claims, enabled, description, updated_at
+		FROM gateway_policies
+		WHERE org_id = ?
+		ORDER BY updated_at DESC
+	`, orgID)
 	if err != nil {
 		return []domain.GatewayPolicy{}
 	}
@@ -315,7 +321,7 @@ func (s *MySQLStore) ListPolicies() []domain.GatewayPolicy {
 		var item domain.GatewayPolicy
 		var scopes string
 		var claims string
-		if err := rows.Scan(&item.ID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.Enabled, &item.Description, &item.UpdatedAt); err == nil {
+		if err := rows.Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.Enabled, &item.Description, &item.UpdatedAt); err == nil {
 			item.Scopes = parseStringSlice(scopes)
 			item.Claims = parseStringSlice(claims)
 			items = append(items, item)
@@ -326,7 +332,7 @@ func (s *MySQLStore) ListPolicies() []domain.GatewayPolicy {
 
 func (s *MySQLStore) CountPolicies() (int, error) {
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM gateway_policies`).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM gateway_policies WHERE org_id = ''`).Scan(&total); err != nil {
 		return 0, err
 	}
 	return total, nil
@@ -337,9 +343,9 @@ func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 	var scopes string
 	var claims string
 	err := s.db.QueryRow(`
-		SELECT id, name, path, method, scopes, claims, enabled, description, updated_at
+		SELECT id, org_id, name, path, method, scopes, claims, enabled, description, updated_at
 		FROM gateway_policies WHERE id = ?
-	`, id).Scan(&item.ID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.Enabled, &item.Description, &item.UpdatedAt)
+	`, id).Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.Enabled, &item.Description, &item.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return domain.GatewayPolicy{}, ErrNotFound
@@ -355,9 +361,10 @@ func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	scopesJSON := marshalStringSliceJSON(policy.Scopes)
 	claimsJSON := marshalStringSliceJSON(policy.Claims)
 	_, err := s.db.Exec(`
-		INSERT INTO gateway_policies (id, name, path, method, scopes, claims, enabled, description, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO gateway_policies (id, org_id, name, path, method, scopes, claims, enabled, description, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
+			org_id = VALUES(org_id),
 			name = VALUES(name),
 			path = VALUES(path),
 			method = VALUES(method),
@@ -366,12 +373,16 @@ func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 			enabled = VALUES(enabled),
 			description = VALUES(description),
 			updated_at = VALUES(updated_at)
-	`, policy.ID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt)
+	`, policy.ID, policy.OrgID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt)
 	return err
 }
 
 func (s *MySQLStore) DeletePolicy(id string) error {
-	res, err := s.db.Exec(`DELETE FROM gateway_policies WHERE id = ?`, id)
+	return s.DeletePolicyByOrg("", id)
+}
+
+func (s *MySQLStore) DeletePolicyByOrg(orgID, id string) error {
+	res, err := s.db.Exec(`DELETE FROM gateway_policies WHERE org_id = ? AND id = ?`, orgID, id)
 	if err != nil {
 		return err
 	}

@@ -10,10 +10,28 @@ import (
 )
 
 func (s *Server) handleGatewayVerify(c *gin.Context) {
+	s.evaluateGatewayVerify(c, "")
+}
+
+func (s *Server) handleOrgGatewayVerify(c *gin.Context) {
+	orgID := strings.TrimSpace(c.Param("orgId"))
+	if orgID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"allowed": false, "error": "organization id is required"})
+		return
+	}
+	orgItem, err := s.services.Org.GetOrganization(orgID)
+	if err != nil || orgItem.Status != domain.OrgStatusActive {
+		c.JSON(http.StatusNotFound, gin.H{"allowed": false, "error": "organization not found or disabled"})
+		return
+	}
+	s.evaluateGatewayVerify(c, orgItem.ID)
+}
+
+func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	if !s.services.Admin.VerifyGatewaySecret(c.GetHeader("X-Gateway-Secret")) {
+	if !s.services.Admin.VerifyGatewaySecretForOrg(orgID, c.GetHeader("X-Gateway-Secret")) {
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "invalid gateway secret"})
 		return
 	}
@@ -35,6 +53,17 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 		return
 	}
 
+	sub := gatewayClaimString(claims["sub"])
+	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
+
+	if orgID != "" && !s.services.Admin.IsTokenAuthorizedForOrg(orgID, sub, clientID) {
+		c.JSON(http.StatusForbidden, gin.H{
+			"allowed": false,
+			"error":   "token does not belong to target organization",
+		})
+		return
+	}
+
 	reqMethod := firstNonEmpty(
 		c.GetHeader("X-Original-Method"),
 		c.GetHeader("X-Forwarded-Method"),
@@ -48,7 +77,7 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 		"/",
 	)
 
-	decision := s.services.Admin.EvaluateGatewayRequest(reqMethod, reqPath, claims)
+	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, claims)
 	if !decision.Allowed {
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed":     false,
@@ -60,11 +89,9 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 		return
 	}
 
-	sub := gatewayClaimString(claims["sub"])
 	email := gatewayClaimString(claims["email"])
 	role := gatewayClaimString(claims["role"])
-	orgID := gatewayClaimString(claims["org_id"])
-	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
+	resolvedOrgID := firstNonEmpty(orgID, gatewayClaimString(claims["org_id"]))
 	scopeStr := gatewayClaimString(claims["scope"])
 
 	if sub != "" {
@@ -76,8 +103,8 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 	if role != "" {
 		c.Header("X-MySSO-Role", role)
 	}
-	if orgID != "" {
-		c.Header("X-MySSO-Org-Id", orgID)
+	if resolvedOrgID != "" {
+		c.Header("X-MySSO-Org-Id", resolvedOrgID)
 	}
 	if clientID != "" {
 		c.Header("X-MySSO-Client-Id", clientID)
@@ -97,10 +124,111 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 		"subject":     sub,
 		"email":       email,
 		"role":        role,
-		"org_id":      orgID,
+		"org_id":      resolvedOrgID,
 		"client_id":   clientID,
 		"scopes":      strings.Fields(scopeStr),
 	})
+}
+
+func (s *Server) handleOrgListGatewayPolicies(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListGatewayPoliciesByOrg(orgItem.ID)})
+}
+
+func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	actor := c.MustGet("user").(domain.User)
+	var req struct {
+		ID          string   `json:"id"`
+		Name        string   `json:"name"`
+		Path        string   `json:"path"`
+		Method      string   `json:"method"`
+		Scopes      []string `json:"scopes"`
+		Claims      []string `json:"claims"`
+		Enabled     bool     `json:"enabled"`
+		Description string   `json:"description"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if paramID := strings.TrimSpace(c.Param("id")); paramID != "" {
+		req.ID = paramID
+	}
+	policy, err := s.services.Admin.UpsertGatewayPolicyForOrg(orgItem.ID, actor.ID, domain.GatewayPolicy{
+		ID:          req.ID,
+		OrgID:       orgItem.ID,
+		Name:        req.Name,
+		Path:        req.Path,
+		Method:      req.Method,
+		Scopes:      req.Scopes,
+		Claims:      req.Claims,
+		Enabled:     req.Enabled,
+		Description: req.Description,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"policy": policy})
+}
+
+func (s *Server) handleOrgDeleteGatewayPolicy(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	actor := c.MustGet("user").(domain.User)
+	if err := s.services.Admin.DeleteGatewayPolicyForOrg(orgItem.ID, actor.ID, c.Param("id")); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleOrgGetGatewayConfig(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	c.JSON(http.StatusOK, gin.H{"config": s.services.Admin.GetGatewayConfigForOrg(orgItem.ID)})
+}
+
+func (s *Server) handleOrgUpdateGatewayConfig(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	actor := c.MustGet("user").(domain.User)
+	var req struct {
+		DefaultDeny  bool   `json:"default_deny"`
+		SharedSecret string `json:"shared_secret"`
+		ClearSecret  bool   `json:"clear_secret"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	cfg, err := s.services.Admin.UpdateGatewayConfigForOrg(orgItem.ID, actor.ID, req.DefaultDeny, req.SharedSecret, req.ClearSecret)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"config": cfg})
+}
+
+func (s *Server) handleOrgSimulateGatewayPolicy(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	var req struct {
+		Method string         `json:"method"`
+		Path   string         `json:"path"`
+		Scopes []string       `json:"scopes"`
+		Claims map[string]any `json:"claims"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	claims := map[string]any{}
+	for k, v := range req.Claims {
+		claims[k] = v
+	}
+	if len(req.Scopes) > 0 {
+		claims["scope"] = strings.Join(req.Scopes, " ")
+	}
+	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgItem.ID, req.Method, req.Path, claims)
+	c.JSON(http.StatusOK, gin.H{"decision": decision})
 }
 
 func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {

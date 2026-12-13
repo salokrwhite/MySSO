@@ -20,6 +20,8 @@ type GatewayIntegrationModalProps = {
   defaultTab: "snippets" | "simulate";
   sharedSecretConfigured: boolean;
   scopes: ScopeDefinition[];
+  apiPrefix?: string;
+  verifyPath?: string;
   onClose: () => void;
 };
 
@@ -36,6 +38,8 @@ export function GatewayIntegrationModal({
   defaultTab,
   sharedSecretConfigured,
   scopes,
+  apiPrefix = "/admin",
+  verifyPath = "/api/gateway/verify",
   onClose,
 }: GatewayIntegrationModalProps) {
   const { t } = useAdminI18n();
@@ -50,7 +54,7 @@ export function GatewayIntegrationModal({
   }>();
 
   const backendOrigin = API_BASE.replace(/\/api$/, "");
-  const verifyURL = `${backendOrigin}/api/gateway/verify`;
+  const verifyURL = `${backendOrigin}${verifyPath}`;
 
   const nginxSnippet = `# 1. Internal auth subrequest to MySSO
 location = /_mysso_auth {
@@ -134,7 +138,7 @@ location /api/protected/ {
         }
       }
       const res = await api<{ decision: SimulationDecision }>(
-        "/admin/gateway-policies/simulate",
+        `${apiPrefix}/gateway-policies/simulate`,
         {
           method: "POST",
           body: JSON.stringify({

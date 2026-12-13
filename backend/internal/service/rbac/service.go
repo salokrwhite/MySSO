@@ -132,6 +132,8 @@ func (s *Service) EnsureBuiltinOrgRoles(orgID string) (ownerRoleID string, membe
 				domain.PermOrgGroupsWrite,
 				domain.PermOrgAccessRead,
 				domain.PermOrgAccessWrite,
+				domain.PermOrgGatewayRead,
+				domain.PermOrgGatewayWrite,
 				domain.PermOrgAuditRead,
 			},
 		},

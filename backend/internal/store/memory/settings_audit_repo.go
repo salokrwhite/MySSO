@@ -241,11 +241,17 @@ func (s *MemoryStore) DeletePhoneSendLogs(ids []string) error {
 }
 
 func (s *MemoryStore) ListPolicies() []domain.GatewayPolicy {
+	return s.ListPoliciesByOrg("")
+}
+
+func (s *MemoryStore) ListPoliciesByOrg(orgID string) []domain.GatewayPolicy {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	policies := make([]domain.GatewayPolicy, 0, len(s.policies))
 	for _, policy := range s.policies {
-		policies = append(policies, policy)
+		if policy.OrgID == orgID {
+			policies = append(policies, policy)
+		}
 	}
 	return policies
 }
@@ -253,7 +259,13 @@ func (s *MemoryStore) ListPolicies() []domain.GatewayPolicy {
 func (s *MemoryStore) CountPolicies() (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return len(s.policies), nil
+	count := 0
+	for _, policy := range s.policies {
+		if policy.OrgID == "" {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (s *MemoryStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
@@ -277,9 +289,14 @@ func (s *MemoryStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 }
 
 func (s *MemoryStore) DeletePolicy(id string) error {
+	return s.DeletePolicyByOrg("", id)
+}
+
+func (s *MemoryStore) DeletePolicyByOrg(orgID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.policies[id]; !ok {
+	p, ok := s.policies[id]
+	if !ok || p.OrgID != orgID {
 		return ErrNotFound
 	}
 	delete(s.policies, id)

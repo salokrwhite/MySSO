@@ -190,6 +190,12 @@ export function ConsoleAppLayout() {
           visible: canOrg("org.apps:read"),
         },
         {
+          key: `${base}/gateway-policies`,
+          icon: <ApiOutlined />,
+          label: t("orgWorkspace.gatewayTitle", { defaultValue: "网关策略" }),
+          visible: canOrg("org.gateway:read"),
+        },
+        {
           key: `${base}/members`,
           icon: <TeamOutlined />,
           label: t("orgWorkspace.membersTitle"),

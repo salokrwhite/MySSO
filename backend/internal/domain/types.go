@@ -485,6 +485,7 @@ type IPBlacklistEntry struct {
 
 type GatewayPolicy struct {
 	ID          string    `json:"id"`
+	OrgID       string    `json:"org_id,omitempty"`
 	Name        string    `json:"name"`
 	Path        string    `json:"path"`
 	Method      string    `json:"method"`

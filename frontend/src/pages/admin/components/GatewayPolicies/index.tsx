@@ -30,6 +30,9 @@ import {
 
 type GatewayPoliciesManagementProps = {
   scopes: ScopeDefinition[];
+  apiPrefix?: string;
+  verifyPath?: string;
+  canWrite?: boolean;
 };
 
 const METHOD_COLORS: Record<string, string> = {
@@ -43,10 +46,14 @@ const METHOD_COLORS: Record<string, string> = {
 
 export function GatewayPoliciesManagement({
   scopes,
+  apiPrefix = "/admin",
+  verifyPath = "/api/gateway/verify",
+  canWrite = true,
 }: GatewayPoliciesManagementProps) {
   const { t } = useAdminI18n();
   const [messageApi, contextHolder] = message.useMessage();
   const [policies, setPolicies] = useState<Policy[]>([]);
+  const [loadedScopes, setLoadedScopes] = useState<ScopeDefinition[]>(scopes);
   const [config, setConfig] = useState<GatewayConfig>({
     default_deny: false,
     shared_secret_configured: false,
@@ -68,12 +75,23 @@ export function GatewayPoliciesManagement({
     shared_secret?: string;
   }>();
 
+  useEffect(() => {
+    if (scopes.length > 0) {
+      setLoadedScopes(scopes);
+    }
+  }, [scopes]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, cRes] = await Promise.all([
-        api<{ items: Policy[] }>("/admin/gateway-policies"),
-        api<{ config: GatewayConfig }>("/admin/gateway-config"),
+      const [pRes, cRes, sRes] = await Promise.all([
+        api<{ items: Policy[] }>(`${apiPrefix}/gateway-policies`),
+        api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`),
+        scopes.length === 0 && apiPrefix !== "/admin"
+          ? api<{ items?: ScopeDefinition[]; scopes?: ScopeDefinition[] }>(
+              `${apiPrefix}/gateway-scopes`,
+            ).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setPolicies(pRes.items || []);
       const nextCfg = cRes.config || {
@@ -85,6 +103,12 @@ export function GatewayPoliciesManagement({
         default_deny: nextCfg.default_deny,
         shared_secret: "",
       });
+      if (sRes) {
+        const nextScopes = sRes.items || sRes.scopes || [];
+        if (nextScopes.length > 0) {
+          setLoadedScopes(nextScopes);
+        }
+      }
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
@@ -92,7 +116,7 @@ export function GatewayPoliciesManagement({
     } finally {
       setLoading(false);
     }
-  }, [configForm, messageApi, t]);
+  }, [apiPrefix, configForm, messageApi, scopes.length, t]);
 
   useEffect(() => {
     void load();
@@ -104,7 +128,7 @@ export function GatewayPoliciesManagement({
   }) {
     setSavingConfig(true);
     try {
-      const res = await api<{ config: GatewayConfig }>("/admin/gateway-config", {
+      const res = await api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`, {
         method: "PUT",
         body: JSON.stringify({
           default_deny: Boolean(values.default_deny),
@@ -127,7 +151,7 @@ export function GatewayPoliciesManagement({
   async function handleClearSecret() {
     setSavingConfig(true);
     try {
-      const res = await api<{ config: GatewayConfig }>("/admin/gateway-config", {
+      const res = await api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`, {
         method: "PUT",
         body: JSON.stringify({
           default_deny: config.default_deny,
@@ -151,8 +175,8 @@ export function GatewayPoliciesManagement({
     setSavingPolicy(true);
     try {
       const targetUrl = editingPolicy
-        ? `/admin/gateway-policies/${encodeURIComponent(editingPolicy.id)}`
-        : "/admin/gateway-policies";
+        ? `${apiPrefix}/gateway-policies/${encodeURIComponent(editingPolicy.id)}`
+        : `${apiPrefix}/gateway-policies`;
       await api(targetUrl, {
         method: editingPolicy ? "PUT" : "POST",
         body: JSON.stringify({
@@ -183,7 +207,7 @@ export function GatewayPoliciesManagement({
   async function handleToggleEnabled(policy: Policy, enabled: boolean) {
     setTogglingId(policy.id);
     try {
-      await api(`/admin/gateway-policies/${encodeURIComponent(policy.id)}`, {
+      await api(`${apiPrefix}/gateway-policies/${encodeURIComponent(policy.id)}`, {
         method: "PUT",
         body: JSON.stringify({
           ...policy,
@@ -207,7 +231,7 @@ export function GatewayPoliciesManagement({
 
   async function handleDeletePolicy(id: string) {
     try {
-      await api(`/admin/gateway-policies/${encodeURIComponent(id)}`, {
+      await api(`${apiPrefix}/gateway-policies/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       messageApi.success(t("admin.gatewayPolicyDeleted"));
@@ -257,6 +281,7 @@ export function GatewayPoliciesManagement({
               valuePropName="checked"
             >
               <Switch
+                disabled={!canWrite}
                 checkedChildren={t("admin.gatewayDefaultDenyOn")}
                 unCheckedChildren={t("admin.gatewayDefaultDenyOff")}
               />
@@ -267,6 +292,7 @@ export function GatewayPoliciesManagement({
               extra={t("admin.gatewaySharedSecretHint")}
             >
               <Input.Password
+                disabled={!canWrite}
                 placeholder={
                   config.shared_secret_configured
                     ? t("admin.gatewaySharedSecretKeepPlaceholder")
@@ -276,21 +302,23 @@ export function GatewayPoliciesManagement({
               />
             </Form.Item>
           </div>
-          <Space wrap>
-            <Button type="primary" htmlType="submit" loading={savingConfig}>
-              {t("admin.save")}
-            </Button>
-            {config.shared_secret_configured ? (
-              <Popconfirm
-                title={t("admin.gatewayClearSecretConfirm")}
-                onConfirm={() => void handleClearSecret()}
-              >
-                <Button danger loading={savingConfig}>
-                  {t("admin.gatewayClearSecret")}
-                </Button>
-              </Popconfirm>
-            ) : null}
-          </Space>
+          {canWrite ? (
+            <Space wrap>
+              <Button type="primary" htmlType="submit" loading={savingConfig}>
+                {t("admin.save")}
+              </Button>
+              {config.shared_secret_configured ? (
+                <Popconfirm
+                  title={t("admin.gatewayClearSecretConfirm")}
+                  onConfirm={() => void handleClearSecret()}
+                >
+                  <Button danger loading={savingConfig}>
+                    {t("admin.gatewayClearSecret")}
+                  </Button>
+                </Popconfirm>
+              ) : null}
+            </Space>
+          ) : null}
         </Form>
       </Card>
 
@@ -339,26 +367,28 @@ export function GatewayPoliciesManagement({
             >
               {t("admin.gatewayIntegrationSnippets")}
             </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditingPolicy(null);
-                policyForm.resetFields();
-                policyForm.setFieldsValue({
-                  name: "",
-                  method: "GET",
-                  path: "/api/",
-                  scopes: [],
-                  claims: [],
-                  enabled: true,
-                  description: "",
-                });
-                setDrawerOpen(true);
-              }}
-            >
-              {t("admin.createGatewayPolicy")}
-            </Button>
+            {canWrite ? (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setEditingPolicy(null);
+                  policyForm.resetFields();
+                  policyForm.setFieldsValue({
+                    name: "",
+                    method: "GET",
+                    path: "/api/",
+                    scopes: [],
+                    claims: [],
+                    enabled: true,
+                    description: "",
+                  });
+                  setDrawerOpen(true);
+                }}
+              >
+                {t("admin.createGatewayPolicy")}
+              </Button>
+            ) : null}
           </Space>
         </div>
 
@@ -443,6 +473,7 @@ export function GatewayPoliciesManagement({
               width: 110,
               render: (value: boolean, record: Policy) => (
                 <Switch
+                  disabled={!canWrite}
                   checked={value !== false}
                   loading={togglingId === record.id}
                   checkedChildren={t("admin.on")}
@@ -451,41 +482,45 @@ export function GatewayPoliciesManagement({
                 />
               ),
             },
-            {
-              title: t("admin.actions"),
-              width: 180,
-              fixed: "right" as const,
-              render: (_: unknown, record: Policy) => (
-                <Space size={8}>
-                  <Button
-                    onClick={() => {
-                      setEditingPolicy(record);
-                      policyForm.setFieldsValue({
-                        id: record.id,
-                        name: record.name,
-                        method: record.method || "ANY",
-                        path: record.path,
-                        scopes: record.scopes || [],
-                        claims: record.claims || [],
-                        enabled: record.enabled !== false,
-                        description: record.description || "",
-                      });
-                      setDrawerOpen(true);
-                    }}
-                  >
-                    {t("admin.edit")}
-                  </Button>
-                  <Popconfirm
-                    title={t("admin.deleteGatewayPolicyConfirm")}
-                    onConfirm={() => void handleDeletePolicy(record.id)}
-                  >
-                    <Button danger icon={<DeleteOutlined />}>
-                      {t("admin.delete")}
-                    </Button>
-                  </Popconfirm>
-                </Space>
-              ),
-            },
+            ...(canWrite
+              ? [
+                  {
+                    title: t("admin.actions"),
+                    width: 180,
+                    fixed: "right" as const,
+                    render: (_: unknown, record: Policy) => (
+                      <Space size={8}>
+                        <Button
+                          onClick={() => {
+                            setEditingPolicy(record);
+                            policyForm.setFieldsValue({
+                              id: record.id,
+                              name: record.name,
+                              method: record.method || "ANY",
+                              path: record.path,
+                              scopes: record.scopes || [],
+                              claims: record.claims || [],
+                              enabled: record.enabled !== false,
+                              description: record.description || "",
+                            });
+                            setDrawerOpen(true);
+                          }}
+                        >
+                          {t("admin.edit")}
+                        </Button>
+                        <Popconfirm
+                          title={t("admin.deleteGatewayPolicyConfirm")}
+                          onConfirm={() => void handleDeletePolicy(record.id)}
+                        >
+                          <Button danger icon={<DeleteOutlined />}>
+                            {t("admin.delete")}
+                          </Button>
+                        </Popconfirm>
+                      </Space>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       </Card>
@@ -494,7 +529,7 @@ export function GatewayPoliciesManagement({
         open={drawerOpen}
         editingPolicy={editingPolicy}
         submitting={savingPolicy}
-        scopes={scopes}
+        scopes={loadedScopes}
         form={policyForm}
         onClose={() => {
           setDrawerOpen(false);
@@ -507,7 +542,9 @@ export function GatewayPoliciesManagement({
         open={integrationModalOpen}
         defaultTab={integrationDefaultTab}
         sharedSecretConfigured={config.shared_secret_configured}
-        scopes={scopes}
+        scopes={loadedScopes}
+        apiPrefix={apiPrefix}
+        verifyPath={verifyPath}
         onClose={() => setIntegrationModalOpen(false)}
       />
     </Space>
