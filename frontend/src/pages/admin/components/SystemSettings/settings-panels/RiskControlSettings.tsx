@@ -27,7 +27,7 @@ export function RiskControlSettings({ form, initialValues, saving, onSave }: Ris
           <Switch />
         </Form.Item>
 
-        <Divider orientation="left" orientationMargin={0}>{t("admin.loginRiskScoring")}</Divider>
+        <Divider titlePlacement="start">{t("admin.loginRiskScoring")}</Divider>
 
         <Row gutter={16}>
           <Col xs={24} md={12}>
@@ -129,7 +129,7 @@ export function RiskControlSettings({ form, initialValues, saving, onSave }: Ris
           <Input.TextArea rows={3} placeholder={'["ZZ"]'} />
         </Form.Item>
 
-        <Divider orientation="left" orientationMargin={0}>{t("admin.riskMitigationAndTrustedDevices")}</Divider>
+        <Divider titlePlacement="start">{t("admin.riskMitigationAndTrustedDevices")}</Divider>
 
         <Row gutter={16}>
           <Col xs={24} md={12}>
@@ -195,7 +195,7 @@ export function RiskControlSettings({ form, initialValues, saving, onSave }: Ris
           </Col>
         </Row>
 
-        <Divider orientation="left" orientationMargin={0}>{t("admin.postRegistrationPhoneBinding")}</Divider>
+        <Divider titlePlacement="start">{t("admin.postRegistrationPhoneBinding")}</Divider>
 
         <Alert
           type="info"

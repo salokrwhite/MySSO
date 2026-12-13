@@ -128,7 +128,21 @@ const DETAIL_FIELD_KEY_MAP: Record<string, string> = {
   mitigation_enabled: "log.field.mitigation_enabled",
   delete_all: "log.field.delete_all",
   start_at: "log.field.start_at",
-  end_at: "log.field.end_at"
+  end_at: "log.field.end_at",
+  app_name: "log.field.app_name",
+  acr: "log.field.acr",
+  frontend_base_url: "log.field.frontend_base_url",
+  public_base_url: "log.field.public_base_url",
+  site_name: "log.field.site_name",
+  method: "log.field.method",
+  mfa_enabled: "log.field.mfa_enabled",
+  mfa_method: "log.field.mfa_method",
+  display_name: "log.field.display_name",
+  preferred_locale: "log.field.preferred_locale",
+  gender: "log.field.gender",
+  country: "log.field.country",
+  device_name: "log.field.device_name",
+  passkey_name: "log.field.passkey_name"
 };
 
 export function formatLogAction(action: string, t: (key: string) => string): string {

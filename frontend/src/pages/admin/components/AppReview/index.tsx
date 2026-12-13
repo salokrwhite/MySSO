@@ -9,6 +9,7 @@ import { BatchActions } from "./BatchActions";
 import { AppTable } from "./AppTable";
 import { API_BASE } from "../../../../api/client";
 import { convertImageToSquareWebp } from "../../utils/imageConverter";
+import { formatDetailFieldLabel } from "../../utils/logFormat";
 import { deleteAdminAppAuditLogs, uploadAdminAppIcon } from "../../services/adminApi";
 import { DeveloperSecretRevealModal } from "../../../developer/components/common/DeveloperSecretRevealModal";
 
@@ -88,7 +89,7 @@ export function AppReview({
   onRefresh,
   onBatchDelete
 }: AppReviewProps) {
-  const { t, locale } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const [form] = Form.useForm<{ comment: string }>();
   const [editForm] = Form.useForm<{
     name: string;
@@ -171,8 +172,43 @@ export function AppReview({
     }
   }
 
-  function formatValue(value: unknown) {
+  function formatHistoryFieldLabel(field: string) {
+    switch (field) {
+      case "name":
+        return t("admin.applicationName");
+      case "description":
+        return t("admin.description");
+      case "status":
+        return t("admin.status");
+      case "comment":
+        return t("admin.comment");
+      case "scopes":
+        return t("log.field.scopes");
+      case "redirect_uris":
+        return t("admin.redirectUris");
+      case "post_logout_redirect_uris":
+        return t("admin.postLogoutRedirectUris");
+      case "frontchannel_logout_uri":
+        return t("admin.frontChannelLogoutUri");
+      case "allow_get_session_logout":
+        return t("admin.allowGetSessionLogout");
+      case "icon_url":
+        return t("admin.applicationIcon");
+      case "client_id":
+        return "Client ID";
+      default:
+        return formatDetailFieldLabel(field, tDynamic);
+    }
+  }
+
+  function formatValue(value: unknown, field?: string) {
     const translatedValue = translateDetailValue(value);
+    if (typeof translatedValue === "boolean") {
+      return translatedValue ? t("admin.on") : t("admin.off");
+    }
+    if (field === "status" && typeof translatedValue === "string") {
+      return getStatusText(translatedValue);
+    }
     if (Array.isArray(value)) {
       return Array.isArray(translatedValue)
         ? translatedValue.join(", ") || "-"
@@ -186,6 +222,51 @@ export function AppReview({
       return "-";
     }
     return String(translatedValue);
+  }
+
+  function isEmptyDetailValue(value: unknown) {
+    if (value === null || value === undefined || value === "") {
+      return true;
+    }
+    if (Array.isArray(value) && value.length === 0) {
+      return true;
+    }
+    return false;
+  }
+
+  function renderDetailValue(field: string, value: unknown) {
+    const translated = translateDetailValue(value);
+    if (field === "status" && typeof translated === "string") {
+      return <Tag color={getStatusColor(translated)}>{getStatusText(translated)}</Tag>;
+    }
+    if (typeof translated === "boolean") {
+      return <Tag color={translated ? "green" : "default"}>{translated ? t("admin.on") : t("admin.off")}</Tag>;
+    }
+    if (field === "scopes" && Array.isArray(translated)) {
+      return (
+        <Space wrap size={[4, 4]}>
+          {translated.map((scope) => (
+            <Tag key={String(scope)}>{String(scope)}</Tag>
+          ))}
+        </Space>
+      );
+    }
+    if (Array.isArray(translated)) {
+      return (
+        <Space direction="vertical" size={2}>
+          {translated.map((item, idx) => (
+            <Typography.Text key={`${field}-${idx}`} style={{ wordBreak: "break-all" }}>
+              {String(item)}
+            </Typography.Text>
+          ))}
+        </Space>
+      );
+    }
+    return (
+      <Typography.Text style={{ wordBreak: "break-all" }}>
+        {String(translated)}
+      </Typography.Text>
+    );
   }
 
   function formatAction(action: string) {
@@ -792,6 +873,9 @@ export function AppReview({
                 <Timeline
                   items={historyLogs.map((log) => {
                 const changes = Array.isArray(log.detail?.changes) ? (log.detail?.changes as Array<Record<string, unknown>>) : [];
+                const detailEntries = log.detail
+                  ? Object.entries(log.detail).filter(([key, val]) => key !== "changes" && !isEmptyDetailValue(val))
+                  : [];
                 return {
                   children: (
                     <Space direction="vertical" size={8} style={{ width: "100%" }}>
@@ -806,20 +890,27 @@ export function AppReview({
                           size="small"
                           bordered
                           dataSource={changes}
-                          renderItem={(item) => (
-                            <List.Item>
-                              <Space direction="vertical" size={2} style={{ width: "100%" }}>
-                                <Typography.Text strong>{formatValue(item.field)}</Typography.Text>
-                                <Typography.Text type="secondary">{t("admin.before")} {formatValue(item.before)}</Typography.Text>
-                                <Typography.Text>{t("admin.after")} {formatValue(item.after)}</Typography.Text>
-                              </Space>
-                            </List.Item>
-                          )}
+                          renderItem={(item) => {
+                            const fieldName = typeof item.field === "string" ? item.field : "";
+                            return (
+                              <List.Item>
+                                <Space direction="vertical" size={2} style={{ width: "100%" }}>
+                                  <Typography.Text strong>{formatHistoryFieldLabel(fieldName)}</Typography.Text>
+                                  <Typography.Text type="secondary">{t("admin.before")} {formatValue(item.before, fieldName)}</Typography.Text>
+                                  <Typography.Text>{t("admin.after")} {formatValue(item.after, fieldName)}</Typography.Text>
+                                </Space>
+                              </List.Item>
+                            );
+                          }}
                         />
-                      ) : log.detail ? (
-                        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                          {JSON.stringify(translateDetailValue(log.detail), null, 2)}
-                        </Typography.Paragraph>
+                      ) : detailEntries.length > 0 ? (
+                        <Descriptions bordered size="small" column={1}>
+                          {detailEntries.map(([key, val]) => (
+                            <Descriptions.Item key={key} label={formatHistoryFieldLabel(key)}>
+                              {renderDetailValue(key, val)}
+                            </Descriptions.Item>
+                          ))}
+                        </Descriptions>
                       ) : (
                         <Typography.Text type="secondary">{t("admin.noAdditionalDetails")}</Typography.Text>
                       )}

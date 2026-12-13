@@ -38,38 +38,39 @@ export function ReviewActions({
         gridTemplateColumns: "repeat(3, max-content)",
         gap: 8,
         justifyContent: "start",
-        alignItems: "start",
+        justifyItems: "stretch",
+        alignItems: "stretch",
       }}
     >
-      <Button onClick={onDetail}>
+      <Button block onClick={onDetail}>
         {t("admin.details")}
       </Button>
-      <Button onClick={onEdit}>
+      <Button block onClick={onEdit}>
         {t("admin.edit")}
       </Button>
-      <Button onClick={onHistory}>
+      <Button block onClick={onHistory}>
         {t("admin.history")}
       </Button>
       {adminCreated ? (
         <>
-          <Button disabled={!adminOwned || disabled} onClick={onResetSecret}>
+          <Button block disabled={!adminOwned || disabled} onClick={onResetSecret}>
             {hasSecret ? t("admin.resetSecret") : t("admin.createSecret")}
           </Button>
-          <Button disabled={!adminOwned} danger={!disabled} onClick={() => onSetDisabled(!disabled)}>
+          <Button block disabled={!adminOwned} danger={!disabled} onClick={() => onSetDisabled(!disabled)}>
             {disabled ? t("admin.on") : t("admin.disable")}
           </Button>
         </>
       ) : (
         <>
-          <Button onClick={onApprove}>
+          <Button block onClick={onApprove}>
             {t("admin.approve")}
           </Button>
-          <Button onClick={onReject}>
+          <Button block onClick={onReject}>
             {t("admin.reject")}
           </Button>
         </>
       )}
-      <Button onClick={onDelete}>
+      <Button block onClick={onDelete}>
         {t("admin.delete")}
       </Button>
     </div>

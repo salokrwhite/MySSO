@@ -154,7 +154,7 @@ export function AuditLogTable({
 
             {selectedLog.detail && Object.keys(selectedLog.detail).length > 0 ? (
               <>
-                <Divider orientation="left" orientationMargin={0}>
+                <Divider titlePlacement="start">
                   {t("admin.keyFields")}
                 </Divider>
                 <Descriptions bordered size="small" column={1}>
@@ -169,7 +169,7 @@ export function AuditLogTable({
               </>
             ) : null}
 
-            <Divider orientation="left" orientationMargin={0}>
+            <Divider titlePlacement="start">
               {t("admin.rawLogJson")}
             </Divider>
             <Typography.Paragraph

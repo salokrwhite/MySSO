@@ -80,7 +80,7 @@ export function AppTable({
   onResetSecret,
   onSetDisabled,
 }: AppTableProps) {
-  const { t, tDynamic } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   return (
     <Table
       rowKey="id"
@@ -95,7 +95,7 @@ export function AppTable({
         onChange: onPageChange,
         showTotal: (count) => t("admin.totalItems", { count: String(count) }),
       }}
-      scroll={{ x: 1120 }}
+      scroll={{ x: 1220 }}
       rowSelection={{
         selectedRowKeys: selectedAppIds,
         onChange: (selectedRowKeys) => setSelectedAppIds(selectedRowKeys as string[])
@@ -121,7 +121,8 @@ export function AppTable({
         },
         {
           title: t("admin.actions"),
-          width: 360,
+          fixed: "right",
+          width: locale === "en-US" ? 310 : 270,
           render: (_, record: AppItem) => (
             <ReviewActions
               adminOwned={Boolean(record.admin_owned)}

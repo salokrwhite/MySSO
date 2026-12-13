@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ConfigProvider } from "antd";
+import type { Locale } from "antd/es/locale";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import {
@@ -7,6 +8,7 @@ import {
   getLocaleDirection,
   normalizeAccountLocale,
 } from "./i18n/accountLocale";
+import { getInitialAntdLocale, loadAntdAndDayjsLocale } from "./i18n/antdLocale";
 import { AppLayout } from "./layouts/AppLayout";
 import { LoginPage } from "./pages/auth/LoginPage";
 import { LoginMFAPage } from "./pages/auth/LoginMFAPage";
@@ -132,10 +134,29 @@ export function App() {
   const isAdminRoute = location.pathname.startsWith("/admin");
   const brandingLocale = currentRole === "admin" ? "zh-CN" : i18n.language;
   const activeDirection = isAdminRoute ? "ltr" : getLocaleDirection(i18n.language);
+  const [antdLocale, setAntdLocale] = useState<Locale>(() => getInitialAntdLocale());
 
   useEffect(() => {
     clearLegacyOIDCTokens();
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const normalized = normalizeAccountLocale(i18n.language);
+    const effectiveLocale = isAdminRoute
+      ? normalized === "zh-CN" || normalized === "zh-TW"
+        ? "zh-CN"
+        : "en-US"
+      : normalized;
+    void loadAntdAndDayjsLocale(effectiveLocale).then((loaded) => {
+      if (!cancelled) {
+        setAntdLocale(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [i18n.language, isAdminRoute]);
 
   useEffect(() => {
     if (isAdminRoute) {
@@ -223,7 +244,7 @@ export function App() {
   }, [brandingLocale, currentRole, location.pathname]);
 
   return (
-    <ConfigProvider direction={activeDirection}>
+    <ConfigProvider locale={antdLocale} direction={activeDirection}>
       <Routes>
       <Route path="/" element={<RedirectToLoginPreservingSearch />} />
       <Route path="/install" element={<InstallPage />} />

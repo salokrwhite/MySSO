@@ -4,10 +4,10 @@ import {
   Descriptions,
   Drawer,
   Empty,
-  List,
   Modal,
   Pagination,
   Space,
+  Tag,
   Timeline,
   Typography,
   message,
@@ -21,6 +21,7 @@ import {
   listUserOperationLogs,
 } from "../../services/adminApi";
 import { useAdminI18n } from "../../i18n";
+import { formatDetailFieldLabel } from "../../utils/logFormat";
 import type { User, UserOperationLog } from "../../types";
 
 const pageSizeOptions = ["10", "20", "50", "100"];
@@ -170,38 +171,74 @@ export function UserOperationLogsModal({
   const timelineItems = useMemo(
     () =>
       logs.map((log) => {
-        const detailEntries = Object.entries(log.detail || {});
+        const detailEntries = Object.entries(log.detail || {}).filter(([, value]) => {
+          if (value === null || value === undefined || value === "") {
+            return false;
+          }
+          if (Array.isArray(value) && value.length === 0) {
+            return false;
+          }
+          return true;
+        });
+
+        const renderHumanValue = (key: string, value: unknown) => {
+          if (typeof value === "boolean") {
+            return (
+              <Tag color={value ? "green" : "default"}>
+                {value ? t("admin.on") : t("admin.off")}
+              </Tag>
+            );
+          }
+          if (key === "acr" && typeof value === "string") {
+            const suffix = value.replace(/^urn:mysso:acr:/, "");
+            const acrKey = `log.acr.${suffix}`;
+            const translated = tDynamic(acrKey);
+            return <Tag color="blue">{translated !== acrKey ? translated : value}</Tag>;
+          }
+          if (key === "scopes" && Array.isArray(value)) {
+            return (
+              <Space wrap size={[4, 4]}>
+                {value.map((scope) => (
+                  <Tag key={String(scope)}>{String(scope)}</Tag>
+                ))}
+              </Space>
+            );
+          }
+          if (Array.isArray(value)) {
+            return (
+              <Space wrap size={[4, 4]}>
+                {value.map((item, idx) => (
+                  <Tag key={`${key}-${idx}`}>{String(item)}</Tag>
+                ))}
+              </Space>
+            );
+          }
+          return (
+            <Typography.Text style={{ wordBreak: "break-all" }}>
+              {renderDetailValue(value)}
+            </Typography.Text>
+          );
+        };
+
         return {
           children: (
             <Space direction="vertical" size={8} style={{ width: "100%" }}>
               <Space size={8} wrap>
-                  <Typography.Text strong>
-                    {formatAction(log.action, tDynamic)}
-                  </Typography.Text>
+                <Typography.Text strong>
+                  {formatAction(log.action, tDynamic)}
+                </Typography.Text>
                 <Typography.Text type="secondary">
                   {formatDateTime(log.created_at, locale)}
                 </Typography.Text>
               </Space>
               {detailEntries.length > 0 ? (
-                <List
-                  size="small"
-                  bordered
-                  dataSource={detailEntries}
-                  renderItem={([key, value]) => (
-                    <List.Item>
-                      <Space
-                        direction="vertical"
-                        size={2}
-                        style={{ width: "100%" }}
-                      >
-                        <Typography.Text strong>{key}</Typography.Text>
-                        <Typography.Text type="secondary">
-                          {renderDetailValue(value)}
-                        </Typography.Text>
-                      </Space>
-                    </List.Item>
-                  )}
-                />
+                <Descriptions bordered size="small" column={1}>
+                  {detailEntries.map(([key, value]) => (
+                    <Descriptions.Item key={key} label={formatDetailFieldLabel(key, tDynamic)}>
+                      {renderHumanValue(key, value)}
+                    </Descriptions.Item>
+                  ))}
+                </Descriptions>
               ) : (
                 <Typography.Text type="secondary">{t("admin.noAdditionalDetails")}</Typography.Text>
               )}
@@ -209,7 +246,7 @@ export function UserOperationLogsModal({
           ),
         };
       }),
-    [logs],
+    [locale, logs, t, tDynamic],
   );
 
   async function refreshCurrentPage(
