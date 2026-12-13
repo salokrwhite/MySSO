@@ -87,7 +87,7 @@ export function RiskControlSettings({ form, initialValues, saving, onSave }: Ris
 
         <Row gutter={16}>
           <Col xs={24} md={12}>
-            <Form.Item label={t("5 分钟最大失败次数")} name="risk_max_failed_logins" rules={[{ required: true, message: t("请输入次数") }]}>
+            <Form.Item label={t("锁定窗口内最大失败次数")} name="risk_max_failed_logins" rules={[{ required: true, message: t("请输入次数") }]}>
               <InputNumber min={1} max={100} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>

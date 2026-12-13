@@ -38,8 +38,8 @@ func (s *MySQLStore) ListRiskEvents(page, pageSize int, userID, eventType, level
 	if pageSize > 200 {
 		pageSize = 200
 	}
-	where := "WHERE (? = '' OR risk_events.user_id = ?) AND (? = '' OR event_type = ?) AND (? = '' OR risk_level = ?) AND (risk_events.user_id = '' OR u.id IS NULL OR u.role <> ?)"
-	args := []any{userID, userID, eventType, eventType, level, level, string(domain.RoleAdmin)}
+	where := "WHERE (? = '' OR risk_events.user_id = ?) AND (? = '' OR event_type = ?) AND (? = '' OR risk_level = ?)"
+	args := []any{userID, userID, eventType, eventType, level, level}
 	var total int
 	if err := s.db.QueryRow("SELECT COUNT(*) FROM risk_events LEFT JOIN users u ON u.id = risk_events.user_id "+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -89,14 +89,14 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 		failedLoginScoreCap = 0
 	}
 	windowStart := time.Now().UTC().AddDate(0, 0, -scoreWindowDays)
-	comprehensiveScoreSQL := "CAST(ROUND(GREATEST(MAX(risk_score), LEAST(SUM(CASE WHEN event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) * ?, ?))) AS SIGNED)"
+	comprehensiveScoreSQL := "CAST(ROUND(GREATEST(MAX(re.risk_score), LEAST(SUM(CASE WHEN re.event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) * ?, ?))) AS SIGNED)"
 
-	where := "WHERE u.role <> ? AND (? = '' OR u.id = ?) AND (? = '' OR COALESCE(agg.risk_level, 'none') = ?)"
+	where := "WHERE (? = '' OR u.id = ?) AND (? = '' OR COALESCE(agg.risk_level, 'none') = ?)"
 	aggJoinType := "LEFT JOIN"
 	if level != "" && level != "none" {
 		aggJoinType = "INNER JOIN"
 	}
-	args := []any{string(domain.RoleAdmin), userID, userID, level, level}
+	args := []any{userID, userID, level, level}
 	var total int
 	// #nosec G202 -- aggJoinType, comprehensiveScoreSQL and where are fixed internal SQL fragments.
 	if err := s.db.QueryRow(`
@@ -112,11 +112,14 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 				END AS risk_level
 			FROM (
 				SELECT
-					user_id,
+					re.user_id,
 					`+comprehensiveScoreSQL+` AS comprehensive_score
-				FROM risk_events
-				WHERE user_id <> '' AND created_at >= ?
-				GROUP BY user_id
+				FROM risk_events re
+				LEFT JOIN device_profiles ap
+					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
+				WHERE re.user_id <> '' AND re.created_at >= ?
+					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
+				GROUP BY re.user_id
 			) scored
 		) agg ON agg.user_id = u.id `+where, append([]any{criticalThreshold, highThreshold, mediumThreshold, failedLoginScoreWeight, failedLoginScoreCap, windowStart}, args...)...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -188,29 +191,35 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 				last_event_at
 			FROM (
 				SELECT
-					user_id,
+					re.user_id,
 					`+comprehensiveScoreSQL+` AS comprehensive_score,
 					COUNT(*) AS event_count,
-					SUM(CASE WHEN event_type IN ('login', 'login_success', 'login_allowed') AND action_taken = 'allow' THEN 1 ELSE 0 END) AS login_success_count,
-					SUM(CASE WHEN event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) AS login_failure_count,
-					SUM(CASE WHEN action_taken = 'block' THEN 1 ELSE 0 END) AS blocked_count,
-					SUM(CASE WHEN action_taken = 'step_up' THEN 1 ELSE 0 END) AS step_up_count,
-					SUM(CASE WHEN action_taken = 'captcha' THEN 1 ELSE 0 END) AS captcha_count,
-					COUNT(DISTINCT NULLIF(device_fingerprint, '')) AS device_count,
-					MAX(created_at) AS last_event_at
-				FROM risk_events
-				WHERE user_id <> '' AND created_at >= ?
-				GROUP BY user_id
+					SUM(CASE WHEN re.event_type IN ('login', 'login_success', 'login_allowed') AND re.action_taken = 'allow' THEN 1 ELSE 0 END) AS login_success_count,
+					SUM(CASE WHEN re.event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) AS login_failure_count,
+					SUM(CASE WHEN re.action_taken = 'block' THEN 1 ELSE 0 END) AS blocked_count,
+					SUM(CASE WHEN re.action_taken = 'step_up' THEN 1 ELSE 0 END) AS step_up_count,
+					SUM(CASE WHEN re.action_taken = 'captcha' THEN 1 ELSE 0 END) AS captcha_count,
+					COUNT(DISTINCT NULLIF(re.device_fingerprint, '')) AS device_count,
+					MAX(re.created_at) AS last_event_at
+				FROM risk_events re
+				LEFT JOIN device_profiles ap
+					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
+				WHERE re.user_id <> '' AND re.created_at >= ?
+					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
+				GROUP BY re.user_id
 			) scored
 		) agg ON agg.user_id = u.id
 		LEFT JOIN (
 			SELECT user_id, event_type, action_taken, ip_address, ip_country, ip_region, ip_city, client_type, created_at
 			FROM (
 				SELECT
-					user_id, event_type, action_taken, ip_address, ip_country, ip_region, ip_city, client_type, created_at,
-					ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, id DESC) AS rn
-				FROM risk_events
-				WHERE user_id <> '' AND created_at >= ?
+					re.user_id, re.event_type, re.action_taken, re.ip_address, re.ip_country, re.ip_region, re.ip_city, re.client_type, re.created_at,
+					ROW_NUMBER() OVER (PARTITION BY re.user_id ORDER BY re.created_at DESC, re.id DESC) AS rn
+				FROM risk_events re
+				LEFT JOIN device_profiles ap
+					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
+				WHERE re.user_id <> '' AND re.created_at >= ?
+					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
 			) ranked
 			WHERE rn = 1
 		) latest_event ON latest_event.user_id = u.id
@@ -355,7 +364,12 @@ func (s *MySQLStore) TrustDevice(userID, fingerprint, reason, updatedBy string, 
 }
 
 func (s *MySQLStore) ClearUserRiskProfile(userID string) error {
-	_, err := s.db.Exec("DELETE FROM risk_events WHERE user_id = ?", strings.TrimSpace(userID))
+	now := time.Now().UTC()
+	_, err := s.db.Exec(`INSERT INTO device_profiles
+		(id, user_id, device_fingerprint, first_seen_at, last_seen_at, profile_reset_at, trust_reason, trust_updated_by)
+		VALUES (?, ?, '__account__', ?, ?, ?, 'admin_reset_profile', '')
+		ON DUPLICATE KEY UPDATE profile_reset_at=VALUES(profile_reset_at), last_seen_at=VALUES(last_seen_at)`,
+		uuid.NewString(), strings.TrimSpace(userID), now, now, now)
 	return err
 }
 
@@ -407,6 +421,32 @@ func (s *MySQLStore) GetLastLoginHistory(userID string) (domain.LoginHistory, er
 		return domain.LoginHistory{}, store.ErrNotFound
 	}
 	return h, err
+}
+
+func (s *MySQLStore) ListRecentSuccessfulLogins(userID string, since time.Time, limit int) ([]domain.LoginHistory, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	rows, err := s.db.Query(`SELECT id, user_id, ip_address, ip_country, ip_region, ip_city, device_fingerprint, device_key_id, client_type,
+		risk_score, risk_level, success, created_at FROM login_history
+		WHERE user_id = ? AND success = 1 AND created_at >= ?
+		ORDER BY created_at DESC LIMIT ?`, strings.TrimSpace(userID), since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []domain.LoginHistory{}
+	for rows.Next() {
+		var h domain.LoginHistory
+		if err := rows.Scan(&h.ID, &h.UserID, &h.IPAddress, &h.IPCountry, &h.IPRegion, &h.IPCity, &h.DeviceFingerprint, &h.DeviceKeyID, &h.ClientType, &h.RiskScore, &h.RiskLevel, &h.Success, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, h)
+	}
+	return items, rows.Err()
 }
 
 func (s *MySQLStore) CountFailedLogins(identifierHash, ip string, since time.Time) (int, error) {

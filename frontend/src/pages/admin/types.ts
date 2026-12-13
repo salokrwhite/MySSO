@@ -318,8 +318,18 @@ export type RiskAccountSummaryListResponse = {
 
 export type AdminRiskStats = {
   levels_24h?: Record<string, number>;
+  total_24h?: number;
   ip_blacklist_count?: number;
   config?: Record<string, unknown>;
+};
+
+export type RiskIPBlacklistEntry = {
+  id: string;
+  ip_address: string;
+  reason?: string;
+  created_by?: string;
+  created_at: string;
+  expires_at?: string;
 };
 
 export type Policy = {

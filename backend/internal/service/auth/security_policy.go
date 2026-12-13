@@ -143,7 +143,8 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 	} else if enforced {
 		return result, nil
 	}
-	if s.risk != nil && user.Role != domain.RoleAdmin {
+	if s.risk != nil {
+		isAdmin := user.Role == domain.RoleAdmin
 		device := settings.DeviceBindingInput{}
 		if len(binding) > 0 {
 			device = binding[0]
@@ -156,69 +157,86 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 		})
 		if err != nil {
 			s.audit.Record(user.ID, user.Role, "risk.login_assessment_error", user.ID, map[string]any{"error": err.Error(), "ip": ip})
-			assessment := riskservice.Assessment{Score: 100, Level: riskservice.LevelCritical, Action: riskservice.ActionBlock, Message: "Risk assessment is unavailable"}
-			s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-			return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
-		} else {
-			riskConfig := s.risk.Config()
-			if assessment.Action == riskservice.ActionBlock {
-				if !riskBlockCanUseStepUp(assessment) {
-					s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-					return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
-				}
-				if opts.RiskStepUpSatisfied && riskConfig.AllowBlockStepUp {
+			if isAdmin {
+				assessment = riskservice.Assessment{Score: 0, Level: riskservice.LevelHigh, Action: riskservice.ActionStepUp, Message: "Additional verification is required"}
+			} else {
+				assessment := riskservice.Assessment{Score: 100, Level: riskservice.LevelCritical, Action: riskservice.ActionBlock, Message: "Risk assessment is unavailable"}
+				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
+				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+			}
+		}
+		riskConfig := s.risk.Config()
+		if assessment.Action == riskservice.ActionBlock {
+			if isAdmin {
+				if opts.RiskStepUpSatisfied {
 					assessment.Action = riskservice.ActionAllow
 					assessment.Message = ""
-					_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "block_step_up_completed")
-				} else if !riskConfig.AllowBlockStepUp {
-					s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-					return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+					_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "admin_step_up_completed")
 				} else {
-					assessment.Action = riskservice.ActionStepUp
-					assessment.Message = "Strong verification is required"
-				}
-			}
-			if assessment.Action == riskservice.ActionCaptcha && opts.RiskCaptchaSatisfied {
-				assessment.Action = riskservice.ActionAllow
-				assessment.Message = ""
-			}
-			if assessment.Action == riskservice.ActionCaptcha && !opts.RiskCaptchaSatisfied {
-				if !opts.RiskCaptchaAllowed || s.settings == nil || !s.settings.GetCaptchaSettings().Enabled {
 					assessment.Action = riskservice.ActionStepUp
 					assessment.Message = "Additional verification is required"
-				} else {
-					s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-					return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, ErrCaptchaRequired
 				}
+			} else if !riskBlockCanUseStepUp(assessment) {
+				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
+				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+			} else if opts.RiskStepUpSatisfied && riskConfig.AllowBlockStepUp {
+				assessment.Action = riskservice.ActionAllow
+				assessment.Message = ""
+				_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "block_step_up_completed")
+			} else if !riskConfig.AllowBlockStepUp {
+				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
+				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+			} else {
+				assessment.Action = riskservice.ActionStepUp
+				assessment.Message = "Strong verification is required"
 			}
-			if assessment.Action == riskservice.ActionStepUp {
-				policy.LoginStepUpMode = bestRiskStepUpMode(user)
+		}
+		if assessment.Action == riskservice.ActionCaptcha && opts.RiskCaptchaSatisfied {
+			assessment.Action = riskservice.ActionAllow
+			assessment.Message = ""
+		}
+		if assessment.Action == riskservice.ActionCaptcha && !opts.RiskCaptchaSatisfied {
+			if !opts.RiskCaptchaAllowed || s.settings == nil || !s.settings.GetCaptchaSettings().Enabled {
+				assessment.Action = riskservice.ActionStepUp
+				assessment.Message = "Additional verification is required"
+			} else {
+				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
+				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, ErrCaptchaRequired
 			}
-			if assessment.Action != riskservice.ActionAllow && !opts.RiskStepUpSatisfied {
-				if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, clientRisk); err != nil {
-					return PasswordLoginResult{}, err
-				} else if enforced {
-					result.RiskLevel = assessment.Level
-					result.RiskAction = assessment.Action
-					result.RiskMessage = assessment.Message
-					result.RiskScore = assessment.Score
-					s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-					return result, nil
-				}
+		}
+		if assessment.Action == riskservice.ActionStepUp {
+			policy.LoginStepUpMode = bestRiskStepUpMode(user)
+		}
+		if assessment.Action != riskservice.ActionAllow && !opts.RiskStepUpSatisfied {
+			if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, clientRisk); err != nil {
+				return PasswordLoginResult{}, err
+			} else if enforced {
+				result.RiskLevel = assessment.Level
+				result.RiskAction = assessment.Action
+				result.RiskMessage = assessment.Message
+				result.RiskScore = assessment.Score
+				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
+				return result, nil
+			}
+			if isAdmin {
+				s.audit.Record(user.ID, user.Role, "risk.admin_step_up_unavailable", user.ID, map[string]any{"ip": ip, "score": assessment.Score, "level": assessment.Level})
+				assessment.Action = riskservice.ActionAllow
+				assessment.Message = ""
+			} else {
 				assessment.Action = riskservice.ActionBlock
 				assessment.Message = "Additional verification is unavailable"
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
 				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
 			}
-			if assessment.Action != riskservice.ActionAllow && opts.RiskStepUpSatisfied {
-				assessment.Action = riskservice.ActionAllow
-				assessment.Message = ""
-				_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "login_step_up_completed")
-			}
-			defer func() {
-				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, true)
-			}()
 		}
+		if assessment.Action != riskservice.ActionAllow && opts.RiskStepUpSatisfied {
+			assessment.Action = riskservice.ActionAllow
+			assessment.Message = ""
+			_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "login_step_up_completed")
+		}
+		defer func() {
+			s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, true)
+		}()
 	}
 	if result, enforced, err := s.maybeRequireMFAEnrollment(user, policy, loginMethod, acr, clientRisk, opts); err != nil {
 		return PasswordLoginResult{}, err

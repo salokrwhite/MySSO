@@ -14,10 +14,18 @@ const (
 	auditLogRetention        = 180 * 24 * time.Hour
 	userOperationRetention   = 180 * 24 * time.Hour
 	loginHistoryRetention    = 180 * 24 * time.Hour
+	riskEventRetention       = 90 * 24 * time.Hour
 )
 
 func (s *UserService) CleanupRuntimeData() error {
 	now := time.Now().UTC()
+	effectiveRiskRetention := riskEventRetention
+	if s.risk != nil {
+		windowDays := s.risk.Config().ScoreWindowDays
+		if windowDays > 90 {
+			effectiveRiskRetention = time.Duration(windowDays) * 24 * time.Hour
+		}
+	}
 	return s.deps.Store.CleanupRuntimeData(store.CleanupPlan{
 		ExpiredBefore:          now,
 		RevokedConsentBefore:   now.Add(-revokedConsentRetention),
@@ -27,5 +35,6 @@ func (s *UserService) CleanupRuntimeData() error {
 		AuditLogBefore:         now.Add(-auditLogRetention),
 		UserOperationLogBefore: now.Add(-userOperationRetention),
 		LoginHistoryBefore:     now.Add(-loginHistoryRetention),
+		RiskEventBefore:        now.Add(-effectiveRiskRetention),
 	})
 }

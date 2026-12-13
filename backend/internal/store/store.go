@@ -27,6 +27,7 @@ type CleanupPlan struct {
 	AuditLogBefore         time.Time
 	UserOperationLogBefore time.Time
 	LoginHistoryBefore     time.Time
+	RiskEventBefore        time.Time
 }
 
 type UserStore interface {
@@ -226,6 +227,7 @@ type RiskStore interface {
 	GetUserRiskFalsePositiveUntil(userID string, now time.Time) (*time.Time, error)
 	InsertLoginHistory(history domain.LoginHistory) error
 	GetLastLoginHistory(userID string) (domain.LoginHistory, error)
+	ListRecentSuccessfulLogins(userID string, since time.Time, limit int) ([]domain.LoginHistory, error)
 	CountFailedLogins(identifierHash, ip string, since time.Time) (int, error)
 	AddIPBlacklist(entry domain.IPBlacklistEntry) error
 	RemoveIPBlacklist(ip string) error

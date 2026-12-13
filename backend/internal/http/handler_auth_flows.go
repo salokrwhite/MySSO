@@ -23,7 +23,7 @@ func writeSecurityFlowError(c *gin.Context, err error) bool {
 	message := strings.TrimSpace(err.Error())
 	switch {
 	case strings.Contains(message, "access_denied"):
-		c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "risk_action": "block"})
+		c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 		return true
 	case strings.Contains(message, "too many failed attempts"),
 		strings.Contains(message, "temporarily locked"),
@@ -33,7 +33,7 @@ func writeSecurityFlowError(c *gin.Context, err error) bool {
 	case strings.Contains(message, "ip blocked"),
 		strings.Contains(message, "IP blocked"),
 		strings.Contains(message, "blocked by risk control"):
-		c.JSON(http.StatusForbidden, gin.H{"error": message, "risk_action": "block"})
+		c.JSON(http.StatusForbidden, gin.H{"error": message})
 		return true
 	}
 	return false
@@ -150,7 +150,7 @@ func (s *Server) handleCompleteLoginStepUp(c *gin.Context) {
 	result, err := s.services.Auth.CompleteLoginStepUp(req.ChallengeToken, req.EmailOTP, req.SMSOTP, c.ClientIP(), deviceID, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
 	if err != nil {
 		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "risk_action": "block"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
@@ -211,7 +211,7 @@ func (s *Server) handleCompleteLoginMFAEnrollment(c *gin.Context) {
 	result, err := s.services.Auth.CompleteForcedMFAEnrollment(req.ChallengeToken, req.Method, req.OTP, c.ClientIP(), deviceID, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
 	if err != nil {
 		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "risk_action": "block"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

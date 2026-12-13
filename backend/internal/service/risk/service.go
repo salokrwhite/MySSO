@@ -1,11 +1,14 @@
 package risk
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,8 +19,23 @@ import (
 	"mysso/backend/internal/store"
 )
 
+const ipBlacklistCacheTTL = 30 * time.Second
+
+type cachedCIDREntry struct {
+	network *net.IPNet
+	entry   domain.IPBlacklistEntry
+}
+
+type ipBlacklistSnapshot struct {
+	loadedAt time.Time
+	exact    map[string]domain.IPBlacklistEntry
+	cidrs    []cachedCIDREntry
+}
+
 type Service struct {
-	deps *deps.Deps
+	deps           *deps.Deps
+	blacklistMu    sync.RWMutex
+	blacklistCache *ipBlacklistSnapshot
 }
 
 func New(dependencies *deps.Deps) *Service {
@@ -119,6 +137,13 @@ func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
 		}
 	}
 
+	var recentLogins []domain.LoginHistory
+	if (cfg.EnableGeoCheck || cfg.EnableBehaviorCheck) && strings.TrimSpace(params.UserID) != "" {
+		if history, err := s.deps.Store.ListRecentSuccessfulLogins(params.UserID, now.AddDate(0, 0, -30), 50); err == nil {
+			recentLogins = history
+		}
+	}
+
 	if cfg.EnableGeoCheck {
 		if location.Country != "" || location.Region != "" || location.City != "" || location.CountryCode != "" {
 			signals = append(signals, domain.RiskSignal{Category: "geo", Name: "ip_location", Detail: formatLocation(location)})
@@ -128,19 +153,46 @@ func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
 			score += weight
 			signals = append(signals, domain.RiskSignal{Category: "geo", Name: "high_risk_location", Weight: weight, Detail: matched})
 		}
-		last, err := s.deps.Store.GetLastLoginHistory(params.UserID)
-		if err != nil && err != store.ErrNotFound {
+		if matchedISP := matchDatacenterISP(location.ISP); matchedISP != "" && !isTrustedIP {
+			weight := discountedWeight(18, cfg.HighRiskGeoDiscount, mitigationActive)
+			score += weight
+			signals = append(signals, domain.RiskSignal{Category: "geo", Name: "datacenter_ip", Weight: weight, Detail: location.ISP})
+		}
+		var last domain.LoginHistory
+		hasLast := false
+		if len(recentLogins) > 0 {
+			last = recentLogins[0]
+			hasLast = true
+		} else if history, err := s.deps.Store.GetLastLoginHistory(params.UserID); err == nil {
+			last = history
+			hasLast = true
+		} else if err != store.ErrNotFound {
 			return Assessment{}, err
 		}
-		if err == nil && last.IPAddress != "" && last.IPAddress != params.IP && now.Sub(last.CreatedAt) < 2*time.Hour {
-			weight := discountedWeight(12, cfg.IPChangeDiscount, mitigationActive)
+		if hasLast && last.IPAddress != "" && last.IPAddress != params.IP && now.Sub(last.CreatedAt) < 2*time.Hour && !isTrustedIP {
+			if isCountryChanged(last, location) {
+				weight := discountedWeight(25, cfg.IPChangeDiscount, mitigationActive)
+				score += weight
+				signals = append(signals, domain.RiskSignal{Category: "geo", Name: "impossible_travel", Weight: weight, Detail: formatHistoryLocation(last) + " -> " + formatLocation(location)})
+			} else if isRegionOrCityChanged(last, location) {
+				weight := discountedWeight(12, cfg.IPChangeDiscount, mitigationActive)
+				score += weight
+				signals = append(signals, domain.RiskSignal{Category: "geo", Name: "ip_changed_quickly", Weight: weight, Detail: last.IPAddress + " -> " + params.IP})
+			} else if !hasGeoDetail(last) && !hasLocationDetail(location) {
+				weight := discountedWeight(6, cfg.IPChangeDiscount, mitigationActive)
+				score += weight
+				signals = append(signals, domain.RiskSignal{Category: "geo", Name: "ip_changed_quickly", Weight: weight, Detail: last.IPAddress + " -> " + params.IP})
+			}
+		}
+		if !isTrustedIP && isUnfamiliarLocation(recentLogins, location) {
+			weight := discountedWeight(10, cfg.IPChangeDiscount, mitigationActive)
 			score += weight
-			signals = append(signals, domain.RiskSignal{Category: "geo", Name: "ip_changed_quickly", Weight: weight, Detail: last.IPAddress + " -> " + params.IP})
+			signals = append(signals, domain.RiskSignal{Category: "geo", Name: "unfamiliar_location", Weight: weight, Detail: formatLocation(location)})
 		}
 	}
 
 	if cfg.EnableBehaviorCheck {
-		if localHour(now) >= 2 && localHour(now) < 5 {
+		if isUnusualLoginHour(recentLogins, now) {
 			score += 5
 			signals = append(signals, domain.RiskSignal{Category: "behavior", Name: "unusual_time", Weight: 5})
 		}
@@ -155,13 +207,9 @@ func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
 		signals = append(signals, domain.RiskSignal{Category: "trust", Name: "trusted_device_discount", Weight: -cfg.TrustedDeviceScoreDiscount})
 	}
 	score = clamp(score, 0, 100)
-	if mitigationActive && score > 0 && score < cfg.CriticalThreshold && score < cfg.AutoBlockThreshold {
-		previousScore := score
-		score = 0
-		signals = append(signals, domain.RiskSignal{Category: "trust", Name: "risk_mitigation_score_reset", Weight: -previousScore})
-	}
-	level := levelForScore(score, cfg)
-	action := actionForLevel(score, level, cfg)
+	effectiveCfg := applyThresholdJitter(cfg)
+	level := levelForScore(score, effectiveCfg)
+	action := actionForLevel(score, level, effectiveCfg)
 	return Assessment{Score: score, Level: level, Action: action, Message: messageForAction(action), Signals: signals, IPLocation: location}, nil
 }
 
@@ -287,12 +335,30 @@ func (s *Service) CheckAttempt(identifier, ip string) error {
 	if lockoutMinutes <= 0 {
 		lockoutMinutes = 15
 	}
-	count, err := s.deps.Store.CountFailedLogins(authutil.HashValue(identifier), ip, now.Add(-time.Duration(lockoutMinutes)*time.Minute))
-	if err != nil {
-		return err
+	since := now.Add(-time.Duration(lockoutMinutes) * time.Minute)
+	identifierHash := authutil.HashValue(identifier)
+	if identifierHash != "" {
+		accountCount, err := s.deps.Store.CountFailedLogins(identifierHash, "", since)
+		if err != nil {
+			return err
+		}
+		if accountCount >= maxFailed {
+			return fmt.Errorf("too many failed attempts, please try again later")
+		}
 	}
-	if count >= maxFailed {
-		return fmt.Errorf("too many failed attempts, please try again later")
+	trimmedIP := strings.TrimSpace(ip)
+	if trimmedIP != "" {
+		ipMaxFailed := maxFailed * 3
+		if ipMaxFailed < 15 {
+			ipMaxFailed = 15
+		}
+		ipCount, err := s.deps.Store.CountFailedLogins("", trimmedIP, since)
+		if err != nil {
+			return err
+		}
+		if ipCount >= ipMaxFailed {
+			return fmt.Errorf("too many failed attempts, please try again later")
+		}
 	}
 	return nil
 }
@@ -357,16 +423,63 @@ func (s *Service) Config() Config {
 	}
 }
 
+func (s *Service) FailureBackoffDelay(identifier, ip string) time.Duration {
+	cfg := s.Config()
+	if !cfg.Enabled {
+		return 0
+	}
+	lockoutMinutes := cfg.LockoutMinutes
+	if lockoutMinutes <= 0 {
+		lockoutMinutes = 15
+	}
+	since := time.Now().UTC().Add(-time.Duration(lockoutMinutes) * time.Minute)
+	count := 0
+	if hash := authutil.HashValue(identifier); hash != "" {
+		if n, err := s.deps.Store.CountFailedLogins(hash, "", since); err == nil && n > count {
+			count = n
+		}
+	}
+	if count < 2 && strings.TrimSpace(ip) != "" {
+		if n, err := s.deps.Store.CountFailedLogins("", strings.TrimSpace(ip), since); err == nil {
+			// Divide by 3 to avoid penalizing shared NAT on first few failures.
+			if scaled := n / 3; scaled > count {
+				count = scaled
+			}
+		}
+	}
+	switch {
+	case count <= 1:
+		return 0
+	case count == 2:
+		return 300 * time.Millisecond
+	case count == 3:
+		return 800 * time.Millisecond
+	case count == 4:
+		return 1500 * time.Millisecond
+	default:
+		return 2000 * time.Millisecond
+	}
+}
+
 func (s *Service) Stats() (map[string]any, error) {
 	levels, err := s.deps.Store.CountRiskEventsByLevel(time.Now().UTC().Add(-24 * time.Hour))
 	if err != nil {
 		return nil, err
 	}
+	total24h := 0
+	for _, count := range levels {
+		total24h += count
+	}
 	blacklist, err := s.deps.Store.ListIPBlacklist()
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"levels_24h": levels, "ip_blacklist_count": len(blacklist), "config": s.Config()}, nil
+	return map[string]any{
+		"levels_24h":         levels,
+		"total_24h":          total24h,
+		"ip_blacklist_count": len(blacklist),
+		"config":             s.Config(),
+	}, nil
 }
 
 func (s *Service) ListRiskEvents(page, pageSize int, userID, eventType, level string) ([]domain.RiskEvent, int, error) {
@@ -389,15 +502,42 @@ func (s *Service) ListRiskAccountSummaries(page, pageSize int, userID, level str
 	)
 }
 
+func (s *Service) RecordRefreshTokenReuse(userID, clientID, ip, userAgent string) {
+	now := time.Now().UTC()
+	location := s.lookupIPLocation(ip)
+	_ = s.deps.Store.InsertRiskEvent(domain.RiskEvent{
+		ID:          uuid.NewString(),
+		UserID:      strings.TrimSpace(userID),
+		EventType:   "refresh_token_reuse",
+		RiskScore:   90,
+		RiskLevel:   LevelCritical,
+		ActionTaken: ActionBlock,
+		IPAddress:   strings.TrimSpace(ip),
+		IPCountry:   location.Country,
+		IPRegion:    location.Region,
+		IPCity:      location.City,
+		ClientType:  "oauth",
+		UserAgent:   strings.TrimSpace(userAgent),
+		Signals: []domain.RiskSignal{
+			{Category: "oauth", Name: "refresh_token_reuse", Weight: 90, Detail: strings.TrimSpace(clientID)},
+		},
+		CreatedAt: now,
+	})
+}
+
 func (s *Service) DeleteRiskEvents(deleteAll bool, startAt, endAt *time.Time) (int64, error) {
 	if deleteAll {
-		return s.deps.Store.DeleteRiskEvents(nil, nil)
+		return 0, fmt.Errorf("deleting all risk events is disabled; only logs older than 7 days can be cleaned")
 	}
 	if startAt == nil || endAt == nil {
 		return 0, fmt.Errorf("start_at and end_at are required")
 	}
 	if endAt.Before(*startAt) {
 		return 0, fmt.Errorf("end_at must be after start_at")
+	}
+	cutoff := time.Now().UTC().Add(-7 * 24 * time.Hour)
+	if endAt.After(cutoff) {
+		return 0, fmt.Errorf("only risk events older than 7 days can be deleted")
 	}
 	return s.deps.Store.DeleteRiskEvents(startAt, endAt)
 }
@@ -475,12 +615,8 @@ func (s *Service) ValidateUserRiskTarget(userID string) error {
 	if userID == "" {
 		return fmt.Errorf("user_id is required")
 	}
-	user, err := s.deps.Store.GetUser(userID)
-	if err != nil {
+	if _, err := s.deps.Store.GetUser(userID); err != nil {
 		return fmt.Errorf("user not found")
-	}
-	if user.Role == domain.RoleAdmin {
-		return fmt.Errorf("risk control profile is not applied to administrator accounts")
 	}
 	return nil
 }
@@ -491,31 +627,89 @@ func (s *Service) AddIPBlacklist(entry domain.IPBlacklistEntry) error {
 		return fmt.Errorf("ip address must be a valid IP or CIDR")
 	}
 	entry.IPAddress = ip
-	return s.deps.Store.AddIPBlacklist(entry)
+	if err := s.deps.Store.AddIPBlacklist(entry); err != nil {
+		return err
+	}
+	s.invalidateIPBlacklistCache()
+	return nil
 }
 
 func (s *Service) RemoveIPBlacklist(ip string) error {
-	return s.deps.Store.RemoveIPBlacklist(ip)
+	if err := s.deps.Store.RemoveIPBlacklist(ip); err != nil {
+		return err
+	}
+	s.invalidateIPBlacklistCache()
+	return nil
 }
 
-func (s *Service) IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistEntry, bool, error) {
-	if entry, ok, err := s.deps.Store.IsIPBlacklisted(ip, now); err != nil || ok {
-		return entry, ok, err
+func (s *Service) invalidateIPBlacklistCache() {
+	s.blacklistMu.Lock()
+	s.blacklistCache = nil
+	s.blacklistMu.Unlock()
+}
+
+func (s *Service) getIPBlacklistSnapshot(now time.Time) (*ipBlacklistSnapshot, error) {
+	s.blacklistMu.RLock()
+	cached := s.blacklistCache
+	s.blacklistMu.RUnlock()
+	if cached != nil && now.Sub(cached.loadedAt) < ipBlacklistCacheTTL {
+		return cached, nil
 	}
+
 	items, err := s.deps.Store.ListIPBlacklist()
 	if err != nil {
-		return domain.IPBlacklistEntry{}, false, err
+		return nil, err
 	}
-	parsed := net.ParseIP(strings.TrimSpace(ip))
-	if parsed == nil {
-		return domain.IPBlacklistEntry{}, false, nil
+	snapshot := &ipBlacklistSnapshot{
+		loadedAt: now,
+		exact:    make(map[string]domain.IPBlacklistEntry, len(items)),
+		cidrs:    make([]cachedCIDREntry, 0),
 	}
 	for _, item := range items {
 		if item.ExpiresAt != nil && !item.ExpiresAt.After(now) {
 			continue
 		}
-		if _, cidr, err := net.ParseCIDR(strings.TrimSpace(item.IPAddress)); err == nil && cidr.Contains(parsed) {
-			return item, true, nil
+		raw := strings.TrimSpace(item.IPAddress)
+		if raw == "" {
+			continue
+		}
+		if _, cidr, err := net.ParseCIDR(raw); err == nil {
+			snapshot.cidrs = append(snapshot.cidrs, cachedCIDREntry{network: cidr, entry: item})
+		} else {
+			snapshot.exact[raw] = item
+		}
+	}
+
+	s.blacklistMu.Lock()
+	s.blacklistCache = snapshot
+	s.blacklistMu.Unlock()
+	return snapshot, nil
+}
+
+func (s *Service) IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistEntry, bool, error) {
+	trimmed := strings.TrimSpace(ip)
+	if trimmed == "" {
+		return domain.IPBlacklistEntry{}, false, nil
+	}
+	snapshot, err := s.getIPBlacklistSnapshot(now)
+	if err != nil {
+		return domain.IPBlacklistEntry{}, false, err
+	}
+	if entry, ok := snapshot.exact[trimmed]; ok {
+		if entry.ExpiresAt == nil || entry.ExpiresAt.After(now) {
+			return entry, true, nil
+		}
+	}
+	parsed := net.ParseIP(trimmed)
+	if parsed == nil {
+		return domain.IPBlacklistEntry{}, false, nil
+	}
+	for _, item := range snapshot.cidrs {
+		if item.entry.ExpiresAt != nil && !item.entry.ExpiresAt.After(now) {
+			continue
+		}
+		if item.network.Contains(parsed) {
+			return item.entry, true, nil
 		}
 	}
 	return domain.IPBlacklistEntry{}, false, nil
@@ -741,4 +935,130 @@ func clamp(value, minValue, maxValue int) int {
 
 func localHour(t time.Time) int {
 	return t.In(time.FixedZone("UTC+8", 8*60*60)).Hour()
+}
+
+var datacenterISPKeywords = []string{
+	"阿里云", "腾讯云", "华为云", "百度云", "金山云", "天翼云", "移动云", "联通云", "火山引擎", "青云", "ucloud",
+	"amazon", "aws", "google", "microsoft", "azure", "cloudflare", "digitalocean", "linode", "akamai", "vultr",
+	"ovh", "hetzner", "choopa", "leaseweb", "rackspace", "oracle", "ibm cloud", "alibaba", "tencent", "huawei",
+	"数据中心", "机房", "idc", "datacenter", "data center", "hosting", "cloud", "vps", "proxy", "vpn", "tor",
+}
+
+func matchDatacenterISP(isp string) string {
+	lower := strings.ToLower(strings.TrimSpace(isp))
+	if lower == "" || lower == "0" || lower == "内网ip" {
+		return ""
+	}
+	for _, keyword := range datacenterISPKeywords {
+		if strings.Contains(lower, keyword) {
+			return keyword
+		}
+	}
+	return ""
+}
+
+func hasLocationDetail(loc IPLocation) bool {
+	return strings.TrimSpace(loc.Country) != "" || strings.TrimSpace(loc.Region) != "" || strings.TrimSpace(loc.City) != ""
+}
+
+func hasGeoDetail(h domain.LoginHistory) bool {
+	return strings.TrimSpace(h.IPCountry) != "" || strings.TrimSpace(h.IPRegion) != "" || strings.TrimSpace(h.IPCity) != ""
+}
+
+func isCountryChanged(last domain.LoginHistory, current IPLocation) bool {
+	c1 := strings.TrimSpace(last.IPCountry)
+	c2 := strings.TrimSpace(current.Country)
+	return c1 != "" && c2 != "" && !strings.EqualFold(c1, c2)
+}
+
+func isRegionOrCityChanged(last domain.LoginHistory, current IPLocation) bool {
+	r1, r2 := strings.TrimSpace(last.IPRegion), strings.TrimSpace(current.Region)
+	if r1 != "" && r2 != "" && !strings.EqualFold(r1, r2) {
+		return true
+	}
+	city1, city2 := strings.TrimSpace(last.IPCity), strings.TrimSpace(current.City)
+	return city1 != "" && city2 != "" && !strings.EqualFold(city1, city2)
+}
+
+func formatHistoryLocation(h domain.LoginHistory) string {
+	parts := make([]string, 0, 3)
+	for _, p := range []string{h.IPCountry, h.IPRegion, h.IPCity} {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, "|")
+}
+
+func isUnfamiliarLocation(history []domain.LoginHistory, current IPLocation) bool {
+	curCity := strings.TrimSpace(current.City)
+	curRegion := strings.TrimSpace(current.Region)
+	curCountry := strings.TrimSpace(current.Country)
+	if curCity == "" && curRegion == "" && curCountry == "" {
+		return false
+	}
+	knownWithGeo := 0
+	for _, item := range history {
+		if !hasGeoDetail(item) {
+			continue
+		}
+		knownWithGeo++
+		if curCity != "" && strings.EqualFold(strings.TrimSpace(item.IPCity), curCity) {
+			return false
+		}
+		if curCity == "" && curRegion != "" && strings.EqualFold(strings.TrimSpace(item.IPRegion), curRegion) {
+			return false
+		}
+	}
+	return knownWithGeo >= 3
+}
+
+func isUnusualLoginHour(history []domain.LoginHistory, now time.Time) bool {
+	hour := localHour(now)
+	if len(history) < 5 {
+		return hour >= 2 && hour < 5
+	}
+	if hour >= 6 {
+		return false
+	}
+	for _, item := range history {
+		h := localHour(item.CreatedAt)
+		diff := hour - h
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff <= 1 || diff >= 23 {
+			return false
+		}
+	}
+	return true
+}
+
+func applyThresholdJitter(cfg Config) Config {
+	out := cfg
+	const maxJitter = 3
+	jitter := func(v int) int {
+		if v <= maxJitter || v >= 100-maxJitter {
+			return v
+		}
+		n, err := rand.Int(rand.Reader, big.NewInt(maxJitter*2+1))
+		if err != nil {
+			return v
+		}
+		return clamp(v+int(n.Int64())-maxJitter, 1, 99)
+	}
+	out.MediumThreshold = jitter(cfg.MediumThreshold)
+	out.HighThreshold = jitter(cfg.HighThreshold)
+	out.CriticalThreshold = jitter(cfg.CriticalThreshold)
+	out.AutoBlockThreshold = jitter(cfg.AutoBlockThreshold)
+	if out.HighThreshold <= out.MediumThreshold {
+		out.HighThreshold = clamp(out.MediumThreshold+1, 1, 99)
+	}
+	if out.CriticalThreshold <= out.HighThreshold {
+		out.CriticalThreshold = clamp(out.HighThreshold+1, 1, 99)
+	}
+	if out.AutoBlockThreshold < out.CriticalThreshold {
+		out.AutoBlockThreshold = out.CriticalThreshold
+	}
+	return out
 }

@@ -31,10 +31,7 @@ func (s *Server) requireDeveloperRiskAllowed(c *gin.Context, user domain.User, o
 		UserAgent:   c.Request.UserAgent(),
 	}, assessment, false)
 	c.JSON(http.StatusForbidden, gin.H{
-		"error":       "access_denied",
-		"risk_action": assessment.Action,
-		"risk_level":  assessment.Level,
-		"risk_score":  assessment.Score,
+		"error": "access_denied",
 	})
 	return false
 }

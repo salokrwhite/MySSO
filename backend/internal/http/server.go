@@ -322,6 +322,7 @@ func (s *Server) registerRoutes() {
 	admin.POST("/risk/users/:user_id/false-positive", s.handleAdminMarkUserRiskFalsePositive)
 	admin.GET("/risk/ip-blacklist", s.handleAdminIPBlacklist)
 	admin.POST("/risk/ip-blacklist", s.handleAdminAddIPBlacklist)
+	admin.DELETE("/risk/ip-blacklist", s.handleAdminRemoveIPBlacklist)
 	admin.DELETE("/risk/ip-blacklist/:ip", s.handleAdminRemoveIPBlacklist)
 }
 

@@ -1,13 +1,17 @@
-import { Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from "antd";
+import { Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Progress, Row, Select, Space, Statistic, Table, Tabs, Tag, Tooltip, Typography } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnsType } from "antd/es/table";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
-import type { AdminRiskStats, RiskAccountSummary, RiskEvent } from "../../types";
+import type { AdminRiskStats, RiskAccountSummary, RiskEvent, RiskEventListResponse, RiskIPBlacklistEntry } from "../../types";
 import { useAdminI18n } from "../../i18n";
 import { formatAdminDateTime } from "../../utils/time";
+import { IPBlacklistModal } from "./IPBlacklistModal";
+import { UserRiskEventsDrawer } from "./UserRiskEventsDrawer";
 
 type RiskLogsPanelProps = {
+  activeTab: "accounts" | "events";
+  onTabChange: (tab: "accounts" | "events") => void;
   accountSummaries: RiskAccountSummary[];
   accountSummariesTotal: number;
   accountPage: number;
@@ -30,7 +34,11 @@ type RiskLogsPanelProps = {
   onLevelFilterChange: (value: string) => void;
   onClearRiskProfile: (userID: string) => Promise<void>;
   onMarkFalsePositive: (userID: string, input: { note: string; hours: number }) => Promise<void>;
-  onDeleteEvents: (input: { deleteAll: boolean; startAt?: string; endAt?: string }) => Promise<void>;
+  onDeleteEvents: (input: { startAt: string; endAt: string }) => Promise<void>;
+  onBlockIP: (ipAddress: string, reason: string, expiresAt?: string) => Promise<void>;
+  onFetchUserEvents: (query: { userID: string; page: number; pageSize: number; eventType: string }) => Promise<RiskEventListResponse>;
+  onLoadIPBlacklist: () => Promise<RiskIPBlacklistEntry[]>;
+  onUnblockIP: (ipAddress: string) => Promise<void>;
 };
 
 const levelColors: Record<string, string> = {
@@ -47,6 +55,16 @@ const actionColors: Record<string, string> = {
   captcha: "gold",
   allow: "green",
   logged: "blue"
+};
+
+const eventColors: Record<string, string> = {
+  login: "green",
+  login_success: "green",
+  login_allowed: "green",
+  login_failed: "orange",
+  login_blocked: "red",
+  security_operation: "purple",
+  refresh_token_reuse: "magenta"
 };
 
 function locationText(record: Partial<RiskAccountSummary & RiskEvent>) {
@@ -86,7 +104,33 @@ function roleText(t: (key: string) => string, value?: string) {
   return value ? t(`account.role.${value}`) : "-";
 }
 
+function formatSignalLabel(t: (key: string) => string, name: string, weight: number) {
+  const label = signalText(t, name);
+  if (weight > 0) {
+    return `${label} +${weight}`;
+  }
+  if (weight < 0) {
+    return `${label} ${weight}`;
+  }
+  return label;
+}
+
+function signalTagColor(weight: number) {
+  if (weight >= 20) {
+    return "volcano";
+  }
+  if (weight > 0) {
+    return "gold";
+  }
+  if (weight < 0) {
+    return "green";
+  }
+  return "default";
+}
+
 export function RiskLogsPanel({
+  activeTab,
+  onTabChange,
   accountSummaries,
   accountSummariesTotal,
   accountPage,
@@ -109,14 +153,23 @@ export function RiskLogsPanel({
   onLevelFilterChange,
   onClearRiskProfile,
   onMarkFalsePositive,
-  onDeleteEvents
+  onDeleteEvents,
+  onBlockIP,
+  onFetchUserEvents,
+  onLoadIPBlacklist,
+  onUnblockIP
 }: RiskLogsPanelProps) {
   const { t } = useAdminI18n();
   const levels24h = stats.levels_24h || {};
+  const total24h = typeof stats.total_24h === "number"
+    ? stats.total_24h
+    : Object.values(levels24h).reduce((sum, count) => sum + (count || 0), 0);
   const [userSearch, setUserSearch] = useState(userIDFilter);
   const [deleteRange, setDeleteRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [falsePositiveTarget, setFalsePositiveTarget] = useState<RiskAccountSummary | null>(null);
   const [falsePositiveForm] = Form.useForm<{ note: string; hours: number }>();
+  const [blacklistModalOpen, setBlacklistModalOpen] = useState(false);
+  const [drawerUserTarget, setDrawerUserTarget] = useState<RiskAccountSummary | null>(null);
 
   useEffect(() => {
     setUserSearch(userIDFilter);
@@ -172,7 +225,9 @@ export function RiskLogsPanel({
         render: (_, record) => (
           <Space direction="vertical" size={2}>
             <Space wrap size={6}>
-              <Tag>{record.last_event_type ? eventText(t, record.last_event_type) : t("无事件")}</Tag>
+              <Tag color={record.last_event_type ? (eventColors[record.last_event_type] || "blue") : "default"}>
+                {record.last_event_type ? eventText(t, record.last_event_type) : t("无事件")}
+              </Tag>
               <Tag color={actionColors[record.last_action_taken || ""] || "default"}>{actionText(t, record.last_action_taken)}</Tag>
             </Space>
             <Typography.Text type="secondary">{record.last_ip_address || "-"}</Typography.Text>
@@ -204,8 +259,10 @@ export function RiskLogsPanel({
       {
         title: t("最近事件时间"),
         dataIndex: "last_event_at",
-        width: 180,
-        render: (value?: string) => value ? formatAdminDateTime(value) : "-"
+        width: 200,
+        render: (value?: string) => (
+          <span style={{ whiteSpace: "nowrap" }}>{value ? formatAdminDateTime(value) : "-"}</span>
+        )
       },
       {
         title: t("可信/缓释状态"),
@@ -224,8 +281,24 @@ export function RiskLogsPanel({
         width: 170,
         render: (_, record) => (
           <Space direction="vertical" size={6}>
-            <Button size="small" danger onClick={() => void onClearRiskProfile(record.user_id)}>
-              {t("清除画像")}
+            <Button size="small" type="link" style={{ padding: 0, height: "auto", textAlign: "left" }} onClick={() => setDrawerUserTarget(record)}>
+              {t("查看明细")}
+            </Button>
+            <Button
+              size="small"
+              danger
+              onClick={() => {
+                Modal.confirm({
+                  title: t("确认重置该账号的风险画像？"),
+                  content: t("仅重置风控评分状态并进入缓释期，不会删除历史风控审计日志。"),
+                  okText: t("确认重置"),
+                  cancelText: t("取消"),
+                  okButtonProps: { danger: true },
+                  onOk: () => onClearRiskProfile(record.user_id)
+                });
+              }}
+            >
+              {t("重置画像")}
             </Button>
             <Button
               size="small"
@@ -248,8 +321,10 @@ export function RiskLogsPanel({
       {
         title: t("时间"),
         dataIndex: "created_at",
-        width: 180,
-        render: (value: string) => formatAdminDateTime(value)
+        width: 200,
+        render: (value: string) => (
+          <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value)}</span>
+        )
       },
       {
         title: t("账号"),
@@ -272,7 +347,9 @@ export function RiskLogsPanel({
         title: t("事件"),
         dataIndex: "event_type",
         width: 150,
-        render: (value: string) => <Tag>{eventText(t, value)}</Tag>
+        render: (value: string) => (
+          <Tag color={eventColors[value] || "blue"}>{eventText(t, value)}</Tag>
+        )
       },
       {
         title: t("评分 / 等级"),
@@ -292,13 +369,36 @@ export function RiskLogsPanel({
       },
       {
         title: "IP / Location",
-        width: 240,
-        render: (_, record) => (
-          <Space direction="vertical" size={0}>
-            <Typography.Text>{record.ip_address || "-"}</Typography.Text>
-            <Typography.Text type="secondary">{locationText(record)}</Typography.Text>
-          </Space>
-        )
+        width: 360,
+        render: (_, record) => {
+          const loc = locationText(record);
+          return (
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap" }}>
+              <Typography.Text>{record.ip_address || "-"}</Typography.Text>
+              {loc !== "-" ? <Typography.Text type="secondary">· {loc}</Typography.Text> : null}
+              {record.ip_address ? (
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  style={{ padding: 0, height: "auto" }}
+                  onClick={() => {
+                    Modal.confirm({
+                      title: t("确认将该 IP 加入黑名单？"),
+                      content: `${record.ip_address} (${loc})`,
+                      okText: t("确认拉黑"),
+                      cancelText: t("取消"),
+                      okButtonProps: { danger: true },
+                      onOk: () => onBlockIP(record.ip_address, `risk_log:${record.event_type || "manual"}`)
+                    });
+                  }}
+                >
+                  {t("拉黑 IP")}
+                </Button>
+              ) : null}
+            </div>
+          );
+        }
       },
       {
         title: t("设备 / 客户端"),
@@ -315,14 +415,21 @@ export function RiskLogsPanel({
       {
         title: t("命中信号"),
         dataIndex: "signals",
-        width: 280,
+        width: 300,
         render: (signals?: RiskEvent["signals"]) => signals?.length ? (
-          <Space wrap>
-            {signals.slice(0, 6).map((signal) => (
-              <Tag key={`${signal.category}:${signal.name}:${signal.weight}`}>
-                {signalText(t, signal.name)} +{signal.weight}
-              </Tag>
-            ))}
+          <Space wrap size={[4, 4]}>
+            {signals.slice(0, 8).map((signal, index) => {
+              const tag = (
+                <Tag key={`${signal.category}:${signal.name}:${signal.weight}:${index}`} color={signalTagColor(signal.weight)}>
+                  {formatSignalLabel(t, signal.name, signal.weight)}
+                </Tag>
+              );
+              return signal.detail ? (
+                <Tooltip key={`${signal.category}:${signal.name}:${signal.weight}:${index}`} title={signal.detail}>
+                  {tag}
+                </Tooltip>
+              ) : tag;
+            })}
           </Space>
         ) : "-"
       },
@@ -333,40 +440,36 @@ export function RiskLogsPanel({
         render: (value: string) => value || "-"
       }
     ],
-    [t],
+    [onBlockIP, t],
   );
 
   const confirmDeleteRange = () => {
     const [start, end] = deleteRange || [];
     if (!start || !end) {
       Modal.warning({
-        title: t("请选择要删除的时间范围"),
+        title: t("请选择要清理的历史时间范围"),
+        okText: t("确认")
+      });
+      return;
+    }
+    const cutoff = dayjs().subtract(7, "day");
+    if (end.isAfter(cutoff)) {
+      Modal.warning({
+        title: t("仅支持清理 7 天前的历史风控日志"),
         okText: t("确认")
       });
       return;
     }
     Modal.confirm({
-      title: t("确认硬删除该时间范围内的风控事件日志？"),
-      content: t("删除后不可恢复。"),
-      okText: t("确认删除"),
+      title: t("确认清理该时间范围内的历史风控日志？"),
+      content: t("仅清理 7 天前的历史日志，删除后不可恢复。"),
+      okText: t("确认清理"),
       cancelText: t("取消"),
       okButtonProps: { danger: true },
       onOk: () => onDeleteEvents({
-        deleteAll: false,
         startAt: start.toISOString(),
         endAt: end.toISOString()
       })
-    });
-  };
-
-  const confirmDeleteAll = () => {
-    Modal.confirm({
-      title: t("确认硬删除全部风控事件日志？"),
-      content: t("删除后不可恢复。"),
-      okText: t("确认删除"),
-      cancelText: t("取消"),
-      okButtonProps: { danger: true },
-      onOk: () => onDeleteEvents({ deleteAll: true })
     });
   };
 
@@ -380,7 +483,7 @@ export function RiskLogsPanel({
         </Col>
         <Col xs={24} md={6}>
           <Card>
-            <Statistic title={t("本页高风险账号")} value={accountSummaries.filter((item) => item.risk_level === "high" || item.risk_level === "critical").length} />
+            <Statistic title={t("24 小时风控事件")} value={total24h} />
           </Card>
         </Col>
         <Col xs={24} md={6}>
@@ -390,122 +493,146 @@ export function RiskLogsPanel({
         </Col>
         <Col xs={24} md={6}>
           <Card>
-            <Statistic title={t("IP 黑名单")} value={stats.ip_blacklist_count || 0} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+              <Statistic title={t("IP 黑名单")} value={stats.ip_blacklist_count || 0} />
+              <Button size="small" onClick={() => setBlacklistModalOpen(true)}>
+                {t("管理")}
+              </Button>
+            </div>
           </Card>
         </Col>
       </Row>
 
-      <Card
-        title={t("账号风险画像")}
-        extra={<Button size="small" onClick={onRefresh} loading={refreshing}>{t("刷新")}</Button>}
-      >
-        <Space wrap style={{ width: "100%", marginBottom: 16 }}>
-          <Input.Search
-            allowClear
-            style={{ width: 280 }}
-            placeholder={t("按用户 ID 筛选")}
-            value={userSearch}
-            onChange={(event) => {
-              setUserSearch(event.target.value);
-              if (!event.target.value) {
-                onUserIDFilterChange("");
-              }
-            }}
-            onSearch={(value) => onUserIDFilterChange(value.trim())}
-          />
-          <Select
-            style={{ width: 160 }}
-            value={levelFilter}
-            onChange={onLevelFilterChange}
-            options={[
-              { value: "all", label: t("全部等级") },
-              { value: "critical", label: t("critical") },
-              { value: "high", label: t("high") },
-              { value: "medium", label: t("medium") },
-              { value: "low", label: t("low") },
-              { value: "none", label: t("none") }
+      <Card className="settings-shell-card">
+        <div className="settings-tabs-header">
+          <Tabs
+            activeKey={activeTab}
+            className="settings-tabs"
+            onChange={(key) => onTabChange(key as "accounts" | "events")}
+            tabBarExtraContent={
+              <Button size="small" onClick={onRefresh} loading={refreshing}>
+                {t("刷新")}
+              </Button>
+            }
+            items={[
+              { key: "accounts", label: t("账号风险画像") },
+              { key: "events", label: t("风控事件明细") }
             ]}
           />
-        </Space>
-        <Table
-          rowKey="user_id"
-          loading={refreshing}
-          dataSource={accountSummaries}
-          columns={accountColumns}
-          scroll={{ x: 1450 }}
-          pagination={{
-            current: accountPage,
-            pageSize: accountPageSize,
-            total: accountSummariesTotal,
-            showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "50", "100"],
-            onChange: onAccountPageChange
-          }}
-        />
-      </Card>
+        </div>
 
-      <Card title={t("风控事件明细")} extra={<Button size="small" onClick={onRefresh} loading={refreshing}>{t("刷新")}</Button>}>
-        <Space wrap style={{ width: "100%", marginBottom: 16, justifyContent: "space-between" }}>
-          <Space wrap>
-            <Input.Search
-              allowClear
-              style={{ width: 280 }}
-              placeholder={t("按用户 ID 筛选")}
-              value={userSearch}
-              onChange={(event) => {
-                setUserSearch(event.target.value);
-                if (!event.target.value) {
-                  onUserIDFilterChange("");
-                }
-              }}
-              onSearch={(value) => onUserIDFilterChange(value.trim())}
-            />
-            <Select
-              style={{ width: 180 }}
-              value={eventTypeFilter}
-              onChange={onEventTypeFilterChange}
-              options={[
-                { value: "all", label: t("全部事件") },
-                { value: "login", label: eventText(t, "login") },
-                { value: "login_failed", label: eventText(t, "login_failed") },
-                { value: "login_blocked", label: eventText(t, "login_blocked") },
-                { value: "security_operation", label: eventText(t, "security_operation") }
-              ]}
-            />
-          </Space>
-          <Space wrap style={{ justifyContent: "flex-end" }}>
-            <DatePicker.RangePicker
-              showTime
-              value={deleteRange}
-              onChange={(value) => setDeleteRange((value as [Dayjs | null, Dayjs | null]) ?? null)}
-              presets={[
-                { label: t("最近 7 天"), value: [dayjs().subtract(7, "day"), dayjs()] },
-                { label: t("最近 30 天"), value: [dayjs().subtract(30, "day"), dayjs()] }
-              ]}
-            />
-            <Button danger loading={deletingEvents} onClick={confirmDeleteRange}>
-              {t("删除时间范围日志")}
-            </Button>
-            <Button danger loading={deletingEvents} onClick={confirmDeleteAll}>
-              {t("删除全部日志")}
-            </Button>
-          </Space>
-        </Space>
-        <Table
-          rowKey="id"
-          loading={refreshing}
-          dataSource={events}
-          columns={eventColumns}
-          scroll={{ x: 1600 }}
-          pagination={{
-            current: eventPage,
-            pageSize: eventPageSize,
-            total: eventsTotal,
-            showSizeChanger: true,
-            pageSizeOptions: ["10", "20", "50", "100"],
-            onChange: onEventPageChange
-          }}
-        />
+        <div className="settings-scroll-body" style={{ paddingTop: 20 }}>
+          {activeTab === "accounts" ? (
+            <>
+              <Space wrap style={{ width: "100%", marginBottom: 16 }}>
+                <Input.Search
+                  allowClear
+                  style={{ width: 280 }}
+                  placeholder={t("按用户 ID 筛选")}
+                  value={userSearch}
+                  onChange={(event) => {
+                    setUserSearch(event.target.value);
+                    if (!event.target.value) {
+                      onUserIDFilterChange("");
+                    }
+                  }}
+                  onSearch={(value) => onUserIDFilterChange(value.trim())}
+                />
+                <Select
+                  style={{ width: 160 }}
+                  value={levelFilter}
+                  onChange={onLevelFilterChange}
+                  options={[
+                    { value: "all", label: t("全部等级") },
+                    { value: "critical", label: t("critical") },
+                    { value: "high", label: t("high") },
+                    { value: "medium", label: t("medium") },
+                    { value: "low", label: t("low") },
+                    { value: "none", label: t("none") }
+                  ]}
+                />
+              </Space>
+              <Table
+                rowKey="user_id"
+                loading={refreshing}
+                dataSource={accountSummaries}
+                columns={accountColumns}
+                scroll={{ x: 1450 }}
+                pagination={{
+                  current: accountPage,
+                  pageSize: accountPageSize,
+                  total: accountSummariesTotal,
+                  showSizeChanger: true,
+                  pageSizeOptions: ["10", "20", "50", "100"],
+                  onChange: onAccountPageChange
+                }}
+              />
+            </>
+          ) : (
+            <>
+              <Space wrap style={{ width: "100%", marginBottom: 16, justifyContent: "space-between" }}>
+                <Space wrap>
+                  <Input.Search
+                    allowClear
+                    style={{ width: 280 }}
+                    placeholder={t("按用户 ID 筛选")}
+                    value={userSearch}
+                    onChange={(event) => {
+                      setUserSearch(event.target.value);
+                      if (!event.target.value) {
+                        onUserIDFilterChange("");
+                      }
+                    }}
+                    onSearch={(value) => onUserIDFilterChange(value.trim())}
+                  />
+                  <Select
+                    style={{ width: 180 }}
+                    value={eventTypeFilter}
+                    onChange={onEventTypeFilterChange}
+                    options={[
+                      { value: "all", label: t("全部事件") },
+                      { value: "login", label: eventText(t, "login") },
+                      { value: "login_failed", label: eventText(t, "login_failed") },
+                      { value: "login_blocked", label: eventText(t, "login_blocked") },
+                      { value: "security_operation", label: eventText(t, "security_operation") },
+                      { value: "refresh_token_reuse", label: eventText(t, "refresh_token_reuse") }
+                    ]}
+                  />
+                </Space>
+                <Space wrap style={{ justifyContent: "flex-end" }}>
+                  <DatePicker.RangePicker
+                    showTime
+                    value={deleteRange}
+                    disabledDate={(current) => Boolean(current && current.isAfter(dayjs().subtract(7, "day").endOf("day")))}
+                    onChange={(value) => setDeleteRange((value as [Dayjs | null, Dayjs | null]) ?? null)}
+                    presets={[
+                      { label: t("30 天前至 7 天前"), value: [dayjs().subtract(30, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] },
+                      { label: t("90 天前至 7 天前"), value: [dayjs().subtract(90, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] }
+                    ]}
+                  />
+                  <Button danger loading={deletingEvents} onClick={confirmDeleteRange}>
+                    {t("清理 7 天前日志")}
+                  </Button>
+                </Space>
+              </Space>
+              <Table
+                rowKey="id"
+                loading={refreshing}
+                dataSource={events}
+                columns={eventColumns}
+                scroll={{ x: 1780 }}
+                pagination={{
+                  current: eventPage,
+                  pageSize: eventPageSize,
+                  total: eventsTotal,
+                  showSizeChanger: true,
+                  pageSizeOptions: ["10", "20", "50", "100"],
+                  onChange: onEventPageChange
+                }}
+              />
+            </>
+          )}
+        </div>
       </Card>
 
       <Modal
@@ -533,6 +660,20 @@ export function RiskLogsPanel({
           </Form.Item>
         </Form>
       </Modal>
+      <IPBlacklistModal
+        open={blacklistModalOpen}
+        onClose={() => setBlacklistModalOpen(false)}
+        onLoad={onLoadIPBlacklist}
+        onAdd={onBlockIP}
+        onRemove={onUnblockIP}
+      />
+
+      <UserRiskEventsDrawer
+        target={drawerUserTarget}
+        onClose={() => setDrawerUserTarget(null)}
+        onFetchEvents={onFetchUserEvents}
+        onBlockIP={onBlockIP}
+      />
     </Space>
   );
 }

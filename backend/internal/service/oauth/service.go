@@ -8,6 +8,7 @@ import (
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/scopeutil"
+	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"strconv"
 	"strings"
@@ -18,12 +19,17 @@ type OAuthService struct {
 	audit         *audit.Service
 	settings      *settings.Service
 	accessControl *accesscontrol.Service
+	risk          *riskservice.Service
 }
 
 type Service = OAuthService
 
 func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, accessControlService *accesscontrol.Service) *Service {
 	return &OAuthService{deps: dependencies, audit: auditService, settings: settingsService, accessControl: accessControlService}
+}
+
+func (s *OAuthService) SetRiskService(riskService *riskservice.Service) {
+	s.risk = riskService
 }
 
 func claimInt(value any) int {

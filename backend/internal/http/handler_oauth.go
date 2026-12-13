@@ -145,10 +145,12 @@ func (s *Server) handleToken(c *gin.Context) {
 			c.PostForm("code_verifier"),
 		)
 	case "refresh_token":
-		result, err = s.services.OAuth.ExchangeRefreshToken(
+		result, err = s.services.OAuth.ExchangeRefreshTokenWithContext(
 			clientID,
 			clientSecret,
 			c.PostForm("refresh_token"),
+			c.ClientIP(),
+			c.Request.UserAgent(),
 		)
 	default:
 		err = errors.New("unsupported grant_type")
@@ -193,7 +195,7 @@ func (s *Server) handleFirstPartyRefresh(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	result, err := s.services.OAuth.ExchangeFirstPartyRefreshToken(req.RefreshToken)
+	result, err := s.services.OAuth.ExchangeFirstPartyRefreshTokenWithContext(req.RefreshToken, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

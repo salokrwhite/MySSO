@@ -18,6 +18,8 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		{query: `DELETE FROM audit_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.AuditLogBefore}},
 		{query: `DELETE FROM user_operation_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.UserOperationLogBefore}},
 		{query: `DELETE FROM login_history WHERE created_at < ? LIMIT 1000`, args: []any{plan.LoginHistoryBefore}},
+		{query: `DELETE FROM risk_events WHERE created_at < ? LIMIT 1000`, args: []any{plan.RiskEventBefore}},
+		{query: `DELETE FROM ip_blacklist WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT 1000`, args: []any{plan.ExpiredBefore}},
 	}
 
 	for _, stmt := range statements {

@@ -24,11 +24,15 @@ import {
 import { useSystemSettings } from "./hooks/useSystemSettings";
 import { useUserCreateActions } from "./hooks/useUserCreateActions";
 import {
+  addAdminRiskIPBlacklist,
   clearAdminUserRiskProfile,
   deleteAdminRiskEvents,
   deleteScope as deleteScopeRequest,
   fetchAdminAppAuditLogs,
+  fetchAdminRiskEvents,
+  fetchAdminRiskIPBlacklist,
   markAdminUserRiskFalsePositive,
+  removeAdminRiskIPBlacklist,
   upsertScope as upsertScopeRequest,
 } from "./services/adminApi";
 import type { AdminPageType, ScopeDefinition, SettingsTabKey } from "./types";
@@ -112,6 +116,20 @@ export function AdminPage() {
       ? (tab as SettingsTabKey)
       : "site";
   }, [searchParams, settingsTabs]);
+
+  const activeRiskTab = useMemo<"accounts" | "events">(() => {
+    return searchParams.get("tab") === "events" ? "events" : "accounts";
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (pageType !== "riskLogs") {
+      return;
+    }
+    const current = searchParams.get("tab");
+    if (current !== "accounts" && current !== "events") {
+      setSearchParams({ tab: "accounts" }, { replace: true });
+    }
+  }, [pageType, searchParams, setSearchParams]);
   const usersQuery = useMemo(
     () => ({
       page: userPage,
@@ -359,22 +377,75 @@ export function AdminPage() {
   );
 
   const deleteRiskEvents = useCallback(
-    async (input: { deleteAll: boolean; startAt?: string; endAt?: string }) => {
+    async (input: { startAt: string; endAt: string }) => {
       setDeletingRiskEvents(true);
       try {
         const result = await deleteAdminRiskEvents(sessionToken, {
-          delete_all: input.deleteAll,
+          delete_all: false,
           start_at: input.startAt,
           end_at: input.endAt,
         });
         setRiskEventPage(1);
         setRiskAccountPage(1);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("已硬删除 {{count}} 条风控事件日志", { count: result.deleted }));
+        systemSettings.messageApi.success(t("已清理 {{count}} 条历史风控日志", { count: result.deleted }));
       } catch (err) {
         setError(err instanceof Error ? err.message : t("删除风控事件日志失败"));
       } finally {
         setDeletingRiskEvents(false);
+      }
+    },
+    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+  );
+
+  const blockRiskIP = useCallback(
+    async (ipAddress: string, reason: string, expiresAt?: string) => {
+      try {
+        await addAdminRiskIPBlacklist(sessionToken, {
+          ip_address: ipAddress,
+          reason,
+          ...(expiresAt ? { expires_at: expiresAt } : {}),
+        });
+        await reloadCurrentPage();
+        systemSettings.messageApi.success(t("已将 {{ip}} 加入黑名单", { ip: ipAddress }));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("加入 IP 黑名单失败"));
+        throw err;
+      }
+    },
+    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+  );
+
+  const fetchUserRiskEvents = useCallback(
+    async (query: { userID: string; page: number; pageSize: number; eventType: string }) => {
+      try {
+        return await fetchAdminRiskEvents(sessionToken, query);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("加载风控事件明细失败"));
+        return { items: [], total: 0, page: query.page, page_size: query.pageSize };
+      }
+    },
+    [sessionToken, setError, t],
+  );
+
+  const loadRiskIPBlacklist = useCallback(async () => {
+    try {
+      return await fetchAdminRiskIPBlacklist(sessionToken);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("加载 IP 黑名单失败"));
+      return [];
+    }
+  }, [sessionToken, setError, t]);
+
+  const unblockRiskIP = useCallback(
+    async (ipAddress: string) => {
+      try {
+        await removeAdminRiskIPBlacklist(sessionToken, ipAddress);
+        await reloadCurrentPage();
+        systemSettings.messageApi.success(t("已将 {{ip}} 移出黑名单", { ip: ipAddress }));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("移出 IP 黑名单失败"));
+        throw err;
       }
     },
     [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
@@ -618,6 +689,8 @@ export function AdminPage() {
 
       {pageType === "riskLogs" ? (
         <RiskLogsPanel
+          activeTab={activeRiskTab}
+          onTabChange={(nextTab) => setSearchParams({ tab: nextTab }, { replace: true })}
           accountSummaries={riskAccountSummaries}
           accountSummariesTotal={riskAccountSummariesTotal}
           accountPage={riskAccountPage}
@@ -658,6 +731,10 @@ export function AdminPage() {
           onClearRiskProfile={clearRiskProfile}
           onMarkFalsePositive={markRiskFalsePositive}
           onDeleteEvents={deleteRiskEvents}
+          onBlockIP={blockRiskIP}
+          onFetchUserEvents={fetchUserRiskEvents}
+          onLoadIPBlacklist={loadRiskIPBlacklist}
+          onUnblockIP={unblockRiskIP}
         />
       ) : null}
 

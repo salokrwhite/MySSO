@@ -36,9 +36,6 @@ func (s *MemoryStore) ListRiskEvents(page, pageSize int, userID, eventType, leve
 	filtered := make([]domain.RiskEvent, 0, len(s.riskEvents))
 	for _, event := range s.riskEvents {
 		if user, ok := s.users[event.UserID]; ok {
-			if user.Role == domain.RoleAdmin {
-				continue
-			}
 			event.Email = user.Email
 			event.DisplayName = user.DisplayName
 		}
@@ -97,10 +94,8 @@ func (s *MemoryStore) ListRiskAccountSummaries(page, pageSize int, userID, level
 	summaries := make(map[string]*domain.RiskAccountSummary, len(s.users))
 	devices := make(map[string]map[string]struct{})
 	failureCounts := make(map[string]int)
+	resetAtByUser := make(map[string]time.Time)
 	for _, user := range s.users {
-		if user.Role == domain.RoleAdmin {
-			continue
-		}
 		if userID != "" && user.ID != userID {
 			continue
 		}
@@ -129,6 +124,9 @@ func (s *MemoryStore) ListRiskAccountSummaries(page, pageSize int, userID, level
 		if profile.DeviceFingerprint == "__account__" {
 			summary.FalsePositiveUntil = profile.MitigatedUntil
 			summary.FalsePositiveNote = profile.TrustReason
+			if profile.ProfileResetAt != nil {
+				resetAtByUser[profile.UserID] = *profile.ProfileResetAt
+			}
 			continue
 		}
 		if profile.TrustedUntil != nil && (summary.TrustedUntil == nil || profile.TrustedUntil.After(*summary.TrustedUntil)) {
@@ -145,6 +143,9 @@ func (s *MemoryStore) ListRiskAccountSummaries(page, pageSize int, userID, level
 			continue
 		}
 		if event.CreatedAt.Before(windowStart) {
+			continue
+		}
+		if resetAt, ok := resetAtByUser[event.UserID]; ok && event.CreatedAt.Before(resetAt) {
 			continue
 		}
 		summary.EventCount++
@@ -357,13 +358,19 @@ func (s *MemoryStore) TrustDevice(userID, fingerprint, reason, updatedBy string,
 func (s *MemoryStore) ClearUserRiskProfile(userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	filtered := s.riskEvents[:0]
-	for _, event := range s.riskEvents {
-		if event.UserID != strings.TrimSpace(userID) {
-			filtered = append(filtered, event)
-		}
+	now := time.Now().UTC()
+	uid := strings.TrimSpace(userID)
+	key := uid + "\x00__account__"
+	profile := s.deviceProfiles[key]
+	if profile.ID == "" {
+		profile.ID = uuid.NewString()
+		profile.UserID = uid
+		profile.DeviceFingerprint = "__account__"
+		profile.FirstSeenAt = now
 	}
-	s.riskEvents = filtered
+	profile.LastSeenAt = now
+	profile.ProfileResetAt = &now
+	s.deviceProfiles[key] = profile
 	return nil
 }
 
@@ -409,6 +416,25 @@ func (s *MemoryStore) GetLastLoginHistory(userID string) (domain.LoginHistory, e
 		return domain.LoginHistory{}, store.ErrNotFound
 	}
 	return found, nil
+}
+
+func (s *MemoryStore) ListRecentSuccessfulLogins(userID string, since time.Time, limit int) ([]domain.LoginHistory, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if limit <= 0 {
+		limit = 50
+	}
+	items := make([]domain.LoginHistory, 0)
+	for _, history := range s.loginHistory {
+		if history.UserID == strings.TrimSpace(userID) && history.Success && !history.CreatedAt.Before(since) {
+			items = append(items, history)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items, nil
 }
 
 func (s *MemoryStore) CountFailedLogins(identifierHash, ip string, since time.Time) (int, error) {

@@ -8,6 +8,7 @@ import type {
   PhoneSendLog,
   RiskAccountSummaryListResponse,
   RiskEventListResponse,
+  RiskIPBlacklistEntry,
 } from "../types";
 import {
   emailSendLogsCache,
@@ -177,6 +178,42 @@ export async function markAdminUserRiskFalsePositive(
     {
       method: "POST",
       body: JSON.stringify(input),
+    },
+    sessionToken,
+  );
+}
+
+export async function fetchAdminRiskIPBlacklist(sessionToken: string) {
+  const result = await api<{ items: RiskIPBlacklistEntry[] }>(
+    "/admin/risk/ip-blacklist",
+    undefined,
+    sessionToken,
+  );
+  return result.items || [];
+}
+
+export async function addAdminRiskIPBlacklist(
+  sessionToken: string,
+  input: { ip_address: string; reason: string; expires_at?: string },
+) {
+  return api<{ updated: boolean }>(
+    "/admin/risk/ip-blacklist",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+    sessionToken,
+  );
+}
+
+export async function removeAdminRiskIPBlacklist(
+  sessionToken: string,
+  ipAddress: string,
+) {
+  return api<{ updated: boolean }>(
+    `/admin/risk/ip-blacklist?ip=${encodeURIComponent(ipAddress)}`,
+    {
+      method: "DELETE",
     },
     sessionToken,
   );

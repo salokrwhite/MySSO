@@ -57,6 +57,20 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 	s.phoneSendLogs = filterPhoneSendLogsByCreatedAt(s.phoneSendLogs, plan.PhoneSendLogBefore)
 	s.auditLogs = filterAuditLogsByCreatedAt(s.auditLogs, plan.AuditLogBefore)
 	s.userOperationLogs = filterUserOperationLogsByCreatedAt(s.userOperationLogs, plan.UserOperationLogBefore)
+	if !plan.RiskEventBefore.IsZero() {
+		filtered := s.riskEvents[:0]
+		for _, event := range s.riskEvents {
+			if !event.CreatedAt.Before(plan.RiskEventBefore) {
+				filtered = append(filtered, event)
+			}
+		}
+		s.riskEvents = filtered
+	}
+	for ip, entry := range s.ipBlacklist {
+		if entry.ExpiresAt != nil && entry.ExpiresAt.Before(plan.ExpiredBefore) {
+			delete(s.ipBlacklist, ip)
+		}
+	}
 
 	return nil
 }

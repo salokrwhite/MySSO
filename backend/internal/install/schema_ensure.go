@@ -892,6 +892,7 @@ func ensureRiskControlTables(db *sql.DB) error {
 			blocked_at DATETIME DEFAULT NULL,
 			trusted_until DATETIME DEFAULT NULL,
 			mitigated_until DATETIME DEFAULT NULL,
+			profile_reset_at DATETIME DEFAULT NULL,
 			trust_reason VARCHAR(500) NOT NULL DEFAULT '',
 			trust_updated_by VARCHAR(64) NOT NULL DEFAULT '',
 			PRIMARY KEY (id),
@@ -962,6 +963,7 @@ func ensureRiskControlTables(db *sql.DB) error {
 	}{
 		{name: "trusted_until", query: `ALTER TABLE device_profiles ADD COLUMN trusted_until DATETIME DEFAULT NULL AFTER blocked_at`},
 		{name: "mitigated_until", query: `ALTER TABLE device_profiles ADD COLUMN mitigated_until DATETIME DEFAULT NULL AFTER trusted_until`},
+		{name: "profile_reset_at", query: `ALTER TABLE device_profiles ADD COLUMN profile_reset_at DATETIME DEFAULT NULL AFTER mitigated_until`},
 		{name: "trust_reason", query: `ALTER TABLE device_profiles ADD COLUMN trust_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER mitigated_until`},
 		{name: "trust_updated_by", query: `ALTER TABLE device_profiles ADD COLUMN trust_updated_by VARCHAR(64) NOT NULL DEFAULT '' AFTER trust_reason`},
 	}

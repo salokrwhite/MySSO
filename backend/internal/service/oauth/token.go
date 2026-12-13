@@ -26,14 +26,20 @@ func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectUR
 }
 
 func (s *OAuthService) ExchangeFirstPartyRefreshToken(refreshToken string) (map[string]any, error) {
+	return s.ExchangeFirstPartyRefreshTokenWithContext(refreshToken, "", "")
+}
+
+func (s *OAuthService) ExchangeFirstPartyRefreshTokenWithContext(refreshToken, ip, userAgent string) (map[string]any, error) {
 	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
 	if err != nil {
 		return nil, err
 	}
-	return s.ExchangeRefreshToken(
+	return s.ExchangeRefreshTokenWithContext(
 		clientID,
 		clientSecret,
 		refreshToken,
+		ip,
+		userAgent,
 	)
 }
 
@@ -144,6 +150,10 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 }
 
 func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshTokenValue string) (map[string]any, error) {
+	return s.ExchangeRefreshTokenWithContext(clientID, clientSecret, refreshTokenValue, "", "")
+}
+
+func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, refreshTokenValue, ip, userAgent string) (map[string]any, error) {
 	app, err := s.deps.Store.FindAppByClientID(clientID)
 	if err != nil {
 		return nil, fmt.Errorf("application not found")
@@ -172,7 +182,11 @@ func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshToken
 			_ = s.deps.Store.RevokeRefreshTokensByUserClient(token.UserID, token.ClientID)
 			s.audit.Record(token.UserID, domain.RoleUser, "oauth.refresh_token.reuse_detected", clientID, map[string]any{
 				"refresh_token": token.Token,
+				"ip":            strings.TrimSpace(ip),
 			})
+			if s.risk != nil {
+				s.risk.RecordRefreshTokenReuse(token.UserID, clientID, ip, userAgent)
+			}
 			return nil, fmt.Errorf("refresh token reuse detected")
 		}
 		if err == store.ErrRefreshTokenRevoked {

@@ -423,6 +423,7 @@ type DeviceProfile struct {
 	BlockedAt         *time.Time `json:"blocked_at,omitempty"`
 	TrustedUntil      *time.Time `json:"trusted_until,omitempty"`
 	MitigatedUntil    *time.Time `json:"mitigated_until,omitempty"`
+	ProfileResetAt    *time.Time `json:"profile_reset_at,omitempty"`
 	TrustReason       string     `json:"trust_reason,omitempty"`
 	TrustUpdatedBy    string     `json:"trust_updated_by,omitempty"`
 }

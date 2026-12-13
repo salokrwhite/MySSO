@@ -76,12 +76,6 @@ func writeLoginFlowPayload(c *gin.Context, s *Server, result service.PasswordLog
 }
 
 func addRiskPayload(payload gin.H, result service.PasswordLoginResult) {
-	if result.RiskAction == "" && result.RiskLevel == "" && result.RiskScore == 0 {
-		return
-	}
-	payload["risk_action"] = result.RiskAction
-	payload["risk_level"] = result.RiskLevel
-	payload["risk_score"] = result.RiskScore
 	if result.RiskMessage != "" {
 		payload["risk_message"] = result.RiskMessage
 	}
@@ -155,7 +149,7 @@ func (s *Server) handleLogin(c *gin.Context) {
 			return
 		}
 		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied", "risk_action": "block"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})

@@ -365,6 +365,7 @@ CREATE TABLE `device_profiles` (
   `blocked_at` datetime DEFAULT NULL,
   `trusted_until` datetime DEFAULT NULL,
   `mitigated_until` datetime DEFAULT NULL,
+  `profile_reset_at` datetime DEFAULT NULL,
   `trust_reason` varchar(500) NOT NULL DEFAULT '',
   `trust_updated_by` varchar(64) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`),

@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"time"
+
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/common/authutil"
 )
@@ -27,12 +29,15 @@ func (s *AuthService) resetAuthAttempt(ctx authAttemptAuditContext) {
 }
 
 func (s *AuthService) failAuthAttempt(ctx authAttemptAuditContext, reason string) error {
-	if s.risk != nil && (ctx.User == nil || ctx.User.Role != domain.RoleAdmin) {
+	if s.risk != nil {
 		userID := ""
 		if ctx.User != nil {
 			userID = ctx.User.ID
 		}
 		s.risk.RecordFailedAttemptForUser(userID, ctx.Identifier, ctx.IP, ctx.DeviceID, ctx.Kind, reason)
+		if delay := s.risk.FailureBackoffDelay(ctx.Identifier, ctx.IP); delay > 0 {
+			time.Sleep(delay)
+		}
 	}
 	s.auditAuthAttempt(ctx, "failed", reason)
 	return nil

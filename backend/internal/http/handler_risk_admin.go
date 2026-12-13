@@ -47,8 +47,8 @@ func (s *Server) handleAdminDeleteRiskEvents(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.DeleteAll && (strings.TrimSpace(req.StartAt) != "" || strings.TrimSpace(req.EndAt) != "") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "start_at and end_at must be empty when delete_all is true"})
+	if req.DeleteAll {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "deleting all risk events is disabled; only logs older than 7 days can be cleaned"})
 		return
 	}
 	var startAt *time.Time
@@ -211,6 +211,13 @@ func (s *Server) handleAdminAddIPBlacklist(c *gin.Context) {
 func (s *Server) handleAdminRemoveIPBlacklist(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
 	ip := strings.TrimSpace(c.Param("ip"))
+	if ip == "" {
+		ip = strings.TrimSpace(c.Query("ip"))
+	}
+	if ip == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ip address is required"})
+		return
+	}
 	if err := s.services.Risk.RemoveIPBlacklist(ip); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
