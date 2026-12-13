@@ -26,6 +26,7 @@ type CleanupPlan struct {
 	PhoneSendLogBefore     time.Time
 	AuditLogBefore         time.Time
 	UserOperationLogBefore time.Time
+	LoginHistoryBefore     time.Time
 }
 
 type UserStore interface {

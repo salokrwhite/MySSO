@@ -1899,6 +1899,12 @@ func ensureRiskControlTables(db *sql.DB) error {
 	if err := ensureIndex(db, "risk_events", "idx_risk_events_identifier_created_at", `ALTER TABLE risk_events ADD INDEX idx_risk_events_identifier_created_at (identifier_hash, created_at)`); err != nil {
 		return err
 	}
+	if err := ensureIndex(db, "risk_events", "idx_risk_events_user_created_id", `ALTER TABLE risk_events ADD INDEX idx_risk_events_user_created_id (user_id, created_at, id)`); err != nil {
+		return err
+	}
+	if err := ensureIndex(db, "login_history", "idx_login_history_created_at", `ALTER TABLE login_history ADD INDEX idx_login_history_created_at (created_at)`); err != nil {
+		return err
+	}
 	deviceColumns := []struct {
 		name  string
 		query string

@@ -50,8 +50,9 @@ type SystemSettings struct {
 	OIDCFirstPartyClientSecret           string `json:"oidc_first_party_client_secret"`
 	OIDCFirstPartyClientSecretConfigured bool   `json:"oidc_first_party_client_secret_configured"`
 	OIDCFirstPartyScope                  string `json:"oidc_first_party_scope"`
-	OIDCAutoApproveClientIDs             string `json:"oidc_auto_approve_client_ids"`
-	OIDCAutoApproveRedirectHosts         string `json:"oidc_auto_approve_redirect_hosts"`
+	OIDCAutoApproveClientIDs             string   `json:"oidc_auto_approve_client_ids"`
+	OIDCAutoApproveRedirectHosts         string   `json:"oidc_auto_approve_redirect_hosts"`
+	AllowedCountries                     []string `json:"allowed_countries"`
 	SMTPHost                             string `json:"smtp_host"`
 	SMTPPort                             string `json:"smtp_port"`
 	SMTPUsername                         string `json:"smtp_username"`
@@ -249,6 +250,7 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"oidc_first_party_scope",
 		"oidc_auto_approve_client_ids",
 		"oidc_auto_approve_redirect_hosts",
+		"allowed_countries",
 		"smtp_host",
 		"smtp_port",
 		"smtp_username",
@@ -457,6 +459,7 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		OIDCFirstPartyScope:                  authutil.FallbackSetting(values["oidc_first_party_scope"], s.deps.Cfg.OIDC.FirstPartyScope),
 		OIDCAutoApproveClientIDs:             strings.TrimSpace(values["oidc_auto_approve_client_ids"]),
 		OIDCAutoApproveRedirectHosts:         strings.TrimSpace(values["oidc_auto_approve_redirect_hosts"]),
+		AllowedCountries:                     parseAllowedCountriesSetting(values["allowed_countries"]),
 		SMTPHost:                             authutil.FallbackSetting(values["smtp_host"], s.deps.Cfg.SMTP.Host),
 		SMTPPort:                             authutil.FallbackSetting(values["smtp_port"], s.deps.Cfg.SMTP.Port),
 		SMTPUsername:                         authutil.FallbackSetting(values["smtp_username"], s.deps.Cfg.SMTP.Username),
@@ -823,6 +826,7 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"oidc_first_party_scope":                        strings.TrimSpace(input.OIDCFirstPartyScope),
 		"oidc_auto_approve_client_ids":                  templateutil.NormalizeListSetting(input.OIDCAutoApproveClientIDs),
 		"oidc_auto_approve_redirect_hosts":              templateutil.NormalizeListSetting(input.OIDCAutoApproveRedirectHosts),
+		"allowed_countries":                             strings.Join(normalizeAllowedCountries(input.AllowedCountries), ","),
 		"smtp_host":                                     strings.TrimSpace(input.SMTPHost),
 		"smtp_port":                                     strings.TrimSpace(input.SMTPPort),
 		"smtp_username":                                 strings.TrimSpace(input.SMTPUsername),
@@ -1532,4 +1536,29 @@ func parseRiskListSetting(raw string) []string {
 		}
 	}
 	return out
+}
+
+func parseAllowedCountriesSetting(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}
+	}
+	return normalizeAllowedCountries(parseRiskListSetting(raw))
+}
+
+func normalizeAllowedCountries(items []string) []string {
+	seen := make(map[string]struct{}, len(items))
+	result := make([]string, 0, len(items))
+	for _, item := range items {
+		code := strings.ToUpper(strings.TrimSpace(item))
+		if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+			continue
+		}
+		if _, exists := seen[code]; exists {
+			continue
+		}
+		seen[code] = struct{}{}
+		result = append(result, code)
+	}
+	return result
 }

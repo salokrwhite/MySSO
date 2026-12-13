@@ -21,6 +21,7 @@ export type PublicSettings = {
   app_force_update?: boolean;
   captcha_enabled?: boolean;
   oidc_first_party_client_id?: string;
+  allowed_countries?: string[];
 };
 
 let cachedPublicSettings: PublicSettings | null = null;

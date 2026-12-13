@@ -12,7 +12,7 @@ import {
 } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
 import { buildFirstPartyRegisterPath } from "./oidc";
-import { getCountries } from "../../utils/countries";
+import { getAllowedCountries } from "../../utils/countries";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
@@ -29,13 +29,14 @@ export function RegisterPage() {
   const [registrationAllowed, setRegistrationAllowed] = useState(true);
   const [checkingSettings, setCheckingSettings] = useState(true);
   const [siteFooterText, setSiteFooterText] = useState(localStorage.getItem("site_footer_text") || "");
+  const [allowedCountries, setAllowedCountries] = useState<string[] | undefined>(undefined);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [form] = Form.useForm();
   const email = Form.useWatch("email", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(email, "register");
   const accountLocale = normalizeAccountLocale(i18n.language);
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
-  const countryOptions = getCountries(i18n.language);
+  const countryOptions = getAllowedCountries(i18n.language, allowedCountries);
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function translateSecurityError(rawMessage: string) {
@@ -92,7 +93,7 @@ export function RegisterPage() {
 
   useEffect(() => {
     let active = true;
-    void api<{ data?: { allow_user_registration?: boolean; site_footer_text?: string } }>("/public/settings")
+    void api<{ data?: { allow_user_registration?: boolean; site_footer_text?: string; allowed_countries?: string[] } }>("/public/settings")
       .then((result) => {
         if (!active) {
           return;
@@ -101,6 +102,9 @@ export function RegisterPage() {
         const nextSiteFooterText = result.data?.site_footer_text || "";
         setSiteFooterText(nextSiteFooterText);
         localStorage.setItem("site_footer_text", nextSiteFooterText);
+        if (Array.isArray(result.data?.allowed_countries) && result.data.allowed_countries.length > 0) {
+          setAllowedCountries(result.data.allowed_countries);
+        }
       })
       .catch(() => undefined)
       .finally(() => {

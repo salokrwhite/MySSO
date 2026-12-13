@@ -744,6 +744,15 @@ const enUS: Record<string, string> = {
   "限流按开发者账号分别计算。触发限制时接口返回 429，并带有 Retry-After。": "Rate limits are counted separately per developer account. When triggered, the API returns 429 with Retry-After.",
   "保存限流管理": "Save Rate Limiting",
   "限流管理已保存": "Rate limiting settings saved",
+  "国际化与可选国家/地区": "Internationalization & Allowed Countries/Regions",
+  "可选国家/地区": "Allowed Countries/Regions",
+  "全部选中": "Select All",
+  "注册与资料可选国家/地区列表": "Selectable Countries/Regions for Registration & Profile",
+  "请至少选择一个国家/地区": "Please select at least one country/region",
+  "前端下拉框将仅展示此处勾选的国家/地区，并自动按用户当前界面语言（15 种语言）本地化显示名称。": "Frontend dropdowns will only display the selected countries/regions here and automatically localize names according to the user's interface language (15 languages).",
+  "搜索国家/地区名称或两位代码": "Search country/region name or 2-letter code",
+  "保存国际化设置": "Save Internationalization Settings",
+  "国际化设置已保存": "Internationalization settings saved",
 };
 
 export default enUS;

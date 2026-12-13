@@ -171,6 +171,9 @@ func (s *Server) handleBatchDeleteDeveloperAuditLogs(c *gin.Context) {
 }
 
 func (s *Server) handlePublicAppByClientID(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
 	clientID := strings.TrimSpace(c.Param("client_id"))
 	if clientID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing client_id"})

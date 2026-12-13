@@ -1,6 +1,28 @@
 import { buildRiskHeaders } from "../utils/riskHeaders";
 
 const REQUEST_TIMEOUT_MS = 5000;
+const NOTIFICATION_REQUEST_TIMEOUT_MS = 15000;
+const NOTIFICATION_API_PATHS = [
+  "/auth/email-code",
+  "/auth/sms-code",
+  "/auth/mfa-code",
+  "/auth/login-mfa/resend",
+  "/auth/login-step-up/code",
+  "/auth/login-mfa-enrollment/code",
+  "/auth/phone-binding/code",
+  "/me/phone-code",
+  "/me/mfa/code",
+  "/admin/settings/test-email",
+  "/admin/settings/test-sms"
+];
+
+function resolveDefaultTimeoutMs(path: string): number {
+  const normalizedPath = path.split("?")[0];
+  if (NOTIFICATION_API_PATHS.includes(normalizedPath)) {
+    return NOTIFICATION_REQUEST_TIMEOUT_MS;
+  }
+  return REQUEST_TIMEOUT_MS;
+}
 const LAST_SUCCESSFUL_API_BASE_STORAGE_KEY = "last_successful_api_base";
 const viteEnv = ((import.meta as ImportMeta & { env?: Record<string, string | boolean | undefined> }).env || {});
 const isDevMode = viteEnv.DEV === true || viteEnv.MODE === "development";
@@ -136,6 +158,7 @@ export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?
     try {
       const candidateResponse = await fetchWithTimeout(`${base}${path}`, {
         ...init,
+        timeout_ms: init?.timeout_ms ?? resolveDefaultTimeoutMs(path),
         headers
       });
       const contentType = (candidateResponse.headers.get("Content-Type") || "").toLowerCase();

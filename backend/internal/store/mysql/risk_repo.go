@@ -92,11 +92,16 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 	comprehensiveScoreSQL := "CAST(ROUND(GREATEST(MAX(risk_score), LEAST(SUM(CASE WHEN event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) * ?, ?))) AS SIGNED)"
 
 	where := "WHERE u.role <> ? AND (? = '' OR u.id = ?) AND (? = '' OR COALESCE(agg.risk_level, 'none') = ?)"
+	aggJoinType := "LEFT JOIN"
+	if level != "" && level != "none" {
+		aggJoinType = "INNER JOIN"
+	}
 	args := []any{string(domain.RoleAdmin), userID, userID, level, level}
 	var total int
+	// #nosec G202 -- aggJoinType, comprehensiveScoreSQL and where are fixed internal SQL fragments.
 	if err := s.db.QueryRow(`
 		SELECT COUNT(*) FROM users u
-		LEFT JOIN (
+		`+aggJoinType+` (
 			SELECT user_id, comprehensive_score,
 				CASE
 					WHEN comprehensive_score >= ? THEN 'critical'
@@ -118,23 +123,17 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 	}
 
 	queryArgs := []any{
-		windowStart,
-		windowStart,
-		windowStart,
-		windowStart,
-		windowStart,
-		windowStart,
-		windowStart,
-		windowStart,
 		criticalThreshold,
 		highThreshold,
 		mediumThreshold,
 		failedLoginScoreWeight,
 		failedLoginScoreCap,
 		windowStart,
+		windowStart,
 	}
 	queryArgs = append(queryArgs, args...)
 	queryArgs = append(queryArgs, pageSize, (page-1)*pageSize)
+	// #nosec G202 -- aggJoinType, comprehensiveScoreSQL and where are fixed internal SQL fragments.
 	rows, err := s.db.Query(`
 		SELECT
 			u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at,
@@ -147,46 +146,14 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 			COALESCE(agg.step_up_count, 0),
 			COALESCE(agg.captcha_count, 0),
 			COALESCE(agg.device_count, 0),
-			COALESCE((
-				SELECT event_type FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT action_taken FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT ip_address FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT ip_country FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT ip_region FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT ip_city FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			COALESCE((
-				SELECT client_type FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			), ''),
-			(
-				SELECT created_at FROM risk_events e
-				WHERE e.user_id = u.id AND e.created_at >= ?
-				ORDER BY e.created_at DESC, e.id DESC LIMIT 1
-			),
+			COALESCE(latest_event.event_type, ''),
+			COALESCE(latest_event.action_taken, ''),
+			COALESCE(latest_event.ip_address, ''),
+			COALESCE(latest_event.ip_country, ''),
+			COALESCE(latest_event.ip_region, ''),
+			COALESCE(latest_event.ip_city, ''),
+			COALESCE(latest_event.client_type, ''),
+			latest_event.created_at,
 			device_trust.trusted_until,
 			device_trust.mitigated_until,
 			account_trust.mitigated_until,
@@ -200,7 +167,7 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 		) device_trust ON device_trust.user_id = u.id
 		LEFT JOIN device_profiles account_trust
 			ON account_trust.user_id = u.id AND account_trust.device_fingerprint = '__account__'
-		LEFT JOIN (
+		`+aggJoinType+` (
 			SELECT
 				user_id,
 				comprehensive_score,
@@ -236,6 +203,17 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 				GROUP BY user_id
 			) scored
 		) agg ON agg.user_id = u.id
+		LEFT JOIN (
+			SELECT user_id, event_type, action_taken, ip_address, ip_country, ip_region, ip_city, client_type, created_at
+			FROM (
+				SELECT
+					user_id, event_type, action_taken, ip_address, ip_country, ip_region, ip_city, client_type, created_at,
+					ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC, id DESC) AS rn
+				FROM risk_events
+				WHERE user_id <> '' AND created_at >= ?
+			) ranked
+			WHERE rn = 1
+		) latest_event ON latest_event.user_id = u.id
 		`+where+`
 		ORDER BY COALESCE(agg.comprehensive_score, 0) DESC, COALESCE(agg.last_event_at, u.created_at) DESC
 		LIMIT ? OFFSET ?`, queryArgs...)

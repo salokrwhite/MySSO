@@ -1,8 +1,9 @@
-import { Button, Card, Form, Input, Space, Typography } from "antd";
+import { Button, Card, Form, Input, Select, Space, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
 import { SettingsCard } from "../../common/SettingsCard";
+import { ALL_COUNTRY_CODES, getCountries } from "../../../../../utils/countries";
 
 type InternationalizationSettingsProps = {
   form: FormInstance<SystemSettings>;
@@ -67,7 +68,11 @@ export function InternationalizationSettings({
   saving,
   onSave
 }: InternationalizationSettingsProps) {
-  const { t } = useAdminI18n();
+  const { t, locale } = useAdminI18n();
+  const allCountryOptions = getCountries(locale).map((item) => ({
+    label: `${item.label} (${item.value})`,
+    value: item.value
+  }));
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -83,9 +88,38 @@ export function InternationalizationSettings({
         </Typography.Text>
       </Card>
 
-      <SettingsCard title={t("邮箱验证码国际化模板")}>
+      <SettingsCard title={t("国际化与可选国家/地区")}>
         <Form form={form} layout="vertical" initialValues={initialValues}>
           <Space direction="vertical" size={20} style={{ width: "100%" }}>
+            <Card
+              size="small"
+              title={t("可选国家/地区")}
+              extra={
+                <Button
+                  size="small"
+                  onClick={() => form.setFieldValue("allowed_countries", [...ALL_COUNTRY_CODES])}
+                >
+                  {t("全部选中")}
+                </Button>
+              }
+            >
+              <Form.Item
+                label={t("注册与资料可选国家/地区列表")}
+                name="allowed_countries"
+                rules={[{ required: true, type: "array", min: 1, message: t("请至少选择一个国家/地区") }]}
+                extra={t("前端下拉框将仅展示此处勾选的国家/地区，并自动按用户当前界面语言（15 种语言）本地化显示名称。")}
+              >
+                <Select
+                  mode="multiple"
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder={t("搜索国家/地区名称或两位代码")}
+                  options={allCountryOptions}
+                  maxTagCount="responsive"
+                />
+              </Form.Item>
+            </Card>
+
             {templateSections.map((section) => (
               <Card key={section.key} size="small" title={t(section.title)}>
                 <Form.Item
@@ -121,7 +155,7 @@ export function InternationalizationSettings({
 
             <Space>
               <Button type="primary" onClick={onSave} loading={saving}>
-                {t("保存国际化模板")}
+                {t("保存国际化设置")}
               </Button>
             </Space>
           </Space>

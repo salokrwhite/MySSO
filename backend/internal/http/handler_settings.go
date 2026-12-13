@@ -41,6 +41,7 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	appCurrentVersionName := ""
 	appDownloadURL := ""
 	appForceUpdate := false
+	allowedCountries := []string{}
 	if s.services != nil {
 		settings, err := s.services.Settings.GetSystemSettings()
 		if err == nil && strings.TrimSpace(settings.SiteName) != "" {
@@ -70,6 +71,9 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			appCurrentVersionName = strings.TrimSpace(settings.APPCurrentVersionName)
 			appDownloadURL = service.NormalizePublicHTTPURL(settings.APPDownloadURL)
 			appForceUpdate = settings.APPForceUpdate
+			if len(settings.AllowedCountries) > 0 {
+				allowedCountries = append([]string{}, settings.AllowedCountries...)
+			}
 			for _, clientID := range service.SplitListSetting(settings.OIDCAutoApproveClientIDs) {
 				if !containsString(autoApproveClientIDs, clientID) {
 					autoApproveClientIDs = append(autoApproveClientIDs, clientID)
@@ -115,6 +119,7 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			"user_center_announcement_content":        userCenterAnnouncementContent,
 			"developer_announcement_enabled":          developerAnnouncementEnabled,
 			"developer_announcement_content":          developerAnnouncementContent,
+			"allowed_countries":                       allowedCountries,
 		},
 	})
 }

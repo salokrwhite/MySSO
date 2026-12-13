@@ -12,11 +12,12 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		{query: `DELETE FROM verification_codes WHERE expires_at < ?`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE expires_at < ?`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE consumed_at IS NOT NULL`, args: nil},
-		{query: `DELETE FROM passkey_usage_logs WHERE created_at < ?`, args: []any{plan.PasskeyUsageLogBefore}},
-		{query: `DELETE FROM send_logs WHERE channel = 'email' AND created_at < ?`, args: []any{plan.EmailSendLogBefore}},
-		{query: `DELETE FROM send_logs WHERE channel = 'sms' AND created_at < ?`, args: []any{plan.PhoneSendLogBefore}},
-		{query: `DELETE FROM audit_logs WHERE created_at < ?`, args: []any{plan.AuditLogBefore}},
-		{query: `DELETE FROM user_operation_logs WHERE created_at < ?`, args: []any{plan.UserOperationLogBefore}},
+		{query: `DELETE FROM passkey_usage_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.PasskeyUsageLogBefore}},
+		{query: `DELETE FROM send_logs WHERE channel = 'email' AND created_at < ? LIMIT 1000`, args: []any{plan.EmailSendLogBefore}},
+		{query: `DELETE FROM send_logs WHERE channel = 'sms' AND created_at < ? LIMIT 1000`, args: []any{plan.PhoneSendLogBefore}},
+		{query: `DELETE FROM audit_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.AuditLogBefore}},
+		{query: `DELETE FROM user_operation_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.UserOperationLogBefore}},
+		{query: `DELETE FROM login_history WHERE created_at < ? LIMIT 1000`, args: []any{plan.LoginHistoryBefore}},
 	}
 
 	for _, stmt := range statements {

@@ -2,6 +2,8 @@ import { Form, message } from "antd";
 import type { FormInstance } from "antd";
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { API_BASE } from "../../../api/client";
+import { mergePublicSettingsCache } from "../../../publicSettings";
+import { ALL_COUNTRY_CODES } from "../../../utils/countries";
 import { useAdminI18n } from "../i18n";
 import { sendTestEmail as sendTestEmailRequest, sendTestSMS as sendTestSMSRequest, updateSystemSettings } from "../services/adminApi";
 import { convertImageToWebp, uploadSiteLogo } from "../utils/imageConverter";
@@ -101,7 +103,13 @@ export function useSystemSettings(
       return;
     }
     if (activeSettingsTab === "intl") {
-      intlForm.setFieldsValue(settings);
+      intlForm.setFieldsValue({
+        ...settings,
+        allowed_countries:
+          Array.isArray(settings.allowed_countries) && settings.allowed_countries.length > 0
+            ? settings.allowed_countries
+            : [...ALL_COUNTRY_CODES],
+      });
       return;
     }
   }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
@@ -220,6 +228,7 @@ export function useSystemSettings(
 
   const saveIntlSettings = useCallback(async () => {
     const values = await intlForm.validateFields([
+      "allowed_countries",
       "login_code_subject_template",
       "login_code_body_template",
       "login_code_subject_template_en",
@@ -241,7 +250,10 @@ export function useSystemSettings(
       "change_email_code_subject_template_en",
       "change_email_code_body_template_en"
     ]);
-    await saveSystemSettings(values, "国际化模板已保存");
+    await saveSystemSettings(values, "国际化设置已保存");
+    if (Array.isArray(values.allowed_countries)) {
+      mergePublicSettingsCache({ allowed_countries: values.allowed_countries });
+    }
   }, [intlForm, saveSystemSettings]);
 
   const saveSMSSettings = useCallback(async () => {

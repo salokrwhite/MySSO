@@ -113,6 +113,30 @@ func preferredLocaleForRegistrationCountry(country string) string {
 		return "zh-CN"
 	case "HK", "MO", "TW":
 		return "zh-TW"
+	case "JP":
+		return "ja-JP"
+	case "KR":
+		return "ko-KR"
+	case "DE", "AT":
+		return "de-DE"
+	case "FR":
+		return "fr-FR"
+	case "ID":
+		return "id-ID"
+	case "TH":
+		return "th-TH"
+	case "MX", "AR", "CO", "CL", "PE", "ES":
+		return "es-MX"
+	case "VN":
+		return "vi-VN"
+	case "TR":
+		return "tr-TR"
+	case "BR", "PT":
+		return "pt-BR"
+	case "SA", "AE", "EG", "QA", "KW", "BH", "OM":
+		return "ar-SA"
+	case "RU":
+		return "ru-RU"
 	default:
 		return "en-US"
 	}

@@ -11,8 +11,9 @@ const (
 	passkeyUsageLogRetention = 180 * 24 * time.Hour
 	emailSendLogRetention    = 90 * 24 * time.Hour
 	phoneSendLogRetention    = 90 * 24 * time.Hour
-	auditLogRetention        = 365 * 24 * time.Hour
-	userOperationRetention   = 365 * 24 * time.Hour
+	auditLogRetention        = 180 * 24 * time.Hour
+	userOperationRetention   = 180 * 24 * time.Hour
+	loginHistoryRetention    = 180 * 24 * time.Hour
 )
 
 func (s *UserService) CleanupRuntimeData() error {
@@ -25,5 +26,6 @@ func (s *UserService) CleanupRuntimeData() error {
 		PhoneSendLogBefore:     now.Add(-phoneSendLogRetention),
 		AuditLogBefore:         now.Add(-auditLogRetention),
 		UserOperationLogBefore: now.Add(-userOperationRetention),
+		LoginHistoryBefore:     now.Add(-loginHistoryRetention),
 	})
 }

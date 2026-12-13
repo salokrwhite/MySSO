@@ -370,6 +370,7 @@ export type SystemSettings = {
   oidc_first_party_scope: string;
   oidc_auto_approve_client_ids: string;
   oidc_auto_approve_redirect_hosts: string;
+  allowed_countries?: string[];
   smtp_host: string;
   smtp_port: string;
   smtp_username: string;

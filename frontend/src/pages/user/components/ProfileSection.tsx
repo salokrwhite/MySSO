@@ -1,6 +1,7 @@
 import { CalendarOutlined, CameraOutlined, EditOutlined, EnvironmentOutlined, GlobalOutlined, IdcardOutlined, MailOutlined, SmileOutlined } from "@ant-design/icons";
 import { Avatar, Button, Select, Space, Typography, Upload } from "antd";
 import { useTranslation } from "react-i18next";
+import { getCountryLabel } from "../../../utils/countries";
 import type { CurrentUser } from "../types";
 import { formatDateTime } from "../utils";
 import { accountLocaleOptions, normalizeAccountLocale, type AccountLocale } from "../../../i18n/accountLocale";
@@ -38,7 +39,7 @@ export function ProfileSection({
   onPreferredLocaleChange,
   onSavePreferredLocale
 }: ProfileSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   return (
     <div className="account-panel">
@@ -177,7 +178,9 @@ export function ProfileSection({
                 <Typography.Paragraph type="secondary">{t("profile.countryDesc")}</Typography.Paragraph>
               </div>
             </div>
-            <Typography.Text>{user?.country || t("common.notFilled")}</Typography.Text>
+            <Typography.Text>
+              {user?.country ? getCountryLabel(user.country, i18n.language) : t("common.notFilled")}
+            </Typography.Text>
           </div>
         </div>
       </div>

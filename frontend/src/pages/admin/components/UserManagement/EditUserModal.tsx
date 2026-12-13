@@ -1,6 +1,7 @@
 import { Button, Drawer, Form, Input, Select, Space } from "antd";
-import { useEffect } from "react";
-import { getCountries } from "../../../../utils/countries";
+import { useEffect, useState } from "react";
+import { fetchPublicSettings } from "../../../../publicSettings";
+import { getAllowedCountries } from "../../../../utils/countries";
 import { useAdminI18n } from "../../i18n";
 import type { UpdateUserInput, User } from "../../types";
 
@@ -37,12 +38,18 @@ export function EditUserModal({
 }: EditUserModalProps) {
   const [form] = Form.useForm<UpdateUserInput>();
   const { t, locale } = useAdminI18n();
-  const countryOptions = getCountries(locale);
+  const [allowedCountries, setAllowedCountries] = useState<string[] | undefined>(undefined);
+  const countryOptions = getAllowedCountries(locale, allowedCountries, user?.country ? [user.country] : undefined);
   const status = Form.useWatch("status", form);
 
   useEffect(() => {
     if (open) {
       form.setFieldsValue(toInitialValues(user));
+      void fetchPublicSettings().then((settings) => {
+        if (Array.isArray(settings.allowed_countries) && settings.allowed_countries.length > 0) {
+          setAllowedCountries(settings.allowed_countries);
+        }
+      }).catch(() => undefined);
     } else {
       form.resetFields();
     }
