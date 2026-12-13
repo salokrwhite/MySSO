@@ -1,5 +1,6 @@
 import { List, Modal, Space, Tag, Typography } from "antd";
 import type { User } from "../../types";
+import { useAdminI18n } from "../../i18n";
 
 type UserAuthorizedAppsModalProps = {
   open: boolean;
@@ -26,12 +27,13 @@ function formatDateTime(value?: string) {
 }
 
 export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorizedAppsModalProps) {
+  const { t } = useAdminI18n();
   return (
-    <Modal title="已授权应用" open={open} footer={null} onCancel={onCancel} destroyOnHidden width={720}>
+    <Modal title={t("admin.authorizedApplications")} open={open} footer={null} onCancel={onCancel} destroyOnHidden width={720}>
       {user ? (
         <>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-            查看该用户当前已授权的应用与授权范围。
+            {t("admin.viewApplicationsAndScopesCurrently")}
           </Typography.Paragraph>
           {user.authorized_apps && user.authorized_apps.length > 0 ? (
             <List
@@ -44,7 +46,9 @@ export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorized
                     <Space size={8} wrap style={{ marginBottom: 8 }}>
                       <Typography.Text strong>{app.app_name || app.client_id}</Typography.Text>
                       <Tag color="blue">{app.client_id}</Tag>
-                      <Typography.Text type="secondary">授权时间：{formatDateTime(app.created_at)}</Typography.Text>
+                      <Typography.Text type="secondary">
+                        {t("admin.authorizedAt", { time: formatDateTime(app.created_at) })}
+                      </Typography.Text>
                     </Space>
                     <div>
                       {(app.scopes || []).length > 0 ? (
@@ -54,7 +58,7 @@ export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorized
                           ))}
                         </Space>
                       ) : (
-                        <Typography.Text type="secondary">未记录授权范围</Typography.Text>
+                        <Typography.Text type="secondary">{t("admin.noScopesRecorded")}</Typography.Text>
                       )}
                     </div>
                   </div>
@@ -62,7 +66,7 @@ export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorized
               )}
             />
           ) : (
-            <Typography.Text type="secondary">暂无授权应用</Typography.Text>
+            <Typography.Text type="secondary">{t("admin.noAuthorizedApplications")}</Typography.Text>
           )}
         </>
       ) : null}

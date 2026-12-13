@@ -85,7 +85,7 @@ export function EditUserModal({
 
   return (
     <Drawer
-      title={t("编辑用户")}
+      title={t("admin.editUser")}
       open={open}
       width={isMobile ? "100vw" : 560}
       placement="right"
@@ -96,10 +96,10 @@ export function EditUserModal({
       footer={
         <Space style={{ width: "100%", justifyContent: "flex-end" }}>
           <Button disabled={loading} onClick={handleClose}>
-            {t("取消")}
+            {t("admin.cancel")}
           </Button>
           <Button type="primary" loading={loading} onClick={handleSubmit}>
-            {t("保存")}
+            {t("admin.save")}
           </Button>
         </Space>
       }
@@ -107,84 +107,84 @@ export function EditUserModal({
       <Form form={form} layout="vertical">
         <Form.Item
           name="email"
-          label={t("邮箱")}
+          label={t("admin.email2")}
           rules={[
-            { required: true, message: t("请输入邮箱") },
-            { type: "email", message: t("邮箱格式不正确") },
+            { required: true, message: t("admin.pleaseEnterAnEmailAddress") },
+            { type: "email", message: t("admin.invalidEmailFormat") },
           ]}
         >
           <Input placeholder="user@example.com" />
         </Form.Item>
-        <Form.Item name="display_name" label={t("显示名称")}>
-          <Input placeholder={t("留空则自动根据邮箱生成")} />
+        <Form.Item name="display_name" label={t("admin.displayName")}>
+          <Input placeholder={t("admin.leaveBlankToGenerateAutomatically")} />
         </Form.Item>
-        <Form.Item name="phone" label={t("手机号")}>
-          <Input placeholder={t("选填")} />
+        <Form.Item name="phone" label={t("admin.phone")}>
+          <Input placeholder={t("admin.optional")} />
         </Form.Item>
         <Form.Item
           name="password"
-          label={t("新密码")}
-          rules={[{ min: 8, message: t("密码至少 8 位") }]}
-          extra={t("留空则不修改密码")}
+          label={t("admin.newPassword")}
+          rules={[{ min: 8, message: t("admin.passwordMustBeAtLeast") }]}
+          extra={t("admin.leaveBlankToKeepThe")}
         >
-          <Input.Password placeholder={t("留空则不修改")} />
+          <Input.Password placeholder={t("admin.leaveBlankToKeepUnchanged")} />
         </Form.Item>
         <Form.Item
           name="country"
-          label={t("国家/地区")}
-          rules={[{ required: true, message: t("请选择国家/地区") }]}
+          label={t("admin.countryRegion")}
+          rules={[{ required: true, message: t("admin.pleaseSelectACountryOr") }]}
         >
           <Select
             showSearch
-            placeholder={t("请选择国家/地区")}
+            placeholder={t("admin.pleaseSelectACountryOr")}
             optionFilterProp="label"
             options={countryOptions}
           />
         </Form.Item>
-        <Form.Item name="gender" label={t("性别")}>
+        <Form.Item name="gender" label={t("admin.gender")}>
           <Select
             allowClear
-            placeholder={t("请选择")}
+            placeholder={t("admin.pleaseSelect")}
             options={[
-              { label: t("男"), value: "male" },
-              { label: t("女"), value: "female" },
-              { label: t("其他"), value: "other" },
+              { label: t("admin.male"), value: "male" },
+              { label: t("admin.female"), value: "female" },
+              { label: t("admin.other"), value: "other" },
             ]}
           />
         </Form.Item>
         <Form.Item
           name="role"
-          label={t("角色")}
-          rules={[{ required: true, message: t("请选择角色") }]}
+          label={t("admin.role")}
+          rules={[{ required: true, message: t("admin.pleaseSelectARole") }]}
         >
           <Select
             options={[
-              { label: t("普通用户"), value: "user" },
-              { label: t("开发者"), value: "developer" },
-              { label: t("管理员"), value: "admin" },
+              { label: t("admin.user2"), value: "user" },
+              { label: t("admin.developer"), value: "developer" },
+              { label: t("admin.administrator"), value: "admin" },
             ]}
           />
         </Form.Item>
         <Form.Item
           name="status"
-          label={t("状态")}
-          rules={[{ required: true, message: t("请选择状态") }]}
+          label={t("admin.status")}
+          rules={[{ required: true, message: t("admin.pleaseSelectAStatus") }]}
         >
           <Select
             options={[
-              { label: t("正常"), value: "active" },
-              { label: t("冻结"), value: "frozen" },
-              { label: t("待激活"), value: "pending" },
+              { label: t("admin.active"), value: "active" },
+              { label: t("admin.frozen"), value: "frozen" },
+              { label: t("admin.pending"), value: "pending" },
             ]}
           />
         </Form.Item>
         {status === "frozen" ? (
-          <Form.Item name="freeze_reason" label={t("冻结理由")}>
+          <Form.Item name="freeze_reason" label={t("admin.freezeReason")}>
             <Input.TextArea
               rows={4}
               maxLength={500}
               showCount
-              placeholder={t("选填，登录时会展示给用户")}
+              placeholder={t("admin.optionalItWillBeShown")}
             />
           </Form.Item>
         ) : null}

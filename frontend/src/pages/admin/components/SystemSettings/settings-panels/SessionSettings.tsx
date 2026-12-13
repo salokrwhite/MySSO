@@ -15,52 +15,52 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
   const { t } = useAdminI18n();
 
   return (
-    <SettingsCard title={t("用户会话")}>
+    <SettingsCard title={t("admin.userSessions")}>
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Form.Item
           name="allow_user_registration"
           valuePropName="checked"
-          extra={t("关闭后，注册页会提示“当前系统不允许注册”，同时服务端会拒绝发送注册验证码和创建新用户。")}
+          extra={t("admin.whenDisabledTheRegistrationPage")}
         >
-          <Checkbox>{t("允许新用户注册")}</Checkbox>
+          <Checkbox>{t("admin.allowNewUserRegistration")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_password_login"
           valuePropName="checked"
-          extra={t("关闭后，登录页不再显示密码登录入口，同时服务端会拒绝密码登录请求。")}
+          extra={t("admin.whenDisabledPasswordLoginIs")}
         >
-          <Checkbox>{t("开启密码登录")}</Checkbox>
+          <Checkbox>{t("admin.enablePasswordLogin")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_email_otp_login"
           valuePropName="checked"
-          extra={t("关闭后，登录页不再显示邮箱验证码登录入口，同时服务端会拒绝邮箱验证码登录请求。")}
+          extra={t("admin.whenDisabledEmailOtpLogin")}
         >
-          <Checkbox>{t("开启邮箱验证码登录")}</Checkbox>
+          <Checkbox>{t("admin.enableEmailOtpLogin")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_passkey_login"
           valuePropName="checked"
-          extra={t("关闭后，登录页不再显示通行密钥登录入口，同时服务端会拒绝通行密钥登录请求。")}
+          extra={t("admin.whenDisabledPasskeyLoginIs")}
         >
-          <Checkbox>{t("开启通行密钥登录")}</Checkbox>
+          <Checkbox>{t("admin.enablePasskeyLogin")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_phone_verification"
           valuePropName="checked"
-          extra={t("关闭后，登录页不再显示手机号验证码登录，用户中心不再显示绑定/换绑手机号入口，同时服务端会拒绝相关手机号绑定与短信登录请求。")}
+          extra={t("admin.whenDisabledTheLoginPage")}
         >
-          <Checkbox>{t("开启手机号验证")}</Checkbox>
+          <Checkbox>{t("admin.enablePhoneVerification")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_qr_login"
           valuePropName="checked"
-          extra={t("开启后，登录页会显示扫码登录入口，已登录的 Android App 用户可以扫码确认并为网页端建立登录会话。")}
+          extra={t("admin.whenEnabledLoginPageDisplays")}
         >
-          <Checkbox>{t("开启扫码登录")}</Checkbox>
+          <Checkbox>{t("admin.enableQrLogin")}</Checkbox>
         </Form.Item>
         <Button type="primary" onClick={onSave} loading={saving}>
-          {t("保存用户会话设置")}
+          {t("admin.saveUserSessionSettings")}
         </Button>
       </Form>
     </SettingsCard>

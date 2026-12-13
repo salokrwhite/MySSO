@@ -16,13 +16,13 @@ export function BatchActions({ selectedCount, loading, refreshing, onRefresh, on
   return (
     <Space wrap style={{ marginBottom: 16, width: "100%", justifyContent: align === "start" ? "flex-start" : "flex-end" }}>
       <Typography.Text type="secondary">
-        {t("已选择 {{count}} 条记录", { count: selectedCount })}
+        {t("admin.recordsSelected", { count: selectedCount })}
       </Typography.Text>
       <Button loading={refreshing} onClick={onRefresh}>
-        {t("刷新")}
+        {t("admin.refresh")}
       </Button>
       <Button danger disabled={selectedCount === 0} loading={loading} onClick={onDelete}>
-        {t("批量删除")}
+        {t("admin.batchDelete")}
       </Button>
     </Space>
   );

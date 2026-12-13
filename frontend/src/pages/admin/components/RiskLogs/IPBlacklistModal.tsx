@@ -38,7 +38,7 @@ export function IPBlacklistModal({ open, onClose, onLoad, onAdd, onRemove }: IPB
 
   return (
     <Modal
-      title={t("IP 黑名单管理")}
+      title={t("admin.ipBlacklistManagement")}
       open={open}
       width={820}
       footer={null}
@@ -67,19 +67,19 @@ export function IPBlacklistModal({ open, onClose, onLoad, onAdd, onRemove }: IPB
       >
         <Form.Item
           name="ip_address"
-          rules={[{ required: true, message: t("请输入 IP 或 CIDR") }]}
+          rules={[{ required: true, message: t("admin.pleaseEnterAnIpOr") }]}
         >
-          <Input placeholder={t("IP 或 CIDR，如 1.2.3.4/24")} style={{ width: 200 }} />
+          <Input placeholder={t("admin.ipOrCidrEG")} style={{ width: 200 }} />
         </Form.Item>
         <Form.Item name="reason">
-          <Input placeholder={t("封禁原因（可选）")} style={{ width: 180 }} />
+          <Input placeholder={t("admin.reasonOptional")} style={{ width: 180 }} />
         </Form.Item>
         <Form.Item name="expires_at">
-          <DatePicker showTime placeholder={t("过期时间（留空永久）")} style={{ width: 190 }} />
+          <DatePicker showTime placeholder={t("admin.expiresAtEmptyPermanent")} style={{ width: 190 }} />
         </Form.Item>
         <Form.Item>
           <Button type="primary" danger htmlType="submit" loading={submitting}>
-            {t("加入黑名单")}
+            {t("admin.addToBlacklist")}
           </Button>
         </Form.Item>
       </Form>
@@ -98,24 +98,24 @@ export function IPBlacklistModal({ open, onClose, onLoad, onAdd, onRemove }: IPB
             render: (value: string) => <Typography.Text code>{value}</Typography.Text>
           },
           {
-            title: t("封禁原因"),
+            title: t("admin.reason"),
             dataIndex: "reason",
             render: (value?: string) => value || "-"
           },
           {
-            title: t("过期时间"),
+            title: t("admin.expiresAt"),
             dataIndex: "expires_at",
             width: 170,
-            render: (value?: string) => (value ? formatAdminDateTime(value) : <Tag>{t("永久")}</Tag>)
+            render: (value?: string) => (value ? formatAdminDateTime(value) : <Tag>{t("admin.permanent")}</Tag>)
           },
           {
-            title: t("创建时间"),
+            title: t("admin.createdAt"),
             dataIndex: "created_at",
             width: 170,
             render: (value: string) => formatAdminDateTime(value)
           },
           {
-            title: t("操作"),
+            title: t("admin.actions"),
             width: 90,
             render: (_, record) => (
               <Button
@@ -123,10 +123,10 @@ export function IPBlacklistModal({ open, onClose, onLoad, onAdd, onRemove }: IPB
                 size="small"
                 onClick={() => {
                   Modal.confirm({
-                    title: t("确认解封该 IP？"),
+                    title: t("admin.removeThisIpFromThe"),
                     content: record.ip_address,
-                    okText: t("确认解封"),
-                    cancelText: t("取消"),
+                    okText: t("admin.confirmUnblock"),
+                    cancelText: t("admin.cancel"),
                     onOk: async () => {
                       await onRemove(record.ip_address);
                       await refresh();
@@ -134,7 +134,7 @@ export function IPBlacklistModal({ open, onClose, onLoad, onAdd, onRemove }: IPB
                   });
                 }}
               >
-                {t("解封")}
+                {t("admin.unblock")}
               </Button>
             )
           }

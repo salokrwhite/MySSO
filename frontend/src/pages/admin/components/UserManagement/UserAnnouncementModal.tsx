@@ -34,9 +34,9 @@ export function UserAnnouncementModal({ open, user, loading, onCancel, onSubmit 
   return (
     <Modal
       open={open}
-      title={user ? t("给 {{email}} 设置公告", { email: user.email }) : t("设置公告")}
-      okText={t("保存")}
-      cancelText={t("取消")}
+      title={user ? t("admin.setAnnouncementFor", { email: user.email }) : t("admin.setAnnouncement")}
+      okText={t("admin.save")}
+      cancelText={t("admin.cancel")}
       confirmLoading={loading}
       forceRender
       onCancel={onCancel}
@@ -46,11 +46,11 @@ export function UserAnnouncementModal({ open, user, loading, onCancel, onSubmit 
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
-        <Form.Item label={t("启用个人公告")} name="enabled" valuePropName="checked">
-          <Switch checkedChildren={t("已开启")} unCheckedChildren={t("已关闭")} />
+        <Form.Item label={t("admin.enablePersonalAnnouncement")} name="enabled" valuePropName="checked">
+          <Switch checkedChildren={t("admin.enabled")} unCheckedChildren={t("admin.disabled3")} />
         </Form.Item>
         <Form.Item
-          label={t("公告内容")}
+          label={t("admin.announcementContent")}
           name="content"
           rules={[
             {
@@ -58,13 +58,13 @@ export function UserAnnouncementModal({ open, user, loading, onCancel, onSubmit 
                 if (!enabled || String(value || "").trim()) {
                   return Promise.resolve();
                 }
-                return Promise.reject(new Error(t("开启个人公告后，请填写公告内容")));
+                return Promise.reject(new Error(t("admin.pleaseEnterAnnouncementContentAfter")));
               }
             }
           ]}
-          extra={t("用户中心中会显示在全局公告上方。关闭后可清空或保留内容。")}
+          extra={t("admin.itAppearsAboveTheGlobal")}
         >
-          <Input.TextArea rows={5} placeholder={t("请输入要发给该用户的具体公告")} />
+          <Input.TextArea rows={5} placeholder={t("admin.enterTheAnnouncementContentFor")} />
         </Form.Item>
       </Form>
     </Modal>

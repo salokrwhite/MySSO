@@ -23,32 +23,32 @@ export function StatisticGrid({
     <Row gutter={[16, 16]}>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("用户总数")} value={userCount} />
+          <Statistic title={t("admin.totalUsers")} value={userCount} />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("活跃用户")} value={activeUsers} />
+          <Statistic title={t("admin.activeUsers")} value={activeUsers} />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("待审核应用")} value={pendingApps} />
+          <Statistic title={t("admin.pendingApps")} value={pendingApps} />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("已通过应用")} value={approvedApps} />
+          <Statistic title={t("admin.approvedApps")} value={approvedApps} />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("审计日志数")} value={logCount} />
+          <Statistic title={t("admin.auditLogCount")} value={logCount} />
         </Card>
       </Col>
       <Col xs={24} md={8}>
         <Card>
-          <Statistic title={t("网关策略数")} value={policyCount} />
+          <Statistic title={t("admin.gatewayPolicyCount")} value={policyCount} />
         </Card>
       </Col>
     </Row>

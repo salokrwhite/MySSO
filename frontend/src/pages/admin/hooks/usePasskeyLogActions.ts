@@ -2,17 +2,18 @@ import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
 import { batchDeletePasskeyLogs } from "../services/adminApi";
+import { useAdminI18n, type AdminTranslationKey } from "../i18n";
 
-function tableLabel(table: string) {
+function tableLabelKey(table: string): AdminTranslationKey {
   switch (table) {
     case "passkeys":
-      return "已绑定通行密钥";
+      return "admin.boundPasskeys";
     case "passkey_registration_challenges":
-      return "注册挑战";
+      return "admin.registrationChallenges";
     case "passkey_login_challenges":
-      return "登录挑战";
+      return "admin.loginChallenges";
     default:
-      return "Passkey 数据";
+      return "admin.passkeyData";
   }
 }
 
@@ -22,6 +23,7 @@ export function usePasskeyLogActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance
 ) {
+  const { t } = useAdminI18n();
   const [deletingPasskeyTable, setDeletingPasskeyTable] = useState<string>();
 
   const performDelete = useCallback(async (table: string, recordIds: string[]) => {
@@ -29,25 +31,25 @@ export function usePasskeyLogActions(
     setError(undefined);
     try {
       await batchDeletePasskeyLogs(sessionToken, table, recordIds);
-      messageApi.success(`已删除所选${tableLabel(table)}记录`);
+      messageApi.success(t("admin.deletedSelectedRecords", { label: t(tableLabelKey(table)) }));
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除 Passkey 记录失败");
+      setError(err instanceof Error ? err.message : t("admin.failedToDeletePasskeyLogs"));
     } finally {
       setDeletingPasskeyTable(undefined);
     }
-  }, [messageApi, reload, sessionToken, setError]);
+  }, [messageApi, reload, sessionToken, setError, t]);
 
   const confirmBatchDeletePasskeyLogs = useCallback((table: string, recordIds: string[]) => {
     Modal.confirm({
-      title: `确认删除所选${tableLabel(table)}记录？`,
-      content: "删除后不可恢复，请确认这些记录已经不再需要。",
-      okText: "确认删除",
+      title: t("admin.confirmDeletingSelectedRecords", { label: t(tableLabelKey(table)) }),
+      content: t("admin.thisCannotBeUndonePlease"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => performDelete(table, recordIds)
     });
-  }, [performDelete]);
+  }, [performDelete, t]);
 
   return {
     deletingPasskeyTable,

@@ -47,10 +47,10 @@ export function CreateUserModal({
 
   return (
     <Modal
-      title={t("新增用户")}
+      title={t("admin.createUser")}
       open={open}
-      okText={t("创建用户")}
-      cancelText={t("取消")}
+      okText={t("admin.createUser2")}
+      cancelText={t("admin.cancel")}
       confirmLoading={loading}
       onCancel={() => {
         form.resetFields();
@@ -76,70 +76,70 @@ export function CreateUserModal({
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Form.Item
           name="email"
-          label={t("邮箱")}
+          label={t("admin.email2")}
           rules={[
-            { required: true, message: t("请输入邮箱") },
-            { type: "email", message: t("邮箱格式不正确") },
+            { required: true, message: t("admin.pleaseEnterAnEmailAddress") },
+            { type: "email", message: t("admin.invalidEmailFormat") },
           ]}
         >
           <Input placeholder="user@example.com" />
         </Form.Item>
-        <Form.Item name="display_name" label={t("显示名称")}>
-          <Input placeholder={t("留空则自动根据邮箱生成")} />
+        <Form.Item name="display_name" label={t("admin.displayName")}>
+          <Input placeholder={t("admin.leaveBlankToGenerateAutomatically")} />
         </Form.Item>
         <Form.Item
           name="password"
-          label={t("初始密码")}
+          label={t("admin.initialPassword")}
           rules={[
-            { required: true, message: t("请输入初始密码") },
-            { min: 8, message: t("密码至少 8 位") },
+            { required: true, message: t("admin.pleaseEnterTheInitialPassword") },
+            { min: 8, message: t("admin.passwordMustBeAtLeast") },
           ]}
         >
-          <Input.Password placeholder={t("请输入初始密码")} />
+          <Input.Password placeholder={t("admin.pleaseEnterTheInitialPassword")} />
         </Form.Item>
         <Form.Item
           name="role"
-          label={t("角色")}
-          rules={[{ required: true, message: t("请选择角色") }]}
+          label={t("admin.role")}
+          rules={[{ required: true, message: t("admin.pleaseSelectARole") }]}
         >
           <Select
             options={[
-              { label: t("普通用户"), value: "user" },
-              { label: t("开发者"), value: "developer" },
-              { label: t("管理员"), value: "admin" },
+              { label: t("admin.user2"), value: "user" },
+              { label: t("admin.developer"), value: "developer" },
+              { label: t("admin.administrator"), value: "admin" },
             ]}
           />
         </Form.Item>
         <Form.Item
           name="status"
-          label={t("状态")}
-          rules={[{ required: true, message: t("请选择状态") }]}
+          label={t("admin.status")}
+          rules={[{ required: true, message: t("admin.pleaseSelectAStatus") }]}
         >
           <Select
             options={[
-              { label: t("正常"), value: "active" },
-              { label: t("冻结"), value: "frozen" },
+              { label: t("admin.active"), value: "active" },
+              { label: t("admin.frozen"), value: "frozen" },
             ]}
           />
         </Form.Item>
         {status === "frozen" ? (
-          <Form.Item name="freeze_reason" label={t("冻结理由")}>
+          <Form.Item name="freeze_reason" label={t("admin.freezeReason")}>
             <Input.TextArea
               rows={4}
               maxLength={500}
               showCount
-              placeholder={t("选填，登录时会展示给用户")}
+              placeholder={t("admin.optionalItWillBeShown")}
             />
           </Form.Item>
         ) : null}
         <Form.Item
           name="country"
-          label={t("国家/地区")}
-          rules={[{ required: true, message: t("请选择国家/地区") }]}
+          label={t("admin.countryRegion")}
+          rules={[{ required: true, message: t("admin.pleaseSelectACountryOr") }]}
         >
           <Select
             showSearch
-            placeholder={t("请选择国家/地区")}
+            placeholder={t("admin.pleaseSelectACountryOr")}
             optionFilterProp="label"
             options={countryOptions}
           />

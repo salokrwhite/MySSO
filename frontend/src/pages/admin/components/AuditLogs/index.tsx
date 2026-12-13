@@ -32,7 +32,7 @@ export function AuditLogsPanel({
   const { t } = useAdminI18n();
 
   return (
-    <Card title={t("审计日志列表")}>
+    <Card title={t("admin.auditLogList")}>
       <BatchActions selectedCount={selectedAuditLogIds.length} loading={deletingAuditLogs} onDelete={onBatchDelete} />
       <AuditLogTable
         logs={logs}

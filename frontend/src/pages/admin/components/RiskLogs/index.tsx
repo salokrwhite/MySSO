@@ -159,7 +159,7 @@ export function RiskLogsPanel({
   onLoadIPBlacklist,
   onUnblockIP
 }: RiskLogsPanelProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   const levels24h = stats.levels_24h || {};
   const total24h = typeof stats.total_24h === "number"
     ? stats.total_24h
@@ -178,7 +178,7 @@ export function RiskLogsPanel({
   const accountColumns = useMemo<ColumnsType<RiskAccountSummary>>(
     () => [
       {
-        title: t("账号"),
+        title: t("admin.account"),
         dataIndex: "email",
         width: 260,
         render: (_: string, record) => (
@@ -191,7 +191,7 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("综合评分"),
+        title: t("admin.riskScore"),
         dataIndex: "comprehensive_score",
         width: 180,
         render: (score: number, record) => (
@@ -199,36 +199,36 @@ export function RiskLogsPanel({
             <Progress percent={score} size="small" status={scoreStatus(score)} />
             <Space size={6}>
               <Typography.Text strong>{score}</Typography.Text>
-              <Tag color={levelColors[record.risk_level] || "default"}>{t(record.risk_level || "none")}</Tag>
+              <Tag color={levelColors[record.risk_level] || "default"}>{tDynamic(record.risk_level || "none")}</Tag>
             </Space>
           </Space>
         )
       },
       {
-        title: t("账号使用信息"),
+        title: t("admin.accountUsage"),
         width: 240,
         render: (_, record) => (
           <Space direction="vertical" size={2}>
-            <Typography.Text>{t("登录成功")} {record.login_success_count} / {t("登录失败")} {record.login_failure_count}</Typography.Text>
+            <Typography.Text>{t("admin.loginSuccess")} {record.login_success_count} / {t("admin.loginFailed")} {record.login_failure_count}</Typography.Text>
             <Typography.Text type="secondary">
-              MFA {record.mfa_enabled ? t("已启用") : t("未启用")} / {t("设备数")} {record.device_count}
+              MFA {record.mfa_enabled ? t("admin.enabled3") : t("admin.disabled")} / {t("admin.devices")} {record.device_count}
             </Typography.Text>
             <Typography.Text type="secondary">
-              {t("最后登录")} {record.last_login_at ? formatAdminDateTime(record.last_login_at) : "-"}
+              {t("admin.lastLogin")} {record.last_login_at ? formatAdminDateTime(record.last_login_at) : "-"}
             </Typography.Text>
           </Space>
         )
       },
       {
-        title: t("最近风险"),
+        title: t("admin.latestRisk"),
         width: 260,
         render: (_, record) => (
           <Space direction="vertical" size={2}>
             <Space wrap size={6}>
               <Tag color={record.last_event_type ? (eventColors[record.last_event_type] || "blue") : "default"}>
-                {record.last_event_type ? eventText(t, record.last_event_type) : t("无事件")}
+                {record.last_event_type ? eventText(tDynamic, record.last_event_type) : t("admin.noEvent")}
               </Tag>
-              <Tag color={actionColors[record.last_action_taken || ""] || "default"}>{actionText(t, record.last_action_taken)}</Tag>
+              <Tag color={actionColors[record.last_action_taken || ""] || "default"}>{actionText(tDynamic, record.last_action_taken)}</Tag>
             </Space>
             <Typography.Text type="secondary">{record.last_ip_address || "-"}</Typography.Text>
             <Typography.Text type="secondary">{locationText(record)}</Typography.Text>
@@ -236,28 +236,28 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("处置统计"),
+        title: t("admin.actionStats"),
         width: 180,
         render: (_, record) => (
           <Space direction="vertical" size={2}>
-            <Typography.Text>{t("阻断")} {record.blocked_count}</Typography.Text>
-            <Typography.Text>{t("二次验证")} {record.step_up_count}</Typography.Text>
-            <Typography.Text>{t("图形验证")} {record.captcha_count}</Typography.Text>
+            <Typography.Text>{t("admin.blocked")} {record.blocked_count}</Typography.Text>
+            <Typography.Text>{t("admin.stepUp")} {record.step_up_count}</Typography.Text>
+            <Typography.Text>{t("admin.captcha")} {record.captcha_count}</Typography.Text>
           </Space>
         )
       },
       {
-        title: t("账号状态"),
+        title: t("admin.accountStatus"),
         width: 150,
         render: (_, record) => (
           <Space direction="vertical" size={2}>
-            <Tag color={record.status === "active" ? "green" : record.status === "frozen" ? "red" : "gold"}>{statusText(t, record.status)}</Tag>
-            <Typography.Text type="secondary">{roleText(t, record.role)}</Typography.Text>
+            <Tag color={record.status === "active" ? "green" : record.status === "frozen" ? "red" : "gold"}>{statusText(tDynamic, record.status)}</Tag>
+            <Typography.Text type="secondary">{roleText(tDynamic, record.role)}</Typography.Text>
           </Space>
         )
       },
       {
-        title: t("最近事件时间"),
+        title: t("admin.latestEventTime"),
         dataIndex: "last_event_at",
         width: 200,
         render: (value?: string) => (
@@ -265,40 +265,40 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("可信/缓释状态"),
+        title: t("admin.trustMitigation"),
         width: 220,
         render: (_, record) => (
           <Space direction="vertical" size={2}>
-            <Typography.Text type="secondary">{t("可信至")} {record.trusted_until ? formatAdminDateTime(record.trusted_until) : "-"}</Typography.Text>
-            <Typography.Text type="secondary">{t("缓释至")} {record.mitigated_until ? formatAdminDateTime(record.mitigated_until) : "-"}</Typography.Text>
-            <Typography.Text type="secondary">{t("误报至")} {record.false_positive_until ? formatAdminDateTime(record.false_positive_until) : "-"}</Typography.Text>
+            <Typography.Text type="secondary">{t("admin.trustedUntil")} {record.trusted_until ? formatAdminDateTime(record.trusted_until) : "-"}</Typography.Text>
+            <Typography.Text type="secondary">{t("admin.mitigatedUntil")} {record.mitigated_until ? formatAdminDateTime(record.mitigated_until) : "-"}</Typography.Text>
+            <Typography.Text type="secondary">{t("admin.falsePositiveUntil")} {record.false_positive_until ? formatAdminDateTime(record.false_positive_until) : "-"}</Typography.Text>
           </Space>
         )
       },
       {
-        title: t("操作"),
+        title: t("admin.actions"),
         fixed: "right",
         width: 170,
         render: (_, record) => (
           <Space direction="vertical" size={6}>
             <Button size="small" type="link" style={{ padding: 0, height: "auto", textAlign: "left" }} onClick={() => setDrawerUserTarget(record)}>
-              {t("查看明细")}
+              {t("admin.viewEvents")}
             </Button>
             <Button
               size="small"
               danger
               onClick={() => {
                 Modal.confirm({
-                  title: t("确认重置该账号的风险画像？"),
-                  content: t("仅重置风控评分状态并进入缓释期，不会删除历史风控审计日志。"),
-                  okText: t("确认重置"),
-                  cancelText: t("取消"),
+                  title: t("admin.resetThisAccountSRisk"),
+                  content: t("admin.thisResetsTheRiskScore"),
+                  okText: t("admin.confirmReset"),
+                  cancelText: t("admin.cancel"),
                   okButtonProps: { danger: true },
                   onOk: () => onClearRiskProfile(record.user_id)
                 });
               }}
             >
-              {t("重置画像")}
+              {t("admin.resetProfile")}
             </Button>
             <Button
               size="small"
@@ -307,7 +307,7 @@ export function RiskLogsPanel({
                 setFalsePositiveTarget(record);
               }}
             >
-              {t("标记误报")}
+              {t("admin.markFalsePositive")}
             </Button>
           </Space>
         )
@@ -319,7 +319,7 @@ export function RiskLogsPanel({
   const eventColumns = useMemo<ColumnsType<RiskEvent>>(
     () => [
       {
-        title: t("时间"),
+        title: t("admin.time"),
         dataIndex: "created_at",
         width: 200,
         render: (value: string) => (
@@ -327,7 +327,7 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("账号"),
+        title: t("admin.account"),
         dataIndex: "user_id",
         width: 260,
         render: (value: string, record) => (
@@ -344,28 +344,28 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("事件"),
+        title: t("admin.event"),
         dataIndex: "event_type",
         width: 150,
         render: (value: string) => (
-          <Tag color={eventColors[value] || "blue"}>{eventText(t, value)}</Tag>
+          <Tag color={eventColors[value] || "blue"}>{eventText(tDynamic, value)}</Tag>
         )
       },
       {
-        title: t("评分 / 等级"),
+        title: t("admin.scoreLevel"),
         width: 150,
         render: (_, record) => (
           <Space>
             <Typography.Text strong>{record.risk_score}</Typography.Text>
-            <Tag color={levelColors[record.risk_level] || "default"}>{t(record.risk_level || "none")}</Tag>
+            <Tag color={levelColors[record.risk_level] || "default"}>{tDynamic(record.risk_level || "none")}</Tag>
           </Space>
         )
       },
       {
-        title: t("处置动作"),
+        title: t("admin.action"),
         dataIndex: "action_taken",
         width: 120,
-        render: (value: string) => <Tag color={actionColors[value] || "default"}>{actionText(t, value)}</Tag>
+        render: (value: string) => <Tag color={actionColors[value] || "default"}>{actionText(tDynamic, value)}</Tag>
       },
       {
         title: "IP / Location",
@@ -384,16 +384,16 @@ export function RiskLogsPanel({
                   style={{ padding: 0, height: "auto" }}
                   onClick={() => {
                     Modal.confirm({
-                      title: t("确认将该 IP 加入黑名单？"),
+                      title: t("admin.addThisIpToThe"),
                       content: `${record.ip_address} (${loc})`,
-                      okText: t("确认拉黑"),
-                      cancelText: t("取消"),
+                      okText: t("admin.confirmBlock"),
+                      cancelText: t("admin.cancel"),
                       okButtonProps: { danger: true },
                       onOk: () => onBlockIP(record.ip_address, `risk_log:${record.event_type || "manual"}`)
                     });
                   }}
                 >
-                  {t("拉黑 IP")}
+                  {t("admin.blockIp")}
                 </Button>
               ) : null}
             </div>
@@ -401,7 +401,7 @@ export function RiskLogsPanel({
         }
       },
       {
-        title: t("设备 / 客户端"),
+        title: t("admin.deviceClient"),
         width: 220,
         render: (_, record) => (
           <Space direction="vertical" size={0}>
@@ -413,7 +413,7 @@ export function RiskLogsPanel({
         )
       },
       {
-        title: t("命中信号"),
+        title: t("admin.signals"),
         dataIndex: "signals",
         width: 300,
         render: (signals?: RiskEvent["signals"]) => signals?.length ? (
@@ -421,7 +421,7 @@ export function RiskLogsPanel({
             {signals.slice(0, 8).map((signal, index) => {
               const tag = (
                 <Tag key={`${signal.category}:${signal.name}:${signal.weight}:${index}`} color={signalTagColor(signal.weight)}>
-                  {formatSignalLabel(t, signal.name, signal.weight)}
+                  {formatSignalLabel(tDynamic, signal.name, signal.weight)}
                 </Tag>
               );
               return signal.detail ? (
@@ -434,7 +434,7 @@ export function RiskLogsPanel({
         ) : "-"
       },
       {
-        title: t("失败原因"),
+        title: t("admin.failureReason"),
         dataIndex: "failure_reason",
         width: 180,
         render: (value: string) => value || "-"
@@ -447,24 +447,24 @@ export function RiskLogsPanel({
     const [start, end] = deleteRange || [];
     if (!start || !end) {
       Modal.warning({
-        title: t("请选择要清理的历史时间范围"),
-        okText: t("确认")
+        title: t("admin.pleaseSelectAHistoricalTime"),
+        okText: t("admin.confirm")
       });
       return;
     }
     const cutoff = dayjs().subtract(7, "day");
     if (end.isAfter(cutoff)) {
       Modal.warning({
-        title: t("仅支持清理 7 天前的历史风控日志"),
-        okText: t("确认")
+        title: t("admin.onlyRiskLogsOlderThan"),
+        okText: t("admin.confirm")
       });
       return;
     }
     Modal.confirm({
-      title: t("确认清理该时间范围内的历史风控日志？"),
-      content: t("仅清理 7 天前的历史日志，删除后不可恢复。"),
-      okText: t("确认清理"),
-      cancelText: t("取消"),
+      title: t("admin.cleanHistoricalRiskLogsIn"),
+      content: t("admin.onlyLogsOlderThan7"),
+      okText: t("admin.confirmCleanup"),
+      cancelText: t("admin.cancel"),
       okButtonProps: { danger: true },
       onOk: () => onDeleteEvents({
         startAt: start.toISOString(),
@@ -478,25 +478,25 @@ export function RiskLogsPanel({
       <Row gutter={[16, 16]}>
         <Col xs={24} md={6}>
           <Card>
-            <Statistic title={t("风控事件总数")} value={eventsTotal} />
+            <Statistic title={t("admin.riskEvents")} value={eventsTotal} />
           </Card>
         </Col>
         <Col xs={24} md={6}>
           <Card>
-            <Statistic title={t("24 小时风控事件")} value={total24h} />
+            <Statistic title={t("admin.text24hRiskEvents")} value={total24h} />
           </Card>
         </Col>
         <Col xs={24} md={6}>
           <Card>
-            <Statistic title={t("24 小时高风险事件")} value={(levels24h.high || 0) + (levels24h.critical || 0)} />
+            <Statistic title={t("admin.highRiskEvents24h")} value={(levels24h.high || 0) + (levels24h.critical || 0)} />
           </Card>
         </Col>
         <Col xs={24} md={6}>
           <Card>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-              <Statistic title={t("IP 黑名单")} value={stats.ip_blacklist_count || 0} />
+              <Statistic title={t("admin.ipBlacklist")} value={stats.ip_blacklist_count || 0} />
               <Button size="small" onClick={() => setBlacklistModalOpen(true)}>
-                {t("管理")}
+                {t("admin.manage")}
               </Button>
             </div>
           </Card>
@@ -511,12 +511,12 @@ export function RiskLogsPanel({
             onChange={(key) => onTabChange(key as "accounts" | "events")}
             tabBarExtraContent={
               <Button size="small" onClick={onRefresh} loading={refreshing}>
-                {t("刷新")}
+                {t("admin.refresh")}
               </Button>
             }
             items={[
-              { key: "accounts", label: t("账号风险画像") },
-              { key: "events", label: t("风控事件明细") }
+              { key: "accounts", label: t("admin.accountRiskProfile") },
+              { key: "events", label: t("admin.riskEventDetails") }
             ]}
           />
         </div>
@@ -528,7 +528,7 @@ export function RiskLogsPanel({
                 <Input.Search
                   allowClear
                   style={{ width: 280 }}
-                  placeholder={t("按用户 ID 筛选")}
+                  placeholder={t("admin.filterByUserId")}
                   value={userSearch}
                   onChange={(event) => {
                     setUserSearch(event.target.value);
@@ -543,7 +543,7 @@ export function RiskLogsPanel({
                   value={levelFilter}
                   onChange={onLevelFilterChange}
                   options={[
-                    { value: "all", label: t("全部等级") },
+                    { value: "all", label: t("admin.allLevels") },
                     { value: "critical", label: t("critical") },
                     { value: "high", label: t("high") },
                     { value: "medium", label: t("medium") },
@@ -575,7 +575,7 @@ export function RiskLogsPanel({
                   <Input.Search
                     allowClear
                     style={{ width: 280 }}
-                    placeholder={t("按用户 ID 筛选")}
+                    placeholder={t("admin.filterByUserId")}
                     value={userSearch}
                     onChange={(event) => {
                       setUserSearch(event.target.value);
@@ -590,12 +590,12 @@ export function RiskLogsPanel({
                     value={eventTypeFilter}
                     onChange={onEventTypeFilterChange}
                     options={[
-                      { value: "all", label: t("全部事件") },
-                      { value: "login", label: eventText(t, "login") },
-                      { value: "login_failed", label: eventText(t, "login_failed") },
-                      { value: "login_blocked", label: eventText(t, "login_blocked") },
-                      { value: "security_operation", label: eventText(t, "security_operation") },
-                      { value: "refresh_token_reuse", label: eventText(t, "refresh_token_reuse") }
+                      { value: "all", label: t("admin.allEvents") },
+                      { value: "login", label: eventText(tDynamic, "login") },
+                      { value: "login_failed", label: eventText(tDynamic, "login_failed") },
+                      { value: "login_blocked", label: eventText(tDynamic, "login_blocked") },
+                      { value: "security_operation", label: eventText(tDynamic, "security_operation") },
+                      { value: "refresh_token_reuse", label: eventText(tDynamic, "refresh_token_reuse") }
                     ]}
                   />
                 </Space>
@@ -606,12 +606,12 @@ export function RiskLogsPanel({
                     disabledDate={(current) => Boolean(current && current.isAfter(dayjs().subtract(7, "day").endOf("day")))}
                     onChange={(value) => setDeleteRange((value as [Dayjs | null, Dayjs | null]) ?? null)}
                     presets={[
-                      { label: t("30 天前至 7 天前"), value: [dayjs().subtract(30, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] },
-                      { label: t("90 天前至 7 天前"), value: [dayjs().subtract(90, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] }
+                      { label: t("admin.text30To7DaysAgo"), value: [dayjs().subtract(30, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] },
+                      { label: t("admin.text90To7DaysAgo"), value: [dayjs().subtract(90, "day"), dayjs().subtract(7, "day").subtract(1, "minute")] }
                     ]}
                   />
                   <Button danger loading={deletingEvents} onClick={confirmDeleteRange}>
-                    {t("清理 7 天前日志")}
+                    {t("admin.cleanLogs7d")}
                   </Button>
                 </Space>
               </Space>
@@ -636,10 +636,10 @@ export function RiskLogsPanel({
       </Card>
 
       <Modal
-        title={t("标记误报")}
+        title={t("admin.markFalsePositive")}
         open={Boolean(falsePositiveTarget)}
-        okText={t("确认")}
-        cancelText={t("取消")}
+        okText={t("admin.confirm")}
+        cancelText={t("admin.cancel")}
         onCancel={() => setFalsePositiveTarget(null)}
         onOk={() => {
           void falsePositiveForm.validateFields().then(async (values) => {
@@ -652,10 +652,10 @@ export function RiskLogsPanel({
         }}
       >
         <Form form={falsePositiveForm} layout="vertical" initialValues={{ note: "", hours: 72 }}>
-          <Form.Item label={t("缓释小时数")} name="hours" rules={[{ required: true, message: t("请输入小时数") }]}>
+          <Form.Item label={t("admin.mitigationHours")} name="hours" rules={[{ required: true, message: t("admin.enterHours") }]}>
             <InputNumber min={1} max={8760} precision={0} style={{ width: "100%" }} />
           </Form.Item>
-          <Form.Item label={t("备注")} name="note">
+          <Form.Item label={t("admin.note")} name="note">
             <Input.TextArea rows={3} maxLength={500} showCount />
           </Form.Item>
         </Form>

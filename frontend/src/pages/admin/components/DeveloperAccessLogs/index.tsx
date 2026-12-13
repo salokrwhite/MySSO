@@ -38,11 +38,11 @@ export function DeveloperAccessLogsPanel({
   onPageChange,
   onBatchDelete
 }: DeveloperAccessLogsPanelProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   const [selectedLog, setSelectedLog] = useState<DeveloperAccessLog | null>(null);
 
   return (
-    <Card title={t("开发者访问日志列表")}>
+    <Card title={t("admin.developerAccessLogList")}>
       <BatchActions
         selectedCount={selectedLogIds.length}
         loading={deletingLogs}
@@ -69,7 +69,7 @@ export function DeveloperAccessLogsPanel({
         }}
         columns={[
           {
-            title: t("时间"),
+            title: t("admin.time"),
             dataIndex: "created_at",
             width: 195,
             render: (value: string) => (
@@ -77,23 +77,23 @@ export function DeveloperAccessLogsPanel({
             )
           },
           {
-            title: t("动作"),
+            title: t("admin.action2"),
             dataIndex: "action",
             width: 210,
             render: (value: string) => (
               <Tooltip title={value}>
-                <Tag color={getLogActionColor(value)}>{formatLogAction(value, t)}</Tag>
+                <Tag color={getLogActionColor(value)}>{formatLogAction(value, tDynamic)}</Tag>
               </Tooltip>
             )
           },
           {
-            title: t("目标类型"),
+            title: t("admin.targetType"),
             dataIndex: "target_type",
             width: 130,
-            render: (value: string) => <Tag>{formatTargetType(value, t)}</Tag>
+            render: (value: string) => <Tag>{formatTargetType(value, tDynamic)}</Tag>
           },
           {
-            title: t("操作者"),
+            title: t("admin.actor"),
             dataIndex: "actor_id",
             width: 340,
             render: (value: string) =>
@@ -106,22 +106,22 @@ export function DeveloperAccessLogsPanel({
               )
           },
           {
-            title: t("摘要"),
+            title: t("admin.summary"),
             dataIndex: "detail",
             ellipsis: true,
             render: (value: Record<string, unknown> | undefined) => (
               <Typography.Text type="secondary" ellipsis>
-                {summarizeDetail(value, t)}
+                {summarizeDetail(value, tDynamic)}
               </Typography.Text>
             )
           },
           {
-            title: t("操作"),
+            title: t("admin.actions"),
             fixed: "right",
             width: 90,
             render: (_, record) => (
               <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setSelectedLog(record)}>
-                {t("详情")}
+                {t("admin.details")}
               </Button>
             )
           }
@@ -129,7 +129,7 @@ export function DeveloperAccessLogsPanel({
       />
 
       <Drawer
-        title={t("开发者访问日志详情")}
+        title={t("admin.developerAccessLogDetails")}
         open={Boolean(selectedLog)}
         width={680}
         placement="right"
@@ -138,25 +138,25 @@ export function DeveloperAccessLogsPanel({
         {selectedLog ? (
           <>
             <Descriptions bordered size="small" column={1}>
-              <Descriptions.Item label={t("日志 ID")}>
+              <Descriptions.Item label={t("admin.logId")}>
                 <Typography.Text copyable={{ text: selectedLog.id }}>
                   {selectedLog.id}
                 </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label={t("时间")}>
+              <Descriptions.Item label={t("admin.time")}>
                 {formatAdminDateTime(selectedLog.created_at)}
               </Descriptions.Item>
-              <Descriptions.Item label={t("动作")}>
+              <Descriptions.Item label={t("admin.action2")}>
                 <Space wrap size={8}>
-                  <Tag color={getLogActionColor(selectedLog.action)}>{formatLogAction(selectedLog.action, t)}</Tag>
+                  <Tag color={getLogActionColor(selectedLog.action)}>{formatLogAction(selectedLog.action, tDynamic)}</Tag>
                   <Typography.Text type="secondary">
                     {selectedLog.action}
                   </Typography.Text>
                 </Space>
               </Descriptions.Item>
-              <Descriptions.Item label={t("目标类型")}>
+              <Descriptions.Item label={t("admin.targetType")}>
                 <Space size={8}>
-                  <Tag>{formatTargetType(selectedLog.target_type, t)}</Tag>
+                  <Tag>{formatTargetType(selectedLog.target_type, tDynamic)}</Tag>
                   {selectedLog.target_type ? (
                     <Typography.Text type="secondary">
                       {selectedLog.target_type}
@@ -164,7 +164,7 @@ export function DeveloperAccessLogsPanel({
                   ) : null}
                 </Space>
               </Descriptions.Item>
-              <Descriptions.Item label={t("目标")}>
+              <Descriptions.Item label={t("admin.target")}>
                 {selectedLog.target_id ? (
                   <Typography.Text copyable={{ text: selectedLog.target_id }}>
                     {selectedLog.target_id}
@@ -173,7 +173,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("归属开发者")}>
+              <Descriptions.Item label={t("admin.ownerDeveloper")}>
                 {selectedLog.owner_user_id ? (
                   <Typography.Text copyable={{ text: selectedLog.owner_user_id }}>
                     {selectedLog.owner_user_id}
@@ -182,7 +182,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("操作者")}>
+              <Descriptions.Item label={t("admin.actor")}>
                 {selectedLog.actor_id ? (
                   <Typography.Text copyable={{ text: selectedLog.actor_id }}>
                     {selectedLog.actor_id}
@@ -191,7 +191,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("应用")}>
+              <Descriptions.Item label={t("admin.application")}>
                 {selectedLog.app_id ? (
                   <Typography.Text copyable={{ text: selectedLog.app_id }}>
                     {selectedLog.app_id}
@@ -200,7 +200,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("用户")}>
+              <Descriptions.Item label={t("admin.user")}>
                 {selectedLog.user_id ? (
                   <Typography.Text copyable={{ text: selectedLog.user_id }}>
                     {selectedLog.user_id}
@@ -209,7 +209,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("用户组")}>
+              <Descriptions.Item label={t("admin.group")}>
                 {selectedLog.group_id ? (
                   <Typography.Text copyable={{ text: selectedLog.group_id }}>
                     {selectedLog.group_id}
@@ -218,7 +218,7 @@ export function DeveloperAccessLogsPanel({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("删除时间")}>
+              <Descriptions.Item label={t("admin.deletedAt")}>
                 {selectedLog.deleted_at ? formatAdminDateTime(selectedLog.deleted_at) : "-"}
               </Descriptions.Item>
             </Descriptions>
@@ -226,11 +226,11 @@ export function DeveloperAccessLogsPanel({
             {selectedLog.detail && Object.keys(selectedLog.detail).length > 0 ? (
               <>
                 <Divider orientation="left" orientationMargin={0}>
-                  {t("关键字段")}
+                  {t("admin.keyFields")}
                 </Divider>
                 <Descriptions bordered size="small" column={1}>
                   {Object.entries(selectedLog.detail).map(([key, value]) => (
-                    <Descriptions.Item key={key} label={formatDetailFieldLabel(key, t)}>
+                    <Descriptions.Item key={key} label={formatDetailFieldLabel(key, tDynamic)}>
                       <Typography.Text style={{ wordBreak: "break-all" }}>
                         {formatDetailValue(value)}
                       </Typography.Text>
@@ -241,7 +241,7 @@ export function DeveloperAccessLogsPanel({
             ) : null}
 
             <Divider orientation="left" orientationMargin={0}>
-              {t("原始日志")}
+              {t("admin.rawLogJson")}
             </Divider>
             <Typography.Paragraph
               copyable={{ text: JSON.stringify(selectedLog, null, 2) }}

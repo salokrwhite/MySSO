@@ -1,4 +1,5 @@
 import type { AdminPageMeta, SettingsTab, SettingsTabKey, SystemSettings } from "./types";
+import type { AdminTranslationKey } from "./i18n";
 
 export const defaultSettings: SystemSettings = {
   allow_user_registration: true,
@@ -148,81 +149,81 @@ export const defaultSettings: SystemSettings = {
   log_send_retention_days: 90
 };
 
-export function getSettingsTabs(t: (key: string) => string): SettingsTab[] {
+export function getSettingsTabs(t: (key: AdminTranslationKey) => string): SettingsTab[] {
   return [
-    { key: "site", label: t("站点信息") },
-    { key: "session", label: t("用户会话") },
-    { key: "appVersion", label: t("APP 版本") },
-    { key: "verification", label: t("验证码") },
-    { key: "intl", label: t("国际化支持") },
-    { key: "sms", label: t("发信配置") },
-    { key: "media", label: t("公告配置") },
-    { key: "addons", label: t("风控管理") },
-    { key: "rateLimit", label: t("限流管理") },
-    { key: "logRetention", label: t("日志保留策略") },
-    { key: "email", label: t("邮件") },
-    { key: "scope", label: t("Scope 设置") }
+    { key: "site", label: t("admin.siteInformation") },
+    { key: "session", label: t("admin.userSessions") },
+    { key: "appVersion", label: t("admin.appVersion") },
+    { key: "verification", label: t("admin.verificationCodes") },
+    { key: "intl", label: t("admin.internationalization") },
+    { key: "sms", label: t("admin.messagingSettings") },
+    { key: "media", label: t("admin.announcements") },
+    { key: "addons", label: t("admin.riskControl") },
+    { key: "rateLimit", label: t("admin.rateLimiting") },
+    { key: "logRetention", label: t("admin.logRetention") },
+    { key: "email", label: t("admin.email") },
+    { key: "scope", label: t("admin.scopeSettings") }
   ];
 }
 
-export function getSettingsTabMeta(t: (key: string) => string): Record<SettingsTabKey, AdminPageMeta> {
+export function getSettingsTabMeta(t: (key: AdminTranslationKey) => string): Record<SettingsTabKey, AdminPageMeta> {
   return {
-    site: { title: t("站点信息"), description: t("预留站点名称、域名和品牌信息配置。") },
-    session: { title: t("用户会话"), description: t("预留登录会话、超时和单点登录策略配置。") },
-    appVersion: { title: t("APP 版本"), description: t("配置移动端最低可用版本和最新 APP 下载链接。") },
-    verification: { title: t("验证码"), description: t("管理邮箱/短信验证码策略和图形人机验证。") },
-    intl: { title: t("国际化支持"), description: t("配置邮箱验证码中英文模板，并按国家/地区自动选择发送语言。") },
-    sms: { title: t("发信配置"), description: t("管理短信发信接口与模板配置，并预留阿里云等扩展能力。") },
-    media: { title: t("公告配置"), description: t("分别配置用户中心和开发者后台的顶部公告，互不影响，可独立开启和编辑。") },
-    addons: { title: t("风控管理"), description: t("配置账号登录风控评分、处置阈值、失败限制和注册后手机号绑定策略。") },
-    rateLimit: { title: t("限流管理"), description: t("限制开发者后台高成本查询接口的短时间重复调用。") },
-    logRetention: { title: t("日志保留策略"), description: t("按日志类型配置自动清理保留天数，防止数据库膨胀。") },
-    email: { title: t("邮件"), description: t("管理 SMTP 连接、发件人和测试邮件。") },
-    scope: { title: t("Scope 设置"), description: t("集中管理系统可用 scope、是否启用，以及开发者是否可在创建应用时直接申请。") }
+    site: { title: t("admin.siteInformation"), description: t("admin.configureSiteNameDomainsAnd") },
+    session: { title: t("admin.userSessions"), description: t("admin.configureLoginSessionsTimeoutAnd") },
+    appVersion: { title: t("admin.appVersion"), description: t("admin.configureTheMinimumMobileApp") },
+    verification: { title: t("admin.verificationCodes"), description: t("admin.manageEmailSmsVerificationCode") },
+    intl: { title: t("admin.internationalization"), description: t("admin.configureBilingualEmailVerificationTemplates") },
+    sms: { title: t("admin.messagingSettings"), description: t("admin.manageSmsProviderAndTemplate") },
+    media: { title: t("admin.announcements"), description: t("admin.configureTopAnnouncementsForThe") },
+    addons: { title: t("admin.riskControl"), description: t("admin.configureLoginRiskScoringThresholds") },
+    rateLimit: { title: t("admin.rateLimiting"), description: t("admin.limitShortTermRepeatedCalls") },
+    logRetention: { title: t("admin.logRetention"), description: t("admin.configureAutomaticCleanupRetentionDays") },
+    email: { title: t("admin.email"), description: t("admin.manageSmtpConnectivitySenderIdentity") },
+    scope: { title: t("admin.scopeSettings"), description: t("admin.manageAvailableScopesWhetherThey") }
   };
 }
 
-export function getAdminPageMeta(t: (key: string) => string) {
+export function getAdminPageMeta(t: (key: AdminTranslationKey) => string) {
   return {
     dashboard: {
-      title: t("首页仪表盘"),
-      description: t("集中查看平台运行概览、关键审计和策略配置。")
+      title: t("admin.dashboard"),
+      description: t("admin.viewPlatformOverviewRecentAudits")
     },
     profile: {
-      title: t("管理员个人信息"),
-      description: t("独立维护当前管理员账号资料，并查看自己授权登录过的应用。")
+      title: t("admin.administratorProfile"),
+      description: t("admin.manageTheCurrentAdministratorAccount")
     },
     users: {
-      title: t("用户管理"),
-      description: t("查看账号状态、角色和 MFA 开启情况，并执行冻结或解冻。")
+      title: t("admin.userManagement"),
+      description: t("admin.reviewAccountStatusRolesAnd")
     },
     apps: {
-      title: t("应用管理"),
-      description: t("集中处理应用审核，跟踪接入状态和审核意见。")
+      title: t("admin.applicationManagement"),
+      description: t("admin.reviewApplicationsCentrallyAndTrack")
     },
     emailSendLogs: {
-      title: t("邮件发信记录"),
-      description: t("查看邮件发送时间、发信内容、目标邮箱和对应用户账号。")
+      title: t("admin.emailSendLogs"),
+      description: t("admin.inspectEmailSendTimeContent")
     },
     phoneSendLogs: {
-      title: t("手机号发信记录"),
-      description: t("查看短信发送时间、发信内容、目标手机号和对应用户账号。")
+      title: t("admin.smsSendLogs"),
+      description: t("admin.inspectSmsSendTimeContent")
     },
     auditLogs: {
-      title: t("审计日志"),
-      description: t("查看平台关键操作记录，支持勾选并批量删除历史审计日志。")
+      title: t("admin.auditLogs"),
+      description: t("admin.reviewImportantPlatformActionsAnd")
     },
     developerAccessLogs: {
-      title: t("开发者访问日志"),
-      description: t("查看开发者侧用户组、访问限制和封禁操作记录，支持管理员硬删除。")
+      title: t("admin.developerAccessLogs"),
+      description: t("admin.reviewDeveloperSideUserGroup")
     },
     riskLogs: {
-      title: t("风控日志"),
-      description: t("查看用户和开发者账号的综合风险评分、账号使用信息与风控事件明细。")
+      title: t("admin.riskLogs"),
+      description: t("admin.reviewComprehensiveRiskScoresAccount")
     },
     settings: {
-      title: t("参数设置"),
-      description: t("使用顶部同级标签管理不同系统子页面，邮件与验证码配置已可直接生效。")
+      title: t("admin.systemSettings"),
+      description: t("admin.manageDifferentSystemSectionsWith")
     }
   } satisfies Record<"dashboard" | "profile" | "users" | "apps" | "emailSendLogs" | "phoneSendLogs" | "auditLogs" | "developerAccessLogs" | "riskLogs" | "settings", AdminPageMeta>;
 }

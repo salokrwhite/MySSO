@@ -2,6 +2,7 @@ import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
 import { batchDeleteDeveloperAccessLogs as batchDeleteDeveloperAccessLogsRequest } from "../services/adminApi";
+import { useAdminI18n } from "../i18n";
 
 export function useDeveloperAccessLogActions(
   sessionToken: string,
@@ -11,6 +12,7 @@ export function useDeveloperAccessLogActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance,
 ) {
+  const { t } = useAdminI18n();
   const [deletingDeveloperAccessLogs, setDeletingDeveloperAccessLogs] =
     useState(false);
 
@@ -22,12 +24,12 @@ export function useDeveloperAccessLogActions(
         sessionToken,
         selectedDeveloperAccessLogIds,
       );
-      messageApi.success("已硬删除所选开发者访问日志");
+      messageApi.success(t("admin.selectedDeveloperAccessLogsWere"));
       setSelectedDeveloperAccessLogIds([]);
       await reload();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "删除开发者访问日志失败",
+        err instanceof Error ? err.message : t("admin.failedToDeleteDeveloperAccess"),
       );
     } finally {
       setDeletingDeveloperAccessLogs(false);
@@ -39,18 +41,19 @@ export function useDeveloperAccessLogActions(
     sessionToken,
     setError,
     setSelectedDeveloperAccessLogIds,
+    t,
   ]);
 
   const confirmBatchDeleteDeveloperAccessLogs = useCallback(() => {
     Modal.confirm({
-      title: "确认硬删除所选开发者访问日志？",
-      content: "管理员硬删除后不可恢复，建议仅清理确认不再需要的记录。",
-      okText: "确认删除",
+      title: t("admin.permanentlyDeleteTheSelectedDeveloper"),
+      content: t("admin.administratorHardDeletionCannotBe"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => batchDeleteDeveloperAccessLogs(),
     });
-  }, [batchDeleteDeveloperAccessLogs]);
+  }, [batchDeleteDeveloperAccessLogs, t]);
 
   return {
     deletingDeveloperAccessLogs,

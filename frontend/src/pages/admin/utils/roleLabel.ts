@@ -1,7 +1,7 @@
 const roleLabelMap: Record<string, string> = {
-  user: "普通用户",
-  developer: "开发者",
-  admin: "管理员"
+  user: "account.role.user",
+  developer: "account.role.developer",
+  admin: "account.role.admin"
 };
 
 export function getRoleLabel(role?: string, t: (key: string) => string = (key) => key) {

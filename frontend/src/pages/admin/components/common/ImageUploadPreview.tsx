@@ -21,7 +21,7 @@ export function ImageUploadPreview({ value, backendOrigin, onUpload, onClear }: 
           return false;
         }}
       >
-        <Button>{t("上传图标")}</Button>
+        <Button>{t("admin.uploadIcon")}</Button>
       </Upload>
       <Form.Item name="site_logo_data_url" noStyle>
         <Input type="hidden" />
@@ -34,11 +34,11 @@ export function ImageUploadPreview({ value, backendOrigin, onUpload, onClear }: 
                 ? String(value)
                 : `${backendOrigin}${String(value)}`
             }
-            alt={t("站点图标预览")}
+            alt={t("admin.siteIconPreview")}
             className="site-logo-preview-image"
           />
           <Button type="link" danger onClick={onClear}>
-            {t("清除图标")}
+            {t("admin.clearIcon")}
           </Button>
         </div>
       ) : null}

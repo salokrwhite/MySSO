@@ -27,7 +27,7 @@ export function AdminLanguageModal({
 
   return (
     <Modal
-      title={t("语言切换")}
+      title={t("admin.language")}
       open={open}
       footer={null}
       onCancel={onClose}
@@ -36,7 +36,7 @@ export function AdminLanguageModal({
     >
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
         <Typography.Text type="secondary">
-          {t("请选择管理员后台显示语言")}
+          {t("admin.chooseTheDisplayLanguageFor")}
         </Typography.Text>
         <div
           style={{

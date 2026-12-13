@@ -2,6 +2,7 @@ import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
 import { batchDeleteEmailSendLogs, batchDeletePhoneSendLogs } from "../services/adminApi";
+import { useAdminI18n } from "../i18n";
 
 export function useEmailSendLogActions(
   sessionToken: string,
@@ -11,6 +12,7 @@ export function useEmailSendLogActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance
 ) {
+  const { t } = useAdminI18n();
   const [deletingEmailSendLogs, setDeletingEmailSendLogs] = useState(false);
 
   const performDelete = useCallback(async () => {
@@ -18,26 +20,26 @@ export function useEmailSendLogActions(
     setError(undefined);
     try {
       await batchDeleteEmailSendLogs(sessionToken, selectedLogIds);
-      messageApi.success("已删除所选邮件发信记录");
+      messageApi.success(t("admin.deletedSelectedEmailSendLogs"));
       setSelectedLogIds([]);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除邮件发信记录失败");
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteEmailSend"));
     } finally {
       setDeletingEmailSendLogs(false);
     }
-  }, [messageApi, reload, selectedLogIds, sessionToken, setError, setSelectedLogIds]);
+  }, [messageApi, reload, selectedLogIds, sessionToken, setError, setSelectedLogIds, t]);
 
   const confirmBatchDeleteEmailSendLogs = useCallback(() => {
     Modal.confirm({
-      title: "确认删除所选邮件发信记录？",
-      content: "删除后不可恢复，请确认这些记录已经不再需要。",
-      okText: "确认删除",
+      title: t("admin.deleteTheSelectedEmailSend"),
+      content: t("admin.thisCannotBeUndonePlease"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => performDelete()
     });
-  }, [performDelete]);
+  }, [performDelete, t]);
 
   return { deletingEmailSendLogs, confirmBatchDeleteEmailSendLogs };
 }
@@ -50,6 +52,7 @@ export function usePhoneSendLogActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance
 ) {
+  const { t } = useAdminI18n();
   const [deletingPhoneSendLogs, setDeletingPhoneSendLogs] = useState(false);
 
   const performDelete = useCallback(async () => {
@@ -57,26 +60,26 @@ export function usePhoneSendLogActions(
     setError(undefined);
     try {
       await batchDeletePhoneSendLogs(sessionToken, selectedLogIds);
-      messageApi.success("已删除所选手机号发信记录");
+      messageApi.success(t("admin.deletedSelectedSmsSendLogs"));
       setSelectedLogIds([]);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除手机号发信记录失败");
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteSmsSend"));
     } finally {
       setDeletingPhoneSendLogs(false);
     }
-  }, [messageApi, reload, selectedLogIds, sessionToken, setError, setSelectedLogIds]);
+  }, [messageApi, reload, selectedLogIds, sessionToken, setError, setSelectedLogIds, t]);
 
   const confirmBatchDeletePhoneSendLogs = useCallback(() => {
     Modal.confirm({
-      title: "确认删除所选手机号发信记录？",
-      content: "删除后不可恢复，请确认这些记录已经不再需要。",
-      okText: "确认删除",
+      title: t("admin.deleteTheSelectedPhoneSend"),
+      content: t("admin.thisCannotBeUndonePlease"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => performDelete()
     });
-  }, [performDelete]);
+  }, [performDelete, t]);
 
   return { deletingPhoneSendLogs, confirmBatchDeletePhoneSendLogs };
 }

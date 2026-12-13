@@ -40,19 +40,19 @@ export function SMSSettings({
   const { t } = useAdminI18n();
 
   return (
-    <SettingsCard title={t("发信配置")}>
+    <SettingsCard title={t("admin.messagingSettings")}>
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Form.Item
-          label={t("默认发信接口")}
+          label={t("admin.defaultMessagingProvider")}
           name="sms_provider"
-          rules={[{ required: true, message: t("请选择默认发信接口") }]}
-          extra={t("保存后写入数据库。短信宝与阿里云都复用本地验证码生成和校验逻辑。")}
+          rules={[{ required: true, message: t("admin.pleaseSelectTheDefaultMessaging") }]}
+          extra={t("admin.savedToTheDatabaseBoth")}
         >
           <Select
             options={[
-              { value: "disabled", label: t("未启用") },
-              { value: "smsbao", label: t("短信宝") },
-              { value: "aliyun", label: t("阿里云号码认证短信") }
+              { value: "disabled", label: t("admin.disabled") },
+              { value: "smsbao", label: t("admin.smsbao") },
+              { value: "aliyun", label: t("admin.aliyunNumberVerificationSms") }
             ]}
           />
         </Form.Item>
@@ -61,8 +61,8 @@ export function SMSSettings({
           <Alert
             type="info"
             showIcon
-            message={t("当前未启用短信发信接口")}
-            description={t("可以先保存模板和各服务商参数，后面切换接口时无需重新录入。")}
+            message={t("admin.noSmsDeliveryProviderIs")}
+            description={t("admin.youCanSaveTemplateAnd")}
             style={{ marginBottom: 16 }}
           />
         ) : null}
@@ -71,37 +71,37 @@ export function SMSSettings({
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <Form.Item
-                label={t("短信宝接口地址")}
+                label={t("admin.smsbaoApiBaseUrl")}
                 name="sms_api_base"
-                rules={[{ required: true, message: t("请输入短信宝接口地址") }]}
-                extra={t("默认地址为 http://api.smsbao.com/")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheSmsbaoApi") }]}
+                extra={t("admin.theDefaultUrlIsUrl")}
               >
                 <Input placeholder="http://api.smsbao.com/" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item label={t("短信宝账号")} name="sms_username" rules={[{ required: true, message: t("请输入短信宝账号") }]}>
-                <Input placeholder={t("请输入短信宝账号")} />
+              <Form.Item label={t("admin.smsbaoUsername")} name="sms_username" rules={[{ required: true, message: t("admin.pleaseEnterTheSmsbaoUsername") }]}>
+                <Input placeholder={t("admin.pleaseEnterTheSmsbaoUsername")} />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
               <Form.Item
-                label={t("短信宝密码")}
+                label={t("admin.smsbaoPassword")}
                 name="sms_password"
                 extra={
                   initialValues.sms_password_configured
-                    ? t("已配置时留空保持不变，填写新值会立即更新。服务端发送时会按短信宝规则做 MD5。")
-                    : t("首次配置后不会再回显明文。保存原始密码即可，服务端发送时会按短信宝规则做 MD5。")
+                    ? t("admin.leaveEmptyToKeepTheCurrentValueEnter")
+                    : t("admin.thePlainPasswordIsNot")
                 }
               >
                 <Input.Password
-                  placeholder={initialValues.sms_password_configured ? t("留空保持当前密码，填写则更新") : t("请输入短信宝密码")}
+                  placeholder={initialValues.sms_password_configured ? t("admin.leaveBlankToKeepCurrent") : t("admin.pleaseEnterTheSmsbaoPassword")}
                 />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item label={t("短信签名")} name="sms_signature" extra={t("若填写，短信宝发送时会自动追加为【签名】。")}>
-                <Input placeholder={t("例如：MySSO")} />
+              <Form.Item label={t("admin.smsSignature")} name="sms_signature" extra={t("admin.ifProvidedSmsbaoMessagesWill")}>
+                <Input placeholder={t("admin.forExampleMysso")} />
               </Form.Item>
             </Col>
           </Row>
@@ -113,9 +113,9 @@ export function SMSSettings({
               <Form.Item
                 label="AccessKey ID"
                 name="aliyun_sms_access_key_id"
-                rules={[{ required: true, message: t("请输入 AccessKey ID") }]}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheAccesskeyId") }]}
               >
-                <Input placeholder={t("请输入阿里云 AccessKey ID")} />
+                <Input placeholder={t("admin.pleaseEnterTheAliyunAccesskey")} />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
@@ -124,15 +124,15 @@ export function SMSSettings({
                 name="aliyun_sms_access_key_secret"
                 extra={
                   initialValues.aliyun_sms_access_key_secret_configured
-                    ? t("已配置时留空保持不变，填写新值会立即更新。")
-                    : t("首次配置后不会再回显明文，填写新值会立即更新。")
+                    ? t("admin.leaveBlankToKeepExisting")
+                    : t("admin.thePlainValueWillNot")
                 }
               >
                 <Input.Password
                   placeholder={
                     initialValues.aliyun_sms_access_key_secret_configured
-                      ? t("留空保持当前密钥，填写则更新")
-                      : t("请输入阿里云 AccessKey Secret")
+                      ? t("admin.leaveEmptyToKeepThe")
+                      : t("admin.pleaseEnterTheAliyunAccesskeySecret")
                   }
                 />
               </Form.Item>
@@ -141,8 +141,8 @@ export function SMSSettings({
               <Form.Item
                 label="Endpoint"
                 name="aliyun_sms_endpoint"
-                rules={[{ required: true, message: t("请输入 Endpoint") }]}
-                extra={t("号码认证短信默认使用 dypnsapi.aliyuncs.com。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheEndpoint") }]}
+                extra={t("admin.numberVerificationSmsUsesDypnsapi")}
               >
                 <Input placeholder="dypnsapi.aliyuncs.com" />
               </Form.Item>
@@ -151,35 +151,35 @@ export function SMSSettings({
               <Form.Item
                 label="Region ID"
                 name="aliyun_sms_region_id"
-                rules={[{ required: true, message: t("请输入 Region ID") }]}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheRegionId") }]}
               >
                 <Input placeholder="cn-hangzhou" />
               </Form.Item>
             </Col>
             <Col xs={24}>
-              <Form.Item label={t("短信签名")} name="aliyun_sms_sign_name">
-                <Input placeholder={t("请输入号码认证短信签名")} />
+              <Form.Item label={t("admin.smsSignature")} name="aliyun_sms_sign_name">
+                <Input placeholder={t("admin.pleaseEnterTheNumberVerification")} />
               </Form.Item>
             </Col>
           </Row>
         ) : null}
 
         <Card size="small" className="settings-hint-card" style={{ marginTop: 8 }}>
-          <Typography.Text strong>{t("模板配置")}</Typography.Text>
+          <Typography.Text strong>{t("admin.templateConfiguration")}</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-            {t("原“测试短信”区域已调整为模板配置。可通过下拉选择要维护的模板接口，并分别保存对应参数。")}
+            {t("admin.theOriginalTestSmsArea")}
           </Typography.Paragraph>
 
           <Form.Item
-            label={t("模板接口")}
+            label={t("admin.templateProvider")}
             name="sms_template_provider"
-            rules={[{ required: true, message: t("请选择模板接口") }]}
+            rules={[{ required: true, message: t("admin.pleaseSelectATemplateProvider") }]}
           >
             <Select
               options={[
-                { value: "disabled", label: t("未启用") },
-                { value: "smsbao", label: t("短信宝模板内容") },
-                { value: "aliyun", label: t("阿里云模板编码") }
+                { value: "disabled", label: t("admin.disabled") },
+                { value: "smsbao", label: t("admin.smsbaoTemplateContent") },
+                { value: "aliyun", label: t("admin.aliyunTemplateCode") }
               ]}
             />
           </Form.Item>
@@ -188,8 +188,8 @@ export function SMSSettings({
             <Alert
               type="info"
               showIcon
-              message={t("当前未启用模板接口")}
-              description={t("可以先完成发信接口配置，模板部分后续再补充。")}
+              message={t("admin.noTemplateProviderIsEnabled")}
+              description={t("admin.youCanFinishDeliveryProvider")}
               style={{ marginBottom: 16 }}
             />
           ) : null}
@@ -197,44 +197,44 @@ export function SMSSettings({
           {smsTemplateProvider === "smsbao" ? (
             <>
               <Form.Item
-                label={t("手机号登录短信模板")}
+                label={t("admin.phoneLoginSmsTemplate")}
                 name="sms_login_template"
-                rules={[{ required: true, message: t("请输入手机号登录短信模板") }]}
-                extra={t("可用变量：{{code}}、{{minutes}}、{{signature}}。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterThePhoneLogin") }]}
+                extra={t("admin.availableVariables")}
               >
-                <Input.TextArea rows={4} placeholder={t("请输入手机号登录短信模板")} />
+                <Input.TextArea rows={4} placeholder={t("admin.pleaseEnterThePhoneLogin")} />
               </Form.Item>
               <Form.Item
-                label={t("注册短信模板")}
+                label={t("admin.registrationSmsTemplate")}
                 name="sms_register_template"
-                rules={[{ required: true, message: t("请输入注册短信模板") }]}
-                extra={t("可用变量：{{code}}、{{minutes}}、{{signature}}。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheRegistrationSms") }]}
+                extra={t("admin.availableVariables")}
               >
-                <Input.TextArea rows={4} placeholder={t("请输入注册短信模板")} />
+                <Input.TextArea rows={4} placeholder={t("admin.pleaseEnterTheRegistrationSms")} />
               </Form.Item>
               <Form.Item
-                label={t("找回密码短信模板")}
+                label={t("admin.passwordResetSmsTemplate")}
                 name="sms_reset_password_template"
-                rules={[{ required: true, message: t("请输入找回密码短信模板") }]}
-                extra={t("可用变量：{{code}}、{{minutes}}、{{signature}}。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterThePasswordReset") }]}
+                extra={t("admin.availableVariables")}
               >
-                <Input.TextArea rows={4} placeholder={t("请输入找回密码短信模板")} />
+                <Input.TextArea rows={4} placeholder={t("admin.pleaseEnterThePasswordReset")} />
               </Form.Item>
               <Form.Item
-                label={t("绑定手机号短信模板")}
+                label={t("admin.bindPhoneSmsTemplate")}
                 name="sms_bind_phone_template"
-                rules={[{ required: true, message: t("请输入绑定手机号短信模板") }]}
-                extra={t("可用变量：{{code}}、{{minutes}}、{{signature}}。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheBindPhone") }]}
+                extra={t("admin.availableVariables")}
               >
-                <Input.TextArea rows={4} placeholder={t("请输入绑定手机号短信模板")} />
+                <Input.TextArea rows={4} placeholder={t("admin.pleaseEnterTheBindPhone")} />
               </Form.Item>
               <Form.Item
-                label={t("注销账号短信模板")}
+                label={t("admin.accountDeletionSmsTemplate")}
                 name="sms_delete_account_template"
-                rules={[{ required: true, message: t("请输入注销账号短信模板") }]}
-                extra={t("可用变量：{{code}}、{{minutes}}、{{signature}}。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheAccountDeletion") }]}
+                extra={t("admin.availableVariables")}
               >
-                <Input.TextArea rows={4} placeholder={t("请输入注销账号短信模板")} />
+                <Input.TextArea rows={4} placeholder={t("admin.pleaseEnterTheAccountDeletion")} />
               </Form.Item>
             </>
           ) : null}
@@ -242,42 +242,42 @@ export function SMSSettings({
           {smsTemplateProvider === "aliyun" ? (
             <>
               <Form.Item
-                label={t("手机号登录模板 CODE")}
+                label={t("admin.phoneLoginTemplateCode")}
                 name="aliyun_sms_login_template_code"
-                rules={[{ required: true, message: t("请输入手机号登录模板 CODE") }]}
-                extra={t("登录和短信 MFA 会共用这个模板 CODE。模板参数建议至少包含 code、minutes。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterThePhoneLoginTemplateCode") }]}
+                extra={t("admin.loginAndSmsMfaShare")}
               >
-                <Input placeholder={t("例如：SMS_100000001")} />
+                <Input placeholder={t("admin.forExampleSms100000001")} />
               </Form.Item>
               <Form.Item
-                label={t("注册短信模板 CODE")}
+                label={t("admin.registrationSmsTemplateCode")}
                 name="aliyun_sms_register_template_code"
-                rules={[{ required: true, message: t("请输入注册模板 CODE") }]}
-                extra={t("模板参数建议至少包含 code、minutes。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheRegistrationTemplate") }]}
+                extra={t("admin.templateParametersShouldIncludeAt")}
               >
-                <Input placeholder={t("例如：SMS_123456789")} />
+                <Input placeholder={t("admin.forExampleSms123456789")} />
               </Form.Item>
               <Form.Item
-                label={t("找回密码模板 CODE")}
+                label={t("admin.passwordResetTemplateCode")}
                 name="aliyun_sms_reset_template_code"
-                rules={[{ required: true, message: t("请输入找回密码模板 CODE") }]}
+                rules={[{ required: true, message: t("admin.pleaseEnterThePasswordResetTemplateCode") }]}
               >
-                <Input placeholder={t("例如：SMS_987654321")} />
+                <Input placeholder={t("admin.forExampleSms987654321")} />
               </Form.Item>
               <Form.Item
-                label={t("绑定手机号模板 CODE")}
+                label={t("admin.bindPhoneTemplateCode")}
                 name="aliyun_sms_bind_phone_template_code"
-                rules={[{ required: true, message: t("请输入绑定手机号模板 CODE") }]}
-                extra={t("绑定手机、校验当前手机和风控补绑会共用这个模板 CODE。")}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheBindPhoneTemplateCode") }]}
+                extra={t("admin.bindingAPhoneVerifyingThe")}
               >
-                <Input placeholder={t("例如：SMS_123450000")} />
+                <Input placeholder={t("admin.forExampleSms123450000")} />
               </Form.Item>
               <Form.Item
-                label={t("注销账号模板 CODE")}
+                label={t("admin.accountDeletionTemplateCode")}
                 name="aliyun_sms_delete_template_code"
-                rules={[{ required: true, message: t("请输入注销账号模板 CODE") }]}
+                rules={[{ required: true, message: t("admin.pleaseEnterTheAccountDeletionTemplateCode") }]}
               >
-                <Input placeholder={t("例如：SMS_123450001")} />
+                <Input placeholder={t("admin.forExampleSms123450001")} />
               </Form.Item>
             </>
           ) : null}
@@ -285,39 +285,39 @@ export function SMSSettings({
 
         <Space wrap style={{ marginTop: 16 }}>
           <Button type="primary" onClick={onSave} loading={saving}>
-            {t("保存发信配置")}
+            {t("admin.saveMessagingSettings")}
           </Button>
         </Space>
 
         <div className="settings-inline-tools">
-          <Typography.Text strong>{t("测试发信接口")}</Typography.Text>
+          <Typography.Text strong>{t("admin.testMessagingProvider")}</Typography.Text>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-            {t("配置保存后可在这里测试当前发信接口是否可用。")}
+            {t("admin.afterSavingTheConfigurationYou")}
           </Typography.Paragraph>
           <Select
-            placeholder={t("选择测试接口")}
+            placeholder={t("admin.selectTestProvider")}
             value={testSMSProvider}
             onChange={setTestSMSProvider}
             options={[
-              { value: "disabled", label: t("未启用") },
-              { value: "smsbao", label: t("短信宝") },
-              { value: "aliyun", label: t("阿里云号码认证短信") }
+              { value: "disabled", label: t("admin.disabled") },
+              { value: "smsbao", label: t("admin.smsbao") },
+              { value: "aliyun", label: t("admin.aliyunNumberVerificationSms") }
             ]}
           />
           <Input
-            placeholder={t("输入测试手机号")}
+            placeholder={t("admin.enterTestPhoneNumber")}
             value={testSMSPhone}
             onChange={(event) => setTestSMSPhone(event.target.value)}
           />
           <Input.TextArea
             rows={4}
-            placeholder={t("输入测试短信内容")}
+            placeholder={t("admin.enterTestSmsContent")}
             value={testSMSContent}
             onChange={(event) => setTestSMSContent(event.target.value)}
           />
           <Space>
             <Button onClick={onSendTest} loading={testingSMS} disabled={testSMSProvider === "disabled"}>
-              {t("发送测试短信")}
+              {t("admin.sendTestSms")}
             </Button>
           </Space>
         </div>

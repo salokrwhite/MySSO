@@ -55,42 +55,42 @@ export function BatchActions({
           style={{ width: isMobile ? "100%" : 180 }}
           onChange={onStatusFilterChange}
           options={[
-            { label: t("全部状态"), value: "all" },
-            { label: t("正常"), value: "active" },
-            { label: t("冻结"), value: "frozen" },
-            { label: t("待激活"), value: "pending" },
-            { label: t("注销中"), value: "deleting" }
+            { label: t("admin.allStatuses"), value: "all" },
+            { label: t("admin.active"), value: "active" },
+            { label: t("admin.frozen"), value: "frozen" },
+            { label: t("admin.pending"), value: "pending" },
+            { label: t("admin.deleting"), value: "deleting" }
           ]}
         />
         <Input.Search
           allowClear
           value={emailKeyword}
-          placeholder={t("搜索用户邮箱")}
+          placeholder={t("admin.searchUserEmail")}
           style={{ width: isMobile ? "100%" : 260 }}
           onChange={(event) => onEmailKeywordChange(event.target.value)}
         />
         <Input.Search
           allowClear
           value={userIDKeyword}
-          placeholder={t("输入用户 ID 精确搜索")}
+          placeholder={t("admin.enterExactUserId")}
           style={{ width: isMobile ? "100%" : 260 }}
           onChange={(event) => onUserIDKeywordChange(event.target.value)}
         />
       </Space>
 
       <Space wrap style={{ width: isMobile ? "100%" : undefined, justifyContent: isMobile ? "flex-start" : "flex-end" }}>
-        <Typography.Text type="secondary">{t("已选择 {{count}} 个用户", { count: selectedCount })}</Typography.Text>
+        <Typography.Text type="secondary">{t("admin.usersSelected", { count: selectedCount })}</Typography.Text>
         <Button loading={refreshing} onClick={onRefresh}>
-          {t("刷新")}
+          {t("admin.refresh")}
         </Button>
         <Button disabled={selectedCount === 0} loading={loading} onClick={onFreeze}>
-          {t("批量封禁")}
+          {t("admin.batchFreeze")}
         </Button>
         <Button disabled={selectedCount === 0} loading={loading} onClick={onUnfreeze}>
-          {t("批量解封")}
+          {t("admin.batchUnfreeze")}
         </Button>
         <Button danger disabled={selectedCount === 0} loading={loading} onClick={onDelete}>
-          {t("批量删除")}
+          {t("admin.batchDelete")}
         </Button>
       </Space>
     </div>

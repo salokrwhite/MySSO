@@ -95,10 +95,10 @@ export function UserManagement(props: UserManagementProps) {
 
   return (
     <Card
-      title={t("用户列表")}
+      title={t("admin.userList")}
       extra={
         <Button type="primary" block={isMobile} onClick={() => setCreateModalOpen(true)}>
-          {t("新增用户")}
+          {t("admin.createUser")}
         </Button>
       }
     >

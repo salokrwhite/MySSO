@@ -15,105 +15,105 @@ export function VerificationSettings({ form, initialValues, saving, onSave }: Ve
   const { t } = useAdminI18n();
 
   return (
-    <SettingsCard title={t("验证码策略")}>
+    <SettingsCard title={t("admin.verificationPolicy")}>
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Row gutter={16}>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("验证码有效期（分钟）")}
+              label={t("admin.verificationCodeExpiryMinutes")}
               name="smtp_verification_code_ttl_minutes"
-              rules={[{ required: true, message: t("请输入验证码有效期") }]}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheVerificationCode") }]}
             >
               <InputNumber min={1} max={60} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("发送冷却时间（秒）")}
+              label={t("admin.sendCooldownSeconds")}
               name="smtp_verification_code_cooldown_seconds"
-              rules={[{ required: true, message: t("请输入发送冷却时间") }]}
-              extra={t("同一目标、同一用途在冷却期内不能重复发送。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheSendCooldown") }]}
+              extra={t("admin.theSameTargetAndPurpose")}
             >
               <InputNumber min={0} max={3600} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
         <Form.Item
-          label={t("发送验证码前启用图形人机验证")}
+          label={t("admin.requireCaptchaBeforeSendingVerification")}
           name="captcha_enabled"
           valuePropName="checked"
-          extra={t("开启后，邮箱验证码、短信验证码、MFA 重发和登录补充验证发送前都必须先通过图形验证码。")}
+          extra={t("admin.whenEnabledEmailCodesSms")}
         >
           <Switch />
         </Form.Item>
         <Row gutter={16}>
           <Col xs={24} md={12}>
-            <Form.Item label={t("验证码长度")} name="captcha_CaptchaLen">
+            <Form.Item label={t("admin.captchaLength")} name="captcha_CaptchaLen">
               <InputNumber min={4} max={8} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
-            <Form.Item label={t("图形验证码有效期（秒）")} name="captcha_ttl_seconds">
+            <Form.Item label={t("admin.imageCaptchaExpirySeconds")} name="captcha_ttl_seconds">
               <InputNumber min={30} max={900} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={16}>
           <Col xs={24} md={8}>
-            <Form.Item label={t("字符模式")} name="captcha_mode">
+            <Form.Item label={t("admin.characterMode")} name="captcha_mode">
               <Select
                 options={[
-                  { value: 0, label: t("数字") },
-                  { value: 1, label: t("字母") },
-                  { value: 2, label: t("算术") },
-                  { value: 3, label: t("数字和字母") }
+                  { value: 0, label: t("admin.numbers") },
+                  { value: 1, label: t("admin.letters") },
+                  { value: 2, label: t("admin.arithmetic") },
+                  { value: 3, label: t("admin.numbersAndLetters") }
                 ]}
               />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
-            <Form.Item label={t("加强干扰文字")} name="captcha_ComplexOfNoiseText">
+            <Form.Item label={t("admin.noiseTextIntensity")} name="captcha_ComplexOfNoiseText">
               <InputNumber min={0} max={10} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
-            <Form.Item label={t("加强干扰点")} name="captcha_ComplexOfNoiseDot">
+            <Form.Item label={t("admin.noiseDotIntensity")} name="captcha_ComplexOfNoiseDot">
               <InputNumber min={0} max={10} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={16}>
           <Col xs={24} md={8}>
-            <Form.Item label={t("使用噪点")} name="captcha_IsShowNoiseDot" valuePropName="checked">
+            <Form.Item label={t("admin.useNoiseDots")} name="captcha_IsShowNoiseDot" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
-            <Form.Item label={t("使用干扰文字")} name="captcha_IsShowNoiseText" valuePropName="checked">
+            <Form.Item label={t("admin.useNoiseText")} name="captcha_IsShowNoiseText" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>
         </Row>
         <Row gutter={16}>
           <Col xs={24} md={8}>
-            <Form.Item label={t("使用空心线")} name="captcha_IsShowHollowLine" valuePropName="checked">
+            <Form.Item label={t("admin.useHollowLines")} name="captcha_IsShowHollowLine" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
-            <Form.Item label={t("使用波浪线")} name="captcha_IsShowSlimeLine" valuePropName="checked">
+            <Form.Item label={t("admin.useWaveLines")} name="captcha_IsShowSlimeLine" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
-            <Form.Item label={t("使用正弦线")} name="captcha_IsShowSineLine" valuePropName="checked">
+            <Form.Item label={t("admin.useSineLines")} name="captcha_IsShowSineLine" valuePropName="checked">
               <Switch />
             </Form.Item>
           </Col>
         </Row>
         <Space style={{ marginTop: 16 }}>
           <Button type="primary" onClick={onSave} loading={saving}>
-            {t("保存验证码策略")}
+            {t("admin.saveVerificationPolicy")}
           </Button>
         </Space>
       </Form>

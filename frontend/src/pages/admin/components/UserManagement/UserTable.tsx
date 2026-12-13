@@ -38,11 +38,11 @@ function formatDateTime(value: string | undefined, locale: "zh-CN" | "en-US") {
 function formatGender(value: string | undefined, t: (key: string) => string) {
   switch ((value || "").trim().toLowerCase()) {
     case "male":
-      return t("男");
+      return t("admin.male");
     case "female":
-      return t("女");
+      return t("admin.female");
     case "other":
-      return t("其他");
+      return t("admin.other");
     default:
       return value || "-";
   }
@@ -75,7 +75,7 @@ export function UserTable({
   onOpenAnnouncement,
   onOpenOperationLogs,
 }: UserTableProps) {
-  const { t, locale } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
 
@@ -96,7 +96,7 @@ export function UserTable({
       }}
       columns={[
         {
-          title: t("用户 ID"),
+          title: t("admin.userId"),
           dataIndex: "id",
           width: 260,
           render: (value: string) => (
@@ -111,51 +111,51 @@ export function UserTable({
             </Space>
           ),
         },
-        { title: t("邮箱"), dataIndex: "email", width: 220, ellipsis: true },
+        { title: t("admin.email2"), dataIndex: "email", width: 220, ellipsis: true },
         {
-          title: t("显示名称"),
+          title: t("admin.displayName"),
           dataIndex: "display_name",
           width: 150,
           render: (value?: string) => value || "-",
         },
         {
-          title: t("性别"),
+          title: t("admin.gender"),
           dataIndex: "gender",
           width: 100,
-          render: (value?: string) => formatGender(value, t),
+          render: (value?: string) => formatGender(value, tDynamic),
         },
         {
-          title: t("国家/地区"),
+          title: t("admin.countryRegion"),
           dataIndex: "country",
           width: 120,
           render: (value?: string) => formatCountry(value),
         },
         {
-          title: t("语言偏好"),
+          title: t("admin.locale"),
           dataIndex: "preferred_locale",
           width: 120,
           render: (value?: string) => value || "-",
         },
         {
-          title: t("最后登录 IP"),
+          title: t("admin.lastLoginIp"),
           dataIndex: "last_device_ip",
           width: 160,
           render: (value?: string) => value || "-",
         },
         {
-          title: t("注册时间"),
+          title: t("admin.createdAt2"),
           dataIndex: "created_at",
           width: 190,
           render: (value?: string) => formatDateTime(value, locale),
         },
         {
-          title: t("角色"),
+          title: t("admin.role"),
           dataIndex: "role",
           width: 110,
-          render: (value: string) => getRoleLabel(value, t),
+          render: (value: string) => getRoleLabel(value, tDynamic),
         },
         {
-          title: t("状态"),
+          title: t("admin.status"),
           dataIndex: "status",
           width: 140,
           render: (value: string, record: User) => (
@@ -169,19 +169,19 @@ export function UserTable({
           title: t("MFA"),
           dataIndex: "mfa_enabled",
           width: 100,
-          render: (value: boolean) => (value ? t("已开启") : t("未开启")),
+          render: (value: boolean) => (value ? t("admin.enabled") : t("admin.disabled2")),
         },
         {
-          title: t("通行密钥"),
+          title: t("admin.passkeys"),
           dataIndex: "passkey_count",
           width: 130,
           render: (value: number | undefined, record: User) => {
             const count = value || 0;
-            return record.passkey_enabled ? t("已设置 ({{count}})", { count }) : t("未设置");
+            return record.passkey_enabled ? t("admin.configured", { count }) : t("admin.notConfigured");
           },
         },
         {
-          title: t("授权应用"),
+          title: t("admin.authorizedApps"),
           dataIndex: "authorized_app_count",
           width: 140,
           render: (value: number | undefined, record: User) => (
@@ -192,13 +192,13 @@ export function UserTable({
                 type="link"
                 onClick={() => onOpenAuthorizedApps(record)}
               >
-                {t("详情")}
+                {t("admin.details")}
               </Button>
             </Space>
           ),
         },
         {
-          title: t("操作"),
+          title: t("admin.actions"),
           key: "actions",
           fixed: isMobile ? undefined : "right",
           render: (_, record: User) => (
@@ -212,13 +212,13 @@ export function UserTable({
               }}
             >
               <Button onClick={() => onOpenDetail(record)}>
-                {t("详情")}
+                {t("admin.details")}
               </Button>
               <Button onClick={() => onOpenEdit(record)}>
-                {t("编辑")}
+                {t("admin.edit")}
               </Button>
               <Button onClick={() => onOpenSecurityPolicy(record)}>
-                {t("安全策略")}
+                {t("admin.securityPolicy")}
               </Button>
               <Button
                 disabled={
@@ -230,16 +230,16 @@ export function UserTable({
                 }
               >
                 {record.status === "active"
-                  ? t("冻结")
+                  ? t("admin.frozen")
                   : record.status === "frozen"
-                    ? t("解冻")
-                    : t("激活")}
+                    ? t("admin.unfreeze")
+                    : t("admin.activate")}
               </Button>
               <Button onClick={() => onOpenAnnouncement(record)}>
-                {t("发公告")}
+                {t("admin.announce")}
               </Button>
               <Button onClick={() => onOpenOperationLogs(record)}>
-                {t("操作日志")}
+                {t("admin.operationLogs")}
               </Button>
             </div>
           ),

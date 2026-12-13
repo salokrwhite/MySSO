@@ -30,7 +30,7 @@ function formatReviewComment(
     return "-";
   }
   if (normalized === "审核通过") {
-    return t("审核通过");
+    return t("admin.approved2");
   }
   return normalized;
 }
@@ -38,13 +38,13 @@ function formatReviewComment(
 function getStatusText(status: string, t: (key: string) => string) {
   switch (status) {
     case "approved":
-      return t("已通过");
+      return t("admin.approved");
     case "rejected":
-      return t("已驳回");
+      return t("admin.rejected");
     case "pending_review":
-      return t("待审核");
+      return t("admin.pendingReview");
     case "disabled":
-      return t("已禁用");
+      return t("admin.disabled5");
     default:
       return status;
   }
@@ -80,7 +80,7 @@ export function AppTable({
   onResetSecret,
   onSetDisabled,
 }: AppTableProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   return (
     <Table
       rowKey="id"
@@ -93,7 +93,7 @@ export function AppTable({
         showSizeChanger: true,
         pageSizeOptions: [10, 20, 50, 100],
         onChange: onPageChange,
-        showTotal: (count) => t("共 {{count}} 条", { count: String(count) }),
+        showTotal: (count) => t("admin.totalItems", { count: String(count) }),
       }}
       scroll={{ x: 1120 }}
       rowSelection={{
@@ -101,26 +101,26 @@ export function AppTable({
         onChange: (selectedRowKeys) => setSelectedAppIds(selectedRowKeys as string[])
       }}
       columns={[
-        { title: t("应用"), dataIndex: "name", width: 180, ellipsis: true },
-        { title: t("描述"), dataIndex: "description", width: 220, ellipsis: true, render: (value?: string) => value || "-" },
+        { title: t("admin.application"), dataIndex: "name", width: 180, ellipsis: true },
+        { title: t("admin.description"), dataIndex: "description", width: 220, ellipsis: true, render: (value?: string) => value || "-" },
         { title: "Client ID", dataIndex: "client_id", width: 220, ellipsis: true },
         {
-          title: t("状态"),
+          title: t("admin.status"),
           width: 100,
           dataIndex: "status",
           render: (value: string) => (
-            <Tag color={getStatusColor(value)}>{getStatusText(value, t)}</Tag>
+            <Tag color={getStatusColor(value)}>{getStatusText(value, tDynamic)}</Tag>
           )
         },
         {
-          title: t("意见"),
+          title: t("admin.comment"),
           dataIndex: "review_comment",
           width: 180,
           ellipsis: true,
-          render: (value?: string) => formatReviewComment(value, t),
+          render: (value?: string) => formatReviewComment(value, tDynamic),
         },
         {
-          title: t("操作"),
+          title: t("admin.actions"),
           width: 360,
           render: (_, record: AppItem) => (
             <ReviewActions

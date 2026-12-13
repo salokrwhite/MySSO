@@ -2,6 +2,7 @@ import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
 import { batchDeleteApps as batchDeleteAppsRequest } from "../services/adminApi";
+import { useAdminI18n } from "../i18n";
 
 export function useBatchAppActions(
   sessionToken: string,
@@ -11,6 +12,7 @@ export function useBatchAppActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance
 ) {
+  const { t } = useAdminI18n();
   const [deletingApps, setDeletingApps] = useState(false);
 
   const batchDeleteApps = useCallback(async () => {
@@ -18,26 +20,26 @@ export function useBatchAppActions(
     setError(undefined);
     try {
       await batchDeleteAppsRequest(sessionToken, selectedAppIds);
-      messageApi.success("已删除所选应用");
+      messageApi.success(t("admin.deletedSelectedApplications"));
       setSelectedAppIds([]);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除应用失败");
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteApplication"));
     } finally {
       setDeletingApps(false);
     }
-  }, [messageApi, reload, selectedAppIds, sessionToken, setError, setSelectedAppIds]);
+  }, [messageApi, reload, selectedAppIds, sessionToken, setError, setSelectedAppIds, t]);
 
   const confirmBatchDeleteApps = useCallback(() => {
     Modal.confirm({
-      title: "确认删除所选应用？",
-      content: "删除后会硬删除应用及其相关授权数据，且不可恢复。",
-      okText: "确认删除",
+      title: t("admin.deleteTheSelectedApplications"),
+      content: t("admin.thisPermanentlyDeletesTheSelected"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => batchDeleteApps()
     });
-  }, [batchDeleteApps]);
+  }, [batchDeleteApps, t]);
 
   return {
     deletingApps,

@@ -150,13 +150,13 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
   const statusLabel = useMemo(() => {
     switch (user?.status) {
       case "active":
-        return adminT("正常");
+        return adminT("admin.active");
       case "frozen":
-        return adminT("冻结");
+        return adminT("admin.frozen");
       case "pending":
-        return adminT("待激活");
+        return adminT("admin.pending");
       case "deleting":
-        return adminT("注销中");
+        return adminT("admin.deleting");
       default:
         return user?.status || "-";
     }
@@ -192,7 +192,7 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
         return;
       }
       messageApi.error(
-        err instanceof Error ? err.message : adminT("加载个人信息失败"),
+        err instanceof Error ? err.message : adminT("admin.failedToLoadProfile"),
       );
     } finally {
       setLoading(false);
@@ -213,10 +213,10 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
       updateUserOverviewCache(result.user, sessionToken);
       setDisplayNameDraft(result.user.display_name || "");
       setEditingDisplayName(false);
-      messageApi.success(adminT("管理员个人信息已更新"));
+      messageApi.success(adminT("admin.administratorProfileUpdated"));
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : adminT("管理员个人信息更新失败"),
+        err instanceof Error ? err.message : adminT("admin.failedToUpdateAdministratorProfile"),
       );
     } finally {
       setSavingDisplayName(false);
@@ -233,10 +233,10 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
       updateUserOverviewCache(result.user, sessionToken);
       setGenderDraft(result.user.gender || "");
       setEditingGender(false);
-      messageApi.success(adminT("管理员个人信息已更新"));
+      messageApi.success(adminT("admin.administratorProfileUpdated"));
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : adminT("管理员个人信息更新失败"),
+        err instanceof Error ? err.message : adminT("admin.failedToUpdateAdministratorProfile"),
       );
     } finally {
       setSavingGender(false);
@@ -257,10 +257,10 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
       setPreferredLocaleDraft(nextLocale);
       localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
       await i18n.changeLanguage(nextLocale);
-      messageApi.success(adminT("管理员个人信息已更新"));
+      messageApi.success(adminT("admin.administratorProfileUpdated"));
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : adminT("管理员个人信息更新失败"),
+        err instanceof Error ? err.message : adminT("admin.failedToUpdateAdministratorProfile"),
       );
     } finally {
       setSavingPreferredLocale(false);
@@ -281,7 +281,7 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
           }
           return nextUser;
         });
-        messageApi.success(adminT("管理员个人信息已更新"));
+        messageApi.success(adminT("admin.administratorProfileUpdated"));
       })
       .catch((err) => {
         messageApi.error(
@@ -352,34 +352,34 @@ export function AdminProfile({ sessionToken }: AdminProfileProps) {
             <div>
               <Space size={10} wrap>
                 <Typography.Title level={3} style={{ margin: 0 }}>
-                  {effectiveDisplayName || user?.email || adminT("管理员")}
+                  {effectiveDisplayName || user?.email || adminT("admin.administrator")}
                 </Typography.Title>
-                <Tag color="blue">{adminT("管理员")}</Tag>
+                <Tag color="blue">{adminT("admin.administrator")}</Tag>
               </Space>
             </div>
           </Space>
           <Button onClick={() => void loadProfile()}>
-            {adminT("刷新")}
+            {adminT("admin.refresh")}
           </Button>
         </div>
         <Row gutter={[16, 16]} className="admin-profile-stats">
           <Col xs={24} sm={12} lg={8}>
             <Statistic
-              title={adminT("账号状态")}
+              title={adminT("admin.accountStatus")}
               value={statusLabel}
               prefix={<SafetyCertificateOutlined />}
             />
           </Col>
           <Col xs={24} sm={12} lg={8}>
             <Statistic
-              title={adminT("授权应用")}
+              title={adminT("admin.authorizedApps")}
               value={consents.length}
               prefix={<AppstoreOutlined />}
             />
           </Col>
           <Col xs={24} sm={12} lg={8}>
             <Statistic
-              title={adminT("注册时间")}
+              title={adminT("admin.createdAt2")}
               value={formatDateTime(user?.created_at)}
               prefix={<CalendarOutlined />}
             />

@@ -37,25 +37,25 @@ export function useBatchUserActions(
         let reason = "";
         Modal.confirm({
           className: "freeze-user-confirm-modal",
-          title: t("冻结用户"),
+          title: t("admin.freezeUser"),
           content: createElement(Input.TextArea, {
             rows: 4,
             maxLength: 500,
             showCount: true,
-            placeholder: t("选填冻结理由，登录时会展示给该用户"),
+            placeholder: t("admin.optionalFreezeReasonItWill"),
             onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
               reason = event.target.value;
             }
           }),
-          okText: t("确认冻结"),
+          okText: t("admin.confirmFreeze"),
           okButtonProps: { danger: true },
-          cancelText: t("取消"),
+          cancelText: t("admin.cancel"),
           onOk: async () => {
             try {
               await freezeUserRequest(sessionToken, id, true, reason);
               await reload();
             } catch (err) {
-              setError(err instanceof Error ? err.message : t("操作失败"));
+              setError(err instanceof Error ? err.message : t("admin.operationFailed"));
               throw err;
             }
           }
@@ -66,7 +66,7 @@ export function useBatchUserActions(
         await freezeUserRequest(sessionToken, id, frozen, "");
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("操作失败"));
+        setError(err instanceof Error ? err.message : t("admin.operationFailed"));
       }
     },
     [reload, sessionToken, setError, t]
@@ -78,29 +78,29 @@ export function useBatchUserActions(
         let reason = "";
         Modal.confirm({
           className: "freeze-user-confirm-modal",
-          title: t("批量冻结用户"),
+          title: t("admin.batchFreezeUsers"),
           content: createElement(Input.TextArea, {
             rows: 4,
             maxLength: 500,
             showCount: true,
-            placeholder: t("选填统一冻结理由，登录时会展示给这些用户"),
+            placeholder: t("admin.optionalSharedFreezeReasonIt"),
             onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
               reason = event.target.value;
             }
           }),
-          okText: t("确认冻结"),
+          okText: t("admin.confirmFreeze"),
           okButtonProps: { danger: true },
-          cancelText: t("取消"),
+          cancelText: t("admin.cancel"),
           onOk: async () => {
             setBatchActingUsers(true);
             setError(undefined);
             try {
               await batchFreezeUsersRequest(sessionToken, selectedUserIds, true, reason);
-              messageApi.success(t("已批量封禁所选用户"));
+              messageApi.success(t("admin.selectedUsersWereFrozen"));
               setSelectedUserIds([]);
               await reload();
             } catch (err) {
-              setError(err instanceof Error ? err.message : t("批量操作失败"));
+              setError(err instanceof Error ? err.message : t("admin.batchOperationFailed"));
               throw err;
             } finally {
               setBatchActingUsers(false);
@@ -114,12 +114,12 @@ export function useBatchUserActions(
       try {
         await batchFreezeUsersRequest(sessionToken, selectedUserIds, frozen, "");
         messageApi.success(
-          frozen ? t("已批量封禁所选用户") : t("已批量解封所选用户"),
+          frozen ? t("admin.selectedUsersWereFrozen") : t("admin.selectedUsersWereUnfrozen"),
         );
         setSelectedUserIds([]);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("批量操作失败"));
+        setError(err instanceof Error ? err.message : t("admin.batchOperationFailed"));
       } finally {
         setBatchActingUsers(false);
       }
@@ -132,11 +132,11 @@ export function useBatchUserActions(
     setError(undefined);
     try {
       await batchDeleteUsersRequest(sessionToken, selectedUserIds);
-      messageApi.success(t("已删除所选用户"));
+      messageApi.success(t("admin.selectedUsersWereDeleted"));
       setSelectedUserIds([]);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("删除失败"));
+      setError(err instanceof Error ? err.message : t("admin.deleteFailed"));
     } finally {
       setBatchActingUsers(false);
     }
@@ -144,11 +144,11 @@ export function useBatchUserActions(
 
   const confirmBatchDeleteUsers = useCallback(() => {
     Modal.confirm({
-      title: t("确认删除所选用户？"),
-      content: t("删除后会同时清理这些用户的会话、授权、验证码以及其名下应用，且不可恢复。"),
-      okText: t("确认删除"),
+      title: t("admin.deleteTheSelectedUsers"),
+      content: t("admin.deletionAlsoRemovesTheseUsers"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: t("取消"),
+      cancelText: t("admin.cancel"),
       onOk: () => batchDeleteUsers()
     });
   }, [batchDeleteUsers, t]);
@@ -158,10 +158,10 @@ export function useBatchUserActions(
       setAnnouncingUser(true);
       try {
         await updateUserAnnouncementRequest(sessionToken, userId, enabled, content);
-        messageApi.success(enabled ? t("用户公告已保存") : t("用户公告已关闭"));
+        messageApi.success(enabled ? t("admin.userAnnouncementSaved") : t("admin.userAnnouncementDisabled"));
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("公告保存失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToSaveAnnouncement"));
         throw err;
       } finally {
         setAnnouncingUser(false);
@@ -175,10 +175,10 @@ export function useBatchUserActions(
       setEditingUser(true);
       try {
         await updateUserRequest(sessionToken, userId, input);
-        messageApi.success(t("用户信息已更新"));
+        messageApi.success(t("admin.userUpdated"));
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("用户信息更新失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToUpdateUser"));
         throw err;
       } finally {
         setEditingUser(false);
@@ -196,7 +196,7 @@ export function useBatchUserActions(
         const result = await getUserSecurityPolicyRequest(sessionToken, user.id);
         setSecurityPolicy(result);
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("加载安全策略失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToLoadSecurityPolicy"));
       } finally {
         setLoadingSecurityPolicy(false);
       }
@@ -215,11 +215,11 @@ export function useBatchUserActions(
       try {
         const result = await updateUserSecurityPolicyRequest(sessionToken, userId, input);
         setSecurityPolicy(result);
-        messageApi.success(t("用户安全策略已保存"));
+        messageApi.success(t("admin.userSecurityPolicySaved"));
         await reload();
         closeSecurityPolicy();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("保存安全策略失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToSaveSecurityPolicy"));
         throw err;
       } finally {
         setUpdatingSecurityPolicy(false);

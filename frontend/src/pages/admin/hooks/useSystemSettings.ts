@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetState
 import { API_BASE } from "../../../api/client";
 import { mergePublicSettingsCache } from "../../../publicSettings";
 import { ALL_COUNTRY_CODES } from "../../../utils/countries";
-import { useAdminI18n } from "../i18n";
+import { useAdminI18n, type AdminTranslationKey } from "../i18n";
 import { sendTestEmail as sendTestEmailRequest, sendTestSMS as sendTestSMSRequest, updateSystemSettings } from "../services/adminApi";
 import { convertImageToWebp, uploadSiteLogo } from "../utils/imageConverter";
 import type { SettingsTabKey, SystemSettings } from "../types";
@@ -120,7 +120,7 @@ export function useSystemSettings(
   }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
 
   const saveSystemSettings = useCallback(
-    async (values: Partial<SystemSettings>, successText: string) => {
+    async (values: Partial<SystemSettings>, successKey: AdminTranslationKey) => {
       setSavingSettings(true);
       setError(undefined);
       try {
@@ -162,11 +162,11 @@ export function useSystemSettings(
             }
           })
         );
-        messageApi.success(successText);
+        messageApi.success(t(successKey));
         await reload();
       } catch (err) {
-        messageApi.error(err instanceof Error ? err.message : t("保存失败"));
-        setError(err instanceof Error ? err.message : t("保存失败"));
+        messageApi.error(err instanceof Error ? err.message : t("admin.saveFailed"));
+        setError(err instanceof Error ? err.message : t("admin.saveFailed"));
       } finally {
         setSavingSettings(false);
       }
@@ -184,7 +184,7 @@ export function useSystemSettings(
       "smtp_force_ssl",
       "smtp_verification_code_ttl_minutes"
     ]);
-    await saveSystemSettings(values, "邮件设置已保存");
+    await saveSystemSettings(values, "admin.emailSettingsSaved");
   }, [saveSystemSettings, smtpForm]);
 
   const saveSiteSettings = useCallback(async () => {
@@ -206,7 +206,7 @@ export function useSystemSettings(
         "oidc_auto_approve_client_ids",
         "oidc_auto_approve_redirect_hosts"
       ]);
-      await saveSystemSettings(values, "站点信息已保存");
+      await saveSystemSettings(values, "admin.siteSettingsSaved");
     } catch (err) {
       handleValidationError(siteForm, err);
     }
@@ -228,7 +228,7 @@ export function useSystemSettings(
       "captcha_CaptchaLen",
       "captcha_ttl_seconds"
     ]);
-    await saveSystemSettings(values, "验证码策略已保存");
+    await saveSystemSettings(values, "admin.verificationPolicySaved");
   }, [saveSystemSettings, verificationForm]);
 
   const saveIntlSettings = useCallback(async () => {
@@ -255,7 +255,7 @@ export function useSystemSettings(
       "change_email_code_subject_template_en",
       "change_email_code_body_template_en"
     ]);
-    await saveSystemSettings(values, "国际化设置已保存");
+    await saveSystemSettings(values, "admin.internationalizationSettingsSaved");
     if (Array.isArray(values.allowed_countries)) {
       mergePublicSettingsCache({ allowed_countries: values.allowed_countries });
     }
@@ -263,7 +263,7 @@ export function useSystemSettings(
 
   const saveSMSSettings = useCallback(async () => {
     const values = await smsForm.validateFields();
-    await saveSystemSettings(values, "发信配置已保存");
+    await saveSystemSettings(values, "admin.messagingSettingsSaved");
   }, [saveSystemSettings, smsForm]);
 
   const saveSessionSettings = useCallback(async () => {
@@ -282,10 +282,10 @@ export function useSystemSettings(
       !values.enable_phone_verification &&
       !values.enable_qr_login
     ) {
-      messageApi.error(t("至少需要保留一种登录方式开启"));
+      messageApi.error(t("admin.atLeastOneLoginMethod"));
       return;
     }
-    await saveSystemSettings(values, "用户会话设置已保存");
+    await saveSystemSettings(values, "admin.userSessionSettingsSaved");
     mergePublicSettingsCache({
       allow_user_registration: values.allow_user_registration,
       enable_password_login: values.enable_password_login,
@@ -299,7 +299,7 @@ export function useSystemSettings(
   const saveAppVersionSettings = useCallback(async () => {
     try {
       const values = await appVersionForm.validateFields(["app_current_version_code", "app_current_version_name", "app_download_url", "app_force_update"]);
-      await saveSystemSettings(values, "APP 版本设置已保存");
+      await saveSystemSettings(values, "admin.appVersionSettingsSaved");
     } catch (err) {
       handleValidationError(appVersionForm, err);
     }
@@ -312,7 +312,7 @@ export function useSystemSettings(
       "developer_announcement_enabled",
       "developer_announcement_content"
     ]);
-    await saveSystemSettings(values, "公告配置已保存");
+    await saveSystemSettings(values, "admin.announcementSettingsSaved");
   }, [announcementForm, saveSystemSettings]);
 
   const saveRiskSettings = useCallback(async () => {
@@ -347,7 +347,7 @@ export function useSystemSettings(
       "risk_delayed_bind_probability",
       "risk_delayed_bind_login_count"
     ]);
-    await saveSystemSettings(values, "风控管理已保存");
+    await saveSystemSettings(values, "admin.riskControlSettingsSaved");
   }, [riskForm, saveSystemSettings]);
 
   const saveRateLimitSettings = useCallback(async () => {
@@ -360,7 +360,7 @@ export function useSystemSettings(
       "captcha_precheck_rate_limit_per_minute",
       "captcha_target_rate_limit_per_minute"
     ]);
-    await saveSystemSettings(values, "限流管理已保存");
+    await saveSystemSettings(values, "admin.rateLimitingSettingsSaved");
   }, [rateLimitForm, saveSystemSettings]);
 
   const saveLogRetentionSettings = useCallback(async () => {
@@ -370,7 +370,7 @@ export function useSystemSettings(
       "log_risk_retention_days",
       "log_send_retention_days"
     ]);
-    await saveSystemSettings(values, "日志保留策略已保存");
+    await saveSystemSettings(values, "admin.logRetentionPolicySaved");
   }, [logRetentionForm, saveSystemSettings]);
 
   const handleSiteLogoUpload = useCallback(
@@ -381,9 +381,9 @@ export function useSystemSettings(
         const fileUrl = await uploadSiteLogo(dataUrl, sessionToken);
         siteForm.setFieldValue("site_logo_data_url", fileUrl);
         setSettings((current) => ({ ...current, site_logo_data_url: fileUrl }));
-        messageApi.success(t("图标已转换为 WebP 并上传，可保存生效"));
+        messageApi.success(t("admin.theIconHasBeenConverted"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("图标处理失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToProcessIcon"));
       }
     },
     [messageApi, sessionToken, setError, setSettings, siteForm, t]

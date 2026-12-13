@@ -42,35 +42,35 @@ export function ReviewActions({
       }}
     >
       <Button onClick={onDetail}>
-        {t("详情")}
+        {t("admin.details")}
       </Button>
       <Button onClick={onEdit}>
-        {t("编辑")}
+        {t("admin.edit")}
       </Button>
       <Button onClick={onHistory}>
-        {t("历史")}
+        {t("admin.history")}
       </Button>
       {adminCreated ? (
         <>
           <Button disabled={!adminOwned || disabled} onClick={onResetSecret}>
-            {hasSecret ? t("重置密钥") : t("创建密钥")}
+            {hasSecret ? t("admin.resetSecret") : t("admin.createSecret")}
           </Button>
           <Button disabled={!adminOwned} danger={!disabled} onClick={() => onSetDisabled(!disabled)}>
-            {disabled ? t("启用") : t("禁用")}
+            {disabled ? t("admin.on") : t("admin.disable")}
           </Button>
         </>
       ) : (
         <>
           <Button onClick={onApprove}>
-            {t("通过")}
+            {t("admin.approve")}
           </Button>
           <Button onClick={onReject}>
-            {t("驳回")}
+            {t("admin.reject")}
           </Button>
         </>
       )}
       <Button onClick={onDelete}>
-        {t("删除")}
+        {t("admin.delete")}
       </Button>
     </div>
   );

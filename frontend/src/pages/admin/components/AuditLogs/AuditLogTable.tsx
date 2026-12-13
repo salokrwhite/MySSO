@@ -11,11 +11,11 @@ import {
   getLogActionColor,
   summarizeDetail
 } from "../../utils/logFormat";
-import { useAdminI18n } from "../../i18n";
+import { useAdminI18n, type AdminTranslationKey } from "../../i18n";
 
 type AuditLogTableProps = {
   logs: AuditLog[];
-  title?: string;
+  title?: AdminTranslationKey;
   pagination?: false | TablePaginationConfig;
   rowSelection?: TableRowSelection<AuditLog>;
   loading?: boolean;
@@ -24,13 +24,13 @@ type AuditLogTableProps = {
 
 export function AuditLogTable({
   logs,
-  title = "最近审计日志",
+  title = "admin.recentAuditLogs",
   pagination,
   rowSelection,
   loading = false,
   cardless = false
 }: AuditLogTableProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
   const table = (
@@ -44,7 +44,7 @@ export function AuditLogTable({
         pagination={pagination ?? { pageSize: 5 }}
         columns={[
           {
-            title: t("时间"),
+            title: t("admin.time"),
             dataIndex: "created_at",
             width: 195,
             render: (value: string) => (
@@ -52,17 +52,17 @@ export function AuditLogTable({
             )
           },
           {
-            title: t("动作"),
+            title: t("admin.action2"),
             dataIndex: "action",
             width: 210,
             render: (value: string) => (
               <Tooltip title={value}>
-                <Tag color={getLogActionColor(value)}>{formatLogAction(value, t)}</Tag>
+                <Tag color={getLogActionColor(value)}>{formatLogAction(value, tDynamic)}</Tag>
               </Tooltip>
             )
           },
           {
-            title: t("操作者"),
+            title: t("admin.actor"),
             dataIndex: "actor_id",
             width: 340,
             render: (value: string) =>
@@ -75,28 +75,28 @@ export function AuditLogTable({
               )
           },
           {
-            title: t("角色"),
+            title: t("admin.role"),
             dataIndex: "actor_role",
             width: 110,
-            render: (value: string) => <Tag>{getRoleLabel(value, t)}</Tag>
+            render: (value: string) => <Tag>{getRoleLabel(value, tDynamic)}</Tag>
           },
           {
-            title: t("摘要"),
+            title: t("admin.summary"),
             dataIndex: "detail",
             ellipsis: true,
             render: (value: Record<string, unknown> | undefined) => (
               <Typography.Text type="secondary" ellipsis>
-                {summarizeDetail(value, t)}
+                {summarizeDetail(value, tDynamic)}
               </Typography.Text>
             )
           },
           {
-            title: t("操作"),
+            title: t("admin.actions"),
             fixed: "right",
             width: 90,
             render: (_, record) => (
               <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setSelectedLog(record)}>
-                {t("详情")}
+                {t("admin.details")}
               </Button>
             )
           }
@@ -104,7 +104,7 @@ export function AuditLogTable({
       />
 
       <Drawer
-        title={t("审计日志详情")}
+        title={t("admin.auditLogDetails")}
         open={Boolean(selectedLog)}
         width={680}
         placement="right"
@@ -113,23 +113,23 @@ export function AuditLogTable({
         {selectedLog ? (
           <>
             <Descriptions bordered size="small" column={1}>
-              <Descriptions.Item label={t("日志 ID")}>
+              <Descriptions.Item label={t("admin.logId")}>
                 <Typography.Text copyable={{ text: selectedLog.id }}>
                   {selectedLog.id}
                 </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label={t("时间")}>
+              <Descriptions.Item label={t("admin.time")}>
                 {formatAdminDateTime(selectedLog.created_at)}
               </Descriptions.Item>
-              <Descriptions.Item label={t("动作")}>
+              <Descriptions.Item label={t("admin.action2")}>
                 <Space wrap size={8}>
-                  <Tag color={getLogActionColor(selectedLog.action)}>{formatLogAction(selectedLog.action, t)}</Tag>
+                  <Tag color={getLogActionColor(selectedLog.action)}>{formatLogAction(selectedLog.action, tDynamic)}</Tag>
                   <Typography.Text type="secondary">
                     {selectedLog.action}
                   </Typography.Text>
                 </Space>
               </Descriptions.Item>
-              <Descriptions.Item label={t("操作者")}>
+              <Descriptions.Item label={t("admin.actor")}>
                 {selectedLog.actor_id ? (
                   <Typography.Text copyable={{ text: selectedLog.actor_id }}>
                     {selectedLog.actor_id}
@@ -138,10 +138,10 @@ export function AuditLogTable({
                   "-"
                 )}
               </Descriptions.Item>
-              <Descriptions.Item label={t("角色")}>
-                <Tag>{getRoleLabel(selectedLog.actor_role, t)}</Tag>
+              <Descriptions.Item label={t("admin.role")}>
+                <Tag>{getRoleLabel(selectedLog.actor_role, tDynamic)}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label={t("目标")}>
+              <Descriptions.Item label={t("admin.target")}>
                 {selectedLog.target_id ? (
                   <Typography.Text copyable={{ text: selectedLog.target_id }}>
                     {selectedLog.target_id}
@@ -155,11 +155,11 @@ export function AuditLogTable({
             {selectedLog.detail && Object.keys(selectedLog.detail).length > 0 ? (
               <>
                 <Divider orientation="left" orientationMargin={0}>
-                  {t("关键字段")}
+                  {t("admin.keyFields")}
                 </Divider>
                 <Descriptions bordered size="small" column={1}>
                   {Object.entries(selectedLog.detail).map(([key, value]) => (
-                    <Descriptions.Item key={key} label={formatDetailFieldLabel(key, t)}>
+                    <Descriptions.Item key={key} label={formatDetailFieldLabel(key, tDynamic)}>
                       <Typography.Text style={{ wordBreak: "break-all" }}>
                         {formatDetailValue(value)}
                       </Typography.Text>
@@ -170,7 +170,7 @@ export function AuditLogTable({
             ) : null}
 
             <Divider orientation="left" orientationMargin={0}>
-              {t("原始日志")}
+              {t("admin.rawLogJson")}
             </Divider>
             <Typography.Paragraph
               copyable={{ text: JSON.stringify(selectedLog, null, 2) }}

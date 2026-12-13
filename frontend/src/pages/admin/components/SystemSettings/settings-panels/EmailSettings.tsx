@@ -28,16 +28,16 @@ export function EmailSettings({
   const { t } = useAdminI18n();
 
   return (
-    <SettingsCard title={t("邮件服务")}>
+    <SettingsCard title={t("admin.emailService")}>
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Row gutter={16}>
           <Col xs={24} md={12}>
-            <Form.Item label="SMTP Host" name="smtp_host" rules={[{ required: true, message: t("请输入 SMTP Host") }]}>
+            <Form.Item label="SMTP Host" name="smtp_host" rules={[{ required: true, message: t("admin.pleaseEnterSmtpHost") }]}>
               <Input placeholder="smtp.example.com" />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
-            <Form.Item label="SMTP Port" name="smtp_port" rules={[{ required: true, message: t("请输入 SMTP Port") }]}>
+            <Form.Item label="SMTP Port" name="smtp_port" rules={[{ required: true, message: t("admin.pleaseEnterSmtpPort") }]}>
               <Input placeholder="587" />
             </Form.Item>
           </Col>
@@ -52,25 +52,25 @@ export function EmailSettings({
               name="smtp_password"
               extra={
                 initialValues.smtp_password_configured
-                  ? t("已配置时留空保持不变，填写新值会立即更新。")
-                  : t("首次配置后不会再回显明文，填写新值会立即更新。")
+                  ? t("admin.leaveBlankToKeepExisting")
+                  : t("admin.thePlainValueWillNot")
               }
             >
               <Input.Password
-                placeholder={initialValues.smtp_password_configured ? t("留空保持当前密码，填写则更新") : t("SMTP 密码")}
+                placeholder={initialValues.smtp_password_configured ? t("admin.leaveBlankToKeepCurrent") : t("admin.smtpPassword")}
               />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
-            <Form.Item label="From Email" name="smtp_from" rules={[{ required: true, message: t("请输入发件邮箱") }]}>
+            <Form.Item label="From Email" name="smtp_from" rules={[{ required: true, message: t("admin.pleaseEnterSenderEmail") }]}>
               <Input placeholder="mailer@example.com" />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("验证码有效期（分钟）")}
+              label={t("admin.verificationCodeExpiryMinutes")}
               name="smtp_verification_code_ttl_minutes"
-              rules={[{ required: true, message: t("请输入验证码有效期") }]}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheVerificationCode") }]}
             >
               <InputNumber min={1} max={60} style={{ width: "100%" }} />
             </Form.Item>
@@ -80,23 +80,23 @@ export function EmailSettings({
         <Form.Item
           name="smtp_force_ssl"
           valuePropName="checked"
-          extra={t("如果无法发送邮件，可关闭此项，会尝试使用 STARTTLS 并决定是否使用加密连接。")}
+          extra={t("admin.ifEmailDeliveryFailsDisable")}
         >
-          <Checkbox>{t("强制使用 SSL 连接")}</Checkbox>
+          <Checkbox>{t("admin.forceSslConnection")}</Checkbox>
         </Form.Item>
 
         <Space wrap>
           <Button type="primary" onClick={onSave} loading={saving}>
-            {t("保存邮件设置")}
+            {t("admin.saveEmailSettings")}
           </Button>
         </Space>
 
         <div className="settings-inline-tools">
-          <Typography.Text strong>{t("测试发信")}</Typography.Text>
+          <Typography.Text strong>{t("admin.testSending")}</Typography.Text>
           <Space.Compact style={{ width: "100%" }}>
-            <Input placeholder={t("输入测试收件邮箱")} value={testEmail} onChange={(event) => setTestEmail(event.target.value)} />
+            <Input placeholder={t("admin.enterTestRecipientEmail")} value={testEmail} onChange={(event) => setTestEmail(event.target.value)} />
             <Button onClick={onSendTest} loading={testingEmail}>
-              {t("发送测试邮件")}
+              {t("admin.sendTestEmail")}
             </Button>
           </Space.Compact>
         </div>

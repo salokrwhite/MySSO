@@ -16,7 +16,7 @@ type ScopeSettingsProps = {
 type ScopeFormValues = ScopeDefinition;
 
 export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave, onDelete }: ScopeSettingsProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   const [form] = Form.useForm<ScopeFormValues>();
   const [editingScope, setEditingScope] = useState<ScopeDefinition>();
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,16 +54,16 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
 
   return (
     <SettingsCard
-      title={t("Scope 设置")}
+      title={t("admin.scopeSettings")}
       extra={(
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-          {t("新增 Scope")}
+          {t("admin.addScope")}
         </Button>
       )}
     >
       <Card size="small" style={{ marginBottom: 16 }}>
         <Typography.Text type="secondary">
-          {t("管理统一身份平台支持的 scope。开发者创建应用时只能选择这里已定义且“允许开发者选择”的 scope。")}
+          {t("admin.manageTheScopesSupportedBy")}
         </Typography.Text>
       </Card>
 
@@ -74,38 +74,38 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
         scroll={{ x: 960 }}
         columns={[
           {
-            title: t("Scope Key"),
+            title: "Scope Key",
             dataIndex: "key",
             render: (value: string, record: ScopeDefinition) => (
               <Space>
                 <Typography.Text code className="scope-key-code">{value}</Typography.Text>
-                {record.system ? <Tag color="blue">{t("系统")}</Tag> : null}
+                {record.system ? <Tag color="blue">{t("admin.system")}</Tag> : null}
               </Space>
             )
           },
-          { title: t("显示名称"), dataIndex: "display_name", render: (value: string) => t(value) },
+          { title: t("admin.displayName"), dataIndex: "display_name", render: (value: string) => tDynamic(value) },
           {
-            title: t("说明"),
+            title: t("admin.description2"),
             dataIndex: "description",
-            render: (value: string) => <Typography.Text type="secondary">{t(value)}</Typography.Text>
+            render: (value: string) => <Typography.Text type="secondary">{tDynamic(value)}</Typography.Text>
           },
           {
-            title: t("状态"),
+            title: t("admin.status"),
             render: (_, record: ScopeDefinition) => (
               <Space wrap>
-                <Tag color={record.enabled ? "green" : "default"}>{record.enabled ? t("已启用") : t("已关闭")}</Tag>
+                <Tag color={record.enabled ? "green" : "default"}>{record.enabled ? t("admin.enabled3") : t("admin.disabled3")}</Tag>
                 <Tag color={record.developer_selectable ? "gold" : "default"}>
-                  {record.developer_selectable ? t("开发者可选") : t("仅管理员可控")}
+                  {record.developer_selectable ? t("admin.developerSelectable") : t("admin.adminOnly")}
                 </Tag>
               </Space>
             )
           },
           {
-            title: t("操作"),
+            title: t("admin.actions"),
             render: (_, record: ScopeDefinition) => (
               <Space wrap>
                 <Button onClick={() => openEditModal(record)} loading={savingScopeKey === record.key}>
-                  {t("编辑")}
+                  {t("admin.edit")}
                 </Button>
                 <Button
                   danger
@@ -115,16 +115,16 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
                   loading={deletingScopeKey === record.key}
                   onClick={() => {
                     Modal.confirm({
-                      title: t("确认删除 Scope？"),
-                      content: t("删除后开发者将无法再选择 {{key}}。如果已有应用正在使用，该删除会被阻止。", { key: record.key }),
-                      okText: t("确认删除"),
-                      cancelText: t("取消"),
+                      title: t("admin.deleteScope"),
+                      content: t("admin.afterDeletionDevelopersWillNo", { key: record.key }),
+                      okText: t("admin.confirmDelete"),
+                      cancelText: t("admin.cancel"),
                       okButtonProps: { danger: true },
                       onOk: () => onDelete(record.key)
                     });
                   }}
                 >
-                  {t("删除")}
+                  {t("admin.delete")}
                 </Button>
               </Space>
             )
@@ -133,10 +133,10 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
       />
 
       <Modal
-        title={editingScope ? t("编辑 Scope · {{key}}", { key: editingScope.key }) : t("新增 Scope")}
+        title={editingScope ? t("admin.editScope", { key: editingScope.key }) : t("admin.addScope")}
         open={modalOpen}
-        okText={t("保存")}
-        cancelText={t("取消")}
+        okText={t("admin.save")}
+        cancelText={t("admin.cancel")}
         confirmLoading={savingScopeKey === (editingScope?.key || form.getFieldValue("key") || "__new__")}
         onOk={() => void handleSubmit()}
         onCancel={() => {
@@ -150,26 +150,26 @@ export function ScopeSettings({ scopes, savingScopeKey, deletingScopeKey, onSave
       >
         <Form form={form} layout="vertical">
           <Form.Item
-            label={t("Scope Key")}
+            label="Scope Key"
             name="key"
             rules={[
-              { required: true, whitespace: true, message: t("请输入 scope key") },
-              { pattern: /^[a-z0-9._-]+$/, message: t("仅支持小写字母、数字、点、下划线和中划线") }
+              { required: true, whitespace: true, message: t("admin.pleaseEnterTheScopeKey") },
+              { pattern: /^[a-z0-9._-]+$/, message: t("admin.onlyLowercaseLettersNumbersDots") }
             ]}
           >
-            <Input disabled={Boolean(editingScope)} placeholder={t("例如：gateway.read")} />
+            <Input disabled={Boolean(editingScope)} placeholder={t("admin.forExampleGatewayRead")} />
           </Form.Item>
-          <Form.Item label={t("显示名称")} name="display_name" rules={[{ required: true, whitespace: true, message: t("请输入显示名称") }]}>
-            <Input placeholder={t("例如：网关受保护资源读取")} />
+          <Form.Item label={t("admin.displayName")} name="display_name" rules={[{ required: true, whitespace: true, message: t("admin.pleaseEnterTheDisplayName") }]}>
+            <Input placeholder={t("admin.exampleReadProtectedGatewayResources")} />
           </Form.Item>
-          <Form.Item label={t("说明")} name="description" rules={[{ required: true, whitespace: true, message: t("请输入说明") }]}>
+          <Form.Item label={t("admin.description2")} name="description" rules={[{ required: true, whitespace: true, message: t("admin.pleaseEnterTheDescription") }]}>
             <Input.TextArea rows={4} />
           </Form.Item>
-          <Form.Item label={t("是否启用")} name="enabled" valuePropName="checked">
-            <Switch checkedChildren={t("启用")} unCheckedChildren={t("关闭")} />
+          <Form.Item label={t("admin.enabled2")} name="enabled" valuePropName="checked">
+            <Switch checkedChildren={t("admin.on")} unCheckedChildren={t("admin.off")} />
           </Form.Item>
-          <Form.Item label={t("允许开发者选择")} name="developer_selectable" valuePropName="checked">
-            <Switch checkedChildren={t("开放")} unCheckedChildren={t("限制")} />
+          <Form.Item label={t("admin.allowDeveloperSelection")} name="developer_selectable" valuePropName="checked">
+            <Switch checkedChildren={t("admin.open")} unCheckedChildren={t("admin.restricted")} />
           </Form.Item>
         </Form>
       </Modal>

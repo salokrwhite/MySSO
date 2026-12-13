@@ -155,17 +155,17 @@ export function AppReview({
     }
     switch (value.trim()) {
       case "审核通过":
-        return t("审核通过");
+        return t("admin.approved2");
       case "已通过":
-        return t("已通过");
+        return t("admin.approved");
       case "已驳回":
-        return t("已驳回");
+        return t("admin.rejected");
       case "待审核":
-        return t("待审核");
+        return t("admin.pendingReview");
       case "管理员审核通过":
-        return t("管理员审核通过");
+        return t("admin.administratorApprovedApplication");
       case "管理员驳回应用":
-        return t("管理员驳回应用");
+        return t("admin.administratorRejectedApplication");
       default:
         return value;
     }
@@ -191,25 +191,25 @@ export function AppReview({
   function formatAction(action: string) {
     switch (action) {
       case "developer.app.create":
-        return t("开发者创建应用");
+        return t("admin.developerCreatedApplication");
       case "developer.app.update":
-        return t("开发者修改应用");
+        return t("admin.developerUpdatedApplication");
       case "admin.app.update":
-        return t("管理员编辑应用");
+        return t("admin.administratorEditedApplication");
       case "admin.app.create":
-        return t("管理员创建应用");
+        return t("admin.adminCreatedApplication");
       case "admin.app.create_secret":
-        return t("管理员创建密钥");
+        return t("admin.adminCreatedSecret");
       case "admin.app.reset_secret":
-        return t("管理员重置密钥");
+        return t("admin.adminResetSecret");
       case "admin.app.disable":
-        return t("管理员禁用应用");
+        return t("admin.adminDisabledApplication");
       case "admin.app.enable":
-        return t("管理员启用应用");
+        return t("admin.adminEnabledApplication");
       case "admin.app.approve":
-        return t("管理员审核通过");
+        return t("admin.administratorApprovedApplication");
       case "admin.app.reject":
-        return t("管理员驳回应用");
+        return t("admin.administratorRejectedApplication");
       default:
         return action;
     }
@@ -282,20 +282,20 @@ export function AppReview({
   }
 
   async function handleResetSecret(app: AppItem) {
-    const actionText = app.has_client_secret ? t("重置密钥") : t("创建密钥");
+    const actionText = app.has_client_secret ? t("admin.resetSecret") : t("admin.createSecret");
     Modal.confirm({
-      title: t("确认{{action}}？", { action: actionText }),
-      content: t("新密钥只会显示一次，请立即复制并保存到服务端配置中。"),
+      title: t("admin.confirm2", { action: actionText }),
+      content: t("admin.theNewSecretWillOnly"),
       okText: actionText,
-      cancelText: t("取消"),
+      cancelText: t("admin.cancel"),
       onOk: async () => {
         const result = await onResetSecret(app.id);
         if (!result?.client_secret) {
-          message.warning(t("后端没有返回新密钥"));
+          message.warning(t("admin.backendDidNotReturnA"));
           return;
         }
         setRevealedSecret({
-          title: app.has_client_secret ? t("密钥已更新") : t("密钥已创建"),
+          title: app.has_client_secret ? t("admin.secretUpdated") : t("admin.secretCreated"),
           clientId: result.client_id,
           clientSecret: result.client_secret,
         });
@@ -306,13 +306,13 @@ export function AppReview({
   function getStatusText(status: string) {
     switch (status) {
       case "approved":
-        return t("已通过");
+        return t("admin.approved");
       case "rejected":
-        return t("已驳回");
+        return t("admin.rejected");
       case "disabled":
-        return t("已禁用");
+        return t("admin.disabled5");
       default:
-        return t("待审核");
+        return t("admin.pendingReview");
     }
   }
 
@@ -336,7 +336,7 @@ export function AppReview({
       const iconUrl = await uploadAdminAppIcon(dataUrl);
       editForm.setFieldValue("icon_url", iconUrl);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : t("应用图标上传失败"));
+      message.error(err instanceof Error ? err.message : t("admin.failedToUploadApplicationIcon"));
     } finally {
       setUploadingIcon(false);
     }
@@ -351,7 +351,7 @@ export function AppReview({
       const nextLogs = await onLoadHistory(app.id);
       setHistoryLogs(nextLogs.filter((log) => allowedHistoryActions.has(log.action)));
     } catch (err) {
-      message.error(err instanceof Error ? err.message : t("加载操作历史失败"));
+      message.error(err instanceof Error ? err.message : t("admin.failedToLoadOperationHistory"));
     } finally {
       setLoadingHistory(false);
     }
@@ -372,7 +372,7 @@ export function AppReview({
       return;
     }
     if (!historyRange || !historyRange[0] || !historyRange[1]) {
-      message.warning(t("请选择删除时间范围"));
+      message.warning(t("admin.pleaseSelectADeletionTime"));
       return;
     }
     setDeletingHistory(true);
@@ -381,13 +381,13 @@ export function AppReview({
         start_at: historyRange[0].startOf("day").toISOString(),
         end_at: historyRange[1].endOf("day").toISOString(),
       });
-      message.success(t("已删除指定时间范围内的操作日志"));
+      message.success(t("admin.deletedOperationLogsWithinThe"));
       if (result.deleted === 0) {
-        message.info(t("没有匹配的操作日志"));
+        message.info(t("admin.noMatchingOperationLogs"));
       }
       await refreshHistory(historyApp);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : t("删除操作历史失败"));
+      message.error(err instanceof Error ? err.message : t("admin.failedToDeleteOperationHistory"));
     } finally {
       setDeletingHistory(false);
     }
@@ -418,7 +418,7 @@ export function AppReview({
         onClose={() => setRevealedSecret(undefined)}
       />
 
-      <Card title={t("应用审核")}>
+      <Card title={t("admin.applicationReview")}>
         <div
           style={{
             display: "flex",
@@ -436,16 +436,16 @@ export function AppReview({
               onChange={onStatusFilterChange}
               style={{ width: isMobile ? "100%" : 160 }}
               options={[
-                { label: t("全部状态"), value: "all" },
-                { label: t("待审核"), value: "pending_review" },
-                { label: t("已通过"), value: "approved" },
-                { label: t("已驳回"), value: "rejected" },
-                { label: t("已禁用"), value: "disabled" }
+                { label: t("admin.allStatuses"), value: "all" },
+                { label: t("admin.pendingReview"), value: "pending_review" },
+                { label: t("admin.approved"), value: "approved" },
+                { label: t("admin.rejected"), value: "rejected" },
+                { label: t("admin.disabled5"), value: "disabled" }
               ]}
             />
             <Input
               allowClear
-              placeholder={t("按应用名称搜索")}
+              placeholder={t("admin.searchByApplicationName")}
               style={{ width: isMobile ? "100%" : 240 }}
               value={nameKeyword}
               onChange={(event) => onNameKeywordChange(event.target.value)}
@@ -490,31 +490,31 @@ export function AppReview({
           onResetSecret={(app) => void handleResetSecret(app)}
           onSetDisabled={(app, disabled) => {
             Modal.confirm({
-              title: disabled ? t("确认禁用应用？") : t("确认启用应用？"),
+              title: disabled ? t("admin.confirmDisablingThisApplication") : t("admin.confirmEnablingThisApplication"),
               content: disabled
-                ? t("禁用后，该应用无法继续完成授权和换取令牌。")
-                : t("启用后，该应用会恢复为已通过状态。"),
-              okText: disabled ? t("确认禁用") : t("确认启用"),
-              cancelText: t("取消"),
+                ? t("admin.onceDisabledThisApplicationCan")
+                : t("admin.onceEnabledThisApplicationWill"),
+              okText: disabled ? t("admin.confirmDisable") : t("admin.confirmEnable"),
+              cancelText: t("admin.cancel"),
               okButtonProps: { danger: disabled },
               onOk: () => onSetDisabled(app.id, disabled),
             });
           }}
           onDelete={(app) => {
             Modal.confirm({
-              title: t("确认删除应用？"),
-              content: t("应用“{{name}}”会被硬删除，相关授权数据也会一并清理，删除后不可恢复。", {
+              title: t("admin.deleteThisApplication"),
+              content: t("admin.applicationWillBePermanentlyDeleted", {
                 name: app.name,
               }),
-              okText: t("确认删除"),
-              cancelText: t("取消"),
+              okText: t("admin.confirmDelete"),
+              cancelText: t("admin.cancel"),
               okButtonProps: { danger: true },
               onOk: () => onDelete(app.id)
             });
           }}
           onReview={(id, approved) => {
             if (approved) {
-              void onReview(id, true, t("审核通过"));
+              void onReview(id, true, t("admin.approved2"));
               return;
             }
             form.setFieldsValue({ comment: "" });
@@ -524,11 +524,11 @@ export function AppReview({
       </Card>
 
       <Modal
-        title={t("填写驳回意见")}
+        title={t("admin.enterRejectionComment")}
         open={Boolean(rejectingAppId)}
         width={isMobile ? "calc(100vw - 24px)" : 520}
-        okText={t("确认驳回")}
-        cancelText={t("取消")}
+        okText={t("admin.confirmRejection")}
+        cancelText={t("admin.cancel")}
         okButtonProps={{ danger: true }}
         confirmLoading={submitting}
         onOk={() => void handleRejectSubmit()}
@@ -542,17 +542,17 @@ export function AppReview({
       >
         <Form form={form} layout="vertical">
           <Form.Item
-            label={t("驳回意见")}
+            label={t("admin.rejectionComment")}
             name="comment"
-            rules={[{ required: true, whitespace: true, message: t("请输入驳回意见") }]}
+            rules={[{ required: true, whitespace: true, message: t("admin.pleaseEnterARejectionComment") }]}
           >
-            <Input.TextArea rows={4} placeholder={t("请输入本次驳回原因，开发者会看到这条审核意见")} maxLength={200} showCount />
+            <Input.TextArea rows={4} placeholder={t("admin.enterTheRejectionReasonFor")} maxLength={200} showCount />
           </Form.Item>
         </Form>
       </Modal>
 
       <Drawer
-        title={creatingApp ? t("创建应用") : t("编辑应用")}
+        title={creatingApp ? t("admin.createApplication") : t("admin.editApplication")}
         open={creatingApp || Boolean(editingApp)}
         width={isMobile ? "100vw" : 560}
         placement="right"
@@ -576,19 +576,19 @@ export function AppReview({
                 setCreatingApp(false);
               }}
             >
-              {t("取消")}
+              {t("admin.cancel")}
             </Button>
             <Button type="primary" loading={submitting} onClick={() => void handleEditSubmit()}>
-              {creatingApp ? t("创建") : t("保存")}
+              {creatingApp ? t("admin.create") : t("admin.save")}
             </Button>
           </Space>
         }
       >
         <Form form={editForm} layout="vertical">
-          <Form.Item label={t("应用名称")} name="name" rules={[{ required: true, whitespace: true, message: t("请输入应用名称") }]}>
+          <Form.Item label={t("admin.applicationName")} name="name" rules={[{ required: true, whitespace: true, message: t("admin.pleaseEnterTheApplicationName") }]}>
             <Input />
           </Form.Item>
-          <Form.Item label={t("站点图标")} name="icon_url">
+          <Form.Item label={t("admin.applicationIcon")} name="icon_url">
             <Space direction="vertical" size={12} style={{ width: "100%" }}>
               <Space size={12} align="center">
               <Avatar
@@ -616,46 +616,46 @@ export function AppReview({
                     return false;
                   }}>
                     <Button icon={<UploadOutlined />} loading={uploadingIcon}>
-                      {t("上传图标")}
+                      {t("admin.uploadIcon")}
                     </Button>
                   </Upload>
                   <Typography.Text type="secondary">
-                    {t("将自动居中裁剪为 64x64 并转换为 webp")}
+                    {t("admin.theImageWillBeCentered")}
                   </Typography.Text>
                 </Space>
               </Space>
               {iconValue ? (
                 <Button type="link" style={{ paddingInline: 0 }} onClick={() => editForm.setFieldValue("icon_url", "")}>
-                  {t("清除图标")}
+                  {t("admin.clearIcon")}
                 </Button>
               ) : null}
             </Space>
           </Form.Item>
-          <Form.Item label={t("描述")} name="description">
+          <Form.Item label={t("admin.description")} name="description">
             <Input.TextArea rows={3} />
           </Form.Item>
           <Form.Item
-            label={t("回调地址（每行一个）")}
+            label={t("admin.redirectUrisOnePerLine")}
             name="redirect_uris"
-            rules={[{ required: true, whitespace: true, message: t("请至少填写一个回调地址") }]}
+            rules={[{ required: true, whitespace: true, message: t("admin.pleaseProvideAtLeastOne") }]}
           >
             <Input.TextArea rows={4} />
           </Form.Item>
-          <Form.Item label={t("退出后回跳地址（每行一个）")} name="post_logout_redirect_uris">
+          <Form.Item label={t("admin.postLogoutRedirectUrisOne")} name="post_logout_redirect_uris">
             <Input.TextArea rows={3} />
           </Form.Item>
-          <Form.Item label={t("Front-Channel Logout 地址")} name="frontchannel_logout_uri">
+          <Form.Item label={t("admin.frontChannelLogoutUri")} name="frontchannel_logout_uri">
             <Input />
           </Form.Item>
           <Form.Item
-            label={t("允许 GET 会话退出")}
+            label={t("admin.allowGetSessionLogout")}
             name="allow_get_session_logout"
             valuePropName="checked"
-            extra={t("开启后，已登记的应用可通过 GET /oauth2/logout 发起浏览器会话退出。")}
+            extra={t("admin.whenEnabledRegisteredAppsMay")}
           >
             <Switch />
           </Form.Item>
-          <Form.Item label="Scopes" name="scopes" rules={[{ required: true, type: "array", min: 1, message: t("请至少选择一个 scope") }]}>
+          <Form.Item label="Scopes" name="scopes" rules={[{ required: true, type: "array", min: 1, message: t("admin.pleaseSelectAtLeastOne") }]}>
             <Select
               mode="multiple"
               optionFilterProp="label"
@@ -670,7 +670,7 @@ export function AppReview({
       </Drawer>
 
       <Drawer
-        title={detailApp ? t("应用详情 · {{name}}", { name: detailApp.name }) : t("应用详情")}
+        title={detailApp ? t("admin.applicationDetails", { name: detailApp.name }) : t("admin.applicationDetails2")}
         open={Boolean(detailApp)}
         width={isMobile ? "100vw" : 640}
         placement="right"
@@ -680,34 +680,34 @@ export function AppReview({
         {detailApp ? (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label={t("应用名称")}>{detailApp.name}</Descriptions.Item>
+              <Descriptions.Item label={t("admin.applicationName")}>{detailApp.name}</Descriptions.Item>
               <Descriptions.Item label="Client ID">
                 <Typography.Text copyable={{ text: detailApp.client_id }}>
                   {detailApp.client_id}
                 </Typography.Text>
               </Descriptions.Item>
-              <Descriptions.Item label={t("描述")}>{detailApp.description || "-"}</Descriptions.Item>
-              <Descriptions.Item label={t("当前状态")}>
+              <Descriptions.Item label={t("admin.description")}>{detailApp.description || "-"}</Descriptions.Item>
+              <Descriptions.Item label={t("admin.currentStatus")}>
                 <Tag color={getStatusColor(detailApp.status)}>{getStatusText(detailApp.status)}</Tag>
               </Descriptions.Item>
-              <Descriptions.Item label={t("归属")}>
-                {detailApp.admin_created ? t("管理员创建") : t("开发者提交")}
+              <Descriptions.Item label={t("admin.owner")}>
+                {detailApp.admin_created ? t("admin.createdByAdmin") : t("admin.submittedByDeveloper")}
               </Descriptions.Item>
-              <Descriptions.Item label={t("密钥状态")}>
-                {detailApp.has_client_secret ? t("已创建") : t("未创建")}
+              <Descriptions.Item label={t("admin.secretStatus")}>
+                {detailApp.has_client_secret ? t("admin.created") : t("admin.notCreated")}
               </Descriptions.Item>
-              <Descriptions.Item label={t("意见")}>{detailApp.review_comment || "-"}</Descriptions.Item>
-              <Descriptions.Item label={t("回调地址")}>
+              <Descriptions.Item label={t("admin.comment")}>{detailApp.review_comment || "-"}</Descriptions.Item>
+              <Descriptions.Item label={t("admin.redirectUris")}>
                 {renderUriList(detailApp.redirect_uris)}
               </Descriptions.Item>
-              <Descriptions.Item label={t("退出后回跳地址")}>
+              <Descriptions.Item label={t("admin.postLogoutRedirectUris")}>
                 {renderUriList(detailApp.post_logout_redirect_uris)}
               </Descriptions.Item>
-              <Descriptions.Item label={t("Front-Channel Logout 地址")}>
+              <Descriptions.Item label={t("admin.frontChannelLogoutUri")}>
                 {detailApp.frontchannel_logout_uri || "-"}
               </Descriptions.Item>
-              <Descriptions.Item label={t("允许 GET 会话退出")}>
-                {detailApp.allow_get_session_logout ? t("开启") : t("关闭")}
+              <Descriptions.Item label={t("admin.allowGetSessionLogout")}>
+                {detailApp.allow_get_session_logout ? t("admin.enabled4") : t("admin.off")}
               </Descriptions.Item>
               <Descriptions.Item label="Scopes">
                 {detailApp.scopes && detailApp.scopes.length > 0 ? (
@@ -724,7 +724,7 @@ export function AppReview({
       </Drawer>
 
       <Drawer
-        title={historyApp ? t("操作历史 · {{name}}", { name: historyApp.name }) : t("操作历史")}
+        title={historyApp ? t("admin.operationHistory2", { name: historyApp.name }) : t("admin.operationHistory")}
         open={Boolean(historyApp)}
         width={isMobile ? "100vw" : 760}
         placement="right"
@@ -738,9 +738,9 @@ export function AppReview({
         {historyApp ? (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <Descriptions bordered column={1} size="small">
-              <Descriptions.Item label={t("应用名称")}>{historyApp.name}</Descriptions.Item>
+              <Descriptions.Item label={t("admin.applicationName")}>{historyApp.name}</Descriptions.Item>
               <Descriptions.Item label="Client ID">{historyApp.client_id}</Descriptions.Item>
-              <Descriptions.Item label={t("当前状态")}>
+              <Descriptions.Item label={t("admin.currentStatus")}>
                 <Tag color={getStatusColor(historyApp.status)}>{getStatusText(historyApp.status)}</Tag>
               </Descriptions.Item>
             </Descriptions>
@@ -755,11 +755,11 @@ export function AppReview({
                   }
                   presets={[
                     {
-                      label: t("最近 7 天"),
+                      label: t("admin.last7Days"),
                       value: [dayjs().subtract(6, "day"), dayjs()],
                     },
                     {
-                      label: t("最近 30 天"),
+                      label: t("admin.last30Days"),
                       value: [dayjs().subtract(29, "day"), dayjs()],
                     },
                   ]}
@@ -770,20 +770,20 @@ export function AppReview({
                   disabled={!historyRange || !historyRange[0] || !historyRange[1]}
                   onClick={() => {
                     Modal.confirm({
-                      title: t("确认删除指定时间范围内的操作日志？"),
-                      content: t("删除后不可恢复。"),
-                      okText: t("确认删除"),
-                      cancelText: t("取消"),
+                      title: t("admin.confirmDeletingOperationLogsIn"),
+                      content: t("admin.thisActionCannotBeUndone2"),
+                      okText: t("admin.confirmDelete"),
+                      cancelText: t("admin.cancel"),
                       okButtonProps: { danger: true },
                       onOk: () => handleDeleteHistoryRange(),
                     });
                   }}
                 >
-                  {t("删除时间范围日志")}
+                  {t("admin.deleteLogsInRange")}
                 </Button>
               </Space>
               <Button loading={loadingHistory} onClick={() => void refreshHistory(historyApp)}>
-                {t("刷新")}
+                {t("admin.refresh")}
               </Button>
             </Space>
 
@@ -810,8 +810,8 @@ export function AppReview({
                             <List.Item>
                               <Space direction="vertical" size={2} style={{ width: "100%" }}>
                                 <Typography.Text strong>{formatValue(item.field)}</Typography.Text>
-                                <Typography.Text type="secondary">{t("修改前：")} {formatValue(item.before)}</Typography.Text>
-                                <Typography.Text>{t("修改后：")} {formatValue(item.after)}</Typography.Text>
+                                <Typography.Text type="secondary">{t("admin.before")} {formatValue(item.before)}</Typography.Text>
+                                <Typography.Text>{t("admin.after")} {formatValue(item.after)}</Typography.Text>
                               </Space>
                             </List.Item>
                           )}
@@ -821,7 +821,7 @@ export function AppReview({
                           {JSON.stringify(translateDetailValue(log.detail), null, 2)}
                         </Typography.Paragraph>
                       ) : (
-                        <Typography.Text type="secondary">{t("无额外明细")}</Typography.Text>
+                        <Typography.Text type="secondary">{t("admin.noAdditionalDetails")}</Typography.Text>
                       )}
                     </Space>
                   )
@@ -829,7 +829,7 @@ export function AppReview({
               })}
                 />
               ) : (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("暂无操作历史")} />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("admin.noOperationHistory")} />
               )}
             </Spin>
           </Space>

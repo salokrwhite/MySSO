@@ -67,7 +67,7 @@ function signalTagColor(weight: number) {
 }
 
 export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP }: UserRiskEventsDrawerProps) {
-  const { t } = useAdminI18n();
+  const { t, tDynamic } = useAdminI18n();
   const [items, setItems] = useState<RiskEvent[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -106,7 +106,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
   const columns = useMemo<ColumnsType<RiskEvent>>(
     () => [
       {
-        title: t("时间"),
+        title: t("admin.time"),
         dataIndex: "created_at",
         width: 195,
         render: (value: string) => (
@@ -114,29 +114,29 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
         )
       },
       {
-        title: t("事件"),
+        title: t("admin.event"),
         dataIndex: "event_type",
         width: 140,
         render: (value: string) => (
-          <Tag color={eventColors[value] || "blue"}>{value ? t(`risk.event.${value}`) : "-"}</Tag>
+          <Tag color={eventColors[value] || "blue"}>{value ? tDynamic(`risk.event.${value}`) : "-"}</Tag>
         )
       },
       {
-        title: t("评分 / 等级"),
+        title: t("admin.scoreLevel"),
         width: 130,
         render: (_, record) => (
           <Space size={6}>
             <Typography.Text strong>{record.risk_score}</Typography.Text>
-            <Tag color={levelColors[record.risk_level] || "default"}>{t(record.risk_level || "none")}</Tag>
+            <Tag color={levelColors[record.risk_level] || "default"}>{tDynamic(record.risk_level || "none")}</Tag>
           </Space>
         )
       },
       {
-        title: t("处置动作"),
+        title: t("admin.action"),
         dataIndex: "action_taken",
         width: 110,
         render: (value: string) => (
-          <Tag color={actionColors[value] || "default"}>{value ? t(`risk.action.${value}`) : "-"}</Tag>
+          <Tag color={actionColors[value] || "default"}>{value ? tDynamic(`risk.action.${value}`) : "-"}</Tag>
         )
       },
       {
@@ -156,16 +156,16 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
                   style={{ padding: 0, height: "auto" }}
                   onClick={() => {
                     Modal.confirm({
-                      title: t("确认将该 IP 加入黑名单？"),
+                      title: t("admin.addThisIpToThe"),
                       content: `${record.ip_address} (${loc})`,
-                      okText: t("确认拉黑"),
-                      cancelText: t("取消"),
+                      okText: t("admin.confirmBlock"),
+                      cancelText: t("admin.cancel"),
                       okButtonProps: { danger: true },
                       onOk: () => onBlockIP(record.ip_address, `risk_log:${record.event_type || "manual"}`)
                     });
                   }}
                 >
-                  {t("拉黑 IP")}
+                  {t("admin.blockIp")}
                 </Button>
               ) : null}
             </div>
@@ -173,7 +173,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
         }
       },
       {
-        title: t("命中信号"),
+        title: t("admin.signals"),
         dataIndex: "signals",
         width: 280,
         render: (signals?: RiskEvent["signals"]) => signals?.length ? (
@@ -181,7 +181,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
             {signals.slice(0, 8).map((signal, index) => {
               const tag = (
                 <Tag key={`${signal.category}:${signal.name}:${signal.weight}:${index}`} color={signalTagColor(signal.weight)}>
-                  {formatSignalLabel(t, signal.name, signal.weight)}
+                  {formatSignalLabel(tDynamic, signal.name, signal.weight)}
                 </Tag>
               );
               return signal.detail ? (
@@ -194,7 +194,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
         ) : "-"
       },
       {
-        title: t("失败原因"),
+        title: t("admin.failureReason"),
         dataIndex: "failure_reason",
         width: 160,
         render: (value: string) => value || "-"
@@ -208,13 +208,13 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
       title={
         target ? (
           <Space size={8} wrap>
-            <span>{t("账号风控明细")}</span>
+            <span>{t("admin.accountRiskEvents")}</span>
             <Typography.Text strong>{target.email || target.display_name || "-"}</Typography.Text>
             <Typography.Text type="secondary" code copyable={{ text: target.user_id }}>
               {target.user_id}
             </Typography.Text>
           </Space>
-        ) : t("账号风控明细")
+        ) : t("admin.accountRiskEvents")
       }
       open={Boolean(target)}
       width={960}
@@ -227,7 +227,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
             loading={loading}
             onClick={() => void load(target.user_id, page, pageSize, eventType)}
           >
-            {t("刷新")}
+            {t("admin.refresh")}
           </Button>
         ) : null
       }
@@ -244,7 +244,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
             }
           }}
           options={[
-            { value: "all", label: t("全部事件") },
+            { value: "all", label: t("admin.allEvents") },
             { value: "login", label: t("risk.event.login") },
             { value: "login_failed", label: t("risk.event.login_failed") },
             { value: "login_blocked", label: t("risk.event.login_blocked") },

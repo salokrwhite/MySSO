@@ -2,6 +2,7 @@ import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
 import { batchDeleteAuditLogs as batchDeleteAuditLogsRequest } from "../services/adminApi";
+import { useAdminI18n } from "../i18n";
 
 export function useAuditLogActions(
   sessionToken: string,
@@ -11,6 +12,7 @@ export function useAuditLogActions(
   setError: (value?: string) => void,
   messageApi: MessageInstance
 ) {
+  const { t } = useAdminI18n();
   const [deletingAuditLogs, setDeletingAuditLogs] = useState(false);
 
   const batchDeleteAuditLogs = useCallback(async () => {
@@ -18,26 +20,26 @@ export function useAuditLogActions(
     setError(undefined);
     try {
       await batchDeleteAuditLogsRequest(sessionToken, selectedAuditLogIds);
-      messageApi.success("已删除所选审计日志");
+      messageApi.success(t("admin.deletedSelectedAuditLogs"));
       setSelectedAuditLogIds([]);
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "删除审计日志失败");
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteAuditLogs"));
     } finally {
       setDeletingAuditLogs(false);
     }
-  }, [messageApi, reload, selectedAuditLogIds, sessionToken, setError, setSelectedAuditLogIds]);
+  }, [messageApi, reload, selectedAuditLogIds, sessionToken, setError, setSelectedAuditLogIds, t]);
 
   const confirmBatchDeleteAuditLogs = useCallback(() => {
     Modal.confirm({
-      title: "确认删除所选审计日志？",
-      content: "删除后不可恢复，建议仅清理确认不再需要的历史记录。",
-      okText: "确认删除",
+      title: t("admin.deleteTheSelectedAuditLogs"),
+      content: t("admin.thisCannotBeUndoneOnly"),
+      okText: t("admin.confirmDelete"),
       okButtonProps: { danger: true },
-      cancelText: "取消",
+      cancelText: t("admin.cancel"),
       onOk: () => batchDeleteAuditLogs()
     });
-  }, [batchDeleteAuditLogs]);
+  }, [batchDeleteAuditLogs, t]);
 
   return {
     deletingAuditLogs,

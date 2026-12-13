@@ -47,11 +47,11 @@ export function EmailSendLogsPanel({
   }, [current, filteredLogs.length, pageSize]);
 
   return (
-    <Card title={t("邮件发信记录")}>
+    <Card title={t("admin.emailSendLogs")}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Input.Search
           allowClear
-          placeholder={t("按目标邮箱模糊搜索")}
+          placeholder={t("admin.searchByTargetEmail")}
           value={keyword}
           onChange={(event) => {
             setKeyword(event.target.value);

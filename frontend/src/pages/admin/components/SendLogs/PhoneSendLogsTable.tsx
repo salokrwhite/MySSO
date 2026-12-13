@@ -1,6 +1,7 @@
 import { Table, Typography } from "antd";
 import type { TablePaginationConfig, TableRowSelection } from "antd/es/table/interface";
 import type { PhoneSendLog } from "../../types";
+import { useAdminI18n } from "../../i18n";
 
 type PhoneSendLogsTableProps = {
   logs: PhoneSendLog[];
@@ -26,6 +27,7 @@ function formatDateTime(value: string) {
 }
 
 export function PhoneSendLogsTable({ logs, pagination, rowSelection }: PhoneSendLogsTableProps) {
+  const { t } = useAdminI18n();
   return (
     <Table
       rowKey="id"
@@ -34,16 +36,16 @@ export function PhoneSendLogsTable({ logs, pagination, rowSelection }: PhoneSend
       scroll={{ x: 1100 }}
       pagination={pagination ?? { pageSize: 10, showSizeChanger: true, pageSizeOptions: ["10", "20", "50", "100"] }}
       columns={[
-        { title: "时间", dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
+        { title: t("admin.time"), dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
         {
-          title: "发信内容",
+          title: t("admin.messageContent"),
           dataIndex: "content",
           render: (value: string) => (
             <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>{value || "-"}</Typography.Paragraph>
           )
         },
-        { title: "目标手机号", dataIndex: "target_phone", width: 220, render: (value: string) => value || "-" },
-        { title: "用户账号", dataIndex: "account_email", width: 220, render: (value: string) => value || "-" }
+        { title: t("admin.targetPhone"), dataIndex: "target_phone", width: 220, render: (value: string) => value || "-" },
+        { title: t("admin.userAccount"), dataIndex: "account_email", width: 220, render: (value: string) => value || "-" }
       ]}
     />
   );

@@ -37,16 +37,16 @@ export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSend
       scroll={{ x: 1100 }}
       pagination={pagination ?? { pageSize: 10, showSizeChanger: true, pageSizeOptions: ["10", "20", "50", "100"] }}
       columns={[
-        { title: t("时间"), dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
+        { title: t("admin.time"), dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
         {
-          title: t("发信内容"),
+          title: t("admin.messageContent"),
           dataIndex: "content",
           render: (value: string) => (
             <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>{value || "-"}</Typography.Paragraph>
           )
         },
-        { title: t("目标邮箱"), dataIndex: "target_email", width: 220, render: (value: string) => value || "-" },
-        { title: t("用户账号"), dataIndex: "account_email", width: 220, render: (value: string) => value || "-" }
+        { title: t("admin.targetEmail"), dataIndex: "target_email", width: 220, render: (value: string) => value || "-" },
+        { title: t("admin.userAccount"), dataIndex: "account_email", width: 220, render: (value: string) => value || "-" }
       ]}
     />
   );

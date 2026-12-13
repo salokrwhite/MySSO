@@ -19,11 +19,11 @@ export function useUserCreateActions(
       setError(undefined);
       try {
         await createUserRequest(sessionToken, input);
-        messageApi.success(t("用户已创建"));
+        messageApi.success(t("admin.userCreated"));
         await reload();
         return true;
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("新增用户失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToCreateUser"));
         return false;
       } finally {
         setCreatingUser(false);

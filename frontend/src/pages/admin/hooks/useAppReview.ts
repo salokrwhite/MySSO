@@ -29,7 +29,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await createAppRequest(sessionToken, values);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("创建应用失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToCreateApplication"));
       }
     },
     [reload, sessionToken, setError, t]
@@ -41,7 +41,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await reviewAppRequest(sessionToken, id, approved, comment);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("审核失败"));
+        setError(err instanceof Error ? err.message : t("admin.reviewFailed"));
       }
     },
     [reload, sessionToken, setError, t]
@@ -53,7 +53,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await deleteAppRequest(sessionToken, id);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("删除应用失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToDeleteApplication"));
       }
     },
     [reload, sessionToken, setError, t]
@@ -65,7 +65,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await updateAppRequest(sessionToken, id, values);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("更新应用失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToUpdateApplication"));
       }
     },
     [reload, sessionToken, setError, t]
@@ -78,7 +78,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await reload();
         return app;
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("重置密钥失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToResetSecret"));
         return undefined;
       }
     },
@@ -91,7 +91,7 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         await setAdminAppDisabled(sessionToken, id, disabled);
         await reload();
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("更新应用状态失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToUpdateApplicationStatus"));
       }
     },
     [reload, sessionToken, setError, t]

@@ -46,11 +46,11 @@ export function UserDetailModal({
   isMobile,
   onCancel,
 }: UserDetailModalProps) {
-  const { t, locale } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
 
   return (
     <Drawer
-      title={t("用户详情")}
+      title={t("admin.userDetails")}
       open={open}
       width={isMobile ? "100vw" : 720}
       placement="right"
@@ -60,62 +60,62 @@ export function UserDetailModal({
       {user ? (
         <>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-            {t("可查看用户当前状态、通行密钥与注销时间信息。")}
+            {t("admin.reviewTheCurrentAccountStatus")}
           </Typography.Paragraph>
           <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label={t("用户 ID")}>{user.id}</Descriptions.Item>
-            <Descriptions.Item label={t("邮箱")}>{user.email}</Descriptions.Item>
-            <Descriptions.Item label={t("显示名称")}>
+            <Descriptions.Item label={t("admin.userId")}>{user.id}</Descriptions.Item>
+            <Descriptions.Item label={t("admin.email2")}>{user.email}</Descriptions.Item>
+            <Descriptions.Item label={t("admin.displayName")}>
               {user.display_name || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label={t("手机号")}>
+            <Descriptions.Item label={t("admin.phone")}>
               {user.phone || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label={t("国家/地区")}>
+            <Descriptions.Item label={t("admin.countryRegion")}>
               {formatCountry(user.country, locale)}
             </Descriptions.Item>
-            <Descriptions.Item label={t("语言偏好")}>
+            <Descriptions.Item label={t("admin.locale")}>
               {user.preferred_locale || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label={t("性别")}>
+            <Descriptions.Item label={t("admin.gender")}>
               {user.gender === "male"
-                ? t("男")
+                ? t("admin.male")
                 : user.gender === "female"
-                  ? t("女")
+                  ? t("admin.female")
                   : user.gender === "other"
-                    ? t("其他")
+                    ? t("admin.other")
                     : user.gender || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label={t("角色")}>
-              {getRoleLabel(user.role, t)}
+            <Descriptions.Item label={t("admin.role")}>
+              {getRoleLabel(user.role, tDynamic)}
             </Descriptions.Item>
-            <Descriptions.Item label={t("状态")}>
+            <Descriptions.Item label={t("admin.status")}>
               <UserStatusTag
                 status={user.status}
                 deletionScheduledAt={user.deletion_scheduled_at}
               />
             </Descriptions.Item>
-            <Descriptions.Item label={t("冻结理由")}>
+            <Descriptions.Item label={t("admin.freezeReason")}>
               {user.status === "frozen" ? user.freeze_reason || "-" : "-"}
             </Descriptions.Item>
             <Descriptions.Item label={t("MFA")}>
-              {user.mfa_enabled ? t("已开启") : t("未开启")}
+              {user.mfa_enabled ? t("admin.enabled") : t("admin.disabled2")}
             </Descriptions.Item>
-            <Descriptions.Item label={t("通行密钥")}>
+            <Descriptions.Item label={t("admin.passkeys")}>
               {user.passkey_enabled
-                ? t("已设置 ({{count}})", { count: user.passkey_count || 0 })
-                : t("未设置")}
+                ? t("admin.configured", { count: user.passkey_count || 0 })
+                : t("admin.notConfigured")}
             </Descriptions.Item>
-            <Descriptions.Item label={t("授权应用数量")}>
+            <Descriptions.Item label={t("admin.authorizedAppCount")}>
               {user.authorized_app_count || 0}
             </Descriptions.Item>
-            <Descriptions.Item label={t("注册时间")}>
+            <Descriptions.Item label={t("admin.createdAt2")}>
               {formatDateTime(user.created_at, locale)}
             </Descriptions.Item>
-            <Descriptions.Item label={t("申请注销时间")}>
+            <Descriptions.Item label={t("admin.deletionRequestedAt")}>
               {formatDateTime(user.deletion_requested_at, locale)}
             </Descriptions.Item>
-            <Descriptions.Item label={t("预计注销完成时间")}>
+            <Descriptions.Item label={t("admin.scheduledDeletionAt")}>
               {formatDateTime(user.deletion_scheduled_at, locale)}
             </Descriptions.Item>
           </Descriptions>

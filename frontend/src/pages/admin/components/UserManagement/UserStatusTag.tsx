@@ -8,22 +8,22 @@ type UserStatusTagProps = {
 
 export function getUserStatusMeta(status: string, deletionScheduledAt?: string, t: (key: string) => string = (key) => key) {
   if (deletionScheduledAt) {
-    return { label: t("注销中"), color: "gold", value: "deleting" };
+    return { label: t("admin.deleting"), color: "gold", value: "deleting" };
   }
   if (status === "active") {
-    return { label: t("正常"), color: "green", value: status };
+    return { label: t("admin.active"), color: "green", value: status };
   }
   if (status === "frozen") {
-    return { label: t("冻结"), color: "red", value: status };
+    return { label: t("admin.frozen"), color: "red", value: status };
   }
   if (status === "pending") {
-    return { label: t("待激活"), color: "blue", value: status };
+    return { label: t("admin.pending"), color: "blue", value: status };
   }
   return { label: status, color: "default", value: status };
 }
 
 export function UserStatusTag({ status, deletionScheduledAt }: UserStatusTagProps) {
-  const { t } = useAdminI18n();
-  const meta = getUserStatusMeta(status, deletionScheduledAt, t);
+  const { tDynamic } = useAdminI18n();
+  const meta = getUserStatusMeta(status, deletionScheduledAt, tDynamic);
   return <Tag color={meta.color}>{meta.label}</Tag>;
 }

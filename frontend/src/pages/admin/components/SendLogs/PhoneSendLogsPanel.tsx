@@ -47,11 +47,11 @@ export function PhoneSendLogsPanel({
   }, [current, filteredLogs.length, pageSize]);
 
   return (
-    <Card title={t("手机号发信记录")}>
+    <Card title={t("admin.smsSendLogs")}>
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Input.Search
           allowClear
-          placeholder={t("按手机号模糊搜索")}
+          placeholder={t("admin.searchByPhoneNumber")}
           value={keyword}
           onChange={(event) => {
             setKeyword(event.target.value);

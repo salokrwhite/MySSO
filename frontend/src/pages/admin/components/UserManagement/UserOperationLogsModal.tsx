@@ -55,37 +55,37 @@ function formatDateTime(value: string | undefined, locale: "zh-CN" | "en-US") {
 function formatAction(action: string, t: (key: string) => string) {
   switch (action) {
     case "user.login":
-      return t("用户登录");
+      return t("admin.userLogin");
     case "oauth.consent.grant":
-      return t("用户授权应用");
+      return t("admin.grantApplicationConsent");
     case "oauth.consent.revoke":
-      return t("撤销应用授权");
+      return t("admin.revokeApplicationConsent");
     case "user.profile.update_display_name":
-      return t("修改显示名称");
+      return t("admin.updateDisplayName");
     case "user.profile.update_gender":
-      return t("修改性别");
+      return t("admin.updateGender");
     case "user.profile.update_preferred_locale":
-      return t("修改语言偏好");
+      return t("admin.updatePreferredLocale");
     case "user.profile.update_email":
-      return t("修改邮箱");
+      return t("admin.updateEmail");
     case "user.profile.update_phone":
-      return t("修改手机号");
+      return t("admin.updatePhone");
     case "user.profile.update_password":
-      return t("修改密码");
+      return t("admin.updatePassword");
     case "user.profile.update_mfa":
-      return t("修改 MFA");
+      return t("admin.updateMfa");
     case "user.profile.update_avatar":
-      return t("修改头像");
+      return t("admin.updateAvatar");
     case "user.passkey.create":
-      return t("绑定 Passkey");
+      return t("admin.createPasskey");
     case "user.passkey.delete":
-      return t("删除 Passkey");
+      return t("admin.deletePasskey");
     case "user.password.reset_by_email":
-      return t("邮箱重置密码");
+      return t("admin.resetPasswordByEmail");
     case "user.account.deletion_requested":
-      return t("申请注销账号");
+      return t("admin.requestAccountDeletion");
     case "user.privacy.export_data":
-      return t("导出个人数据");
+      return t("admin.exportPersonalData");
     default:
       return action;
   }
@@ -111,7 +111,7 @@ export function UserOperationLogsModal({
   isMobile,
   onCancel,
 }: UserOperationLogsModalProps) {
-  const { t, locale } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const [messageApi, contextHolder] = message.useMessage();
   const [logs, setLogs] = useState<UserOperationLog[]>([]);
   const [loading, setLoading] = useState(false);
@@ -153,7 +153,7 @@ export function UserOperationLogsModal({
       .catch((err) => {
         if (!cancelled) {
           messageApi.error(
-            err instanceof Error ? err.message : t("加载用户操作日志失败"),
+            err instanceof Error ? err.message : t("admin.failedToLoadAccountOperation"),
           );
         }
       })
@@ -176,7 +176,7 @@ export function UserOperationLogsModal({
             <Space direction="vertical" size={8} style={{ width: "100%" }}>
               <Space size={8} wrap>
                   <Typography.Text strong>
-                    {formatAction(log.action, t)}
+                    {formatAction(log.action, tDynamic)}
                   </Typography.Text>
                 <Typography.Text type="secondary">
                   {formatDateTime(log.created_at, locale)}
@@ -203,7 +203,7 @@ export function UserOperationLogsModal({
                   )}
                 />
               ) : (
-                <Typography.Text type="secondary">{t("无额外明细")}</Typography.Text>
+                <Typography.Text type="secondary">{t("admin.noAdditionalDetails")}</Typography.Text>
               )}
             </Space>
           ),
@@ -233,7 +233,7 @@ export function UserOperationLogsModal({
       setPageSize(result.page_size);
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : t("刷新用户操作日志失败"),
+        err instanceof Error ? err.message : t("admin.failedToRefreshAccountOperation"),
       );
     } finally {
       setLoading(false);
@@ -245,7 +245,7 @@ export function UserOperationLogsModal({
       return;
     }
     if (!deleteAll && (!range || !range[0] || !range[1])) {
-      messageApi.warning(t("请选择删除时间范围"));
+      messageApi.warning(t("admin.pleaseSelectADeletionTime"));
       return;
     }
     setDeleting(true);
@@ -259,13 +259,13 @@ export function UserOperationLogsModal({
       });
       messageApi.success(
         deleteAll
-          ? t("已删除该账号全部操作日志")
-          : t("已删除指定时间范围内的操作日志"),
+          ? t("admin.deletedAllOperationLogsFor")
+          : t("admin.deletedOperationLogsWithinThe"),
       );
       await refreshCurrentPage(1, pageSize);
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : t("删除用户操作日志失败"),
+        err instanceof Error ? err.message : t("admin.failedToDeleteAccountOperation"),
       );
     } finally {
       setDeleting(false);
@@ -274,7 +274,7 @@ export function UserOperationLogsModal({
 
   return (
     <Drawer
-      title={user ? t("账号操作日志 · {{email}}", { email: user.email }) : t("账号操作日志")}
+      title={user ? t("admin.accountOperationLogs2", { email: user.email }) : t("admin.accountOperationLogs")}
       open={open}
       width={isMobile ? "100vw" : 820}
       placement="right"
@@ -285,12 +285,12 @@ export function UserOperationLogsModal({
       {user ? (
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
           <Descriptions bordered column={1} size="small">
-            <Descriptions.Item label={t("用户 ID")}>{user.id}</Descriptions.Item>
-            <Descriptions.Item label={t("邮箱")}>{user.email}</Descriptions.Item>
-            <Descriptions.Item label={t("显示名称")}>
+            <Descriptions.Item label={t("admin.userId")}>{user.id}</Descriptions.Item>
+            <Descriptions.Item label={t("admin.email2")}>{user.email}</Descriptions.Item>
+            <Descriptions.Item label={t("admin.displayName")}>
               {user.display_name || "-"}
             </Descriptions.Item>
-            <Descriptions.Item label={t("手机号")}>
+            <Descriptions.Item label={t("admin.phone")}>
               {user.phone || "-"}
             </Descriptions.Item>
           </Descriptions>
@@ -305,7 +305,7 @@ export function UserOperationLogsModal({
                 loading={loading}
                 onClick={() => void refreshCurrentPage()}
               >
-                {t("刷新")}
+                {t("admin.refresh")}
               </Button>
               <DatePicker.RangePicker
                 showTime={false}
@@ -315,11 +315,11 @@ export function UserOperationLogsModal({
                 }
                 presets={[
                   {
-                    label: t("最近 7 天"),
+                    label: t("admin.last7Days"),
                     value: [dayjs().subtract(6, "day"), dayjs()],
                   },
                   {
-                    label: t("最近 30 天"),
+                    label: t("admin.last30Days"),
                     value: [dayjs().subtract(29, "day"), dayjs()],
                   },
                 ]}
@@ -329,7 +329,7 @@ export function UserOperationLogsModal({
                 loading={deleting}
                 onClick={() => void handleDelete(false)}
               >
-                {t("删除时间范围日志")}
+                {t("admin.deleteLogsInRange")}
               </Button>
             </Space>
             <Button
@@ -337,23 +337,23 @@ export function UserOperationLogsModal({
               loading={deleting}
               onClick={() => {
                 Modal.confirm({
-                  title: t("确认删除该账号全部操作日志？"),
-                  content: t("删除后不可恢复。"),
-                  okText: t("确认删除"),
-                  cancelText: t("取消"),
+                  title: t("admin.deleteAllOperationLogsFor"),
+                  content: t("admin.thisActionCannotBeUndone2"),
+                  okText: t("admin.confirmDelete"),
+                  cancelText: t("admin.cancel"),
                   okButtonProps: { danger: true },
                   onOk: () => handleDelete(true),
                 });
               }}
             >
-              {t("删除全部日志")}
+              {t("admin.deleteAllLogs")}
             </Button>
           </Space>
 
           {timelineItems.length > 0 ? (
             <Timeline items={timelineItems} />
           ) : (
-            <Empty description={loading ? t("加载中...") : t("暂无操作日志")} />
+            <Empty description={loading ? t("admin.loading") : t("admin.noOperationLogsYet")} />
           )}
 
           <Pagination
@@ -363,7 +363,7 @@ export function UserOperationLogsModal({
             showSizeChanger
             showQuickJumper
             pageSizeOptions={pageSizeOptions}
-            showTotal={(value) => t("共 {{count}} 条", { count: value })}
+            showTotal={(value) => t("admin.totalItems", { count: value })}
             onChange={(nextPage, nextPageSize) => {
               setPage(nextPage);
               setPageSize(nextPageSize);

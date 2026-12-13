@@ -136,66 +136,66 @@ export function AppLayout() {
           {
             key: "/admin",
             icon: <HomeOutlined />,
-            label: adminT("首页仪表盘"),
+            label: adminT("admin.dashboard"),
           },
           {
             key: "/admin/profile",
             icon: <UserOutlined />,
-            label: adminT("个人信息"),
+            label: adminT("admin.profile"),
           },
           {
             key: "/admin/users",
             icon: <UsergroupAddOutlined />,
-            label: adminT("用户管理"),
+            label: adminT("admin.userManagement"),
           },
           {
             key: "/admin/apps",
             icon: <AppstoreOutlined />,
-            label: adminT("应用管理"),
+            label: adminT("admin.applicationManagement"),
           },
           {
             key: "/admin/send-logs",
             icon: <FileTextOutlined />,
-            label: adminT("发信记录"),
+            label: adminT("admin.sendLogs"),
             children: [
               {
                 key: "/admin/send-logs/emails",
                 icon: <MailOutlined />,
-                label: adminT("邮件发信记录"),
+                label: adminT("admin.emailSendLogs"),
               },
               {
                 key: "/admin/send-logs/phones",
                 icon: <PhoneOutlined />,
-                label: adminT("手机号发信记录"),
+                label: adminT("admin.smsSendLogs"),
               },
             ],
           },
           {
             key: "/admin/logs",
             icon: <MenuOutlined />,
-            label: adminT("日志管理"),
+            label: adminT("admin.logs"),
             children: [
               {
                 key: "/admin/audit-logs",
                 icon: <MenuOutlined />,
-                label: adminT("审计日志"),
+                label: adminT("admin.auditLogs"),
               },
               {
                 key: "/admin/developer-access-logs",
                 icon: <FileTextOutlined />,
-                label: adminT("开发者访问日志"),
+                label: adminT("admin.developerAccessLogs"),
               },
             ],
           },
           {
             key: "/admin/risk-logs",
             icon: <BarChartOutlined />,
-            label: adminT("风控日志"),
+            label: adminT("admin.riskLogs"),
           },
           {
             key: "/admin/settings",
             icon: <SettingOutlined />,
-            label: adminT("参数设置"),
+            label: adminT("admin.systemSettings"),
           },
         ]
       : currentRole === "developer"
@@ -312,7 +312,7 @@ export function AppLayout() {
 
   const roleTitle =
     currentRole === "admin"
-      ? adminT("管理后台")
+      ? adminT("admin.adminConsole")
       : currentRole === "developer"
         ? developerTranslationsReady
           ? t("appLayout.title", { ns: "developer" })
@@ -320,7 +320,7 @@ export function AppLayout() {
         : "用户中心";
   const roleLabel =
     currentRole === "admin"
-      ? adminT("管理员")
+      ? adminT("admin.administrator")
       : currentRole === "developer"
         ? developerTranslationsReady
           ? t("appLayout.role", { ns: "developer" })
@@ -600,7 +600,7 @@ export function AppLayout() {
               {isCompactHeader
                 ? null
                 : currentRole === "admin"
-                  ? adminT("语言切换")
+                  ? adminT("admin.language")
                   : t("header.language")}
             </Button>
             <Dropdown

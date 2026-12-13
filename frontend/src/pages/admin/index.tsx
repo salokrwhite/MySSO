@@ -37,7 +37,7 @@ import {
 } from "./services/adminApi";
 import type { AdminPageType, ScopeDefinition, SettingsTabKey } from "./types";
 import { readSessionToken } from "../../authSession";
-import { useAdminDocumentLocalization, useAdminI18n } from "./i18n";
+import { useAdminI18n } from "./i18n";
 
 export function AdminPage() {
   const { t } = useAdminI18n();
@@ -76,7 +76,6 @@ export function AdminPage() {
   const [userIDKeyword, setUserIDKeyword] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState("all");
   const [appNameKeyword, setAppNameKeyword] = useState("");
-  useAdminDocumentLocalization(true);
   const settingsTabs = useMemo(() => getSettingsTabs(t), [t]);
 
   const pageType = useMemo<AdminPageType>(() => {
@@ -324,9 +323,9 @@ export function AdminPage() {
       try {
         await upsertScopeRequest(sessionToken, input);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("Scope 设置已保存"));
+        systemSettings.messageApi.success(t("admin.scopeSettingsSaved"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("保存 scope 失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToSaveScope"));
       } finally {
         setSavingScopeKey(undefined);
       }
@@ -340,9 +339,9 @@ export function AdminPage() {
       try {
         await deleteScopeRequest(sessionToken, key);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("Scope 已删除"));
+        systemSettings.messageApi.success(t("admin.scopeDeleted"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("删除 scope 失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToDeleteScope"));
       } finally {
         setDeletingScopeKey(undefined);
       }
@@ -355,9 +354,9 @@ export function AdminPage() {
       try {
         await clearAdminUserRiskProfile(sessionToken, userID);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("风险画像已清除"));
+        systemSettings.messageApi.success(t("admin.riskProfileCleared"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("清除风险画像失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToClearRiskProfile"));
       }
     },
     [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
@@ -368,9 +367,9 @@ export function AdminPage() {
       try {
         await markAdminUserRiskFalsePositive(sessionToken, userID, input);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("已标记为误报"));
+        systemSettings.messageApi.success(t("admin.markedAsFalsePositive"));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("标记误报失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToMarkFalsePositive"));
       }
     },
     [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
@@ -388,9 +387,9 @@ export function AdminPage() {
         setRiskEventPage(1);
         setRiskAccountPage(1);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("已清理 {{count}} 条历史风控日志", { count: result.deleted }));
+        systemSettings.messageApi.success(t("admin.cleanedHistoricalRiskEventLogs", { count: result.deleted }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("删除风控事件日志失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToDeleteRiskEvent"));
       } finally {
         setDeletingRiskEvents(false);
       }
@@ -407,9 +406,9 @@ export function AdminPage() {
           ...(expiresAt ? { expires_at: expiresAt } : {}),
         });
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("已将 {{ip}} 加入黑名单", { ip: ipAddress }));
+        systemSettings.messageApi.success(t("admin.addedToIpBlacklist", { ip: ipAddress }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("加入 IP 黑名单失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToAddIpTo"));
         throw err;
       }
     },
@@ -421,7 +420,7 @@ export function AdminPage() {
       try {
         return await fetchAdminRiskEvents(sessionToken, query);
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("加载风控事件明细失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToLoadRiskEvents"));
         return { items: [], total: 0, page: query.page, page_size: query.pageSize };
       }
     },
@@ -432,7 +431,7 @@ export function AdminPage() {
     try {
       return await fetchAdminRiskIPBlacklist(sessionToken);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("加载 IP 黑名单失败"));
+      setError(err instanceof Error ? err.message : t("admin.failedToLoadIpBlacklist"));
       return [];
     }
   }, [sessionToken, setError, t]);
@@ -442,9 +441,9 @@ export function AdminPage() {
       try {
         await removeAdminRiskIPBlacklist(sessionToken, ipAddress);
         await reloadCurrentPage();
-        systemSettings.messageApi.success(t("已将 {{ip}} 移出黑名单", { ip: ipAddress }));
+        systemSettings.messageApi.success(t("admin.removedFromIpBlacklist", { ip: ipAddress }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : t("移出 IP 黑名单失败"));
+        setError(err instanceof Error ? err.message : t("admin.failedToRemoveIpFrom"));
         throw err;
       }
     },

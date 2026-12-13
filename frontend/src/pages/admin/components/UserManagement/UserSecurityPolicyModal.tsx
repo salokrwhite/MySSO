@@ -47,8 +47,8 @@ export function UserSecurityPolicyModal({
 
   const capabilityText = policy
     ? [
-        policy.has_email ? t("已绑定邮箱") : t("未绑定邮箱"),
-        policy.has_phone ? t("已绑定手机号") : t("未绑定手机号"),
+        policy.has_email ? t("admin.emailBound") : t("admin.emailNotBound"),
+        policy.has_phone ? t("admin.phoneBound") : t("admin.phoneNotBound"),
       ]
     : [];
 
@@ -70,7 +70,7 @@ export function UserSecurityPolicyModal({
 
   return (
     <Drawer
-      title={user ? t("{{email}} 安全策略", { email: user.email }) : t("安全策略")}
+      title={user ? t("admin.securityPolicy2", { email: user.email }) : t("admin.securityPolicy")}
       open={open}
       width={isMobile ? "100vw" : 560}
       placement="right"
@@ -80,10 +80,10 @@ export function UserSecurityPolicyModal({
       footer={
         <Space style={{ width: "100%", justifyContent: "flex-end" }}>
           <Button disabled={loading} onClick={handleClose}>
-            {t("取消")}
+            {t("admin.cancel")}
           </Button>
           <Button type="primary" loading={loading} disabled={!policy} onClick={handleSubmit}>
-            {t("保存")}
+            {t("admin.save")}
           </Button>
         </Space>
       }
@@ -94,7 +94,7 @@ export function UserSecurityPolicyModal({
             <Alert
               type="info"
               showIcon
-              message={t("当前账号能力")}
+              message={t("admin.currentAccountCapabilities")}
               description={
                 <Space wrap>
                   {capabilityText.map((text) => (
@@ -105,28 +105,28 @@ export function UserSecurityPolicyModal({
             />
           ) : null}
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            {t("登录附加验证在运行时会自动降级：双验证缺手机号时降级为邮箱验证，缺邮箱时降级为手机号验证，两者都没有时本次登录会直接失败。")}
+            {t("admin.loginStepUpVerificationDegrades")}
           </Typography.Paragraph>
           <Form form={form} layout="vertical" initialValues={{ login_step_up_mode: "none" }}>
             <Form.Item
-              label={t("下次登录必须绑定手机号")}
+              label={t("admin.requirePhoneBindingOnNext")}
               name="force_phone_binding_next_login"
               valuePropName="checked"
             >
               <Switch />
             </Form.Item>
-            <Form.Item label={t("登录附加验证")} name="login_step_up_mode">
+            <Form.Item label={t("admin.loginStepUpVerification")} name="login_step_up_mode">
               <Radio.Group>
                 <Space direction="vertical">
-                  <Radio value="none">{t("不启用")}</Radio>
-                  <Radio value="email">{t("邮箱验证")}</Radio>
-                  <Radio value="sms">{t("手机号验证")}</Radio>
-                  <Radio value="email_and_sms">{t("邮箱 + 手机号双验证")}</Radio>
+                  <Radio value="none">{t("admin.disabled4")}</Radio>
+                  <Radio value="email">{t("admin.emailVerification")}</Radio>
+                  <Radio value="sms">{t("admin.phoneVerification")}</Radio>
+                  <Radio value="email_and_sms">{t("admin.emailPhoneVerification")}</Radio>
                 </Space>
               </Radio.Group>
             </Form.Item>
             <Form.Item
-              label={t("下次登录后必须开启二级验证")}
+              label={t("admin.requireMfaEnrollmentAfterNext")}
               name="force_mfa_enrollment_next_login"
               valuePropName="checked"
             >

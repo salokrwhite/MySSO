@@ -21,40 +21,40 @@ export function RateLimitSettings({
 
   return (
     <SettingsCard
-      title={t("限流管理")}
-      description={t("管理公开安全验证与高成本查询接口的短时间重复调用。")}
+      title={t("admin.rateLimiting")}
+      description={t("admin.manageShortTermRepeatedCalls")}
     >
       <Form form={form} layout="vertical" initialValues={initialValues}>
         <Typography.Title level={5} style={{ marginTop: 0 }}>
-          {t("图形验证码限流")}
+          {t("admin.imageCaptchaRateLimits")}
         </Typography.Title>
         <Row gutter={16}>
           <Col xs={24} md={8}>
             <Form.Item
-              label={t("图片生成每分钟次数/IP")}
+              label={t("admin.imageGenerationsPerMinuteIp")}
               name="captcha_image_rate_limit_per_minute"
-              rules={[{ required: true, message: t("请输入图片生成限流次数") }]}
-              extra={t("设置为 0 表示关闭该接口限流。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheImageGeneration") }]}
+              extra={t("admin.setTo0ToDisable")}
             >
               <InputNumber min={0} max={10000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
             <Form.Item
-              label={t("业务预检每分钟次数/IP")}
+              label={t("admin.businessPrechecksPerMinuteIp")}
               name="captcha_precheck_rate_limit_per_minute"
-              rules={[{ required: true, message: t("请输入业务预检限流次数") }]}
-              extra={t("设置为 0 表示关闭该接口限流。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheBusinessPrecheck") }]}
+              extra={t("admin.setTo0ToDisable")}
             >
               <InputNumber min={0} max={10000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
             <Form.Item
-              label={t("同一业务目标预检每分钟次数/IP")}
+              label={t("admin.sameTargetPrechecksPerMinute")}
               name="captcha_target_rate_limit_per_minute"
-              rules={[{ required: true, message: t("请输入同一业务目标限流次数") }]}
-              extra={t("设置为 0 表示关闭该接口限流。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheSameTarget") }]}
+              extra={t("admin.setTo0ToDisable")}
             >
               <InputNumber min={0} max={10000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
@@ -62,29 +62,29 @@ export function RateLimitSettings({
         </Row>
 
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-          {t("图形验证码限流按客户端 IP 计算；同一业务目标会额外按 flow、用途和目标计算。触发限制时接口返回 429。")}
+          {t("admin.imageCaptchaLimitsAreCounted")}
         </Typography.Paragraph>
 
         <Typography.Title level={5}>
-          {t("验证码每日发送上限")}
+          {t("admin.dailyVerificationCodeSendLimits")}
         </Typography.Title>
         <Row gutter={16}>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("同一邮箱每日最多发送验证码")}
+              label={t("admin.maxVerificationCodesPerEmail")}
               name="email_verification_code_daily_limit"
-              rules={[{ required: true, message: t("请输入邮箱验证码每日上限") }]}
-              extra={t("按中国大陆时间自然日统计，设置为 0 表示不限制。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheDailyEmail") }]}
+              extra={t("admin.countedByNaturalDayIn")}
             >
               <InputNumber min={0} max={100000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("同一手机号每日最多发送验证码")}
+              label={t("admin.maxVerificationCodesPerPhone")}
               name="sms_verification_code_daily_limit"
-              rules={[{ required: true, message: t("请输入手机号验证码每日上限") }]}
-              extra={t("按中国大陆时间自然日统计，设置为 0 表示不限制。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheDailyPhone") }]}
+              extra={t("admin.countedByNaturalDayIn")}
             >
               <InputNumber min={0} max={100000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
@@ -92,29 +92,29 @@ export function RateLimitSettings({
         </Row>
 
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-          {t("验证码发送上限跨登录、注册、找回密码、MFA、换绑和注销等全部业务场景累计。触发限制时接口返回 429，并在次日 0 点后恢复。")}
+          {t("admin.verificationCodeSendsAreCounted")}
         </Typography.Paragraph>
 
         <Typography.Title level={5}>
-          {t("开发者搜索限流")}
+          {t("admin.developerSearchRateLimits")}
         </Typography.Title>
         <Row gutter={16}>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("时间窗口（秒）")}
+              label={t("admin.timeWindowSeconds")}
               name="developer_managed_users_search_window_seconds"
-              rules={[{ required: true, message: t("请输入时间窗口") }]}
-              extra={t("设置为 0 表示关闭该接口限流。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheTimeWindow") }]}
+              extra={t("admin.setTo0ToDisable")}
             >
               <InputNumber min={0} max={3600} precision={0} style={{ width: "100%" }} />
             </Form.Item>
           </Col>
           <Col xs={24} md={12}>
             <Form.Item
-              label={t("窗口内最大搜索次数")}
+              label={t("admin.maximumSearchesPerWindow")}
               name="developer_managed_users_search_limit"
-              rules={[{ required: true, message: t("请输入最大搜索次数") }]}
-              extra={t("设置为 0 表示关闭该接口限流。")}
+              rules={[{ required: true, message: t("admin.pleaseEnterTheMaximumSearch") }]}
+              extra={t("admin.setTo0ToDisable")}
             >
               <InputNumber min={0} max={10000} precision={0} style={{ width: "100%" }} />
             </Form.Item>
@@ -122,11 +122,11 @@ export function RateLimitSettings({
         </Row>
 
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
-          {t("限流按开发者账号分别计算。触发限制时接口返回 429，并带有 Retry-After。")}
+          {t("admin.rateLimitsAreCountedSeparately")}
         </Typography.Paragraph>
 
         <Button type="primary" onClick={onSave} loading={saving}>
-          {t("保存限流管理")}
+          {t("admin.saveRateLimiting")}
         </Button>
       </Form>
     </SettingsCard>
