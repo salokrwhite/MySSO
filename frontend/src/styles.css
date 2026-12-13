@@ -134,6 +134,21 @@ body {
   white-space: pre-wrap;
 }
 
+.auth-page-footer-records {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.auth-page-footer-records:first-child {
+  margin-top: 0;
+}
+
 .auth-brand {
   display: flex;
   align-items: center;

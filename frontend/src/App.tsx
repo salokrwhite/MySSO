@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ConfigProvider } from "antd";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { ConfigProvider, Spin } from "antd";
 import type { Locale } from "antd/es/locale";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -10,23 +10,89 @@ import {
 } from "./i18n/accountLocale";
 import { getInitialAntdLocale, loadAntdAndDayjsLocale } from "./i18n/antdLocale";
 import { AppLayout } from "./layouts/AppLayout";
-import { LoginPage } from "./pages/auth/LoginPage";
-import { LoginMFAPage } from "./pages/auth/LoginMFAPage";
-import { RegisterPage } from "./pages/auth/RegisterPage";
-import { PhoneBindingRequiredPage } from "./pages/auth/PhoneBindingRequiredPage";
-import { ForgotPasswordPage } from "./pages/auth/ForgotPasswordPage";
-import { LoginDeletionConfirmPage } from "./pages/auth/LoginDeletionConfirmPage";
-import { LoginStepUpPage } from "./pages/auth/LoginStepUpPage";
-import { ForcedMFAEnrollmentPage } from "./pages/auth/ForcedMFAEnrollmentPage";
-import { AuthorizePage } from "./pages/auth/AuthorizePage";
-import { CallbackPage } from "./pages/auth/CallbackPage";
-import { LogoutCompletePage } from "./pages/auth/LogoutCompletePage";
-import { SessionConflictPage } from "./pages/auth/SessionConflictPage";
-import { DeveloperPage } from "./pages/developer/DeveloperPage";
-import { AdminPage } from "./pages/admin";
-import { UserPage } from "./pages/user/UserPage";
-import { InstallPage } from "./pages/install/InstallPage";
-import { LegalPage } from "./pages/legal/LegalPage";
+
+const LoginPage = lazy(() =>
+  import("./pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
+);
+const LoginMFAPage = lazy(() =>
+  import("./pages/auth/LoginMFAPage").then((m) => ({ default: m.LoginMFAPage })),
+);
+const RegisterPage = lazy(() =>
+  import("./pages/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })),
+);
+const PhoneBindingRequiredPage = lazy(() =>
+  import("./pages/auth/PhoneBindingRequiredPage").then((m) => ({
+    default: m.PhoneBindingRequiredPage,
+  })),
+);
+const ForgotPasswordPage = lazy(() =>
+  import("./pages/auth/ForgotPasswordPage").then((m) => ({
+    default: m.ForgotPasswordPage,
+  })),
+);
+const LoginDeletionConfirmPage = lazy(() =>
+  import("./pages/auth/LoginDeletionConfirmPage").then((m) => ({
+    default: m.LoginDeletionConfirmPage,
+  })),
+);
+const LoginStepUpPage = lazy(() =>
+  import("./pages/auth/LoginStepUpPage").then((m) => ({
+    default: m.LoginStepUpPage,
+  })),
+);
+const ForcedMFAEnrollmentPage = lazy(() =>
+  import("./pages/auth/ForcedMFAEnrollmentPage").then((m) => ({
+    default: m.ForcedMFAEnrollmentPage,
+  })),
+);
+const AuthorizePage = lazy(() =>
+  import("./pages/auth/AuthorizePage").then((m) => ({ default: m.AuthorizePage })),
+);
+const CallbackPage = lazy(() =>
+  import("./pages/auth/CallbackPage").then((m) => ({ default: m.CallbackPage })),
+);
+const LogoutCompletePage = lazy(() =>
+  import("./pages/auth/LogoutCompletePage").then((m) => ({
+    default: m.LogoutCompletePage,
+  })),
+);
+const SessionConflictPage = lazy(() =>
+  import("./pages/auth/SessionConflictPage").then((m) => ({
+    default: m.SessionConflictPage,
+  })),
+);
+const DeveloperPage = lazy(() =>
+  import("./pages/developer/DeveloperPage").then((m) => ({
+    default: m.DeveloperPage,
+  })),
+);
+const AdminPage = lazy(() =>
+  import("./pages/admin").then((m) => ({ default: m.AdminPage })),
+);
+const UserPage = lazy(() =>
+  import("./pages/user/UserPage").then((m) => ({ default: m.UserPage })),
+);
+const InstallPage = lazy(() =>
+  import("./pages/install/InstallPage").then((m) => ({ default: m.InstallPage })),
+);
+const LegalPage = lazy(() =>
+  import("./pages/legal/LegalPage").then((m) => ({ default: m.LegalPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      style={{
+        minHeight: "60vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Spin />
+    </div>
+  );
+}
 import { withUpdatedSearch } from "./utils/urlState";
 import {
   clearLegacyOIDCTokens,
@@ -254,6 +320,7 @@ export function App() {
 
   return (
     <ConfigProvider locale={antdLocale} direction={activeDirection}>
+      <Suspense fallback={<RouteLoadingFallback />}>
       <Routes>
       <Route path="/" element={<RedirectToLoginPreservingSearch />} />
       <Route path="/install" element={<InstallPage />} />
@@ -357,6 +424,7 @@ export function App() {
       </Route>
       <Route path="*" element={<RedirectToLoginPreservingSearch />} />
       </Routes>
+      </Suspense>
     </ConfigProvider>
   );
 }
