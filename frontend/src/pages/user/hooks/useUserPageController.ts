@@ -34,9 +34,7 @@ import type {
 import { translateAccountError } from "../utils/accountErrors";
 import { clearBrowserSession } from "../utils/session";
 import {
-  deleteAccountRequest,
   deletePasskeyRequest,
-  exportUserDataRequest,
   fetchPublicSiteBranding,
   fetchPublicUserSettings,
   fetchUserAccountOverview,
@@ -60,93 +58,16 @@ import {
   verifyPasskeyRegistration,
 } from "../services/userApi";
 
-type SaveEmailValues = {
-  email: string;
-  code: string;
-  current_password: string;
-};
-
-type SavePhoneValues = {
-  current_phone_code?: string;
-  phone: string;
-  code: string;
-  current_password: string;
-};
-
-type SavePasswordValues = {
-  current_password: string;
-  new_password: string;
-};
-
-type SaveMFAValues = {
-  method?: "email" | "sms";
-  current_password: string;
-  current_mfa_code?: string;
-};
-
-type PasskeyValues = {
-  name: string;
-  current_password: string;
-  current_mfa_code?: string;
-};
-
-type DeletePasskeyValues = {
-  current_password: string;
-  current_mfa_code?: string;
-};
-
-type DeleteAccountValues = {
-  current_password: string;
-  email_code: string;
-  phone_code?: string;
-};
-
-type ExportUserDataValues = {
-  current_password: string;
-};
-
-async function convertImageToWebp(file: File, t: (key: string) => string) {
-  const imageURL = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const nextImage = new Image();
-      nextImage.onload = () => resolve(nextImage);
-      nextImage.onerror = () => reject(new Error(t("common.imageReadFailed")));
-      nextImage.src = imageURL;
-    });
-    const targetSize = 320;
-    const cropSize = Math.min(image.width, image.height);
-    const offsetX = (image.width - cropSize) / 2;
-    const offsetY = (image.height - cropSize) / 2;
-    const canvas = document.createElement("canvas");
-    canvas.width = targetSize;
-    canvas.height = targetSize;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      throw new Error(t("common.imageProcessUnsupported"));
-    }
-    context.drawImage(
-      image,
-      offsetX,
-      offsetY,
-      cropSize,
-      cropSize,
-      0,
-      0,
-      targetSize,
-      targetSize,
-    );
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((result) => resolve(result), "image/webp", 0.9);
-    });
-    if (!blob) {
-      throw new Error(t("common.avatarConvertFailed"));
-    }
-    return blob;
-  } finally {
-    URL.revokeObjectURL(imageURL);
-  }
-}
+import {
+  convertImageToWebp,
+  type DeletePasskeyValues,
+  type PasskeyValues,
+  type SaveEmailValues,
+  type SaveMFAValues,
+  type SavePasswordValues,
+  type SavePhoneValues,
+} from "./userControllerUtils";
+import { useUserPrivacyActions } from "./useUserPrivacyActions";
 
 export function useUserPageController() {
   const sessionToken = readSessionToken();
@@ -214,18 +135,8 @@ export function useUserPageController() {
   const [mfaAction, setMFAAction] = useState<"enable" | "disable">("enable");
   const [savingMFA, setSavingMFA] = useState(false);
   const [sendingCurrentMFACode, setSendingCurrentMFACode] = useState(false);
-  const [confirmingAccountDeletion, setConfirmingAccountDeletion] =
-    useState(false);
-  const [deletingAccount, setDeletingAccount] = useState(false);
-  const [confirmingExportUserData, setConfirmingExportUserData] =
-    useState(false);
-  const [exportingUserData, setExportingUserData] = useState(false);
-  const [sendingDeleteEmailCode, setSendingDeleteEmailCode] = useState(false);
-  const [sendingDeletePhoneCode, setSendingDeletePhoneCode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
-  const [deleteAccountForm] = Form.useForm<DeleteAccountValues>();
-  const [exportUserDataForm] = Form.useForm<ExportUserDataValues>();
   const [createPasskeyForm] = Form.useForm<PasskeyValues>();
   const [deletePasskeyForm] = Form.useForm<DeletePasskeyValues>();
 
@@ -262,16 +173,33 @@ export function useUserPageController() {
     startCooldown: startCurrentMFACodeCooldown,
   } = useEmailCodeCooldown(currentMFAChallengeTarget, "mfa_login");
 
-  const deleteAccountEmailTarget = (user?.email || "").trim().toLowerCase();
-  const deleteAccountPhoneTarget = (user?.phone || "").trim();
+  const privacyActions = useUserPrivacyActions({
+    sessionToken,
+    user,
+    t,
+    messageApi,
+    requestCaptcha,
+    setError,
+    redirectToLogin,
+  });
   const {
-    remainingSeconds: deleteEmailRemainingSeconds,
-    startCooldown: startDeleteEmailCooldown,
-  } = useEmailCodeCooldown(deleteAccountEmailTarget, "delete_account");
-  const {
-    remainingSeconds: deletePhoneRemainingSeconds,
-    startCooldown: startDeletePhoneCooldown,
-  } = useEmailCodeCooldown(deleteAccountPhoneTarget, "delete_account");
+    confirmingAccountDeletion,
+    setConfirmingAccountDeletion,
+    deletingAccount,
+    confirmingExportUserData,
+    setConfirmingExportUserData,
+    exportingUserData,
+    sendingDeleteEmailCode,
+    sendingDeletePhoneCode,
+    deleteAccountForm,
+    exportUserDataForm,
+    deleteEmailRemainingSeconds,
+    deletePhoneRemainingSeconds,
+    sendDeleteAccountEmailCode,
+    sendDeleteAccountPhoneCode,
+    requestAccountDeletion,
+    exportUserData,
+  } = privacyActions;
 
   const isMobile = !screens.lg;
   const passkeySupported = browserSupportsPasskey();
@@ -982,152 +910,6 @@ export function useUserPageController() {
   function toggleMFA(checked: boolean) {
     setMFAAction(checked ? "enable" : "disable");
     setEditingMFA(true);
-  }
-
-  async function sendDeleteAccountEmailCode() {
-    if (!deleteAccountEmailTarget) {
-      messageApi.error(t("errors.emailNotBound"));
-      return;
-    }
-    try {
-      setSendingDeleteEmailCode(true);
-      const captchaPayload = await requestCaptcha({
-        flow: "email_code",
-        purpose: "delete_account",
-        target: deleteAccountEmailTarget,
-      });
-      const result = await sendEmailCode({
-        email: deleteAccountEmailTarget,
-        purpose: "delete_account",
-        ...captchaPayload,
-      });
-      startDeleteEmailCooldown(
-        Number(result.cooldown_seconds || 0),
-        deleteAccountEmailTarget,
-      );
-      messageApi.success(t("privacy.sendDeleteEmailCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startDeleteEmailCooldown(retryAfterSeconds, deleteAccountEmailTarget);
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error
-            ? err.message
-            : t("privacy.sendDeleteEmailCodeFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingDeleteEmailCode(false);
-    }
-  }
-
-  async function sendDeleteAccountPhoneCode() {
-    if (!deleteAccountPhoneTarget) {
-      messageApi.error(t("errors.phoneNotBound"));
-      return;
-    }
-    try {
-      setSendingDeletePhoneCode(true);
-      const captchaPayload = await requestCaptcha({
-        flow: "sms_code",
-        purpose: "delete_account",
-        target: deleteAccountPhoneTarget,
-      });
-      const result = await sendPhoneCode(sessionToken, {
-        phone: deleteAccountPhoneTarget,
-        purpose: "delete_account",
-        ...captchaPayload,
-      });
-      startDeletePhoneCooldown(
-        Number(result.cooldown_seconds || 0),
-        deleteAccountPhoneTarget,
-      );
-      messageApi.success(t("privacy.sendDeletePhoneCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startDeletePhoneCooldown(retryAfterSeconds, deleteAccountPhoneTarget);
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error
-            ? err.message
-            : t("privacy.sendDeletePhoneCodeFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingDeletePhoneCode(false);
-    }
-  }
-
-  async function requestAccountDeletion(values: DeleteAccountValues) {
-    try {
-      setDeletingAccount(true);
-      setError(undefined);
-      await deleteAccountRequest(sessionToken, {
-        current_password: values.current_password.trim(),
-        email_code: values.email_code.trim(),
-        phone_code: values.phone_code?.trim() || "",
-      });
-      setConfirmingAccountDeletion(false);
-      deleteAccountForm.resetFields();
-      messageApi.success(t("privacy.deleteSuccess"));
-      window.setTimeout(() => {
-        void redirectToLogin();
-      }, 800);
-    } catch (err) {
-      messageApi.error(
-        err instanceof Error
-          ? translateAccountError(err.message, t)
-          : t("privacy.deleteFailed"),
-      );
-    } finally {
-      setDeletingAccount(false);
-    }
-  }
-
-  async function exportUserData(values: ExportUserDataValues) {
-    try {
-      setExportingUserData(true);
-      const response = await exportUserDataRequest({
-        current_password: values.current_password.trim(),
-      });
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") || "";
-      const fileNameMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-      const fileName = fileNameMatch
-        ? decodeURIComponent(fileNameMatch[1])
-        : "user-data.csv";
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.URL.revokeObjectURL(downloadUrl);
-      exportUserDataForm.resetFields();
-      setConfirmingExportUserData(false);
-      messageApi.success(t("privacy.exportSuccess"));
-    } catch (err) {
-      messageApi.error(
-        err instanceof Error
-          ? translateAccountError(err.message, t)
-          : t("privacy.exportFailed"),
-      );
-    } finally {
-      setExportingUserData(false);
-    }
   }
 
   function handleAvatarUpload(file: File) {

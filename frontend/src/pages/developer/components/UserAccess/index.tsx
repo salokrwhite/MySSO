@@ -26,6 +26,19 @@ import type {
 } from "../../types";
 import { useDeveloperTranslation } from "../../i18n";
 
+import { UserAccessModals } from "./UserAccessModals";
+import {
+  buildAccessLogDisplay,
+  formatAccessLogTime,
+  resolveUserAccessTab,
+  type BanFormValues,
+  type BatchGroupFormValues,
+  type BatchGroupMode,
+  type GroupFormValues,
+  type UserAccessTabKey,
+  type UserQuickFilter,
+} from "./utils";
+
 type Props = {
   groups: DeveloperGroup[];
   managedUsers: DeveloperManagedUser[];
@@ -65,135 +78,6 @@ type Props = {
   onAccessLogsPageChange: (page: number, pageSize: number) => void;
   onDeleteSelectedLogs: () => void;
 };
-
-type GroupFormValues = {
-  name: string;
-  description?: string;
-};
-
-type BanFormValues = {
-  app_ids: string[];
-  user_id?: string;
-  reason: string;
-};
-
-type BatchGroupFormValues = {
-  group_ids: string[];
-  mode?: BatchGroupMode;
-};
-
-type BatchGroupMode = "append" | "replace" | "remove";
-
-type UserQuickFilter = "all" | "ungrouped" | "recent";
-
-type UserAccessTabKey = "groups" | "users" | "apps" | "groupMembers" | "logs";
-
-const userAccessTabKeys = new Set<UserAccessTabKey>([
-  "groups",
-  "users",
-  "apps",
-  "groupMembers",
-  "logs",
-]);
-
-function resolveUserAccessTab(value: string | null): UserAccessTabKey {
-  return value && userAccessTabKeys.has(value as UserAccessTabKey)
-    ? (value as UserAccessTabKey)
-    : "groups";
-}
-
-function formatAccessLogTime(value: string) {
-  return String(value || "").replace("T", " ").replace(/Z$/, "");
-}
-
-function accessLogDetailCount(
-  detail: Record<string, unknown> | undefined,
-  key: string,
-) {
-  const value = detail?.[key];
-  if (Array.isArray(value)) {
-    return value.length;
-  }
-  if (typeof value === "number") {
-    return value;
-  }
-  return 0;
-}
-
-function buildAccessLogDisplay(
-  log: DeveloperAccessLog,
-  t: ReturnType<typeof useDeveloperTranslation>["t"],
-) {
-  const groupCount = accessLogDetailCount(log.detail, "group_ids");
-  const userCount = accessLogDetailCount(log.detail, "user_ids");
-  const fallbackTarget = log.user_id || log.app_id || log.group_id || log.target_id || "";
-
-  switch (log.action) {
-    case "developer.group.create":
-      return {
-        action: t("userAccess.accessLogActions.groupCreate"),
-        summary: t("userAccess.accessLogSummaries.groupCreate", {
-          name: String(log.detail?.name || fallbackTarget || t("common.unnamedTarget")),
-        }),
-      };
-    case "developer.group.update":
-      return {
-        action: t("userAccess.accessLogActions.groupUpdate"),
-        summary: t("userAccess.accessLogSummaries.groupUpdate", {
-          name: String(log.detail?.name || fallbackTarget || t("common.unnamedTarget")),
-        }),
-      };
-    case "developer.group.delete":
-      return {
-        action: t("userAccess.accessLogActions.groupDelete"),
-        summary: t("userAccess.accessLogSummaries.groupDelete", {
-          name: String(log.detail?.name || fallbackTarget || t("common.unnamedTarget")),
-        }),
-      };
-    case "developer.user.groups.update":
-      return {
-        action: t("userAccess.accessLogActions.userGroupsUpdate"),
-        summary: t("userAccess.accessLogSummaries.userGroupsUpdate", {
-          groupCount,
-        }),
-      };
-    case "developer.user.groups.batch_update":
-      return {
-        action: t("userAccess.accessLogActions.userGroupsBatchUpdate"),
-        summary: t("userAccess.accessLogSummaries.userGroupsBatchUpdate", {
-          userCount,
-          groupCount,
-          mode: t(`userAccess.batchGroupMode${String(log.detail?.mode || "append")
-            .slice(0, 1)
-            .toUpperCase()}${String(log.detail?.mode || "append").slice(1)}`),
-        }),
-      };
-    case "developer.app.group_bindings.update":
-      return {
-        action: t("userAccess.accessLogActions.appBindingsUpdate"),
-        summary: t("userAccess.accessLogSummaries.appBindingsUpdate", {
-          groupCount,
-        }),
-      };
-    case "developer.app.user_ban.create":
-      return {
-        action: t("userAccess.accessLogActions.userBanCreate"),
-        summary: t("userAccess.accessLogSummaries.userBanCreate", {
-          reason: String(log.detail?.reason || t("userAccess.bannedStatus")),
-        }),
-      };
-    case "developer.app.user_ban.delete":
-      return {
-        action: t("userAccess.accessLogActions.userBanDelete"),
-        summary: t("userAccess.accessLogSummaries.userBanDelete"),
-      };
-    default:
-      return {
-        action: t("userAccess.accessLogActions.generic"),
-        summary: t("userAccess.accessLogSummaries.generic"),
-      };
-  }
-}
 
 export function DeveloperUserAccess({
   groups,
@@ -1060,198 +944,49 @@ export function DeveloperUserAccess({
           </Space>
         </Space>
       </Drawer>
-      <Modal
-        title={
-          editingGroup
-            ? t("userAccess.editGroup")
-            : t("userAccess.createGroup")
-        }
-        open={groupModalOpen}
-        width={isMobile ? "calc(100vw - 24px)" : 520}
-        okText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-        onOk={() => void submitGroup()}
-        onCancel={() => {
-          setGroupModalOpen(false);
-        }}
-      >
-        <Form layout="vertical" form={groupForm}>
-          <Form.Item name="name" label={t("userAccess.groupName")} rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="description" label={t("userAccess.groupDescription")}>
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
-        title={
-          banTargetUserIDs.length > 0
-            ? t("userAccess.banSelectedUsers")
-            : t("userAccess.banUser")
-        }
-        open={banModalOpen}
-        width={isMobile ? "calc(100vw - 24px)" : 520}
-        okText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-        okButtonProps={{ loading: banSubmitting }}
-        onOk={() => void submitBan()}
-        onCancel={() => {
+      <UserAccessModals
+        t={t}
+        isMobile={isMobile}
+        groups={groups}
+        accessApps={accessApps}
+        managedUsers={managedUsers}
+        memberCandidateUsers={memberCandidateUsers}
+        selectedGroupId={selectedGroupId}
+        editingGroup={editingGroup}
+        groupModalOpen={groupModalOpen}
+        groupForm={groupForm}
+        onGroupModalCancel={() => setGroupModalOpen(false)}
+        onSubmitGroup={submitGroup}
+        banModalOpen={banModalOpen}
+        banSubmitting={banSubmitting}
+        banTargetUserIDs={banTargetUserIDs}
+        banForm={banForm}
+        onBanModalCancel={() => {
           if (!banSubmitting) {
             setBanModalOpen(false);
             setBanTargetUserIDs([]);
           }
         }}
-      >
-        <Form layout="vertical" form={banForm}>
-          {banTargetUserIDs.length > 0 ? (
-            <Form.Item>
-              <Typography.Text type="secondary">
-                {t("userAccess.banSelectedUsersDescription", {
-                  count: banTargetUserIDs.length,
-                })}
-              </Typography.Text>
-            </Form.Item>
-          ) : null}
-          <Form.Item
-            name="app_ids"
-            label={t("userAccess.logApp")}
-            rules={[{ required: true, message: t("userAccess.selectAtLeastOneApp") }]}
-          >
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              filterOption={(input, option) =>
-                String(option?.label || "")
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
-              }
-              options={accessApps.map((item) => ({
-                value: item.app_id,
-                label: `${item.name} (${item.client_id})`,
-              }))}
-            />
-          </Form.Item>
-          {banTargetUserIDs.length === 0 ? (
-            <Form.Item name="user_id" label={t("userAccess.logUser")} rules={[{ required: true }]}>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                filterOption={(input, option) =>
-                  String(option?.label || "")
-                    .toLowerCase()
-                    .includes(input.toLowerCase())
-                }
-                options={managedUsers.map((item) => ({
-                  value: item.user_id,
-                  label: `${item.display_name} (${item.masked_email || item.masked_phone || item.user_id})`,
-                }))}
-              />
-            </Form.Item>
-          ) : null}
-          <Form.Item name="reason" label={t("userAccess.banReason")} rules={[{ required: true }]}>
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
-        title={t("userAccess.addGroupMembers")}
-        open={addGroupMemberModalOpen}
-        width={isMobile ? "calc(100vw - 24px)" : 520}
-        okText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-        onOk={() => void submitAddGroupMembers()}
-        onCancel={() => setAddGroupMemberModalOpen(false)}
-      >
-        <Form layout="vertical" form={groupMemberForm}>
-          <Form.Item label={t("userAccess.searchCandidateUser")}>
-            <Input.Search
-              allowClear
-              placeholder={t("userAccess.searchCandidateUserPlaceholder")}
-              value={memberCandidateSearchInput}
-              onChange={(event) => {
-                const value = event.target.value;
-                setMemberCandidateSearchInput(value);
-                if (value === "" && memberCandidateEmailKeyword !== "") {
-                  onMemberCandidateEmailKeywordChange("");
-                }
-              }}
-              onSearch={(value) =>
-                onMemberCandidateEmailKeywordChange(value.trim())
-              }
-            />
-          </Form.Item>
-          <Form.Item
-            name="user_ids"
-            label={t("userAccess.logUser")}
-            rules={[{ required: true, message: t("userAccess.selectAtLeastOneUser") }]}
-          >
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              filterOption={(input, option) =>
-                String(option?.label || "")
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
-              }
-              options={memberCandidateUsers
-                .filter((item) => !(item.group_ids ?? []).includes(selectedGroupId))
-                .map((item) => ({
-                  value: item.user_id,
-                  label: `${item.display_name || item.user_id} (${item.masked_email || item.masked_phone || item.user_id})`,
-                }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
-        title={t("userAccess.batchSetGroups")}
-        open={batchGroupModalOpen}
-        width={isMobile ? "calc(100vw - 24px)" : 520}
-        okText={t("common.confirm")}
-        cancelText={t("common.cancel")}
-        okButtonProps={{ loading: batchGroupSubmitting }}
-        onOk={() => void submitBatchGroupUpdate()}
-        onCancel={() => {
+        onSubmitBan={submitBan}
+        addGroupMemberModalOpen={addGroupMemberModalOpen}
+        groupMemberForm={groupMemberForm}
+        memberCandidateSearchInput={memberCandidateSearchInput}
+        memberCandidateEmailKeyword={memberCandidateEmailKeyword}
+        onMemberCandidateSearchInputChange={setMemberCandidateSearchInput}
+        onMemberCandidateEmailKeywordChange={onMemberCandidateEmailKeywordChange}
+        onAddGroupMemberModalCancel={() => setAddGroupMemberModalOpen(false)}
+        onSubmitAddGroupMembers={submitAddGroupMembers}
+        batchGroupModalOpen={batchGroupModalOpen}
+        batchGroupSubmitting={batchGroupSubmitting}
+        batchTargetUserIDs={batchTargetUserIDs}
+        batchGroupForm={batchGroupForm}
+        onBatchGroupModalCancel={() => {
           if (!batchGroupSubmitting) {
             setBatchGroupModalOpen(false);
           }
         }}
-      >
-        <Form layout="vertical" form={batchGroupForm}>
-          <Form.Item>
-            <Typography.Text type="secondary">
-              {t("userAccess.batchSetGroupsDescription", { count: batchTargetUserIDs.length })}
-            </Typography.Text>
-          </Form.Item>
-          <Form.Item name="mode" label={t("userAccess.batchGroupMode")} initialValue="append">
-            <Radio.Group
-              optionType="button"
-              buttonStyle="solid"
-              options={[
-                { label: t("userAccess.batchGroupModeAppend"), value: "append" },
-                { label: t("userAccess.batchGroupModeReplace"), value: "replace" },
-                { label: t("userAccess.batchGroupModeRemove"), value: "remove" },
-              ]}
-            />
-          </Form.Item>
-          <Form.Item
-            name="group_ids"
-            label={t("userAccess.groups")}
-            rules={[{ required: true, message: t("userAccess.selectAtLeastOneGroup") }]}
-          >
-            <Select
-              mode="multiple"
-              options={groups.map((group) => ({
-                value: group.id,
-                label: group.name,
-              }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+        onSubmitBatchGroupUpdate={submitBatchGroupUpdate}
+      />
     </>
   );
 }
