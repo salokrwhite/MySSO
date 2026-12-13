@@ -158,7 +158,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         rowKey="id"
         loading={loading}
         dataSource={apps}
-        scroll={{ x: 860 }}
+        scroll={{ x: 960 }}
         pagination={false}
         columns={[
           {
@@ -207,11 +207,10 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                 {
                   title: t("orgWorkspace.actionsColumn"),
                   fixed: "right" as const,
-                  width: 280,
+                  width: 340,
                   render: (_: unknown, r: OrgAppItem) => (
-                    <Space size={6} wrap>
+                    <Space size={8} wrap>
                       <Button
-                        size="small"
                         onClick={() => {
                           setEditing(r);
                           form.setFieldsValue({
@@ -226,7 +225,6 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                         {t("common.edit")}
                       </Button>
                       <Button
-                        size="small"
                         onClick={() => void openAccessGroupsModal(r)}
                       >
                         {t("orgWorkspace.accessGroups")}
@@ -239,7 +237,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                             .then((res) => setSecretModalValue(res.client_secret))
                         }
                       >
-                        <Button size="small" icon={<KeyOutlined />}>
+                        <Button icon={<KeyOutlined />}>
                           {t("orgWorkspace.resetSecret")}
                         </Button>
                       </Popconfirm>
@@ -249,7 +247,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                           void orgApi.deleteApp(orgId, r.id).then(() => load())
                         }
                       >
-                        <Button size="small" danger>
+                        <Button danger>
                           {t("orgWorkspace.delete")}
                         </Button>
                       </Popconfirm>

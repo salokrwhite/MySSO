@@ -2,6 +2,7 @@ import React from "react";
 import { Alert, Card, Space, Table, Typography } from "antd";
 import type { TFunction } from "i18next";
 import type { HelpDocItem, HelpDocsLang } from "./types";
+import { getOrgHelpDocs } from "./orgDocs";
 
 const { Text, Paragraph, Title } = Typography;
 
@@ -1165,11 +1166,20 @@ export function getHelpDocs(
   siteName: string,
   t: TFunction,
 ): HelpDocItem[] {
-  if (lang === "zh-CN") {
-    return getZhCNDocs(siteName, t);
+  const baseDocs =
+    lang === "zh-CN"
+      ? getZhCNDocs(siteName, t)
+      : lang === "zh-TW"
+        ? getZhTWDocs(siteName, t)
+        : getEnDocs(siteName, t);
+  const orgDocs = getOrgHelpDocs(lang, siteName);
+  const faqIdx = baseDocs.findIndex((item) => item.id === "faq");
+  if (faqIdx === -1) {
+    return [...baseDocs, ...orgDocs];
   }
-  if (lang === "zh-TW") {
-    return getZhTWDocs(siteName, t);
-  }
-  return getEnDocs(siteName, t);
+  return [
+    ...baseDocs.slice(0, faqIdx),
+    ...orgDocs,
+    ...baseDocs.slice(faqIdx),
+  ];
 }

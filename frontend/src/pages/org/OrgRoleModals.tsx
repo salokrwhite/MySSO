@@ -149,7 +149,10 @@ export function OrgRoleModals({
             rules={[{ required: true }]}
           >
             <Select
-              options={roles.map((r) => ({ value: r.id, label: r.name }))}
+              options={roles.map((r) => ({
+                value: r.id,
+                label: formatBuiltinRoleLabel(t, r.code, r.name),
+              }))}
             />
           </Form.Item>
         </Form>

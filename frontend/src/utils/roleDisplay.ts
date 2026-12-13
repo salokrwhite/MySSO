@@ -19,6 +19,41 @@ const BUILTIN_ROLE_KEYS: Record<string, string> = {
   "organization member": "org_member",
 };
 
+const BUILTIN_ROLE_DEFAULT_DESCS: Record<string, string[]> = {
+  platform_super_admin: [
+    "full access to all platform governance, security, rbac, and organization features.",
+    "拥有平台治理、风控安全、角色权限及企业组织管理的全部权限。",
+  ],
+  platform_security_admin: [
+    "manage risk control, ip blacklist, audit logs, and send logs.",
+    "管理风控策略、ip 黑名单、审计日志与发信记录。",
+  ],
+  platform_app_reviewer: [
+    "review, approve, reject, or disable oidc client applications.",
+    "审核、通过、驳回或禁用 oidc 客户端应用。",
+  ],
+  platform_user_operator: [
+    "inspect users, freeze/unfreeze accounts, and manage user security policies.",
+    "查看用户信息、冻结/解冻账号及管理用户安全策略。",
+  ],
+  org_owner: [
+    "full administrative control over the organization, members, roles, apps, and settings.",
+    "拥有组织全部管理权限，包括成员、角色、应用及组织设置。",
+  ],
+  org_admin: [
+    "manage members, departments, custom groups, roles, apps, and settings.",
+    "管理组织成员、部门、自定义用户组、角色、应用及组织设置。",
+  ],
+  org_developer: [
+    "manage oidc applications, access control groups, and view analytics/audit logs.",
+    "管理 oidc 应用、访问控制用户组，并查看统计与审计日志。",
+  ],
+  org_member: [
+    "standard organization member with overview access.",
+    "普通组织成员，拥有组织概览查看权限。",
+  ],
+};
+
 const PERMISSION_KEYS: Record<string, string> = {
   "*": "all_wildcard",
   "platform:*": "platform_wildcard",
@@ -74,6 +109,25 @@ export function formatBuiltinRoleLabel(
     }
   }
   return (fallbackName || codeOrName || "").trim();
+}
+
+export function formatBuiltinRoleDescription(
+  t: TFunction,
+  codeOrName?: string | null,
+  fallbackDescription?: string | null,
+): string {
+  const trimmedDesc = (fallbackDescription || "").trim();
+  const normalizedCode = (codeOrName || "").trim().toLowerCase();
+  const key = BUILTIN_ROLE_KEYS[normalizedCode];
+  if (key) {
+    const defaults = BUILTIN_ROLE_DEFAULT_DESCS[key] || [];
+    if (!trimmedDesc || defaults.includes(trimmedDesc.toLowerCase())) {
+      return t(`builtinRoleDescriptions.${key}`, {
+        defaultValue: trimmedDesc,
+      });
+    }
+  }
+  return trimmedDesc;
 }
 
 export function formatPermissionLabel(

@@ -1,0 +1,364 @@
+import React from "react";
+import { Alert, Space, Table, Typography } from "antd";
+import type { HelpDocItem, HelpDocsLang } from "./types";
+
+const { Paragraph } = Typography;
+
+const IC = ({ children }: { children: React.ReactNode }) => (
+  <span
+    style={{
+      fontFamily: "Consolas, Menlo, Monaco, monospace",
+      background: "#f0f0f0",
+      padding: "1px 5px",
+      borderRadius: 3,
+      fontSize: "0.92em",
+    }}
+  >
+    {children}
+  </span>
+);
+
+const P = ({ children }: { children: React.ReactNode }) => (
+  <Paragraph style={{ color: "#4b5563", lineHeight: 1.8, marginBottom: 0 }}>
+    {children}
+  </Paragraph>
+);
+
+const UL = ({ items }: { items: React.ReactNode[] }) => (
+  <ul style={{ margin: 0, paddingLeft: 20, color: "#4b5563", lineHeight: 1.85 }}>
+    {items.map((item, idx) => (
+      <li key={idx}>{item}</li>
+    ))}
+  </ul>
+);
+
+function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
+  return [
+    {
+      id: "org-overview",
+      title: "组织功能简介与账号归属",
+      sections: [
+        {
+          id: "org-what-is",
+          heading: "什么是组织与工作台",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                {siteName} 提供多租户企业组织与工作台能力，适用于企业团队、工作室或开源社区进行统一的成员管理、部门架构维护、细粒度权限分配以及 OIDC/OAuth 2.0 应用接入。
+              </P>
+              <UL
+                items={[
+                  <>独立工作台：每个组织拥有专属工作空间（<IC>/org/:orgId</IC>），集中管理组织应用、成员、部门、自定义用户组、角色权限、审计日志与安全策略。</>,
+                  <>多身份无缝切换：同一个个人账号可以同时加入多个组织，登录时可在身份选择页选择要进入的个人账号或某个组织工作台，进入后也可随时通过顶部身份切换器切换。</>,
+                  <>统一单点登录：支持通过 <IC>/login?org=&lt;slug&gt;</IC> 直达指定组织上下文，并可在 OIDC 令牌中按需签发组织、角色与用户组声明。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `${siteName} 提供多租户企业组织与工作台能力，支持统一管理成员、部门树、自定义用户组、RBAC 角色权限与 OIDC 应用接入。支持多身份切换及 \`/login?org=<slug>\` 直达指定组织。`,
+        },
+        {
+          id: "org-account-ownership",
+          heading: "账号归属模式说明",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                平台支持「个人账号」与「企业托管账号」两种归属模式，满足个人协作与企业统一管控的不同需求：
+              </P>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="mode"
+                columns={[
+                  { title: "账号模式", dataIndex: "mode", width: 140 },
+                  { title: "创建方式", dataIndex: "origin", width: 160 },
+                  { title: "身份与权限说明", dataIndex: "desc" },
+                ]}
+                dataSource={[
+                  {
+                    mode: "个人账号",
+                    origin: "用户自助注册",
+                    desc: "归属平台个人所有。可被一个或多个企业邀请加入，同时拥有个人身份与多个企业身份；离职或退出组织后，个人账号本身不受影响。",
+                  },
+                  {
+                    mode: "企业托管账号",
+                    origin: "组织管理员创建",
+                    desc: "归属指定企业组织管理，登录后直接进入该企业工作台，不可切换至个人账号中心或加入其他组织；组织管理员可重置其密码或停用其成员资格。",
+                  },
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `平台支持「个人账号」（自助注册，可同时加入多个企业并自由切换个人与企业身份）与「企业托管账号」（由组织管理员创建，归属单一企业管控，不可切换个人身份）。`,
+        },
+        {
+          id: "org-join-and-switch",
+          heading: "如何加入组织与切换身份",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>接受组织邀请：当企业管理员向你的邮箱发送邀请后，登录账号进入左侧「我的组织」即可看到待处理邀请卡片，点击「接受」即刻成为该组织成员。</>,
+                  <>登录时选择身份：当你的账号关联了多个身份（如个人身份、企业工作台或平台管理后台），登录后会自动进入身份选择页，点选目标身份即可进入。</>,
+                  <>随时切换身份：进入个人账号中心或组织工作台后，点击页面顶部的身份切换入口，即可无需重新登录直接切换到其他身份。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `- 在「我的组织」中查看并接受待处理邀请即可加入组织。\n- 拥有多身份时，登录后会进入身份选择页，也可随时通过顶部切换器在个人身份与各组织工作台间切换。`,
+        },
+      ],
+    },
+    {
+      id: "org-usage",
+      title: "申请创建与使用指南",
+      sections: [
+        {
+          id: "org-apply-create",
+          heading: "一、如何申请创建组织权限",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                为保障平台合规与安全，普通用户默认不具备直接创建组织的权限。你可以按以下步骤完成申请：
+              </P>
+              <UL
+                items={[
+                  <>进入个人账号中心左侧的「我的组织」页面。</>,
+                  <>若当前暂无创建权限，点击页面内的「申请创建组织权限」按钮打开申请表单。</>,
+                  <>填写拟创建组织名称、主体类型（企业/工作室/社区/个人开发者）、联系人姓名、联系方式、使用场景说明以及资质证明材料说明。</>,
+                  <>按需上传证明材料附件：支持 <IC>PDF</IC>、<IC>PNG</IC>、<IC>JPG</IC>、<IC>WEBP</IC>、<IC>ZIP</IC>、<IC>RAR</IC>、<IC>7Z</IC> 格式，单个文件不超过 <IC>10MB</IC>，最多上传 <IC>3</IC> 个附件。</>,
+                  <>提交后等待平台管理员审批。审批通过后（或由平台管理员直接为你开启创建权限），页面右上角将出现「创建组织」按钮；若申请被驳回，页面会展示具体驳回原因，修改补充材料后可重新提交。</>,
+                ]}
+              />
+              <Alert
+                type="info"
+                showIcon
+                message="所有上传的证明材料附件均采用私有隔离存储，仅你本人与具备组织审核权限的平台管理员可鉴权下载，绝不会对外公开。"
+              />
+            </Space>
+          ),
+          markdown: `1. 进入「我的组织」，点击「申请创建组织权限」。\n2. 填写拟创建组织名、主体类型、联系方式、用途说明，并可上传最多 3 个附件（单文件 <= 10MB，支持 PDF/PNG/JPG/WEBP/ZIP/RAR/7Z）。\n3. 管理员审批通过后即可点击「创建组织」创建自己的组织。`,
+        },
+        {
+          id: "org-create-slug",
+          heading: "二、创建组织与企业标识（Slug）",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                获得创建权限后，点击「创建组织」填写组织名称、企业标识（Slug）与简介即可完成创建，你会自动成为该组织的「组织所有者（Organization Owner）」。
+              </P>
+              <UL
+                items={[
+                  <>企业标识（Slug）是全平台唯一的短标识（仅支持小写字母、数字和连字符，如 <IC>acme</IC>、<IC>my-team</IC>），被其他组织占用后不可重复使用。</>,
+                  <>该标识用于界面上的 <IC>@slug</IC> 展示、指定组织直达登录（<IC>/login?org=slug</IC>）以及 OIDC 令牌中的 <IC>org_slug</IC> 字段。</>,
+                  <>创建后，组织所有者或具备设置权限的管理员可随时在工作台「组织设置」中修改名称、Logo、简介与登录安全策略。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `获得权限后点击「创建组织」，填写名称与全局唯一标识（Slug，支持小写字母、数字与连字符）。创建人自动成为组织所有者。`,
+        },
+        {
+          id: "org-workspace-guide",
+          heading: "三、组织工作台核心功能使用",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>进入组织工作台后，左侧导航提供完整的企业级身份与应用治理能力：</P>
+              <UL
+                items={[
+                  <>工作台概览：查看组织成员数、部门数、应用数与用户组统计信息。</>,
+                  <>应用管理：创建与配置本组织的 OIDC/OAuth 2.0 应用、管理回调地址与 Client Secret、配置应用级访问控制与单应用封禁。</>,
+                  <>成员管理：通过邮箱邀请平台个人账号加入，或直接为员工创建企业托管账号、分配部门与角色、重置托管账号密码及管理成员状态。</>,
+                  <>部门管理：维护多级树形部门结构，支持调整上级部门并按部门筛选成员或批量授权。</>,
+                  <>自定义用户组：按项目或业务线创建自定义用户组并维护成员，配合 OIDC <IC>groups</IC> 作用域下发给下游业务系统。</>,
+                  <>角色与权限：除内置的「组织所有者 / 组织管理员 / 应用开发者 / 组织成员」外，还可按需创建自定义角色，并将角色绑定到个人、用户组或整个部门。</>,
+                  <>组织审计与设置：审计本组织内的关键操作记录，并在设置中配置组织资料、允许的登录方式与强制 MFA 策略。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `组织工作台包含：工作台概览、应用管理、成员管理（邀请/创建托管账号）、多级部门树、自定义用户组、RBAC 角色与权限绑定、组织审计日志及组织设置。`,
+        },
+      ],
+    },
+  ];
+}
+
+function getZhTWOrgDocs(siteName: string): HelpDocItem[] {
+  return [
+    {
+      id: "org-overview",
+      title: "組織功能簡介與帳號歸屬",
+      sections: [
+        {
+          id: "org-what-is",
+          heading: "什麼是組織與工作台",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                {siteName} 提供多租戶企業組織與工作台能力，協助企業團隊、工作室與開源社群統一管理成員、部門樹、自訂使用者群組、RBAC 細粒度權限與 OIDC/OAuth 2.0 應用接入。
+              </P>
+              <UL
+                items={[
+                  <>獨立工作台：每個組織擁有專屬空間（<IC>/org/:orgId</IC>），集中治理應用、成員、部門、群組、角色權限與稽核日誌。</>,
+                  <>多身分切換：個人帳號可同時加入多個組織，登入時可在身分選擇頁挑選入口，亦可隨時由頂部切換器無縫切換。</>,
+                  <>指定組織登入：支援透過 <IC>/login?org=&lt;slug&gt;</IC> 直達指定組織上下文。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `${siteName} 提供多租戶組織與工作台能力，支援統一管理成員、部門、群組、角色權限與 OIDC 應用，並支援多身分無縫切換。`,
+        },
+        {
+          id: "org-account-ownership",
+          heading: "帳號歸屬模式說明",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>個人帳號：由使用者自助註冊，可受邀加入一個或多個組織，同時保留個人身分與多個組織身分；退出組織不影響個人帳號本身。</>,
+                  <>企業託管帳號：由組織管理員直接建立，歸屬單一企業管控，登入後直接進入該組織工作台，無法切換至個人帳號中心或加入其他組織。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `支援「個人帳號」（自助註冊，可跨多組織切換）與「企業託管帳號」（由組織建立並統一管控）兩種模式。`,
+        },
+      ],
+    },
+    {
+      id: "org-usage",
+      title: "申請建立與使用指南",
+      sections: [
+        {
+          id: "org-apply-create",
+          heading: "一、申請建立組織權限",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>前往個人帳號中心左側「我的組織」，點擊「申請建立組織權限」。</>,
+                  <>填寫擬建立組織名稱、主體類型、聯絡人、聯絡方式、使用情境與資質證明說明。</>,
+                  <>可上傳最多 <IC>3</IC> 個證明材料附件（單個檔案 ≤ <IC>10MB</IC>，支援 <IC>PDF / PNG / JPG / WEBP / ZIP / RAR / 7Z</IC>）。</>,
+                  <>管理員審批通過（或由管理員直接開啟權限）後，即可建立並管理自己的組織工作台。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `在「我的組織」點擊「申請建立組織權限」，填寫主體與用途資訊並可上傳最多 3 個附件（<= 10MB，支援 PDF/PNG/JPG/WEBP/ZIP/RAR/7Z），管理員通過後即可建立組織。`,
+        },
+        {
+          id: "org-workspace-guide",
+          heading: "二、組織工作台功能導覽",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>組織識別碼（Slug）：全平台唯一，用於 <IC>@slug</IC> 顯示、直達登入與 OIDC <IC>org_slug</IC> 欄位。</>,
+                  <>工作台模組：涵蓋工作台概覽、應用接入管理、成員與託管帳號、多級部門樹、自訂群組、RBAC 角色綁定、稽核日誌與安全設定。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `工作台提供應用管理、成員與託管帳號、部門樹、自訂群組、RBAC 角色與權限綁定、稽核日誌與安全策略設定。`,
+        },
+      ],
+    },
+  ];
+}
+
+function getEnOrgDocs(siteName: string): HelpDocItem[] {
+  return [
+    {
+      id: "org-overview",
+      title: "Organizations & Account Ownership",
+      sections: [
+        {
+          id: "org-what-is",
+          heading: "What Are Organizations & Workspaces",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                {siteName} provides multi-tenant organization workspaces for enterprises, teams, and communities to manage members, department trees, custom groups, fine-grained RBAC roles, and OIDC/OAuth 2.0 applications in one place.
+              </P>
+              <UL
+                items={[
+                  <>Dedicated Workspace: Each organization has its own workspace (<IC>/org/:orgId</IC>) for apps, members, departments, custom groups, roles, audit logs, and security policies.</>,
+                  <>Multi-Identity Switching: A personal account can belong to multiple organizations. Choose your active identity at sign-in or switch anytime from the header identity switcher.</>,
+                  <>Direct Org Sign-In: Use <IC>/login?org=&lt;slug&gt;</IC> to sign directly into a specific organization context.</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `${siteName} offers multi-tenant organization workspaces for managing members, departments, custom groups, RBAC roles, and OIDC apps, with seamless multi-identity switching.`,
+        },
+        {
+          id: "org-account-ownership",
+          heading: "Account Ownership Modes",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>Personal Account: Self-registered by the user. Can join one or more organizations via invitation while keeping personal identity intact.</>,
+                  <>Enterprise-Managed Account: Provisioned by an organization administrator. Bound exclusively to that organization and signs directly into its workspace.</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `Supports Personal Accounts (self-registered, multi-org capable) and Enterprise-Managed Accounts (provisioned and controlled by a single organization).`,
+        },
+      ],
+    },
+    {
+      id: "org-usage",
+      title: "Applying & Using Organizations",
+      sections: [
+        {
+          id: "org-apply-create",
+          heading: "1. Applying for Organization Creation Permission",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>Open "My Organizations" in the left navigation of the Account Center.</>,
+                  <>If you do not yet have creation permission, click "Apply to Create Organization" and fill in the proposed organization name, entity type, contact details, intended use, and supporting materials.</>,
+                  <>Optional attachments: up to <IC>3</IC> files, max <IC>10MB</IC> per file, supporting <IC>PDF, PNG, JPG, WEBP, ZIP, RAR, 7Z</IC>. Attachments are stored privately and accessible only to you and authorized platform reviewers.</>,
+                  <>Once approved by a platform administrator (or directly enabled by an administrator), you can create and manage your own organizations.</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `Go to My Organizations -> Apply to Create Organization. Submit details and up to 3 attachments (<= 10MB each; PDF/PNG/JPG/WEBP/ZIP/RAR/7Z). Once approved, you can create organizations directly.`,
+        },
+        {
+          id: "org-workspace-guide",
+          heading: "2. Creating & Managing Your Workspace",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <UL
+                items={[
+                  <>Unique Organization Slug: Globally unique lowercase identifier used for <IC>@slug</IC>, <IC>/login?org=slug</IC>, and OIDC <IC>org_slug</IC> claims.</>,
+                  <>Workspace Modules: Overview, OIDC Applications, Members & Managed Accounts, Department Tree, Custom Groups, RBAC Roles & Bindings, Audit Logs, and Organization Settings.</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `Each organization has a globally unique slug and includes Overview, OIDC Apps, Members, Department Tree, Custom Groups, RBAC Roles, Audit Logs, and Settings.`,
+        },
+      ],
+    },
+  ];
+}
+
+export function getOrgHelpDocs(
+  lang: HelpDocsLang,
+  siteName: string,
+): HelpDocItem[] {
+  if (lang === "zh-CN") {
+    return getZhCNOrgDocs(siteName);
+  }
+  if (lang === "zh-TW") {
+    return getZhTWOrgDocs(siteName);
+  }
+  return getEnOrgDocs(siteName);
+}

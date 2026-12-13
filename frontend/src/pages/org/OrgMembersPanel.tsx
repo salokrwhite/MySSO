@@ -139,7 +139,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                 rowKey="id"
                 loading={loading}
                 dataSource={members}
-                scroll={{ x: 900 }}
+                scroll={{ x: 960 }}
                 pagination={{
                   current: page,
                   pageSize: 20,
@@ -217,11 +217,10 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                         {
                           title: t("orgWorkspace.actionsColumn"),
                           fixed: "right" as const,
-                          width: 240,
+                          width: 280,
                           render: (_: unknown, r: OrgMemberItem) => (
-                            <Space size={6} wrap>
+                            <Space size={8} wrap>
                               <Button
-                                size="small"
                                 onClick={() => {
                                   setEditingMember(r);
                                   editForm.setFieldsValue({
@@ -237,7 +236,6 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                               </Button>
                               {r.account_type === "managed" ? (
                                 <Button
-                                  size="small"
                                   icon={<KeyOutlined />}
                                   onClick={() => setResetPwdMember(r)}
                                 >
@@ -262,7 +260,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                                     )
                                 }
                               >
-                                <Button size="small" danger>
+                                <Button danger>
                                   {t("orgWorkspace.remove")}
                                 </Button>
                               </Popconfirm>
@@ -302,7 +300,6 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                           render: (_: unknown, r: OrgInvitationRecord) =>
                             r.status === "pending" ? (
                               <Button
-                                size="small"
                                 danger
                                 onClick={() =>
                                   void orgApi

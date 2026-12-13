@@ -145,11 +145,10 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
             ? [
                 {
                   title: t("orgWorkspace.actionsColumn"),
-                  width: 240,
+                  width: 280,
                   render: (_: unknown, r: OrgGroupItem) => (
-                    <Space size={6}>
+                    <Space size={8} wrap>
                       <Button
-                        size="small"
                         onClick={() => {
                           setMemberModalGroup(r);
                           setSelectedUserIds(r.member_ids || []);
@@ -158,7 +157,6 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                         {t("orgWorkspace.manageMembers")}
                       </Button>
                       <Button
-                        size="small"
                         onClick={() => {
                           setEditing(r);
                           form.setFieldsValue({
@@ -178,7 +176,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                             .then(() => load())
                         }
                       >
-                        <Button size="small" danger>
+                        <Button danger>
                           {t("orgWorkspace.delete")}
                         </Button>
                       </Popconfirm>

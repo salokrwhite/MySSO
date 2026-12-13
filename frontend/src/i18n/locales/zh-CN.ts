@@ -755,6 +755,16 @@ const locale = {
       "org_developer": "应用开发者",
       "org_member": "组织成员"
     },
+    builtinRoleDescriptions: {
+      "platform_super_admin": "拥有平台治理、风控安全、角色权限及企业组织管理的全部权限。",
+      "platform_security_admin": "管理风控策略、IP 黑名单、审计日志与发信记录。",
+      "platform_app_reviewer": "审核、通过、驳回或禁用 OIDC 客户端应用。",
+      "platform_user_operator": "查看用户信息、冻结/解冻账号及管理用户安全策略。",
+      "org_owner": "拥有组织全部管理权限，包括成员、角色、应用及组织设置。",
+      "org_admin": "管理组织成员、部门、自定义用户组、角色、应用及组织设置。",
+      "org_developer": "管理 OIDC 应用、访问控制用户组，并查看统计与审计日志。",
+      "org_member": "普通组织成员，拥有组织概览查看权限。"
+    },
     identity: {
       "selectTitle": "选择登录身份",
       "selectDesc": "当前账号关联了多个身份，请选择本次要进入的身份或企业工作台。",

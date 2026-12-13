@@ -845,6 +845,16 @@ const locale = {
       "org_developer": "Application Developer",
       "org_member": "Organization Member"
     },
+    builtinRoleDescriptions: {
+      "platform_super_admin": "Full access to all platform governance, security, RBAC, and organization features.",
+      "platform_security_admin": "Manage risk control, IP blacklist, audit logs, and send logs.",
+      "platform_app_reviewer": "Review, approve, reject, or disable OIDC client applications.",
+      "platform_user_operator": "Inspect users, freeze/unfreeze accounts, and manage user security policies.",
+      "org_owner": "Full administrative control over the organization, members, roles, apps, and settings.",
+      "org_admin": "Manage members, departments, custom groups, roles, apps, and settings.",
+      "org_developer": "Manage OIDC applications, access control groups, and view analytics/audit logs.",
+      "org_member": "Standard organization member with overview access."
+    },
     identity: {
       "selectTitle": "Choose Your Identity",
       "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",

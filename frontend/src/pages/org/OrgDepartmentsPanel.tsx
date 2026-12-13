@@ -86,10 +86,8 @@ export function OrgDepartmentsPanel({
               <Typography.Text strong>{dept.name}</Typography.Text>
             </Space>
             {canWrite ? (
-              <Space size={4} onClick={(e) => e.stopPropagation()}>
+              <Space size={8} onClick={(e) => e.stopPropagation()}>
                 <Button
-                  size="small"
-                  type="link"
                   onClick={() => {
                     setEditing(null);
                     form.setFieldsValue({
@@ -103,8 +101,6 @@ export function OrgDepartmentsPanel({
                   {t("orgWorkspace.addSubDept")}
                 </Button>
                 <Button
-                  size="small"
-                  type="link"
                   onClick={() => {
                     setEditing(dept);
                     form.setFieldsValue({
@@ -133,7 +129,7 @@ export function OrgDepartmentsPanel({
                       )
                   }
                 >
-                  <Button size="small" type="link" danger>
+                  <Button danger>
                     {t("orgWorkspace.delete")}
                   </Button>
                 </Popconfirm>

@@ -1,6 +1,7 @@
-import { Form, Input, Modal, Select } from "antd";
+import { Button, Drawer, Form, Input, Modal, Select, Space } from "antd";
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
+import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import type {
   OrgDepartmentItem,
   OrgMemberItem,
@@ -69,7 +70,10 @@ export function OrgMemberModals({
   onSubmitResetPwd,
 }: OrgMemberModalsProps) {
   const { t } = useTranslation();
-  const roleOptions = roles.map((r) => ({ value: r.id, label: r.name }));
+  const roleOptions = roles.map((r) => ({
+    value: r.id,
+    label: formatBuiltinRoleLabel(t, r.code, r.name),
+  }));
   const deptOptions = departments.map((d) => ({ value: d.id, label: d.name }));
 
   return (
@@ -102,13 +106,29 @@ export function OrgMemberModals({
         </Form>
       </Modal>
 
-      <Modal
+      <Drawer
         open={managedOpen}
         title={t("orgWorkspace.createManagedMember")}
+        placement="right"
+        width={520}
         destroyOnHidden
-        confirmLoading={submitting}
-        onCancel={onCloseManaged}
-        onOk={() => managedForm.submit()}
+        onClose={onCloseManaged}
+        footer={
+          <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <Space>
+              <Button disabled={submitting} onClick={onCloseManaged}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="primary"
+                loading={submitting}
+                onClick={() => managedForm.submit()}
+              >
+                {t("common.save")}
+              </Button>
+            </Space>
+          </div>
+        }
       >
         <Form form={managedForm} layout="vertical" onFinish={onSubmitManaged}>
           <Form.Item
@@ -148,7 +168,7 @@ export function OrgMemberModals({
             <Select mode="multiple" allowClear options={deptOptions} />
           </Form.Item>
         </Form>
-      </Modal>
+      </Drawer>
 
       <Modal
         open={Boolean(editingMember)}

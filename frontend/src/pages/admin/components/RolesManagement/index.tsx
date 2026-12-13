@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../../api/client";
 import {
+  formatBuiltinRoleDescription,
   formatBuiltinRoleLabel,
   formatPermissionLabel,
 } from "../../../../utils/roleDisplay";
@@ -157,8 +158,12 @@ export function RolesManagement() {
                               setEditingRole(r);
                               roleForm.setFieldsValue({
                                 code: r.code,
-                                name: r.name,
-                                description: r.description,
+                                name: formatBuiltinRoleLabel(t, r.code, r.name),
+                                description: formatBuiltinRoleDescription(
+                                  t,
+                                  r.code,
+                                  r.description,
+                                ),
                                 permissions: r.permissions,
                               });
                               setRoleModalOpen(true);

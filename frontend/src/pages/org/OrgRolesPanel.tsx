@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { OrgRoleModals } from "./OrgRoleModals";
 import { orgApi } from "./services/orgApi";
 import {
+  formatBuiltinRoleDescription,
   formatBuiltinRoleLabel,
   formatPermissionLabel,
 } from "../../utils/roleDisplay";
@@ -183,18 +184,21 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                     ? [
                         {
                           title: t("orgWorkspace.actionsColumn"),
-                          width: 160,
+                          width: 200,
                           render: (_: unknown, r: RBACRoleItem) =>
                             r.code === "org_owner" ? null : (
-                              <Space size={6}>
+                              <Space size={8}>
                                 <Button
-                                  size="small"
                                   onClick={() => {
                                     setEditingRole(r);
                                     roleForm.setFieldsValue({
                                       code: r.code,
-                                      name: r.name,
-                                      description: r.description,
+                                      name: formatBuiltinRoleLabel(t, r.code, r.name),
+                                      description: formatBuiltinRoleDescription(
+                                        t,
+                                        r.code,
+                                        r.description,
+                                      ),
                                       data_scope: r.data_scope,
                                       permissions: r.permissions,
                                     });
@@ -212,7 +216,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                                         .then(() => load())
                                     }
                                   >
-                                    <Button size="small" danger>
+                                    <Button danger>
                                       {t("orgWorkspace.delete")}
                                     </Button>
                                   </Popconfirm>
@@ -250,7 +254,13 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                               : "blue"
                         }
                       >
-                        {v}
+                        {v === "department"
+                          ? t("orgWorkspace.subjectDepartment")
+                          : v === "group"
+                            ? t("orgWorkspace.subjectGroup")
+                            : v === "user"
+                              ? t("orgWorkspace.subjectUser")
+                              : v}
                       </Tag>
                     ),
                   },
@@ -270,7 +280,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                     ? [
                         {
                           title: t("orgWorkspace.actionsColumn"),
-                          width: 120,
+                          width: 140,
                           render: (_: unknown, r: RoleBindingItem) => (
                             <Popconfirm
                               title={t("orgWorkspace.unbindConfirm")}
@@ -285,7 +295,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                                   )
                               }
                             >
-                              <Button size="small" danger>
+                              <Button danger>
                                 {t("orgWorkspace.unbind")}
                               </Button>
                             </Popconfirm>
