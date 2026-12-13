@@ -343,6 +343,15 @@ export type Policy = {
   method: string;
   path: string;
   scopes: string[];
+  claims?: string[];
+  enabled?: boolean;
+  description?: string;
+  updated_at?: string;
+};
+
+export type GatewayConfig = {
+  default_deny: boolean;
+  shared_secret_configured: boolean;
 };
 
 export type ScopeDefinition = {
@@ -512,6 +521,7 @@ export type AdminPageType =
   | "dashboard"
   | "users"
   | "apps"
+  | "gatewayPolicies"
   | "organizations"
   | "roles"
   | "emailSendLogs"

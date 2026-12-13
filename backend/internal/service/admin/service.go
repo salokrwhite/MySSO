@@ -11,8 +11,9 @@ import (
 )
 
 type AdminService struct {
-	deps  *deps.Deps
-	audit *audit.Service
+	deps    *deps.Deps
+	audit   *audit.Service
+	gateway gatewayRuntimeCache
 }
 
 type Service = AdminService

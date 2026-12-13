@@ -215,6 +215,9 @@ type AuditSettingsStore interface {
 	DeletePhoneSendLogs(ids []string) error
 	CountAuditLogs() (int, error)
 	ListPolicies() []domain.GatewayPolicy
+	GetPolicy(id string) (domain.GatewayPolicy, error)
+	UpsertPolicy(policy domain.GatewayPolicy) error
+	DeletePolicy(id string) error
 	CountPolicies() (int, error)
 	GetSettings(keys ...string) (map[string]string, error)
 	UpsertSettings(values map[string]string) error

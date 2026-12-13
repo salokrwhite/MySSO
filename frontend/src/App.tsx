@@ -368,6 +368,7 @@ export function App() {
               <Route path="/admin/organizations" element={<AdminPage />} />
               <Route path="/admin/roles" element={<AdminPage />} />
               <Route path="/admin/apps" element={<AdminPage />} />
+              <Route path="/admin/gateway-policies" element={<AdminPage />} />
               <Route path="/admin/send-logs/emails" element={<AdminPage />} />
               <Route path="/admin/send-logs/phones" element={<AdminPage />} />
               <Route path="/admin/audit-logs" element={<AdminPage />} />

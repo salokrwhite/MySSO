@@ -186,6 +186,11 @@ export function useAdminData(
         return;
       }
 
+      if (pageType === "gatewayPolicies") {
+        setScopes(await fetchAdminScopes(sessionToken, options));
+        return;
+      }
+
       if (pageType === "settings") {
         const [nextScopes, nextSettings] = await Promise.all([
           fetchAdminScopes(sessionToken, options),

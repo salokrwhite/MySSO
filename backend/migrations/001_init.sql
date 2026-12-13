@@ -414,9 +414,6 @@ INSERT INTO `scope_definitions` (`scope_key`, `display_name`, `description`, `en
 ('profile', '公开资料', '允许读取昵称、头像等公开资料。', 1, 1, 1, NOW()),
 ('role', '账号角色信息', '允许读取账号当前角色标识，例如 user、developer、admin。', 1, 1, 1, NOW());
 
-INSERT INTO `gateway_policies` (`id`, `name`, `path`, `method`, `scopes`, `claims`, `enabled`, `description`, `updated_at`) VALUES
-('0de83c9b-cc28-4e0a-8660-540489bc250a', 'Read Gateway Metrics', '/api/gateway/protected', 'GET', '[\"gateway.read\"]', '[\"sub\",\"scope\"]', 1, 'Demo protected route.', NOW());
-
 INSERT INTO system_settings (setting_key, setting_value, updated_at)
 VALUES
     ('login_code_subject_template_en', 'MySSO Login Verification Code', NOW()),

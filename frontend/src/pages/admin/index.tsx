@@ -6,6 +6,7 @@ import { AppReview } from "./components/AppReview";
 import { AuditLogsPanel } from "./components/AuditLogs";
 import { Dashboard } from "./components/Dashboard";
 import { DeveloperAccessLogsPanel } from "./components/DeveloperAccessLogs";
+import { GatewayPoliciesManagement } from "./components/GatewayPolicies";
 import { OrganizationsManagement } from "./components/OrganizationsManagement";
 import { RiskLogsPanel } from "./components/RiskLogs";
 import { RolesManagement } from "./components/RolesManagement";
@@ -85,6 +86,9 @@ export function AdminPage() {
     }
     if (location.pathname === "/admin/apps") {
       return "apps";
+    }
+    if (location.pathname === "/admin/gateway-policies") {
+      return "gatewayPolicies";
     }
     if (location.pathname === "/admin/organizations") {
       return "organizations";
@@ -828,6 +832,9 @@ export function AdminPage() {
       ) : null}
       {pageType === "organizations" ? <OrganizationsManagement /> : null}
       {pageType === "roles" ? <RolesManagement /> : null}
+      {pageType === "gatewayPolicies" ? (
+        <GatewayPoliciesManagement scopes={scopes} />
+      ) : null}
     </Space>
   );
 }

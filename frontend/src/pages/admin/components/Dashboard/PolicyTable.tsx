@@ -1,4 +1,5 @@
-import { Card, Table } from "antd";
+import { Button, Card, Table } from "antd";
+import { useNavigate } from "react-router-dom";
 import type { Policy } from "../../types";
 import { useAdminI18n } from "../../i18n";
 
@@ -8,8 +9,16 @@ type PolicyTableProps = {
 
 export function PolicyTable({ policies }: PolicyTableProps) {
   const { t } = useAdminI18n();
+  const navigate = useNavigate();
   return (
-    <Card title={t("admin.gatewayPolicies")}>
+    <Card
+      title={t("admin.gatewayPolicies")}
+      extra={
+        <Button type="link" onClick={() => navigate("/admin/gateway-policies")}>
+          {t("admin.gatewayManageLink")}
+        </Button>
+      }
+    >
       <Table
         rowKey="id"
         dataSource={policies}

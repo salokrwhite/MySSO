@@ -332,6 +332,55 @@ func (s *MySQLStore) CountPolicies() (int, error) {
 	return total, nil
 }
 
+func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
+	var item domain.GatewayPolicy
+	var scopes string
+	var claims string
+	err := s.db.QueryRow(`
+		SELECT id, name, path, method, scopes, claims, enabled, description, updated_at
+		FROM gateway_policies WHERE id = ?
+	`, id).Scan(&item.ID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.Enabled, &item.Description, &item.UpdatedAt)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return domain.GatewayPolicy{}, ErrNotFound
+		}
+		return domain.GatewayPolicy{}, err
+	}
+	item.Scopes = parseStringSlice(scopes)
+	item.Claims = parseStringSlice(claims)
+	return item, nil
+}
+
+func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
+	scopesJSON := marshalStringSliceJSON(policy.Scopes)
+	claimsJSON := marshalStringSliceJSON(policy.Claims)
+	_, err := s.db.Exec(`
+		INSERT INTO gateway_policies (id, name, path, method, scopes, claims, enabled, description, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			name = VALUES(name),
+			path = VALUES(path),
+			method = VALUES(method),
+			scopes = VALUES(scopes),
+			claims = VALUES(claims),
+			enabled = VALUES(enabled),
+			description = VALUES(description),
+			updated_at = VALUES(updated_at)
+	`, policy.ID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt)
+	return err
+}
+
+func (s *MySQLStore) DeletePolicy(id string) error {
+	res, err := s.db.Exec(`DELETE FROM gateway_policies WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *MySQLStore) GetSettings(keys ...string) (map[string]string, error) {
 	result := map[string]string{}
 	query := `SELECT setting_key, setting_value FROM system_settings`

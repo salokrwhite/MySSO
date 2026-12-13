@@ -1,0 +1,354 @@
+import { CopyOutlined, PlayCircleOutlined } from "@ant-design/icons";
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Typography,
+  message,
+} from "antd";
+import { useState } from "react";
+import { API_BASE, api } from "../../../../api/client";
+import { useAdminI18n } from "../../i18n";
+import type { ScopeDefinition } from "../../types";
+
+type GatewayIntegrationModalProps = {
+  open: boolean;
+  defaultTab: "snippets" | "simulate";
+  sharedSecretConfigured: boolean;
+  scopes: ScopeDefinition[];
+  onClose: () => void;
+};
+
+type SimulationDecision = {
+  allowed: boolean;
+  matched: boolean;
+  policy_id?: string;
+  policy_name?: string;
+  reason?: string;
+};
+
+export function GatewayIntegrationModal({
+  open,
+  defaultTab,
+  sharedSecretConfigured,
+  scopes,
+  onClose,
+}: GatewayIntegrationModalProps) {
+  const { t } = useAdminI18n();
+  const [messageApi, contextHolder] = message.useMessage();
+  const [simulating, setSimulating] = useState(false);
+  const [decision, setDecision] = useState<SimulationDecision | null>(null);
+  const [simForm] = Form.useForm<{
+    method: string;
+    path: string;
+    scopes?: string[];
+    claims_text?: string;
+  }>();
+
+  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const verifyURL = `${backendOrigin}/api/gateway/verify`;
+
+  const nginxSnippet = `# 1. Internal auth subrequest to MySSO
+location = /_mysso_auth {
+    internal;
+    proxy_pass ${verifyURL};
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header X-Original-Method $request_method;
+    proxy_set_header X-Original-URI $request_uri;${
+      sharedSecretConfigured
+        ? '\n    proxy_set_header X-Gateway-Secret "YOUR_GATEWAY_SHARED_SECRET";'
+        : ""
+    }
+}
+
+# 2. Protected upstream API route
+location /api/protected/ {
+    auth_request /_mysso_auth;
+    auth_request_set $mysso_user_id $upstream_http_x_mysso_user_id;
+    auth_request_set $mysso_email $upstream_http_x_mysso_email;
+    auth_request_set $mysso_role $upstream_http_x_mysso_role;
+    auth_request_set $mysso_org_id $upstream_http_x_mysso_org_id;
+    auth_request_set $mysso_scopes $upstream_http_x_mysso_scopes;
+
+    proxy_set_header X-MySSO-User-Id $mysso_user_id;
+    proxy_set_header X-MySSO-Email $mysso_email;
+    proxy_set_header X-MySSO-Role $mysso_role;
+    proxy_set_header X-MySSO-Org-Id $mysso_org_id;
+    proxy_set_header X-MySSO-Scopes $mysso_scopes;
+    proxy_pass http://your-upstream-service:9000;
+}`;
+
+  const traefikSnippet = `http:
+  middlewares:
+    mysso-forward-auth:
+      forwardAuth:
+        address: "${verifyURL}"
+        trustForwardHeader: true
+        authRequestHeaders:
+          - "Authorization"${
+            sharedSecretConfigured ? '\n          - "X-Gateway-Secret"' : ""
+          }
+        authResponseHeaders:
+          - "X-MySSO-User-Id"
+          - "X-MySSO-Email"
+          - "X-MySSO-Role"
+          - "X-MySSO-Org-Id"
+          - "X-MySSO-Client-Id"
+          - "X-MySSO-Scopes"
+          - "X-MySSO-Policy-Id"`;
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      messageApi.success(t("admin.gatewayCopied"));
+    } catch {
+      messageApi.error(t("admin.gatewayCopyFailed"));
+    }
+  }
+
+  async function runSimulation(values: {
+    method: string;
+    path: string;
+    scopes?: string[];
+    claims_text?: string;
+  }) {
+    setSimulating(true);
+    try {
+      const parsedClaims: Record<string, unknown> = { sub: "sim-user" };
+      const lines = (values.claims_text || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      for (const line of lines) {
+        const idx = line.indexOf("=");
+        if (idx > 0) {
+          parsedClaims[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+        } else {
+          parsedClaims[line] = "present";
+        }
+      }
+      const res = await api<{ decision: SimulationDecision }>(
+        "/admin/gateway-policies/simulate",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            method: values.method,
+            path: values.path,
+            scopes: values.scopes || [],
+            claims: parsedClaims,
+          }),
+        },
+      );
+      setDecision(res.decision);
+    } catch (err) {
+      messageApi.error(
+        err instanceof Error ? err.message : t("admin.gatewaySimulateFailed"),
+      );
+    } finally {
+      setSimulating(false);
+    }
+  }
+
+  const isSimulate = defaultTab === "simulate";
+
+  return (
+    <Modal
+      open={open}
+      title={
+        isSimulate
+          ? t("admin.gatewayPolicySimulator")
+          : t("admin.gatewayIntegrationSnippets")
+      }
+      width={720}
+      footer={null}
+      destroyOnHidden
+      onCancel={() => {
+        setDecision(null);
+        onClose();
+      }}
+    >
+      {contextHolder}
+      {isSimulate ? (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Form
+            form={simForm}
+            layout="vertical"
+            initialValues={{
+              method: "GET",
+              path: "/api/gateway/protected",
+              scopes: ["gateway.read"],
+              claims_text: "sub=user-1\nrole=user",
+            }}
+            onFinish={(values) => void runSimulation(values)}
+          >
+            <Space wrap style={{ width: "100%" }}>
+              <Form.Item
+                name="method"
+                label="Method"
+                style={{ width: 140 }}
+                rules={[{ required: true }]}
+              >
+                <Select
+                  options={[
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "PATCH",
+                    "DELETE",
+                    "HEAD",
+                    "OPTIONS",
+                  ].map((m) => ({ value: m, label: m }))}
+                />
+              </Form.Item>
+              <Form.Item
+                name="path"
+                label="Path"
+                style={{ width: 480, maxWidth: "100%" }}
+                rules={[{ required: true }]}
+              >
+                <Input placeholder="/api/orders/123" />
+              </Form.Item>
+            </Space>
+            <Form.Item name="scopes" label="Token Scopes">
+              <Select
+                mode="tags"
+                allowClear
+                options={scopes.map((s) => ({
+                  value: s.key,
+                  label: s.key,
+                }))}
+              />
+            </Form.Item>
+            <Form.Item
+              name="claims_text"
+              label={t("admin.gatewaySimulateClaimsLabel")}
+              extra={t("admin.gatewaySimulateClaimsHint")}
+            >
+              <Input.TextArea
+                rows={3}
+                placeholder="role=admin&#10;org_id=org_123"
+              />
+            </Form.Item>
+            <Button
+              type="primary"
+              htmlType="submit"
+              icon={<PlayCircleOutlined />}
+              loading={simulating}
+            >
+              {t("admin.gatewayRunSimulation")}
+            </Button>
+          </Form>
+
+          {decision ? (
+            <Alert
+              type={decision.allowed ? "success" : "error"}
+              showIcon
+              message={
+                decision.allowed
+                  ? t("admin.gatewaySimAllowed")
+                  : t("admin.gatewaySimDenied")
+              }
+              description={
+                <div>
+                  <div>
+                    {decision.matched
+                      ? t("admin.gatewaySimMatchedPolicy", {
+                          name: decision.policy_name || decision.policy_id || "",
+                        })
+                      : t("admin.gatewaySimNoMatchedPolicy")}
+                  </div>
+                  {decision.reason ? (
+                    <div style={{ marginTop: 4 }}>
+                      {t("admin.gatewaySimReason")}: {decision.reason}
+                    </div>
+                  ) : null}
+                </div>
+              }
+            />
+          ) : null}
+        </Space>
+      ) : (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Alert
+            type="info"
+            showIcon
+            message={t("admin.gatewayVerifyEndpointTitle")}
+            description={t("admin.gatewayVerifyEndpointDesc", {
+              url: verifyURL,
+            })}
+          />
+          <div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Typography.Text strong>Nginx (auth_request)</Typography.Text>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={() => void copyText(nginxSnippet)}
+              >
+                {t("admin.gatewayCopySnippet")}
+              </Button>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 12,
+                borderRadius: 8,
+                background: "#0f172a",
+                color: "#e2e8f0",
+                fontSize: 12,
+                overflowX: "auto",
+              }}
+            >
+              {nginxSnippet}
+            </pre>
+          </div>
+          <div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Typography.Text strong>Traefik (ForwardAuth)</Typography.Text>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={() => void copyText(traefikSnippet)}
+              >
+                {t("admin.gatewayCopySnippet")}
+              </Button>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 12,
+                borderRadius: 8,
+                background: "#0f172a",
+                color: "#e2e8f0",
+                fontSize: 12,
+                overflowX: "auto",
+              }}
+            >
+              {traefikSnippet}
+            </pre>
+          </div>
+        </Space>
+      )}
+    </Modal>
+  );
+}

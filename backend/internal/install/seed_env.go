@@ -38,9 +38,6 @@ func seedInitialData(db *sql.DB, req CompleteRequest, cfg config.Config) error {
 	`, adminID, req.AdminEmail, req.AdminDisplayName, passwordHash, false, "", now, now); err != nil {
 		return fmt.Errorf("create admin: %w", err)
 	}
-	if err := ensureDefaultGatewayPolicy(db, now); err != nil {
-		return err
-	}
 	if err := seedDefaultScopeDefinitions(db); err != nil {
 		return err
 	}
@@ -155,67 +152,6 @@ func upsertSetting(db *sql.DB, key, value string, updatedAt time.Time) error {
 		ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)
 	`, key, value, updatedAt)
 	return err
-}
-
-func ensureDefaultGatewayPolicy(db *sql.DB, updatedAt time.Time) error {
-	if db == nil {
-		return nil
-	}
-
-	const (
-		policyName        = "Read Gateway Metrics"
-		policyPath        = "/api/gateway/protected"
-		policyMethod      = "GET"
-		policyScopes      = `["gateway.read"]`
-		policyClaims      = `["sub","scope"]`
-		policyDescription = "Demo protected route."
-	)
-
-	rows, err := db.Query(`
-		SELECT id
-		FROM gateway_policies
-		WHERE name = ? AND path = ? AND method = ?
-		ORDER BY updated_at ASC, id ASC
-	`, policyName, policyPath, policyMethod)
-	if err != nil {
-		return fmt.Errorf("query default gateway policy: %w", err)
-	}
-	defer rows.Close()
-
-	ids := make([]string, 0, 1)
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return fmt.Errorf("scan default gateway policy: %w", err)
-		}
-		ids = append(ids, id)
-	}
-
-	if len(ids) == 0 {
-		policyID := uuid.NewString()
-		if _, err := db.Exec(`
-			INSERT INTO gateway_policies (id, name, path, method, scopes, claims, enabled, description, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
-		`, policyID, policyName, policyPath, policyMethod, policyScopes, policyClaims, policyDescription, updatedAt); err != nil {
-			return fmt.Errorf("create default gateway policy: %w", err)
-		}
-		return nil
-	}
-
-	if _, err := db.Exec(`
-		UPDATE gateway_policies
-		SET scopes = ?, claims = ?, enabled = 1, description = ?, updated_at = ?
-		WHERE id = ?
-	`, policyScopes, policyClaims, policyDescription, updatedAt, ids[0]); err != nil {
-		return fmt.Errorf("update default gateway policy: %w", err)
-	}
-
-	for _, duplicateID := range ids[1:] {
-		if _, err := db.Exec(`DELETE FROM gateway_policies WHERE id = ?`, duplicateID); err != nil {
-			return fmt.Errorf("delete duplicate gateway policy: %w", err)
-		}
-	}
-	return nil
 }
 
 func writeEnvFile(req CompleteRequest, cfg config.Config) error {

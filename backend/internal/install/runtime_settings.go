@@ -44,7 +44,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrgAndRBACTables,
 		ensureOrgAndRBACColumns,
 		consolidateAuxiliaryTables,
-		func(db *sql.DB) error { return ensureDefaultGatewayPolicy(db, time.Now().UTC()) },
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,
 		migrateLegacyAdminsAndDevelopers,

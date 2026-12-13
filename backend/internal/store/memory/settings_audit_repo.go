@@ -256,6 +256,36 @@ func (s *MemoryStore) CountPolicies() (int, error) {
 	return len(s.policies), nil
 }
 
+func (s *MemoryStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	p, ok := s.policies[id]
+	if !ok {
+		return domain.GatewayPolicy{}, ErrNotFound
+	}
+	return p, nil
+}
+
+func (s *MemoryStore) UpsertPolicy(policy domain.GatewayPolicy) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.policies == nil {
+		s.policies = map[string]domain.GatewayPolicy{}
+	}
+	s.policies[policy.ID] = policy
+	return nil
+}
+
+func (s *MemoryStore) DeletePolicy(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.policies[id]; !ok {
+		return ErrNotFound
+	}
+	delete(s.policies, id)
+	return nil
+}
+
 func (s *MemoryStore) GetSettings(keys ...string) (map[string]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
