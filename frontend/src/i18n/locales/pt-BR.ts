@@ -543,6 +543,12 @@ securityP3:
       avatar: "Avatar",
       avatarDesc:
         "A imagem será cortada no centro e convertida para webp automaticamente",
+      cropAvatarTitle: "Recortar avatar",
+      cropAvatarHint: "Arraste para ajustar a posição e use o controle ou a roda do mouse para dar zoom",
+      cropZoom: "Zoom",
+      cropReset: "Redefinir",
+      cropConfirm: "Confirmar e enviar",
+      cropInvalidFile: "Selecione um arquivo de imagem válido",
       nickname: "Nome de usuário",
       nicknameDesc: "Nome de exibição atual",
       gender: "Gênero",

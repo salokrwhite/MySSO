@@ -525,6 +525,12 @@ securityP3:
       avatar: "Avatar",
       avatarDesc:
         "Yüklendikten sonra otomatik olarak merkezi kesilir ve webp formatına dönüştürülür",
+      cropAvatarTitle: "Avatarı Kırp",
+      cropAvatarHint: "Konumu ayarlamak için sürükleyin, yakınlaştırmak için kaydırıcıyı veya fare tekerleğini kullanın",
+      cropZoom: "Yakınlaştır",
+      cropReset: "Sıfırla",
+      cropConfirm: "Onayla ve Yükle",
+      cropInvalidFile: "Lütfen geçerli bir görsel dosyası seçin",
       nickname: "Kullanıcı Adı",
       nicknameDesc: "Mevcut görüntü adı",
       gender: "Cinsiyet",

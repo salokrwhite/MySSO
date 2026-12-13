@@ -552,8 +552,13 @@ const locale = {
     profile: {
       title: "Profile",
       avatar: "Avatar",
-      avatarDesc:
-        "The image will be center-cropped and converted to webp automatically",
+      avatarDesc: "Drag and zoom to crop before uploading; automatically converted to WebP",
+      cropAvatarTitle: "Crop Avatar",
+      cropAvatarHint: "Drag to reposition, use slider or scroll wheel to zoom",
+      cropZoom: "Zoom",
+      cropReset: "Reset",
+      cropConfirm: "Confirm & Upload",
+      cropInvalidFile: "Please select a valid image file",
       nickname: "Nickname",
       nicknameDesc: "Current display name",
       gender: "Gender",

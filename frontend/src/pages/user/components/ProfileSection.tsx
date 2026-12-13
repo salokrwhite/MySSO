@@ -1,6 +1,8 @@
 import { CalendarOutlined, CameraOutlined, EditOutlined, EnvironmentOutlined, GlobalOutlined, IdcardOutlined, MailOutlined, SmileOutlined } from "@ant-design/icons";
-import { Avatar, Button, Select, Space, Typography, Upload } from "antd";
+import { Avatar, Button, Select, Space, Typography, Upload, message } from "antd";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AvatarCropModal } from "../../../components/AvatarCropModal";
 import { getCountryLabel } from "../../../utils/countries";
 import type { CurrentUser } from "../types";
 import { formatDateTime } from "../utils";
@@ -40,9 +42,32 @@ export function ProfileSection({
   onSavePreferredLocale
 }: ProfileSectionProps) {
   const { t, i18n } = useTranslation();
+  const [messageApi, contextHolder] = message.useMessage();
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+
+  function handleSelectAvatar(file: File) {
+    if (!file.type || !file.type.startsWith("image/")) {
+      messageApi.error(t("profile.cropInvalidFile"));
+      return false;
+    }
+    setPendingAvatarFile(file);
+    return false;
+  }
+
+  function handleCropConfirm(croppedFile: File) {
+    setPendingAvatarFile(null);
+    onUploadAvatar(croppedFile);
+  }
 
   return (
     <div className="account-panel">
+      {contextHolder}
+      <AvatarCropModal
+        file={pendingAvatarFile}
+        confirmLoading={uploadingAvatar}
+        onCancel={() => setPendingAvatarFile(null)}
+        onConfirm={handleCropConfirm}
+      />
       <div className="account-section">
         <Typography.Title level={3}>{t("profile.title")}</Typography.Title>
         <div className="account-row-list">
@@ -58,7 +83,7 @@ export function ProfileSection({
             </div>
             <Space size={12}>
               {avatarUrl ? <Avatar size={44} src={avatarUrl} className="account-inline-avatar" /> : null}
-              <Upload accept="image/*" showUploadList={false} beforeUpload={onUploadAvatar}>
+              <Upload accept="image/*" showUploadList={false} beforeUpload={handleSelectAvatar}>
                 <Button loading={uploadingAvatar}>{t("common.uploadAvatar")}</Button>
               </Upload>
             </Space>
