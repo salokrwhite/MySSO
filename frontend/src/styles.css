@@ -10,40 +10,55 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
   min-width: 320px;
+  background-color: #e6effb;
+  overscroll-behavior-y: none;
 }
 
 #root {
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .center-page {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: safe center;
-  padding: 24px 24px 16px;
+  padding: max(24px, calc(env(safe-area-inset-top, 0px) + 16px)) 24px max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   position: relative;
 }
 
 .login-page--glass,
 .auth-entry-page--glass {
-  overflow: hidden;
-  background:
-    radial-gradient(circle at 18% 18%, rgba(120, 195, 255, 0.34), transparent 28%),
-    radial-gradient(circle at 82% 14%, rgba(255, 255, 255, 0.76), transparent 26%),
-    radial-gradient(circle at 76% 74%, rgba(83, 140, 255, 0.22), transparent 30%),
-    linear-gradient(145deg, #e9f1fb 0%, #dce8f8 42%, #edf3fb 100%);
+  overflow-x: hidden;
+  background: transparent;
 }
 
 .login-page__backdrop,
 .auth-entry-page__backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 0;
   pointer-events: none;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      180deg,
+      #e6effb 0%,
+      rgba(230, 239, 251, 0) 14%,
+      rgba(230, 239, 251, 0) 84%,
+      #e6effb 100%
+    ),
+    radial-gradient(circle at 20% 34%, rgba(120, 195, 255, 0.3), transparent 36%),
+    radial-gradient(circle at 80% 30%, rgba(255, 255, 255, 0.72), transparent 32%),
+    radial-gradient(circle at 74% 68%, rgba(96, 152, 255, 0.2), transparent 36%),
+    #e6effb;
 }
 
 .login-page__backdrop::before,
@@ -53,26 +68,26 @@ body {
   content: "";
   position: absolute;
   border-radius: 999px;
-  filter: blur(18px);
-  opacity: 0.9;
+  filter: blur(28px);
+  opacity: 0.75;
 }
 
 .login-page__backdrop::before,
 .auth-entry-page__backdrop::before {
-  width: 420px;
-  height: 420px;
-  top: -120px;
-  left: -90px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0) 72%);
+  width: 380px;
+  height: 380px;
+  top: 8%;
+  left: -100px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 70%);
 }
 
 .login-page__backdrop::after,
 .auth-entry-page__backdrop::after {
-  width: 360px;
-  height: 360px;
-  right: -80px;
-  bottom: -120px;
-  background: radial-gradient(circle, rgba(90, 145, 255, 0.34) 0%, rgba(90, 145, 255, 0) 74%);
+  width: 340px;
+  height: 340px;
+  right: -90px;
+  bottom: 10%;
+  background: radial-gradient(circle, rgba(96, 152, 255, 0.24) 0%, rgba(96, 152, 255, 0) 72%);
 }
 
 .auth-card {
@@ -119,6 +134,8 @@ body {
 }
 
 .auth-page-footer {
+  position: relative;
+  z-index: 1;
   width: min(520px, 100%);
   text-align: center;
   margin-top: 20px;
@@ -157,11 +174,11 @@ body {
 
 .auth-page-toolbar {
   position: absolute;
-  top: 24px;
-  inset-inline-end: 24px;
+  top: max(18px, calc(env(safe-area-inset-top, 0px) + 12px));
+  inset-inline-end: max(18px, calc(env(safe-area-inset-right, 0px) + 14px));
   display: flex;
   justify-content: flex-end;
-  z-index: 1;
+  z-index: 2;
 }
 
 .auth-language-button {
@@ -348,7 +365,7 @@ body {
 
   .login-page--glass,
   .auth-entry-page--glass {
-    padding: 18px 14px 12px;
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 14px max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   }
 
   .auth-card--glass {
@@ -359,9 +376,9 @@ body {
 
   .login-page__backdrop::before,
   .auth-entry-page__backdrop::before {
-    width: 280px;
-    height: 280px;
-    top: -80px;
+    width: 260px;
+    height: 260px;
+    top: 10%;
     left: -90px;
   }
 
@@ -369,8 +386,8 @@ body {
   .auth-entry-page__backdrop::after {
     width: 240px;
     height: 240px;
-    right: -70px;
-    bottom: -90px;
+    right: -80px;
+    bottom: 12%;
   }
 }
 
