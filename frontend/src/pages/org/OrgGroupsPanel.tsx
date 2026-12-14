@@ -1,209 +1,920 @@
-import { PlusOutlined } from "@ant-design/icons";
 import {
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  SwapOutlined,
+  TeamOutlined,
+  UserAddOutlined,
+} from "@ant-design/icons";
+import {
+  Alert,
   Button,
   Card,
+  Empty,
   Form,
+  Grid,
   Input,
   Modal,
   Popconfirm,
+  Radio,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
+  TreeSelect,
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { orgApi, type OrgGroupItem, type OrgMemberItem } from "./orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
+import { GroupMemberPickerModal } from "./groups/GroupMemberPickerModal";
+import { MemberIdentityCell } from "./groups/MemberIdentityCell";
+import {
+  buildDeptPathMap,
+  buildDeptTreeSelectData,
+} from "./groups/deptTreeUtils";
+import { orgApi } from "./services/orgApi";
+import type {
+  OrgDepartmentItem,
+  OrgGroupItem,
+  OrgGroupMemberItem,
+  OrgGroupMemberSummary,
+} from "./types";
 
 type OrgGroupsPanelProps = {
   orgId: string;
   canWrite: boolean;
 };
 
+const EMPTY_SUMMARY: OrgGroupMemberSummary = {
+  total: 0,
+  managed_count: 0,
+  personal_count: 0,
+  suspended_count: 0,
+};
+
 export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isNarrow = !screens.lg;
   const [messageApi, contextHolder] = message.useMessage();
-  const [groups, setGroups] = useState<OrgGroupItem[]>([]);
-  const [members, setMembers] = useState<OrgMemberItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<OrgGroupItem | null>(null);
-  const [memberModalGroup, setMemberModalGroup] = useState<OrgGroupItem | null>(
-    null,
-  );
-  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [form] = Form.useForm<{ name: string; description?: string }>();
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // Left pane: groups list
+  const [groups, setGroups] = useState<OrgGroupItem[]>([]);
+  const [departments, setDepartments] = useState<OrgDepartmentItem[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groupSearch, setGroupSearch] = useState("");
+  const [activeGroupId, setActiveGroupId] = useState<string>("");
+
+  // Create/Edit group modal
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<OrgGroupItem | null>(null);
+  const [submittingGroup, setSubmittingGroup] = useState(false);
+  const [groupForm] = Form.useForm<{ name: string; description?: string }>();
+
+  // Right pane: paginated group members
+  const [members, setMembers] = useState<OrgGroupMemberItem[]>([]);
+  const [membersTotal, setMembersTotal] = useState(0);
+  const [summary, setSummary] = useState<OrgGroupMemberSummary>(EMPTY_SUMMARY);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [memberKeywordInput, setMemberKeywordInput] = useState("");
+  const [memberKeyword, setMemberKeyword] = useState("");
+  const [deptFilter, setDeptFilter] = useState<string>("");
+  const [accountTypeFilter, setAccountTypeFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [removing, setRemoving] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  // Batch transfer modal
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferTargetId, setTransferTargetId] = useState<string>("");
+  const [transferMode, setTransferMode] = useState<"move" | "copy">("move");
+  const [transferring, setTransferring] = useState(false);
+
+  const memberReqSeq = useRef(0);
+
+  const deptTreeData = useMemo(
+    () => buildDeptTreeSelectData(departments),
+    [departments],
+  );
+  const deptPathMap = useMemo(
+    () => buildDeptPathMap(departments),
+    [departments],
+  );
+
+  // Reset on orgId change
+  useEffect(() => {
+    setActiveGroupId("");
+    setGroupSearch("");
+    setMembers([]);
+    setMembersTotal(0);
+    setSummary(EMPTY_SUMMARY);
+    setSelectedUserIds([]);
+    setPickerOpen(false);
+    setTransferOpen(false);
+    setTransferTargetId("");
+    setGroupModalOpen(false);
+  }, [orgId]);
+
+  const loadGroupsAndDepts = useCallback(async () => {
+    setGroupsLoading(true);
     try {
-      const [gRes, mRes] = await Promise.all([
+      const [gRes, dRes] = await Promise.all([
         orgApi.listGroups(orgId),
-        orgApi.listMembers(orgId, 1, 200).catch(() => ({ items: [], total: 0 })),
+        orgApi.listDepartments(orgId).catch(() => ({ items: [] })),
       ]);
-      setGroups(gRes.items || []);
-      setMembers(mRes.items || []);
+      const items = gRes.items || [];
+      setGroups(items);
+      setDepartments(dRes.items || []);
+      setActiveGroupId((prev) => {
+        if (prev && items.some((g) => g.id === prev)) return prev;
+        return items[0]?.id || "";
+      });
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
-      setLoading(false);
+      setGroupsLoading(false);
     }
   }, [messageApi, orgId, t]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadGroupsAndDepts();
+  }, [loadGroupsAndDepts]);
 
-  async function handleSubmit(values: { name: string; description?: string }) {
-    setSubmitting(true);
+  // Debounce member search
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMemberKeyword(memberKeywordInput.trim());
+      setPage(1);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [memberKeywordInput]);
+
+  // Reset filters when switching active group
+  useEffect(() => {
+    setPage(1);
+    setMemberKeywordInput("");
+    setMemberKeyword("");
+    setDeptFilter("");
+    setAccountTypeFilter("");
+    setStatusFilter("");
+    setSelectedUserIds([]);
+  }, [activeGroupId]);
+
+  const loadGroupMembers = useCallback(async () => {
+    if (!activeGroupId) {
+      setMembers([]);
+      setMembersTotal(0);
+      setSummary(EMPTY_SUMMARY);
+      return;
+    }
+    const seq = ++memberReqSeq.current;
+    setMembersLoading(true);
     try {
-      if (editing) {
-        await orgApi.updateGroup(orgId, editing.id, values);
+      const res = await orgApi.listGroupMembers(orgId, activeGroupId, {
+        page,
+        pageSize,
+        keyword: memberKeyword,
+        departmentId: deptFilter,
+        accountType: accountTypeFilter,
+        status: statusFilter,
+      });
+      if (seq !== memberReqSeq.current) return;
+      setMembers(res.items || []);
+      setMembersTotal(res.total || 0);
+      setSummary(res.summary || EMPTY_SUMMARY);
+    } catch (err) {
+      if (seq !== memberReqSeq.current) return;
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+    } finally {
+      if (seq === memberReqSeq.current) {
+        setMembersLoading(false);
+      }
+    }
+  }, [
+    accountTypeFilter,
+    activeGroupId,
+    deptFilter,
+    memberKeyword,
+    messageApi,
+    orgId,
+    page,
+    pageSize,
+    statusFilter,
+    t,
+  ]);
+
+  useEffect(() => {
+    void loadGroupMembers();
+  }, [loadGroupMembers]);
+
+  const filteredGroups = useMemo(() => {
+    const kw = groupSearch.trim().toLowerCase();
+    if (!kw) return groups;
+    return groups.filter(
+      (g) =>
+        g.name.toLowerCase().includes(kw) ||
+        (g.description || "").toLowerCase().includes(kw),
+    );
+  }, [groupSearch, groups]);
+
+  const activeGroup = useMemo(
+    () => groups.find((g) => g.id === activeGroupId) || null,
+    [activeGroupId, groups],
+  );
+
+  const otherGroups = useMemo(
+    () => groups.filter((g) => g.id !== activeGroupId),
+    [activeGroupId, groups],
+  );
+
+  async function handleSaveGroup(values: { name: string; description?: string }) {
+    setSubmittingGroup(true);
+    try {
+      if (editingGroup) {
+        await orgApi.updateGroup(orgId, editingGroup.id, values);
       } else {
-        await orgApi.createGroup(orgId, values);
+        const res = await orgApi.createGroup(orgId, values);
+        if (res.group?.id) {
+          setActiveGroupId(res.group.id);
+        }
       }
       messageApi.success(t("orgWorkspace.saved"));
-      setModalOpen(false);
-      setEditing(null);
-      form.resetFields();
-      await load();
+      setGroupModalOpen(false);
+      setEditingGroup(null);
+      groupForm.resetFields();
+      await loadGroupsAndDepts();
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
-      setSubmitting(false);
+      setSubmittingGroup(false);
     }
   }
 
-  async function handleSaveMembers() {
-    if (!memberModalGroup) return;
-    setSubmitting(true);
+  async function handleDeleteGroup(groupId: string) {
     try {
-      await orgApi.replaceGroupMembers(orgId, memberModalGroup.id, selectedUserIds);
-      messageApi.success(t("orgWorkspace.saved"));
-      setMemberModalGroup(null);
-      await load();
+      await orgApi.deleteGroup(orgId, groupId);
+      messageApi.success(t("orgWorkspace.deleted"));
+      await loadGroupsAndDepts();
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+    }
+  }
+
+  async function handleRemoveUsers(userIds: string[]) {
+    if (!activeGroup || userIds.length === 0) return;
+    setRemoving(true);
+    try {
+      const res = await orgApi.batchRemoveGroupMembers(orgId, activeGroup.id, {
+        user_ids: userIds,
+      });
+      messageApi.success(
+        t("orgWorkspace.groupBatchRemoveResult", { removed: res.removed }),
       );
+      setSelectedUserIds((prev) => prev.filter((id) => !userIds.includes(id)));
+      await Promise.all([loadGroupMembers(), loadGroupsAndDepts()]);
+    } catch (err) {
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
-      setSubmitting(false);
+      setRemoving(false);
+    }
+  }
+
+  async function handleCleanSuspended() {
+    if (!activeGroup) return;
+    setRemoving(true);
+    try {
+      const res = await orgApi.batchRemoveGroupMembers(orgId, activeGroup.id, {
+        remove_suspended: true,
+      });
+      messageApi.success(
+        t("orgWorkspace.groupBatchRemoveResult", { removed: res.removed }),
+      );
+      setSelectedUserIds([]);
+      await Promise.all([loadGroupMembers(), loadGroupsAndDepts()]);
+    } catch (err) {
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  async function handleBatchTransfer() {
+    if (!activeGroup || !transferTargetId || selectedUserIds.length === 0) return;
+    setTransferring(true);
+    try {
+      const res = await orgApi.batchTransferGroupMembers(orgId, activeGroup.id, {
+        target_group_id: transferTargetId,
+        user_ids: selectedUserIds,
+        mode: transferMode,
+      });
+      if (transferMode === "move") {
+        messageApi.success(
+          t("orgWorkspace.groupTransferMoveResult", {
+            added: res.added,
+            removed: res.removed,
+            skipped: res.skipped,
+          }),
+        );
+        setSelectedUserIds([]);
+      } else {
+        messageApi.success(
+          t("orgWorkspace.groupTransferCopyResult", {
+            added: res.added,
+            skipped: res.skipped,
+          }),
+        );
+      }
+      setTransferOpen(false);
+      setTransferTargetId("");
+      await Promise.all([loadGroupMembers(), loadGroupsAndDepts()]);
+    } catch (err) {
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+    } finally {
+      setTransferring(false);
     }
   }
 
   return (
-    <Card variant="borderless" style={{ borderRadius: 16 }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: isNarrow ? "minmax(0, 1fr)" : "300px minmax(0, 1fr)",
+        gap: 16,
+        alignItems: "stretch",
+        height: isNarrow ? undefined : "calc(100vh - 112px)",
+        minHeight: isNarrow ? undefined : 520,
+      }}
+    >
       {contextHolder}
-      <div
+
+      {/* Master: Left Group List */}
+      <Card
+        variant="borderless"
         style={{
+          borderRadius: 16,
+          height: isNarrow ? undefined : "100%",
           display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+        styles={{
+          body: {
+            padding: 16,
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          },
         }}
       >
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {t("orgWorkspace.groupsTitle")}
-        </Typography.Title>
-        {canWrite ? (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null);
-              form.resetFields();
-              setModalOpen(true);
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            {t("orgWorkspace.groupsTitle")}
+          </Typography.Title>
+          {canWrite ? (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingGroup(null);
+                groupForm.resetFields();
+                setGroupModalOpen(true);
+              }}
+            >
+              {t("orgWorkspace.createGroup")}
+            </Button>
+          ) : null}
+        </div>
+
+        <Input
+          allowClear
+          prefix={<SearchOutlined style={{ color: "#999" }} />}
+          placeholder={t("orgWorkspace.groupSearchPlaceholder")}
+          value={groupSearch}
+          onChange={(e) => setGroupSearch(e.target.value)}
+          style={{ marginBottom: 12 }}
+        />
+
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: "auto",
+            maxHeight: isNarrow ? 260 : undefined,
+          }}
+        >
+          <Spin spinning={groupsLoading}>
+            {filteredGroups.length === 0 ? (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t("orgWorkspace.groupEmptyList")}
+                style={{ margin: "32px 0" }}
+              />
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                }}
+              >
+              {filteredGroups.map((g) => {
+                const isActive = g.id === activeGroupId;
+                return (
+                  <div
+                    key={g.id}
+                    onClick={() => setActiveGroupId(g.id)}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      cursor: "pointer",
+                      border: isActive
+                        ? "1px solid #1677ff"
+                        : "1px solid #f0f0f0",
+                      background: isActive ? "#f0f7ff" : "#ffffff",
+                      transition: "all 0.15s ease",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <Typography.Text
+                        strong
+                        ellipsis
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          color: isActive ? "#1677ff" : undefined,
+                        }}
+                      >
+                        {g.name}
+                      </Typography.Text>
+                      <Tag
+                        color={isActive ? "processing" : "default"}
+                        style={{ marginInlineEnd: 0, flexShrink: 0 }}
+                      >
+                        {g.member_count ?? 0}
+                      </Tag>
+                    </div>
+                    {g.description ? (
+                      <Typography.Paragraph
+                        type="secondary"
+                        ellipsis={{ rows: 1 }}
+                        style={{ margin: "4px 0 0", fontSize: 12 }}
+                      >
+                        {g.description}
+                      </Typography.Paragraph>
+                    ) : null}
+                    <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                        {t("orgWorkspace.managedAccount")} {g.managed_count ?? 0} ·{" "}
+                        {t("orgWorkspace.personalAccount")} {g.personal_count ?? 0}
+                      </Typography.Text>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          </Spin>
+        </div>
+      </Card>
+
+      {/* Detail: Right Group Members Management */}
+      <Card
+        variant="borderless"
+        style={{
+          borderRadius: 16,
+          height: isNarrow ? undefined : "100%",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        }}
+        styles={{
+          body: {
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+          },
+        }}
+      >
+        {!activeGroup ? (
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
             }}
           >
-            {t("orgWorkspace.createGroup")}
-          </Button>
-        ) : null}
-      </div>
+            <Empty description={t("orgWorkspace.groupSelectPrompt")} />
+          </div>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              gap: 16,
+              overflow: "hidden",
+            }}
+          >
+            {/* Group Header */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <Space size={8} wrap align="center">
+                  <TeamOutlined style={{ color: "#1677ff", fontSize: 18 }} />
+                  <Typography.Title level={4} style={{ margin: 0 }}>
+                    {activeGroup.name}
+                  </Typography.Title>
+                </Space>
+                {activeGroup.description ? (
+                  <Typography.Paragraph
+                    type="secondary"
+                    style={{ margin: "4px 0 0" }}
+                  >
+                    {activeGroup.description}
+                  </Typography.Paragraph>
+                ) : null}
+                <Space size={8} wrap style={{ marginTop: 10 }}>
+                  <Tag>{t("orgWorkspace.groupStatTotal", { count: summary.total })}</Tag>
+                  <Tag color="blue">
+                    {t("orgWorkspace.managedAccount")} {summary.managed_count}
+                  </Tag>
+                  <Tag color="purple">
+                    {t("orgWorkspace.personalAccount")} {summary.personal_count}
+                  </Tag>
+                  {summary.suspended_count > 0 ? (
+                    <Tag color="error">
+                      {t("orgWorkspace.statusSuspended")} {summary.suspended_count}
+                    </Tag>
+                  ) : null}
+                </Space>
+              </div>
 
-      <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={groups}
-        scroll={{ x: "max-content" }}
-        pagination={false}
-        columns={[
-          { title: t("orgWorkspace.groupName"), dataIndex: "name" },
-          { title: t("orgWorkspace.description"), dataIndex: "description" },
-          {
-            title: t("orgWorkspace.memberCount"),
-            width: 120,
-            render: (_, r) => <Tag>{(r.member_ids || []).length}</Tag>,
-          },
-          ...(canWrite
-            ? [
+              {canWrite ? (
+                <Space wrap>
+                  <Button
+                    type="primary"
+                    icon={<UserAddOutlined />}
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    {t("orgWorkspace.groupAddMembers")}
+                  </Button>
+                  <Button
+                    icon={<EditOutlined />}
+                    onClick={() => {
+                      setEditingGroup(activeGroup);
+                      groupForm.setFieldsValue({
+                        name: activeGroup.name,
+                        description: activeGroup.description,
+                      });
+                      setGroupModalOpen(true);
+                    }}
+                  >
+                    {t("common.edit")}
+                  </Button>
+                  <Popconfirm
+                    title={t("orgWorkspace.deleteGroupConfirm")}
+                    onConfirm={() => handleDeleteGroup(activeGroup.id)}
+                  >
+                    <Button danger icon={<DeleteOutlined />}>
+                      {t("orgWorkspace.delete")}
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ) : null}
+            </div>
+
+            {/* Filter Toolbar */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+              }}
+            >
+              <Space wrap>
+                <Input
+                  allowClear
+                  prefix={<SearchOutlined style={{ color: "#999" }} />}
+                  placeholder={t("orgWorkspace.searchMembersPlaceholder")}
+                  value={memberKeywordInput}
+                  onChange={(e) => setMemberKeywordInput(e.target.value)}
+                  style={{ width: 220 }}
+                />
+                <TreeSelect
+                  allowClear
+                  showSearch
+                  treeNodeFilterProp="title"
+                  treeDefaultExpandAll
+                  placeholder={t("orgWorkspace.filterByDepartment")}
+                  value={deptFilter || undefined}
+                  onChange={(v) => {
+                    setDeptFilter(v || "");
+                    setPage(1);
+                  }}
+                  treeData={deptTreeData}
+                  style={{ width: 170 }}
+                />
+                <Select
+                  allowClear
+                  placeholder={t("orgWorkspace.accountTypeColumn")}
+                  value={accountTypeFilter || undefined}
+                  onChange={(v) => {
+                    setAccountTypeFilter(v || "");
+                    setPage(1);
+                  }}
+                  style={{ width: 130 }}
+                  options={[
+                    { value: "managed", label: t("orgWorkspace.managedAccount") },
+                    { value: "personal", label: t("orgWorkspace.personalAccount") },
+                  ]}
+                />
+                <Select
+                  allowClear
+                  placeholder={t("orgWorkspace.statusColumn")}
+                  value={statusFilter || undefined}
+                  onChange={(v) => {
+                    setStatusFilter(v || "");
+                    setPage(1);
+                  }}
+                  style={{ width: 115 }}
+                  options={[
+                    { value: "active", label: t("orgWorkspace.statusActive") },
+                    { value: "suspended", label: t("orgWorkspace.statusSuspended") },
+                  ]}
+                />
+                <Button
+                  icon={<ReloadOutlined />}
+                  onClick={() => void loadGroupMembers()}
+                >
+                  {t("orgWorkspace.refresh")}
+                </Button>
+              </Space>
+
+              {canWrite && summary.suspended_count > 0 ? (
+                <Popconfirm
+                  title={t("orgWorkspace.groupCleanSuspendedConfirm", {
+                    count: summary.suspended_count,
+                  })}
+                  onConfirm={() => handleCleanSuspended()}
+                >
+                  <Button danger size="small" loading={removing}>
+                    {t("orgWorkspace.groupCleanSuspendedBtn", {
+                      count: summary.suspended_count,
+                    })}
+                  </Button>
+                </Popconfirm>
+              ) : null}
+            </div>
+
+            {/* Batch Selection Bar */}
+            {canWrite && selectedUserIds.length > 0 ? (
+              <Alert
+                type="info"
+                showIcon
+                title={
+                  <Space wrap>
+                    <span>
+                      {t("orgWorkspace.selectedCount", {
+                        count: selectedUserIds.length,
+                      })}
+                    </span>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<SwapOutlined />}
+                      disabled={otherGroups.length === 0}
+                      onClick={() => {
+                        setTransferTargetId(otherGroups[0]?.id || "");
+                        setTransferMode("move");
+                        setTransferOpen(true);
+                      }}
+                    >
+                      {t("orgWorkspace.groupBatchTransferBtn")}
+                    </Button>
+                    <Popconfirm
+                      title={t("orgWorkspace.groupBatchRemoveConfirm", {
+                        count: selectedUserIds.length,
+                      })}
+                      onConfirm={() => handleRemoveUsers(selectedUserIds)}
+                    >
+                      <Button danger size="small" loading={removing}>
+                        {t("orgWorkspace.groupBatchRemoveBtn")}
+                      </Button>
+                    </Popconfirm>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => setSelectedUserIds([])}
+                    >
+                      {t("orgWorkspace.clearSelection")}
+                    </Button>
+                  </Space>
+                }
+              />
+            ) : null}
+
+            {/* Paginated Members Table */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+              <Table<OrgGroupMemberItem>
+              rowKey="user_id"
+              loading={membersLoading}
+              dataSource={members}
+              scroll={{ x: "max-content" }}
+              rowSelection={
+                canWrite
+                  ? {
+                      selectedRowKeys: selectedUserIds,
+                      preserveSelectedRowKeys: true,
+                      onChange: (keys) => setSelectedUserIds(keys.map(String)),
+                    }
+                  : undefined
+              }
+              pagination={{
+                current: page,
+                pageSize,
+                total: membersTotal,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                pageSizeOptions: ["20", "50", "100"],
+                showTotal: (tot) =>
+                  t("orgWorkspace.totalMembersCount", { count: tot }),
+                onChange: (p, ps) => {
+                  setPage(ps !== pageSize ? 1 : p);
+                  setPageSize(ps);
+                },
+              }}
+              columns={[
                 {
-                  title: t("orgWorkspace.actionsColumn"),
-                  width: 280,
-                  render: (_: unknown, r: OrgGroupItem) => (
-                    <Space size={8} wrap>
-                      <Button
-                        onClick={() => {
-                          setMemberModalGroup(r);
-                          setSelectedUserIds(r.member_ids || []);
-                        }}
-                      >
-                        {t("orgWorkspace.manageMembers")}
-                      </Button>
-                      <Button
-                        onClick={() => {
-                          setEditing(r);
-                          form.setFieldsValue({
-                            name: r.name,
-                            description: r.description,
-                          });
-                          setModalOpen(true);
-                        }}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Popconfirm
-                        title={t("orgWorkspace.deleteGroupConfirm")}
-                        onConfirm={() =>
-                          void orgApi
-                            .deleteGroup(orgId, r.id)
-                            .then(() => load())
-                        }
-                      >
-                        <Button danger>
-                          {t("orgWorkspace.delete")}
-                        </Button>
-                      </Popconfirm>
-                    </Space>
+                  title: t("orgWorkspace.memberColumn"),
+                  render: (_, r) => (
+                    <MemberIdentityCell
+                      displayName={r.display_name}
+                      email={r.email}
+                      userId={r.user_id}
+                      employeeNo={r.employee_no}
+                      title={r.title}
+                      accountType={r.account_type}
+                      status={r.status}
+                      departmentIds={r.department_ids}
+                      deptPathMap={deptPathMap}
+                    />
                   ),
                 },
-              ]
-            : []),
-        ]}
-      />
+                {
+                  title: t("orgWorkspace.groupAddedAtColumn"),
+                  dataIndex: "added_at",
+                  width: 170,
+                  render: (v: string) =>
+                    v ? new Date(v).toLocaleString() : "-",
+                },
+                ...(canWrite
+                  ? [
+                      {
+                        title: t("orgWorkspace.actionsColumn"),
+                        width: 110,
+                        render: (_: unknown, r: OrgGroupMemberItem) => (
+                          <Popconfirm
+                            title={t("orgWorkspace.groupRemoveSingleConfirm")}
+                            onConfirm={() => handleRemoveUsers([r.user_id])}
+                          >
+                            <Button danger size="small">
+                              {t("orgWorkspace.remove")}
+                            </Button>
+                          </Popconfirm>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            </div>
+          </div>
+        )}
+      </Card>
 
+      {/* Batch Transfer Modal */}
       <Modal
-        open={modalOpen}
+        open={transferOpen}
+        title={t("orgWorkspace.groupBatchTransferTitle")}
+        destroyOnHidden
+        confirmLoading={transferring}
+        okButtonProps={{ disabled: !transferTargetId || selectedUserIds.length === 0 }}
+        onCancel={() => {
+          if (transferring) return;
+          setTransferOpen(false);
+        }}
+        onOk={() => void handleBatchTransfer()}
+      >
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Typography.Text>
+            {t("orgWorkspace.groupBatchTransferSummary", {
+              count: selectedUserIds.length,
+              source: activeGroup?.name || "",
+            })}
+          </Typography.Text>
+          <div>
+            <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+              {t("orgWorkspace.groupTransferTargetLabel")}
+            </Typography.Text>
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: "100%" }}
+              placeholder={t("orgWorkspace.groupTransferTargetPlaceholder")}
+              value={transferTargetId || undefined}
+              onChange={setTransferTargetId}
+              options={otherGroups.map((g) => ({
+                value: g.id,
+                label: `${g.name} (${g.member_count ?? 0})`,
+              }))}
+            />
+          </div>
+          <div>
+            <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+              {t("orgWorkspace.groupTransferModeLabel")}
+            </Typography.Text>
+            <Radio.Group
+              value={transferMode}
+              onChange={(e) => setTransferMode(e.target.value)}
+            >
+              <Space direction="vertical" size={8}>
+                <Radio value="move">
+                  {t("orgWorkspace.groupTransferModeMove")}
+                </Radio>
+                <Radio value="copy">
+                  {t("orgWorkspace.groupTransferModeCopy")}
+                </Radio>
+              </Space>
+            </Radio.Group>
+          </div>
+        </Space>
+      </Modal>
+
+      {/* Create / Edit Group Modal */}
+      <Modal
+        open={groupModalOpen}
         title={
-          editing ? t("orgWorkspace.editGroup") : t("orgWorkspace.createGroup")
+          editingGroup
+            ? t("orgWorkspace.editGroup")
+            : t("orgWorkspace.createGroup")
         }
         destroyOnHidden
-        confirmLoading={submitting}
+        confirmLoading={submittingGroup}
         onCancel={() => {
-          setModalOpen(false);
-          setEditing(null);
+          setGroupModalOpen(false);
+          setEditingGroup(null);
         }}
-        onOk={() => form.submit()}
+        onOk={() => groupForm.submit()}
       >
-        <Form form={form} layout="vertical" onFinish={(v) => void handleSubmit(v)}>
-          <Form.Item name="name" label={t("orgWorkspace.groupName")} rules={[{ required: true }]}>
+        <Form
+          form={groupForm}
+          layout="vertical"
+          onFinish={(v) => void handleSaveGroup(v)}
+        >
+          <Form.Item
+            name="name"
+            label={t("orgWorkspace.groupName")}
+            rules={[{ required: true }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item name="description" label={t("orgWorkspace.description")}>
@@ -212,25 +923,17 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
         </Form>
       </Modal>
 
-      <Modal
-        open={Boolean(memberModalGroup)}
-        title={t("orgWorkspace.manageMembers")}
-        destroyOnHidden
-        confirmLoading={submitting}
-        onCancel={() => setMemberModalGroup(null)}
-        onOk={() => void handleSaveMembers()}
-      >
-        <Select
-          mode="multiple"
-          style={{ width: "100%" }}
-          value={selectedUserIds}
-          onChange={setSelectedUserIds}
-          options={members.map((m) => ({
-            value: m.user_id,
-            label: m.display_name ? `${m.display_name} (${m.email})` : m.email || m.user_id,
-          }))}
-        />
-      </Modal>
-    </Card>
+      {/* Org People Picker Modal */}
+      <GroupMemberPickerModal
+        open={pickerOpen}
+        orgId={orgId}
+        group={activeGroup}
+        departments={departments}
+        onClose={() => setPickerOpen(false)}
+        onAdded={async () => {
+          await Promise.all([loadGroupMembers(), loadGroupsAndDepts()]);
+        }}
+      />
+    </div>
   );
 }

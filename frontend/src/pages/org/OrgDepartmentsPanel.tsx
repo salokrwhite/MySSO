@@ -1,4 +1,8 @@
-import { ApartmentOutlined, PlusOutlined } from "@ant-design/icons";
+import {
+  ApartmentOutlined,
+  PlusOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -8,18 +12,23 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
-  Select,
   Space,
   Spin,
   Tree,
+  TreeSelect,
   Typography,
   message,
 } from "antd";
 import type { DataNode } from "antd/es/tree";
+import type { Key } from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { orgApi, type OrgDepartmentItem } from "./orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
+import {
+  buildDeptTreeSelectData,
+  collectDescendantDeptIds,
+} from "./groups/deptTreeUtils";
+import { orgApi, type OrgDepartmentItem } from "./orgApi";
 
 type OrgDepartmentsPanelProps = {
   orgId: string;
@@ -34,6 +43,8 @@ export function OrgDepartmentsPanel({
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgDepartmentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<OrgDepartmentItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -47,7 +58,11 @@ export function OrgDepartmentsPanel({
     setLoading(true);
     try {
       const res = await orgApi.listDepartments(orgId);
-      setItems(res.items || []);
+      const list = res.items || [];
+      setItems(list);
+      setExpandedKeys((prev) =>
+        prev.length > 0 ? prev : list.map((d) => d.id),
+      );
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -58,90 +73,148 @@ export function OrgDepartmentsPanel({
   }, [messageApi, orgId, t]);
 
   useEffect(() => {
+    setExpandedKeys([]);
+    setSearchKeyword("");
     void load();
   }, [load]);
 
-  const treeData = useMemo<DataNode[]>(() => {
+  const parentTreeSelectData = useMemo(() => {
+    const exclude = editing
+      ? collectDescendantDeptIds(items, editing.id)
+      : undefined;
+    return buildDeptTreeSelectData(items, exclude);
+  }, [editing, items]);
+
+  const { treeData, matchedExpandKeys } = useMemo(() => {
+    const byId = new Map(items.map((d) => [d.id, d]));
     const byParent = new Map<string, OrgDepartmentItem[]>();
     for (const d of items) {
-      const p = d.parent_id || "";
+      const p = d.parent_id && byId.has(d.parent_id) ? d.parent_id : "";
       const list = byParent.get(p) || [];
       list.push(d);
       byParent.set(p, list);
     }
-    const buildNodes = (parentId: string): DataNode[] =>
-      (byParent.get(parentId) || []).map((dept) => ({
-        key: dept.id,
-        title: (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 16,
-              minWidth: 280,
-            }}
-          >
-            <Space>
-              <ApartmentOutlined />
-              <Typography.Text strong>{dept.name}</Typography.Text>
-            </Space>
-            {canWrite ? (
-              <Space size={8} onClick={(e) => e.stopPropagation()}>
-                <Button
-                  onClick={() => {
-                    setEditing(null);
-                    form.setFieldsValue({
-                      parent_id: dept.id,
-                      name: "",
-                      sort_order: 0,
-                    });
-                    setModalOpen(true);
-                  }}
-                >
-                  {t("orgWorkspace.addSubDept")}
-                </Button>
-                <Button
-                  onClick={() => {
-                    setEditing(dept);
-                    form.setFieldsValue({
-                      parent_id: dept.parent_id || undefined,
-                      name: dept.name,
-                      sort_order: dept.sort_order,
-                    });
-                    setModalOpen(true);
-                  }}
-                >
-                  {t("common.edit")}
-                </Button>
-                <Popconfirm
-                  title={t("orgWorkspace.deleteDeptConfirm")}
-                  onConfirm={() =>
-                    void orgApi
-                      .deleteDepartment(orgId, dept.id)
-                      .then(() => {
-                        messageApi.success(t("orgWorkspace.deleted"));
-                        return load();
-                      })
-                      .catch((e) =>
-                        messageApi.error(
-                          formatOrgApiError(t, e, t("common.loadingFailed")),
-                        ),
-                      )
-                  }
-                >
-                  <Button danger>
-                    {t("orgWorkspace.delete")}
-                  </Button>
-                </Popconfirm>
+    for (const list of byParent.values()) {
+      list.sort(
+        (a, b) =>
+          (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+          a.name.localeCompare(b.name),
+      );
+    }
+
+    const kw = searchKeyword.trim().toLowerCase();
+    const visibleIds = new Set<string>();
+    const expandSet = new Set<string>();
+    if (kw) {
+      for (const d of items) {
+        if (d.name.toLowerCase().includes(kw)) {
+          visibleIds.add(d.id);
+          let cur = d.parent_id;
+          const seen = new Set<string>([d.id]);
+          while (cur && byId.has(cur) && !seen.has(cur)) {
+            seen.add(cur);
+            visibleIds.add(cur);
+            expandSet.add(cur);
+            cur = byId.get(cur)!.parent_id;
+          }
+        }
+      }
+    }
+
+    const visited = new Set<string>();
+    const buildNodes = (parentId: string): DataNode[] => {
+      const nodes: DataNode[] = [];
+      for (const dept of byParent.get(parentId) || []) {
+        if (visited.has(dept.id)) continue;
+        if (kw && !visibleIds.has(dept.id)) continue;
+        visited.add(dept.id);
+        nodes.push({
+          key: dept.id,
+          title: (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 16,
+                minWidth: 240,
+              }}
+            >
+              <Space>
+                <ApartmentOutlined />
+                <Typography.Text strong>{dept.name}</Typography.Text>
               </Space>
-            ) : null}
-          </div>
-        ),
-        children: buildNodes(dept.id),
-      }));
-    return buildNodes("");
-  }, [canWrite, form, items, load, messageApi, orgId, t]);
+              {canWrite ? (
+                <Space size={8} onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setEditing(null);
+                      form.setFieldsValue({
+                        parent_id: dept.id,
+                        name: "",
+                        sort_order: 0,
+                      });
+                      setModalOpen(true);
+                    }}
+                  >
+                    {t("orgWorkspace.addSubDept")}
+                  </Button>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setEditing(dept);
+                      form.setFieldsValue({
+                        parent_id: dept.parent_id || undefined,
+                        name: dept.name,
+                        sort_order: dept.sort_order,
+                      });
+                      setModalOpen(true);
+                    }}
+                  >
+                    {t("common.edit")}
+                  </Button>
+                  <Popconfirm
+                    title={t("orgWorkspace.deleteDeptConfirm")}
+                    onConfirm={() =>
+                      orgApi
+                        .deleteDepartment(orgId, dept.id)
+                        .then(() => {
+                          messageApi.success(t("orgWorkspace.deleted"));
+                          return load();
+                        })
+                        .catch((e) => {
+                          messageApi.error(
+                            formatOrgApiError(t, e, t("common.loadingFailed")),
+                          );
+                        })
+                    }
+                  >
+                    <Button size="small" danger>
+                      {t("orgWorkspace.delete")}
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ) : null}
+            </div>
+          ),
+          children: buildNodes(dept.id),
+        });
+      }
+      return nodes;
+    };
+
+    return {
+      treeData: buildNodes(""),
+      matchedExpandKeys: Array.from(expandSet),
+    };
+  }, [canWrite, form, items, load, messageApi, orgId, searchKeyword, t]);
+
+  useEffect(() => {
+    if (searchKeyword.trim()) {
+      setExpandedKeys(matchedExpandKeys);
+    }
+  }, [matchedExpandKeys, searchKeyword]);
 
   async function handleSubmit(values: {
     name: string;
@@ -154,6 +227,11 @@ export function OrgDepartmentsPanel({
         await orgApi.updateDepartment(orgId, editing.id, values);
       } else {
         await orgApi.createDepartment(orgId, values);
+        if (values.parent_id) {
+          setExpandedKeys((prev) =>
+            Array.from(new Set([...prev, values.parent_id!])),
+          );
+        }
       }
       messageApi.success(t("orgWorkspace.saved"));
       setModalOpen(false);
@@ -177,25 +255,51 @@ export function OrgDepartmentsPanel({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 12,
+          flexWrap: "wrap",
           marginBottom: 16,
         }}
       >
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.departmentsTitle")}
         </Typography.Title>
-        {canWrite ? (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null);
-              form.setFieldsValue({ parent_id: undefined, name: "", sort_order: 0 });
-              setModalOpen(true);
-            }}
-          >
-            {t("orgWorkspace.createDept")}
-          </Button>
-        ) : null}
+        <Space wrap>
+          <Input
+            allowClear
+            prefix={<SearchOutlined style={{ color: "#999" }} />}
+            placeholder={t("orgWorkspace.deptSearchPlaceholder")}
+            value={searchKeyword}
+            onChange={(e) => setSearchKeyword(e.target.value)}
+            style={{ width: 200 }}
+          />
+          {items.length > 0 ? (
+            <>
+              <Button onClick={() => setExpandedKeys(items.map((d) => d.id))}>
+                {t("orgWorkspace.expandAll")}
+              </Button>
+              <Button onClick={() => setExpandedKeys([])}>
+                {t("orgWorkspace.collapseAll")}
+              </Button>
+            </>
+          ) : null}
+          {canWrite ? (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditing(null);
+                form.setFieldsValue({
+                  parent_id: undefined,
+                  name: "",
+                  sort_order: 0,
+                });
+                setModalOpen(true);
+              }}
+            >
+              {t("orgWorkspace.createDept")}
+            </Button>
+          ) : null}
+        </Space>
       </div>
 
       <Spin spinning={loading}>
@@ -206,7 +310,14 @@ export function OrgDepartmentsPanel({
             <Empty description={t("orgWorkspace.emptyDepartments")} />
           )
         ) : (
-          <Tree defaultExpandAll blockNode selectable={false} treeData={treeData} />
+          <Tree
+            height={560}
+            blockNode
+            selectable={false}
+            expandedKeys={expandedKeys}
+            onExpand={(keys) => setExpandedKeys(keys)}
+            treeData={treeData}
+          />
         )}
       </Spin>
 
@@ -225,17 +336,26 @@ export function OrgDepartmentsPanel({
         }}
         onOk={() => form.submit()}
       >
-        <Form form={form} layout="vertical" onFinish={(v) => void handleSubmit(v)}>
-          <Form.Item name="name" label={t("orgWorkspace.deptName")} rules={[{ required: true }]}>
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={(v) => void handleSubmit(v)}
+        >
+          <Form.Item
+            name="name"
+            label={t("orgWorkspace.deptName")}
+            rules={[{ required: true }]}
+          >
             <Input />
           </Form.Item>
           <Form.Item name="parent_id" label={t("orgWorkspace.parentDept")}>
-            <Select
+            <TreeSelect
               allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeDefaultExpandAll
               placeholder={t("orgWorkspace.rootDeptPlaceholder")}
-              options={items
-                .filter((d) => !editing || d.id !== editing.id)
-                .map((d) => ({ value: d.id, label: d.name }))}
+              treeData={parentTreeSelectData}
             />
           </Form.Item>
           <Form.Item name="sort_order" label={t("orgWorkspace.sortOrder")}>

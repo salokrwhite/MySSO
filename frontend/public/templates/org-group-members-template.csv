@@ -1,0 +1,4 @@
+email,employee_no,remark
+alice@company.com,,按邮箱匹配示例
+,EMP10086,按工号匹配示例
+bob@company.com,EMP10087,邮箱或工号任一匹配即可

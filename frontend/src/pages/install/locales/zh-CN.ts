@@ -1,6 +1,5 @@
 export default {
   page: {
-    loading: "正在检查系统安装状态...",
     title: "初始化 MySSO",
     description: "首次安装需要配置数据库、系统地址和管理员账号。管理员账号不再启用 MFA 二次验证。",
     finishedTitle: "系统安装已完成",

@@ -8,7 +8,6 @@ const locale = {
       privacy: "Política de Privacidade",
       help: "Central de Ajuda",
       logout: "Sair",
-      accountCenter: "Central da Conta",
     },
     captcha: {
       securityVerification: "Verificação de segurança",
@@ -121,17 +120,11 @@ securityP3:
       accountPrivacyPolicy: "Política de privacidade da conta",
       legalConsentRequired: "Por favor, leia e aceite os Termos de uso da conta e a Política de privacidade da conta",
       backToLoginWithAccount: "Já tem uma conta? Faça login",
-      forgotPassword: "Esqueceu a senha?",
       forgotPasswordPageTitle: "Redefinir Senha",
       forgotPasswordPageSubtitle:
         "Redefina sua senha de login usando seu e-mail registrado e código de verificação.",
       forgotPasswordPrompt: "Esqueceu sua senha?",
       forgotPasswordAction: "Recuperar",
-      forgotPasswordDesc:
-        "Após verificar seu e-mail com um código, você pode definir uma nova senha de login diretamente.",
-      forgotPasswordHint:
-        "Digite seu e-mail registrado, o código de verificação e uma nova senha. Você pode fazer login com a nova senha imediatamente após o envio.",
-      goToOtpLogin: "Usar login com código de e-mail",
       resetCode: "Código de recuperação",
       sendResetCode: "Enviar código de recuperação",
       sendResetCodeSuccess:
@@ -188,8 +181,6 @@ securityP3:
       password: "Senha",
       otpCode: "Código de e-mail",
       phoneOtpCode: "Código SMS",
-      mfaCode: "Código 2FA",
-      mfaPlaceholder: "Deixe em branco se a autenticação de dois fatores não estiver habilitada",
       sendOtpCode: "Enviar código de e-mail",
       sendOtpCodeSuccess:
         "O código de e-mail foi enviado. Verifique sua caixa de entrada.",
@@ -203,13 +194,6 @@ securityP3:
       sendPhoneBindingCodeSuccess:
         "O código de vínculo do telefone foi enviado. Verifique seu telefone.",
       sendPhoneBindingCodeFailed: "Falha ao enviar código de vínculo do telefone",
-      securityCaptcha: "Verificação de segurança",
-      securityCaptchaPlaceholder:
-        "Digite o valor de verificação de segurança e tente novamente",
-      securityCaptchaHelp:
-        "Quando o dispositivo ou IP atual envia solicitações com muita frequência, complete esta verificação de segurança antes de solicitar outro código.",
-      securityCaptchaRequiredTip:
-        "O volume de solicitações está alto. Complete a verificação de segurança antes de solicitar outro código.",
       sendOtpCodePhoneRequired: "Digite seu número de telefone antes de solicitar um código",
       phoneBindingPageTitle: "Vincular número de telefone",
       phoneBindingRegisterDesc:
@@ -372,8 +356,6 @@ securityP3:
       unsetShort: "Não definido",
       notFilled: "Não fornecido",
       noRecord: "Sem registros",
-      normal: "Ativo",
-      accountCenter: "Central da Conta",
       noAuthorizedApps: "Sem aplicativos autorizados",
     },
     errors: {
@@ -422,16 +404,8 @@ securityP3:
         "A sessão de vínculo do telefone expirou. Faça login novamente ou registre-se novamente.",
       manualMfaCodeNotSendable:
         "Esta conta usa um código MFA manual e não pode enviar um código",
-      emailAndPasswordRequired:
-        "Digite seu e-mail e senha antes de solicitar um código de dois fatores",
       mfaChallengeExpiredOrInvalid:
         "A sessão de verificação de dois fatores expirou. Faça login novamente.",
-      challengeRequired:
-        "Complete o desafio de segurança antes de solicitar um código.",
-      captchaRequired:
-        "O volume de solicitações está alto. Complete a verificação de segurança primeiro.",
-      circuitOpen:
-        "O canal de entrega está temporariamente protegido. Tente novamente mais tarde.",
       cooldownActive:
         "Este alvo solicitou códigos com muita frequência. Tente novamente mais tarde.",
       passkeyChallengeExpired: "A sessão de passkey expirou. Tente novamente.",
@@ -500,12 +474,9 @@ securityP3:
         "Use a nova senha na próxima vez que fizer login e evite reutilizar a antiga.",
       passwordMinLength: "A senha deve ter pelo menos 8 caracteres",
       passwordMismatch: "As duas novas senhas não correspondem",
-      passwordUpdated: "Senha atualizada",
       passwordUpdateFailed: "Falha ao atualizar a senha",
       mfa: "Autenticação de dois fatores",
       mfaDesc: "Quando habilitada, verificação adicional é necessária durante o login",
-      mfaTitle: "Configurar autenticação de dois fatores",
-      mfaHint: "Escolha o método de segunda verificação usado durante o login.",
       mfaTitleEnable: "Habilitar autenticação de dois fatores",
       mfaTitleDisable: "Desabilitar autenticação de dois fatores",
       mfaHintEnable:
@@ -569,7 +540,6 @@ securityP3:
       editNicknameTitle: "Editar nome de usuário",
       editGenderTitle: "Editar gênero",
       email: "Endereço de e-mail",
-      emailDesc: "Usado para login, verificação e notificações de segurança",
       createdAt: "Registrado em",
       createdAtDesc: "Quando esta conta foi criada",
       country: "País de registro",
@@ -585,15 +555,6 @@ securityP3:
         "Verifique sua senha de login atual antes de baixar. O CSV incluirá dados do perfil e aplicativos autorizados não revogados.",
       exportSuccess: "Download dos dados do usuário iniciado",
       exportFailed: "Falha ao exportar dados do usuário",
-      minimizeTitle: "Minimização de dados",
-      minimizeDesc:
-        "O sistema mantém apenas o país de registro, e-mail, consentimentos e dados essenciais de segurança de login.",
-      scopeTitle: "Escopo de acesso atual",
-      scopeDesc:
-        "Você pode revisar os aplicativos que acessaram sua conta em Aplicativos Autorizados e revogá-los a qualquer momento.",
-      statusTitle: "Status da conta",
-      statusDesc:
-        "Se a conta estiver congelada, o login será bloqueado até que um administrador resolva.",
       deleteTitle: "Excluir conta",
       deleteDesc:
         "Se você fizer login novamente dentro de 7 dias, a solicitação de exclusão será cancelada automaticamente. Caso contrário, a conta e os dados de consentimento serão removidos.",
@@ -714,7 +675,6 @@ securityP3:
       "applicantCol": "Solicitante",
       "orgInfoCol": "Organização e entidade",
       "contactCol": "Contato",
-      "materialsCol": "Finalidade e documentos",
       "statusCol": "Status",
       "submittedAtCol": "Enviado em",
       "approveBtn": "Aprovar",
@@ -878,7 +838,6 @@ securityP3:
       "createOrg": "Criar organização",
       "createSuccess": "Organização criada",
       "createFailed": "Falha ao criar organização",
-      "pendingInvitations": "Convites pendentes",
       "accept": "Aceitar",
       "decline": "Recusar",
       "invitationAccepted": "Entrou na organização",
@@ -1003,13 +962,10 @@ securityP3:
       docsSegmentCodeBlock: "Bloco de código",
       docsSegmentSection: "Seção",
       title: "Central de Ajuda",
-      loginIssueTitle: "Não consegue fazer login",
       loginIssueDesc:
         "Se você não conseguir fazer login, primeiro confirme se está usando o método correto para a conta, como senha, código de e-mail, código de telefone ou passkey. Se um código de verificação for rejeitado, certifique-se de que é o mais recente e ainda dentro do período de validade. Se a conta for mostrada como congelada, pendente de ativação ou restrita de outra forma, o problema deve ser tratado por um administrador da plataforma. Se você enviou recentemente uma solicitação de exclusão de conta, o sistema também pode exigir confirmação de exclusão ou vínculo de telefone antes que o acesso seja restaurado.",
-      protectTitle: "Proteja sua conta",
       protectDesc:
         "Habilite a autenticação de dois fatores o mais rápido possível e vincule passkeys em dispositivos confiáveis para reduzir o risco de comprometimento apenas com senha. Nunca compartilhe códigos de e-mail, códigos SMS ou códigos MFA com terceiros e não insira credenciais novamente em páginas em que não confia. Se você usar a mesma conta em vários dispositivos, revise regularmente logins recentes, passkeys vinculadas e aplicativos autorizados e remova dispositivos ou autorizações que não usa mais.",
-      authIssueTitle: "Problemas de autorização",
       authIssueDesc:
         "Se um aplicativo parecer desconhecido, solicitar escopos incomuns ou você suspeitar que está abusando de sua conta, abra Aplicativos Autorizados para revisar seu horário de autorização, escopos concedidos e detalhes de integração, então revogue imediatamente se necessário. Após a revogação, o aplicativo não poderá mais acessar recursos protegidos com sua conta até que você faça login novamente e aprove uma nova solicitação de consentimento. Se o problema pode afetar toda a conta em vez de apenas um aplicativo, você também deve alterar sua senha, verificar suas configurações de MFA e revisar logins recentes e atividade de passkey.",
       contactTitle: "Entre em contato conosco",

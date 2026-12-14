@@ -11,16 +11,19 @@ import {
   Grid,
   Input,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tabs,
   Tag,
+  TreeSelect,
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { OrgMemberModals } from "./OrgMemberModals";
+import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
 import { orgApi } from "./services/orgApi";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
@@ -44,7 +47,10 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
   const [members, setMembers] = useState<OrgMemberItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
   const [invitations, setInvitations] = useState<OrgInvitationRecord[]>([]);
   const [invTotal, setInvTotal] = useState(0);
   const [invPage, setInvPage] = useState(1);
@@ -83,7 +89,14 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
   const loadMembers = useCallback(async () => {
     setMembersLoading(true);
     try {
-      const mRes = await orgApi.listMembers(orgId, page, 20, keyword);
+      const mRes = await orgApi.listMembers(
+        orgId,
+        page,
+        pageSize,
+        keyword,
+        departmentFilter,
+        statusFilter,
+      );
       setMembers(mRes.items || []);
       setTotal(mRes.total || 0);
     } catch (err) {
@@ -93,7 +106,12 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
     } finally {
       setMembersLoading(false);
     }
-  }, [keyword, messageApi, orgId, page, t]);
+  }, [departmentFilter, keyword, messageApi, orgId, page, pageSize, statusFilter, t]);
+
+  const deptTreeData = useMemo(
+    () => buildDeptTreeSelectData(departments),
+    [departments],
+  );
 
   const loadInvitations = useCallback(async () => {
     setInvLoading(true);
@@ -156,6 +174,34 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
               setKeyword(val);
             }}
           />
+          <TreeSelect
+            allowClear
+            showSearch
+            treeNodeFilterProp="title"
+            treeDefaultExpandAll
+            placeholder={t("orgWorkspace.filterByDepartment")}
+            value={departmentFilter || undefined}
+            onChange={(v) => {
+              setDepartmentFilter(v || "");
+              setPage(1);
+            }}
+            treeData={deptTreeData}
+            style={{ width: 170 }}
+          />
+          <Select
+            allowClear
+            placeholder={t("orgWorkspace.statusColumn")}
+            value={statusFilter || undefined}
+            onChange={(v) => {
+              setStatusFilter(v || "");
+              setPage(1);
+            }}
+            style={{ width: 120 }}
+            options={[
+              { value: "active", label: t("orgWorkspace.statusActive") },
+              { value: "suspended", label: t("orgWorkspace.statusSuspended") },
+            ]}
+          />
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
@@ -193,9 +239,17 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                 scroll={{ x: 960 }}
                 pagination={{
                   current: page,
-                  pageSize: 20,
+                  pageSize,
                   total,
-                  onChange: (next) => setPage(next),
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  pageSizeOptions: ["20", "50", "100"],
+                  showTotal: (tot) =>
+                    t("orgWorkspace.totalMembersCount", { count: tot }),
+                  onChange: (next, nextSize) => {
+                    setPage(nextSize !== pageSize ? 1 : next);
+                    setPageSize(nextSize);
+                  },
                 }}
                 columns={[
                   {

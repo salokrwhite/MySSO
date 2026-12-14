@@ -1,11 +1,5 @@
 const enUS = {
   menu: {
-    dashboard: "Dashboard",
-    profile: "Profile",
-    console: "Developer Console",
-    userAccess: "User Access",
-    auditLogs: "Audit Logs",
-    analytics: "User Analytics",
     integration: "Integration Docs",
     docsManual: "Developer Manual",
     docsQuickstart: "Quick Start & Endpoints",
@@ -17,7 +11,6 @@ const enUS = {
     docsExamples: "Language Examples",
   },
   appLayout: {
-    title: "Developer Portal",
     role: "Developer",
     languageModalTitle: "Switch Developer Portal Language",
     languageModalDesc: "Only developer portal languages are shown here.",

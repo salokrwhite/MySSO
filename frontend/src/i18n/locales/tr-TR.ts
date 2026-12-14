@@ -8,7 +8,6 @@ const locale = {
       privacy: "Gizlilik Politikası",
       help: "Yardım Merkezi",
       logout: "Çıkış yap",
-      accountCenter: "Hesap Merkezi",
     },
     captcha: {
       securityVerification: "Güvenlik doğrulaması",
@@ -117,16 +116,10 @@ securityP3:
       accountPrivacyPolicy: "Hesap Gizlilik Politikası",
       legalConsentRequired: "Lütfen Hesap Kullanım Koşulları ve Hesap Gizlilik Politikasını okuyup kabul edin",
       backToLoginWithAccount: "Hesabınız var mı? Giriş yapın",
-      forgotPassword: "Parolamı unuttum",
       forgotPasswordPageTitle: "Parolayı Sıfırla",
       forgotPasswordPageSubtitle: "Kayıtlı e-posta ve e-posta doğrulama kodu ile giriş parolasını sıfırlayın.",
       forgotPasswordPrompt: "Parolanızı mı unuttunuz?",
       forgotPasswordAction: "Kurtarın",
-      forgotPasswordDesc:
-        "E-postanızı kodu ile doğruladıktan sonra, doğrudan yeni bir giriş parolası ayarlayabilirsiniz.",
-      forgotPasswordHint:
-        "Kayıtlı e-postanızı, doğrulama kodunuzu ve yeni parolanızı girin, gönderdikten sonra yeni parolayı kullanarak doğrudan giriş yapabilirsiniz.",
-      goToOtpLogin: "E-posta Doğrulama Kodu Girişine Git",
       resetCode: "Kurtarma Kodu",
       sendResetCode: "Kurtarma Kodu Gönder",
       sendResetCodeSuccess: "Kurtarma kodu gönderildi. Lütfen e-postanızı kontrol edin.",
@@ -179,8 +172,6 @@ securityP3:
       password: "Parola",
       otpCode: "E-posta Kodu",
       phoneOtpCode: "SMS Kodu",
-      mfaCode: "2FA Kodu",
-      mfaPlaceholder: "İki faktörlü doğrulama etkin değilse boş bırakın",
       sendOtpCode: "E-posta Kodu Gönder",
       sendOtpCodeSuccess: "E-posta kodu gönderildi. Lütfen e-postanızı kontrol edin.",
       sendOtpCodeFailed: "Doğrulama kodu gönderilemedi",
@@ -191,12 +182,6 @@ securityP3:
       sendPhoneBindingCode: "Bağlama Kodu Gönder",
       sendPhoneBindingCodeSuccess: "Telefon bağlama kodu gönderildi. Lütfen telefonunuzu kontrol edin.",
       sendPhoneBindingCodeFailed: "Telefon bağlama kodu gönderilemedi",
-      securityCaptcha: "Güvenlik Doğrulaması",
-      securityCaptchaPlaceholder: "Güvenlik doğrulama değerini girin ve yeniden deneyin",
-      securityCaptchaHelp:
-        "Mevcut cihaz veya IP çok sık istek gönderdiğinde, başka bir kod istemeden önce bu güvenlik doğrulamasını tamamlamanız gerekmektedir.",
-      securityCaptchaRequiredTip:
-        "İstek hacmi yüksek. Başka bir kod istemeden önce güvenlik doğrulamasını tamamlayın.",
       sendOtpCodePhoneRequired: "Kod istemeden önce lütfen telefon numarası girin",
       phoneBindingPageTitle: "Telefon Numarasını Bağla",
       phoneBindingRegisterDesc:
@@ -354,8 +339,6 @@ securityP3:
       unsetShort: "Ayarlanmadı",
       notFilled: "Doldurulmadı",
       noRecord: "Kayıt yok",
-      normal: "Aktif",
-      accountCenter: "Hesap Merkezi",
       noAuthorizedApps: "Yetkilendirilmiş uygulama yok",
     },
     errors: {
@@ -404,16 +387,8 @@ securityP3:
         "Telefon bağlama oturumu süresi doldu. Lütfen tekrar giriş yapın veya kaydolun.",
       manualMfaCodeNotSendable:
         "Bu hesap manuel MFA kodu kullanıyor ve kod gönderilemiyor",
-      emailAndPasswordRequired:
-        "İki faktörlü kod istemeden önce lütfen e-posta ve parola girin",
       mfaChallengeExpiredOrInvalid:
         "İki faktörlü doğrulama oturumu süresi doldu. Lütfen tekrar giriş yapın.",
-      challengeRequired:
-        "Kod istemeden önce güvenlik zorluğunu tamamlayın.",
-      captchaRequired:
-        "İstek hacmi yüksek. Önce güvenlik doğrulamasını tamamlayın.",
-      circuitOpen:
-        "Teslimat kanalı geçici olarak korunuyor. Lütfen daha sonra yeniden deneyin.",
       cooldownActive:
         "Bu hedef çok sık kod istemektedir. Lütfen daha sonra yeniden deneyin.",
       passkeyChallengeExpired: "Passkey oturumu süresi doldu. Lütfen yeniden deneyin.",
@@ -482,12 +457,9 @@ securityP3:
         "Bir sonraki girişte yeni parolayı kullanın ve eski parolayı yeniden kullanmaktan kaçının.",
       passwordMinLength: "Parola en az 8 karakter olmalıdır",
       passwordMismatch: "İki yeni parola eşleşmiyor",
-      passwordUpdated: "Parola güncellendi",
       passwordUpdateFailed: "Parola güncelleme başarısız",
       mfa: "İki Faktörlü Doğrulama",
       mfaDesc: "Etkinleştirildiğinde, giriş sırasında ek doğrulama gereklidir",
-      mfaTitle: "İki Faktörlü Doğrulamayı Yapılandırın",
-      mfaHint: "Etkinleştirdikten sonra, giriş sırasında kullanılacak ikinci doğrulama yöntemini seçin.",
       mfaTitleEnable: "İki Faktörlü Doğrulamayı Etkinleştir",
       mfaTitleDisable: "İki Faktörlü Doğrulamayı Devre Dışı Bırak",
       mfaHintEnable:
@@ -551,7 +523,6 @@ securityP3:
       editNicknameTitle: "Kullanıcı Adını Düzenle",
       editGenderTitle: "Cinsiyeti Düzenle",
       email: "E-posta Adresi",
-      emailDesc: "Giriş, doğrulama ve güvenlik bildirimleri için kullanılır",
       createdAt: "Kayıt Tarihi",
       createdAtDesc: "Bu hesabın oluşturulma zamanı",
       country: "Kayıt Ülkes",
@@ -567,15 +538,6 @@ securityP3:
         "İndirmeden önce mevcut giriş parolanızı doğrulayın. CSV, profil verilerini ve iptal edilmemiş yetkilendirilmiş uygulamaları içerecektir.",
       exportSuccess: "Kullanıcı verileri indirmesi başlatıldı",
       exportFailed: "Kullanıcı verilerini dışa aktarma başarısız",
-      minimizeTitle: "Veri Minimizasyonu",
-      minimizeDesc:
-        "Sistem yalnızca kayıt ülkesi, e-posta, izinler ve temel giriş güvenlik verilerini saklar.",
-      scopeTitle: "Mevcut Erişim Kapsamı",
-      scopeDesc:
-        "Hesabınıza erişen uygulamaları Yetkilendirilmiş Uygulamalar'da görüntüleyebilir ve herhangi bir zamanda iptal edebilirsiniz.",
-      statusTitle: "Hesap Durumu",
-      statusDesc:
-        "Hesap dondurulmuşsa, bir yönetici tarafından çözülene kadar giriş engellenir.",
       deleteTitle: "Hesabı Sil",
       deleteDesc:
         "7 gün içinde tekrar giriş yaparsanız, silme isteği otomatik olarak iptal edilir. Aksi takdirde hesap ve izin verilerini kaldıracağız.",
@@ -692,7 +654,6 @@ securityP3:
       "applicantCol": "Başvuran",
       "orgInfoCol": "Önerilen Kuruluş ve Tür",
       "contactCol": "İletişim",
-      "materialsCol": "Amaç ve Belgeler",
       "statusCol": "Durum",
       "submittedAtCol": "Gönderim Tarihi",
       "approveBtn": "Onayla",
@@ -856,7 +817,6 @@ securityP3:
       "createOrg": "Kuruluş Oluştur",
       "createSuccess": "Kuruluş oluşturuldu",
       "createFailed": "Kuruluş oluşturulamadı",
-      "pendingInvitations": "Bekleyen Davetler",
       "accept": "Kabul Et",
       "decline": "Reddet",
       "invitationAccepted": "Kuruluşa katılındı",
@@ -981,13 +941,10 @@ securityP3:
       docsSegmentCodeBlock: "Kod bloğu",
       docsSegmentSection: "Bölüm",
       title: "Yardım Merkezi",
-      loginIssueTitle: "Giriş Yapamıyorum",
       loginIssueDesc:
         "Giriş yapamıyorsanız, önce hesap için doğru yöntemi kullandığınızdan emin olun, örneğin parola, e-posta kodu, telefon kodu veya passkey'in hesap için mevcut yapılandırma ile eşleşip eşleşmediğini kontrol edin. Doğrulama kodu reddedilirse, kodun hala geçerli olup olmadığını ve e-postanın veya mesajın en sonuncusu olup olmadığını kontrol edin; hesap dondurulmuş, etkinleştirilmeyi bekleyen veya durumda sorun varsa, sorunu platform yöneticisi tarafından ele alınması gerekmektedir. Son zamanlarda bir hesap silme isteği gönderdiyseniz, tekrar giriş yaptığınızda sistem, silme onayı tamamlamanızı veya telefon numarası bağlamayı tamamlamanızı gerektirebilir.",
-      protectTitle: "Hesabınızı Nasıl Korursunuz",
       protectDesc:
         "Olabildiği kadar kısa sürede iki faktörlü doğrulamayı etkinleştirin ve güvenilir cihazlarda passkey'ler bağlayın, böylece tek parola sızıntısının riskini azaltın. Kimseye e-posta kodlarını, SMS kodlarını veya MFA kodlarını paylaşmayın ve güvenmediğiniz sayfalarda kimlik bilgilerinizi tekrar girmemeyin. Aynı hesabı birden fazla cihazda kullanıyorsanız, son giriş kayıtlarını, bağlı passkey'leri ve yetkilendirilmiş uygulama listelerini düzenli olarak kontrol edin ve artık kullanmadığınız cihazları ve yetkilendirmeleri silin.",
-      authIssueTitle: "Yetkilendirme Sorunları",
       authIssueDesc:
         "Bir uygulamanın yetkilendirme kapsamı anormal, uygulama adı tanınmıyor veya hesabınızın başka bir hizmet tarafından kötüye kullanıldığını düşünüyorsanız, Yetkilendirilmiş Uygulamalar sayfasına gidin ve uygulamanın yetkilendirme zamanını, verilen izinleri ve entegrasyon bilgilerini görüntüleyin, gerekirse hemen iptal edin. İptal edildikten sonra, uygulama yetkilendirilmiş kimliğinizle korunan kaynaklara erişemez; kullanmaya devam etmek istiyorsanız, uygulamayı yeniden giriş yapın ve yeni bir izin isteği onaylayın. Sadece tek bir uygulama değil, tüm hesabının anormal olduğunu düşünüyorsanız, aynı zamanda parolanızı değiştirin, iki faktörlü doğrulama ayarlarınızı doğrulayın ve son giriş ve passkey etkinliğini kontrol edin.",
       contactTitle: "Bize Ulaşın",

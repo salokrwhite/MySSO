@@ -116,7 +116,8 @@ CREATE TABLE `org_group_members` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_developer_group_member` (`group_id`,`user_id`),
   KEY `idx_developer_group_members_user_id` (`user_id`),
-  KEY `idx_developer_group_members_user_group` (`user_id`,`group_id`)
+  KEY `idx_developer_group_members_user_group` (`user_id`,`group_id`),
+  KEY `idx_org_group_members_group_created` (`group_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `app_group_bindings` (
@@ -498,7 +499,8 @@ CREATE TABLE IF NOT EXISTS `org_members` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_org_member` (`org_id`,`user_id`),
   KEY `idx_org_members_user_id` (`user_id`),
-  KEY `idx_org_members_org_status` (`org_id`,`status`)
+  KEY `idx_org_members_org_status` (`org_id`,`status`),
+  KEY `idx_org_members_org_empno` (`org_id`,`employee_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `org_invitations` (

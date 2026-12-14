@@ -8,7 +8,6 @@ const locale = {
       privacy: "Privacy Policy",
       help: "Help Center",
       logout: "Logout",
-      accountCenter: "Account Center",
     },
     captcha: {
       securityVerification: "Security Verification",
@@ -122,17 +121,11 @@ const locale = {
       legalConsentRequired:
         "Please read and agree to the Account Terms of Use and Account Privacy Policy",
       backToLoginWithAccount: "Already have an account? Sign in",
-      forgotPassword: "Forgot password?",
       forgotPasswordPageTitle: "Reset Password",
       forgotPasswordPageSubtitle:
         "Reset your sign-in password with your registered email and verification code.",
       forgotPasswordPrompt: "Forgot your password?",
       forgotPasswordAction: "Recover it",
-      forgotPasswordDesc:
-        "After verifying your email with a code, you can set a new sign-in password directly.",
-      forgotPasswordHint:
-        "Enter your registered email, the verification code, and a new password. You can sign in with the new password right away after submission.",
-      goToOtpLogin: "Use Email Code Login",
       resetCode: "Recovery Code",
       sendResetCode: "Send Recovery Code",
       sendResetCodeSuccess:
@@ -189,8 +182,6 @@ const locale = {
       password: "Password",
       otpCode: "Email Code",
       phoneOtpCode: "SMS Code",
-      mfaCode: "2FA Code",
-      mfaPlaceholder: "Leave blank if two-factor authentication is not enabled",
       sendOtpCode: "Send Email Code",
       sendOtpCodeSuccess:
         "The email code has been sent. Please check your inbox.",
@@ -204,13 +195,6 @@ const locale = {
       sendPhoneBindingCodeSuccess:
         "The phone binding code has been sent. Please check your phone.",
       sendPhoneBindingCodeFailed: "Failed to send the phone binding code",
-      securityCaptcha: "Security Check",
-      securityCaptchaPlaceholder:
-        "Enter the security check value and try again",
-      securityCaptchaHelp:
-        "When the current device or IP sends requests too frequently, complete this security check before requesting another code.",
-      securityCaptchaRequiredTip:
-        "Request volume is high. Complete the security check before requesting another code.",
       sendOtpCodePhoneRequired:
         "Enter your phone number before requesting a code",
       phoneBindingPageTitle: "Bind Phone Number",
@@ -381,12 +365,9 @@ const locale = {
       unsetShort: "Not set",
       notFilled: "Not provided",
       noRecord: "No records",
-      normal: "Active",
-      accountCenter: "Account Center",
       noAuthorizedApps: "No authorized apps",
     },
     errors: {
-      applicationDisabled: "This application has been disabled",
       emailRequiredByServer: "Please enter your email",
       passwordRequiredByServer: "Please enter your password",
       invalidCredentials: "Invalid account or credentials",
@@ -432,16 +413,8 @@ const locale = {
         "The phone binding session expired. Please sign in or register again.",
       manualMfaCodeNotSendable:
         "This account uses a manual MFA code and cannot send a code",
-      emailAndPasswordRequired:
-        "Enter your email and password before requesting a two-factor code",
       mfaChallengeExpiredOrInvalid:
         "The two-factor verification session expired. Please sign in again.",
-      challengeRequired:
-        "Complete the security challenge before requesting a code.",
-      captchaRequired:
-        "Request volume is high. Complete the security check first.",
-      circuitOpen:
-        "The delivery channel is temporarily protected. Please try again later.",
       cooldownActive:
         "This target has requested codes too frequently. Please try again later.",
       passkeyChallengeExpired: "The passkey session expired. Please try again.",
@@ -511,12 +484,9 @@ const locale = {
         "Use the new password the next time you sign in, and avoid reusing the old one.",
       passwordMinLength: "Password must be at least 8 characters",
       passwordMismatch: "The two new passwords do not match",
-      passwordUpdated: "Password updated",
       passwordUpdateFailed: "Failed to update password",
       mfa: "Two-Factor Authentication",
       mfaDesc: "When enabled, extra verification is required during sign-in",
-      mfaTitle: "Configure Two-Factor Authentication",
-      mfaHint: "Choose the second verification method used during sign-in.",
       mfaTitleEnable: "Enable Two-Factor Authentication",
       mfaTitleDisable: "Disable Two-Factor Authentication",
       mfaHintEnable:
@@ -579,7 +549,6 @@ const locale = {
       editNicknameTitle: "Edit Nickname",
       editGenderTitle: "Edit Gender",
       email: "Email Address",
-      emailDesc: "Used for sign-in, verification, and security notifications",
       createdAt: "Registered At",
       createdAtDesc: "The time when this account was created",
       country: "Registration Country",
@@ -595,15 +564,6 @@ const locale = {
         "Verify your current sign-in password before downloading. The CSV will include profile data and non-revoked authorized apps.",
       exportSuccess: "User data download started",
       exportFailed: "Failed to export user data",
-      minimizeTitle: "Data Minimization",
-      minimizeDesc:
-        "The system only keeps the registration country, email, consents, and essential sign-in security data.",
-      scopeTitle: "Current Access Scope",
-      scopeDesc:
-        "You can review apps that accessed your account in Authorized Apps and revoke them at any time.",
-      statusTitle: "Account Status",
-      statusDesc:
-        "If the account is frozen, sign-in will be blocked until an administrator resolves it.",
       deleteTitle: "Delete Account",
       deleteDesc:
         "If you sign in again within 7 days, the deletion request is canceled automatically. Otherwise the account and consent data will be removed.",
@@ -724,7 +684,6 @@ const locale = {
       "applicantCol": "Applicant",
       "orgInfoCol": "Proposed Org & Entity",
       "contactCol": "Contact",
-      "materialsCol": "Purpose & Materials",
       "statusCol": "Status",
       "submittedAtCol": "Submitted At",
       "approveBtn": "Approve",
@@ -909,7 +868,6 @@ const locale = {
       "emptyAll": "No notifications yet",
       "emptyInvitations": "No pending invitations",
       "emptySystem": "No system notifications",
-      "viewOrganizations": "View My Organizations",
       "orgAppApprovedTitle": "Organization Permission Approved",
       "orgAppApprovedDesc": "Your request for \"{{orgName}}\" has been approved. You can now create an organization.",
       "orgAppRejectedTitle": "Organization Permission Rejected",
@@ -927,7 +885,6 @@ const locale = {
       "createOrg": "Create Organization",
       "createSuccess": "Organization created",
       "createFailed": "Failed to create organization",
-      "pendingInvitations": "Pending Invitations",
       "accept": "Accept",
       "decline": "Decline",
       "invitationAccepted": "Joined organization",
@@ -1115,7 +1072,68 @@ const locale = {
       "settingsSecurityTab": "Login & Security",
       "settingsSecurityDesc": "Configure member login methods, MFA requirements, and organization app access.",
       "settingsDangerTab": "Danger Zone",
-      "settingsDangerDesc": "Perform irreversible high-risk actions such as deleting the organization."
+      "settingsDangerDesc": "Perform irreversible high-risk actions such as deleting the organization.",
+      "groupSearchPlaceholder": "Search group name or description",
+      "groupEmptyList": "No custom groups yet",
+      "groupSelectPrompt": "Select a group on the left to view and manage its members",
+      "groupStatTotal": "Total {{count}}",
+      "groupAddMembers": "Add Members",
+      "groupAddMembersTitle": "Add Members to \"{{name}}\"",
+      "groupConfirmAddCount": "Add Selected ({{count}})",
+      "groupPickerBrowseTab": "Browse by Dept / Search",
+      "groupPickerPasteTab": "Bulk Paste Emails / Employee IDs",
+      "groupPickerEmptySelected": "Select members from the left to add to this group",
+      "groupAlreadyMember": "In Group",
+      "groupAddWholeDept": "Add Entire Dept",
+      "groupAddDeptConfirm": "Add all members from this department and its sub-departments to this group?",
+      "groupBatchAddResult": "Added {{added}} member(s) (skipped {{skipped}} existing or invalid)",
+      "groupBatchRemoveBtn": "Batch Remove",
+      "groupBatchRemoveConfirm": "Remove {{count}} selected member(s) from this group?",
+      "groupBatchRemoveResult": "Removed {{removed}} member(s)",
+      "groupRemoveSingleConfirm": "Remove this member from the group?",
+      "groupCleanSuspendedBtn": "Remove Suspended ({{count}})",
+      "groupCleanSuspendedConfirm": "Remove all {{count}} suspended member(s) from this group?",
+      "groupAddedAtColumn": "Added At",
+      "groupPasteDesc": "Enter one per line or separated by commas/spaces. Supports mixed emails and employee IDs (up to 1,000 per batch).",
+      "groupPastePlaceholder": "e.g.\nalice@company.com\nEMP10086\nbob@company.com",
+      "groupPasteEmptyHint": "Please enter at least one email or employee ID",
+      "groupPasteResolveBtn": "Resolve & Match",
+      "groupPasteSummary": "{{ready}} ready · {{existing}} already in group · {{missing}} not found",
+      "groupPasteNotFoundTitle": "{{count}} identifier(s) did not match any member in this organization",
+      "groupCopyNotFound": "Copy Unmatched List",
+      "groupPasteNoNewMembers": "No new members to add (all matched users are already in the group or none matched)",
+      "copied": "Copied",
+      "filterByDepartment": "Filter by department",
+      "allAccountTypes": "All Account Types",
+      "selectCurrentPage": "Select all available on page",
+      "totalMembersCount": "Total {{count}}",
+      "deptSearchPlaceholder": "Search departments",
+      "expandAll": "Expand All",
+      "collapseAll": "Collapse All",
+      "roleDataScope": "Data Scope",
+      "dataScopeAll": "All Organization Data",
+      "dataScopeDeptAndSub": "Department & Sub-departments",
+      "dataScopeSelf": "Self Only",
+      "searchBindingsPlaceholder": "Search member, group, department, or role",
+      "auditSearchPlaceholder": "Search action, actor, or target ID",
+      "groupBatchTransferBtn": "Transfer to Group",
+      "groupBatchTransferTitle": "Batch Transfer Members to Another Group",
+      "groupBatchTransferSummary": "{{count}} member(s) selected from \"{{source}}\"",
+      "groupTransferTargetLabel": "Target Group",
+      "groupTransferTargetPlaceholder": "Select target group",
+      "groupTransferModeLabel": "Transfer Mode",
+      "groupTransferModeMove": "Move (add to target group and remove from current group)",
+      "groupTransferModeCopy": "Copy (add to target group and keep in current group)",
+      "groupTransferMoveResult": "Transferred: added {{added}} to target, removed {{removed}} from current ({{skipped}} already in target)",
+      "groupTransferCopyResult": "Copied: added {{added}} to target ({{skipped}} already in target)",
+      "groupPickerCsvTab": "Import CSV File",
+      "groupCsvDesc": "Supports standard CSV files with email and/or employee_no columns (up to 1,000 rows per import).",
+      "groupCsvDownloadTemplate": "Download CSV Template",
+      "groupCsvUploadTitle": "Click or drag a CSV file here to parse",
+      "groupCsvUploadHint": "Supports UTF-8 .csv files. Download the sample template to get started.",
+      "groupCsvParsedInfo": "Parsed {{count}} unique identifier(s)",
+      "groupCsvEmptyError": "No valid email or employee ID found in the CSV file",
+      "groupCsvLimitError": "CSV import supports up to 1,000 rows per batch. Please split the file."
     },
     orgAudit: {
       "detailColumn": "Details",
@@ -1143,6 +1161,9 @@ const locale = {
         "org_group_create": "Create Custom Group",
         "org_group_update": "Update Custom Group",
         "org_group_members_update": "Update Group Members",
+        "org_group_members_add": "Batch Add Group Members",
+        "org_group_members_remove": "Batch Remove Group Members",
+        "org_group_members_transfer": "Batch Transfer Group Members",
         "org_group_delete": "Delete Custom Group",
         "org_role_create": "Create Custom Role",
         "org_role_update": "Update Role Permissions",
@@ -1189,13 +1210,10 @@ const locale = {
       docsSegmentCodeBlock: "Code block",
       docsSegmentSection: "Section",
       title: "Help Center",
-      loginIssueTitle: "Can't Sign In",
       loginIssueDesc:
         "If you cannot sign in, first confirm that you are using the correct method for the account, such as password, email code, phone code, or passkey. If a verification code is rejected, make sure it is the latest one and still within its validity period. If the account is shown as frozen, pending activation, or otherwise restricted, the issue must be handled by a platform administrator. If you recently submitted an account deletion request, the system may also require deletion confirmation or phone binding before access is restored.",
-      protectTitle: "Protect Your Account",
       protectDesc:
         "Enable two-factor authentication as soon as possible and bind passkeys on trusted devices to reduce the risk of password-only compromise. Never share email codes, SMS codes, or MFA codes with third parties, and do not re-enter credentials on pages you do not trust. If you use the same account across multiple devices, review recent sign-ins, bound passkeys, and authorized apps regularly, and remove devices or authorizations you no longer use.",
-      authIssueTitle: "Authorization Issues",
       authIssueDesc:
         "If an app looks unfamiliar, requests unusual scopes, or you suspect it is misusing your account, open Authorized Apps to review its authorization time, granted scopes, and integration details, then revoke it immediately if needed. After revocation, the app will no longer be able to access protected resources with your account until you sign in again and approve a new consent request. If the problem may affect the entire account rather than a single app, you should also change your password, verify your MFA settings, and review recent sign-in and passkey activity.",
       contactTitle: "Contact Us",

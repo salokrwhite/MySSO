@@ -1,0 +1,248 @@
+package memory
+
+import (
+	"mysso/backend/internal/domain"
+	"sort"
+	"strings"
+	"time"
+)
+
+func (s *MemoryStore) CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]domain.OrgGroupStats)
+	for gid, grp := range s.developerGroups {
+		if grp.OrgID != orgID {
+			continue
+		}
+		st := domain.OrgGroupStats{GroupID: gid}
+		for uid := range s.developerGroupMembers[gid] {
+			if _, ok := s.orgMembers[orgMemberKey(orgID, uid)]; !ok {
+				continue
+			}
+			st.MemberCount++
+			if u, ok := s.users[uid]; ok && u.AccountType == domain.AccountTypeManaged {
+				st.ManagedCount++
+			} else {
+				st.PersonalCount++
+			}
+		}
+		out[gid] = st
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var summary domain.OrgGroupMemberSummary
+	matched := make([]domain.OrgGroupMemberItem, 0)
+	kw := strings.ToLower(strings.TrimSpace(filter.Keyword))
+
+	for uid := range s.developerGroupMembers[groupID] {
+		om, ok := s.orgMembers[orgMemberKey(orgID, uid)]
+		if !ok {
+			continue
+		}
+		u, ok := s.users[uid]
+		if !ok {
+			continue
+		}
+		summary.Total++
+		if u.AccountType == domain.AccountTypeManaged {
+			summary.ManagedCount++
+		} else {
+			summary.PersonalCount++
+		}
+		if om.Status == domain.OrgMemberSuspended {
+			summary.SuspendedCount++
+		}
+		if kw != "" {
+			if !strings.Contains(strings.ToLower(u.Email), kw) &&
+				!strings.Contains(strings.ToLower(u.DisplayName), kw) &&
+				!strings.Contains(strings.ToLower(om.EmployeeNo), kw) {
+				continue
+			}
+		}
+		if filter.AccountType != "" && string(u.AccountType) != filter.AccountType {
+			continue
+		}
+		if filter.Status != "" && string(om.Status) != filter.Status {
+			continue
+		}
+		depts := s.orgMemberDepartments[orgMemberKey(orgID, uid)]
+		deptIDs := make([]string, 0, len(depts))
+		for _, d := range depts {
+			deptIDs = append(deptIDs, d.DepartmentID)
+		}
+		if filter.DepartmentID != "" {
+			found := false
+			for _, did := range deptIDs {
+				if did == filter.DepartmentID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
+		}
+		matched = append(matched, domain.OrgGroupMemberItem{
+			UserID:        om.UserID,
+			Email:         u.Email,
+			Phone:         u.Phone,
+			DisplayName:   u.DisplayName,
+			AccountType:   u.AccountType,
+			Status:        om.Status,
+			EmployeeNo:    om.EmployeeNo,
+			Title:         om.Title,
+			DepartmentIDs: deptIDs,
+			AddedAt:       om.JoinedAt,
+		})
+	}
+
+	sort.Slice(matched, func(i, j int) bool { return matched[i].UserID < matched[j].UserID })
+	total := len(matched)
+	page := filter.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := filter.PageSize
+	if pageSize <= 0 || pageSize > 200 {
+		pageSize = 20
+	}
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.OrgGroupMemberItem{}, total, summary, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return matched[start:end], total, summary, nil
+}
+
+func (s *MemoryStore) BatchAddDeveloperGroupMembers(groupID string, userIDs []string, _ time.Time) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.developerGroupMembers[groupID] == nil {
+		s.developerGroupMembers[groupID] = make(map[string]struct{})
+	}
+	added := 0
+	for _, uid := range userIDs {
+		if _, exists := s.developerGroupMembers[groupID][uid]; !exists {
+			s.developerGroupMembers[groupID][uid] = struct{}{}
+			added++
+		}
+	}
+	return added, nil
+}
+
+func (s *MemoryStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	members := s.developerGroupMembers[groupID]
+	if members == nil {
+		return 0, nil
+	}
+	removed := 0
+	for _, uid := range userIDs {
+		if _, exists := members[uid]; exists {
+			delete(members, uid)
+			removed++
+		}
+	}
+	return removed, nil
+}
+
+func (s *MemoryStore) RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	members := s.developerGroupMembers[groupID]
+	if members == nil {
+		return 0, nil
+	}
+	removed := 0
+	for uid := range members {
+		if om, ok := s.orgMembers[orgMemberKey(orgID, uid)]; ok && om.Status == domain.OrgMemberSuspended {
+			delete(members, uid)
+			removed++
+		}
+	}
+	return removed, nil
+}
+
+func (s *MemoryStore) ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]bool)
+	members := s.developerGroupMembers[groupID]
+	for _, uid := range userIDs {
+		if _, ok := members[uid]; ok {
+			out[uid] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	valid := make([]string, 0, len(userIDs))
+	for _, uid := range userIDs {
+		if _, ok := s.orgMembers[orgMemberKey(orgID, uid)]; ok {
+			valid = append(valid, uid)
+		}
+	}
+	return valid, nil
+}
+
+func (s *MemoryStore) ListOrgMemberUserIDsByDepartment(orgID, departmentID string, _ bool) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	ids := make([]string, 0)
+	for _, om := range s.orgMembers {
+		if om.OrgID != orgID {
+			continue
+		}
+		for _, d := range s.orgMemberDepartments[orgMemberKey(orgID, om.UserID)] {
+			if d.DepartmentID == departmentID {
+				ids = append(ids, om.UserID)
+				break
+			}
+		}
+	}
+	return ids, nil
+}
+
+func (s *MemoryStore) FindOrgMembersByIdentifiers(orgID string, identifiers []string) ([]domain.OrgMember, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	needles := make(map[string]struct{}, len(identifiers))
+	for _, idf := range identifiers {
+		needles[strings.ToLower(strings.TrimSpace(idf))] = struct{}{}
+	}
+	out := make([]domain.OrgMember, 0)
+	for _, om := range s.orgMembers {
+		if om.OrgID != orgID {
+			continue
+		}
+		u, ok := s.users[om.UserID]
+		if !ok {
+			continue
+		}
+		_, matchEmail := needles[strings.ToLower(u.Email)]
+		_, matchEmp := needles[strings.ToLower(om.EmployeeNo)]
+		if matchEmail || (om.EmployeeNo != "" && matchEmp) {
+			copyMember := om
+			copyMember.Email = u.Email
+			copyMember.Phone = u.Phone
+			copyMember.DisplayName = u.DisplayName
+			copyMember.AccountType = u.AccountType
+			copyMember.UserStatus = u.Status
+			out = append(out, copyMember)
+		}
+	}
+	return out, nil
+}

@@ -3,7 +3,9 @@ import {
   Button,
   Card,
   Form,
+  Input,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tabs,
@@ -11,7 +13,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { OrgRoleModals } from "./OrgRoleModals";
 import { orgApi } from "./services/orgApi";
@@ -52,26 +54,55 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
   const [bindSubjectType, setBindSubjectType] = useState<
     "user" | "group" | "department"
   >("user");
+  const [subjectSearching, setSubjectSearching] = useState(false);
+  const [bindingSearch, setBindingSearch] = useState("");
+  const [bindingTypeFilter, setBindingTypeFilter] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
+  const searchTimerRef = useRef<number | null>(null);
 
   const [roleForm] = Form.useForm();
   const [bindForm] = Form.useForm();
 
+  const searchSubjectUsers = useCallback(
+    async (kw: string) => {
+      setSubjectSearching(true);
+      try {
+        const res = await orgApi.listMembers(orgId, 1, 20, kw.trim());
+        setMembers(res.items || []);
+      } catch {
+        // ignore transient search errors
+      } finally {
+        setSubjectSearching(false);
+      }
+    },
+    [orgId],
+  );
+
+  const handleDebouncedUserSearch = useCallback(
+    (kw: string) => {
+      if (searchTimerRef.current) {
+        window.clearTimeout(searchTimerRef.current);
+      }
+      searchTimerRef.current = window.setTimeout(() => {
+        void searchSubjectUsers(kw);
+      }, 280);
+    },
+    [searchSubjectUsers],
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [rRes, bRes, cRes, mRes, gRes, dRes] = await Promise.all([
+      const [rRes, bRes, cRes, gRes, dRes] = await Promise.all([
         orgApi.listRoles(orgId),
         orgApi.listRoleBindings(orgId),
         orgApi.listPermissionCatalog(orgId),
-        orgApi.listMembers(orgId, 1, 200).catch(() => ({ items: [], total: 0 })),
         orgApi.listGroups(orgId).catch(() => ({ items: [] })),
         orgApi.listDepartments(orgId).catch(() => ({ items: [] })),
       ]);
       setRoles(rRes.items || []);
       setBindings(bRes.items || []);
       setCatalog(cRes.items || []);
-      setMembers(mRes.items || []);
       setGroups(gRes.items || []);
       setDepartments(dRes.items || []);
     } catch (err) {
@@ -86,6 +117,28 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (bindModalOpen && bindSubjectType === "user") {
+      void searchSubjectUsers("");
+    }
+  }, [bindModalOpen, bindSubjectType, searchSubjectUsers]);
+
+  const filteredBindings = useMemo(() => {
+    const kw = bindingSearch.trim().toLowerCase();
+    return bindings.filter((b) => {
+      if (bindingTypeFilter && b.subject_type !== bindingTypeFilter) {
+        return false;
+      }
+      if (!kw) return true;
+      return (
+        (b.subject_name || "").toLowerCase().includes(kw) ||
+        (b.subject_id || "").toLowerCase().includes(kw) ||
+        (b.role_name || "").toLowerCase().includes(kw) ||
+        (b.role_code || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [bindingSearch, bindingTypeFilter, bindings]);
 
   const subjectOptions =
     bindSubjectType === "user"
@@ -244,12 +297,44 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
             key: "bindings",
             label: `${t("orgWorkspace.roleBindingsTab")} (${bindings.length})`,
             children: (
-              <Table
-                rowKey="id"
-                loading={loading}
-                dataSource={bindings}
-                scroll={{ x: "max-content" }}
-                pagination={false}
+              <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                <Space wrap>
+                  <Input
+                    allowClear
+                    placeholder={t("orgWorkspace.searchBindingsPlaceholder")}
+                    value={bindingSearch}
+                    onChange={(e) => setBindingSearch(e.target.value)}
+                    style={{ width: 240 }}
+                  />
+                  <Select
+                    allowClear
+                    placeholder={t("orgWorkspace.subjectType")}
+                    value={bindingTypeFilter || undefined}
+                    onChange={(v) => setBindingTypeFilter(v || "")}
+                    style={{ width: 160 }}
+                    options={[
+                      { value: "user", label: t("orgWorkspace.subjectUser") },
+                      { value: "group", label: t("orgWorkspace.subjectGroup") },
+                      {
+                        value: "department",
+                        label: t("orgWorkspace.subjectDepartment"),
+                      },
+                    ]}
+                  />
+                </Space>
+                <Table
+                  rowKey="id"
+                  loading={loading}
+                  dataSource={filteredBindings}
+                  scroll={{ x: "max-content" }}
+                  pagination={{
+                    defaultPageSize: 20,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    pageSizeOptions: ["20", "50", "100"],
+                    showTotal: (tot) =>
+                      t("orgWorkspace.totalMembersCount", { count: tot }),
+                  }}
                 columns={[
                   {
                     title: t("orgWorkspace.subjectType"),
@@ -314,8 +399,9 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                         },
                       ]
                     : []),
-                ]}
-              />
+                  ]}
+                />
+              </Space>
             ),
           },
         ]}
@@ -324,7 +410,11 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
       <OrgRoleModals
         roles={roles}
         catalog={catalog}
+        departments={departments}
+        bindSubjectType={bindSubjectType}
         subjectOptions={subjectOptions}
+        subjectSearching={subjectSearching}
+        onSearchSubjectUser={handleDebouncedUserSearch}
         editingRole={editingRole}
         roleModalOpen={roleModalOpen}
         bindModalOpen={bindModalOpen}

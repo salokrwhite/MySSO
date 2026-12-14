@@ -5,6 +5,8 @@ import type {
   OrgDeletionCheck,
   OrgDepartmentItem,
   OrgGroupItem,
+  OrgGroupMembersPageResponse,
+  OrgGroupResolveResponse,
   OrgInvitationRecord,
   OrgMemberItem,
   OrgOverviewResponse,
@@ -49,9 +51,10 @@ export const orgApi = {
     pageSize = 20,
     keyword = "",
     departmentId = "",
+    status = "",
   ) =>
     api<{ items: OrgMemberItem[]; total: number }>(
-      `/orgs/${orgId}/members?page=${page}&page_size=${pageSize}&keyword=${encodeURIComponent(keyword)}&department_id=${encodeURIComponent(departmentId)}`,
+      `/orgs/${orgId}/members?page=${page}&page_size=${pageSize}&keyword=${encodeURIComponent(keyword)}&department_id=${encodeURIComponent(departmentId)}&status=${encodeURIComponent(status)}`,
     ),
   inviteMember: (
     orgId: string,
@@ -162,6 +165,93 @@ export const orgApi = {
       method: "PUT",
       body: JSON.stringify({ user_ids: userIds }),
     }),
+  listGroupMembers: (
+    orgId: string,
+    groupId: string,
+    params: {
+      page?: number;
+      pageSize?: number;
+      keyword?: string;
+      departmentId?: string;
+      accountType?: string;
+      status?: string;
+    } = {},
+  ) => {
+    const query = new URLSearchParams();
+    query.set("page", String(params.page ?? 1));
+    query.set("page_size", String(params.pageSize ?? 20));
+    if (params.keyword) query.set("keyword", params.keyword);
+    if (params.departmentId) query.set("department_id", params.departmentId);
+    if (params.accountType) query.set("account_type", params.accountType);
+    if (params.status) query.set("status", params.status);
+    return api<OrgGroupMembersPageResponse>(
+      `/orgs/${orgId}/groups/${groupId}/members?${query.toString()}`,
+    );
+  },
+  batchAddGroupMembers: (
+    orgId: string,
+    groupId: string,
+    payload: {
+      user_ids?: string[];
+      department_id?: string;
+      include_sub_departments?: boolean;
+    },
+  ) =>
+    api<{ added: number; skipped: number }>(
+      `/orgs/${orgId}/groups/${groupId}/members/batch-add`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  batchRemoveGroupMembers: (
+    orgId: string,
+    groupId: string,
+    payload: { user_ids?: string[]; remove_suspended?: boolean },
+  ) =>
+    api<{ removed: number }>(
+      `/orgs/${orgId}/groups/${groupId}/members/batch-remove`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  batchTransferGroupMembers: (
+    orgId: string,
+    groupId: string,
+    payload: {
+      target_group_id: string;
+      user_ids: string[];
+      mode: "move" | "copy";
+    },
+  ) =>
+    api<{ added: number; skipped: number; removed: number }>(
+      `/orgs/${orgId}/groups/${groupId}/members/batch-transfer`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  resolveGroupMemberIdentifiers: (
+    orgId: string,
+    groupId: string,
+    identifiers: string[],
+  ) =>
+    api<OrgGroupResolveResponse>(
+      `/orgs/${orgId}/groups/${groupId}/members/resolve`,
+      {
+        method: "POST",
+        body: JSON.stringify({ identifiers }),
+      },
+    ),
+  checkGroupMembership: (orgId: string, groupId: string, userIds: string[]) =>
+    api<{ existing_user_ids: string[] }>(
+      `/orgs/${orgId}/groups/${groupId}/members/check`,
+      {
+        method: "POST",
+        body: JSON.stringify({ user_ids: userIds }),
+      },
+    ),
   deleteGroup: (orgId: string, groupId: string) =>
     api(`/orgs/${orgId}/groups/${groupId}`, { method: "DELETE" }),
 

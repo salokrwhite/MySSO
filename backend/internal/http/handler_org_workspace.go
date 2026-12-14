@@ -148,24 +148,168 @@ func (s *Server) handleOrgDeleteApp(c *gin.Context) {
 
 func (s *Server) handleOrgListGroups(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.Org.ListOrgGroups(orgItem.ID)
+	items, err := s.services.Org.ListOrgGroupsWithStats(orgItem.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	type groupWithMembers struct {
-		domain.DeveloperGroup
-		MemberIDs []string `json:"member_ids"`
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (s *Server) handleOrgListGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	groupID := c.Param("groupId")
+	page, pageSize := parsePageParams(c, 20)
+	filter := domain.OrgGroupMemberFilter{
+		Page:         page,
+		PageSize:     pageSize,
+		Keyword:      c.Query("keyword"),
+		DepartmentID: c.Query("department_id"),
+		AccountType:  c.Query("account_type"),
+		Status:       c.Query("status"),
 	}
-	out := make([]groupWithMembers, 0, len(items))
-	for _, g := range items {
-		memberIDs, _ := s.services.Org.ListOrgGroupMembers(orgItem.ID, g.ID)
-		if memberIDs == nil {
-			memberIDs = []string{}
-		}
-		out = append(out, groupWithMembers{DeveloperGroup: g, MemberIDs: memberIDs})
+	items, total, summary, err := s.services.Org.ListOrgGroupMembersPage(orgItem.ID, groupID, filter)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": out})
+	c.JSON(http.StatusOK, gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+		"summary":   summary,
+	})
+}
+
+func (s *Server) handleOrgBatchAddGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	groupID := c.Param("groupId")
+	var req struct {
+		UserIDs               []string `json:"user_ids"`
+		DepartmentID          string   `json:"department_id"`
+		IncludeSubDepartments bool     `json:"include_sub_departments"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	added, skipped, err := s.services.Org.BatchAddOrgGroupMembers(
+		orgItem.ID,
+		groupID,
+		req.UserIDs,
+		req.DepartmentID,
+		req.IncludeSubDepartments,
+	)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.members.add", "group", groupID, map[string]any{
+		"added":         added,
+		"skipped":       skipped,
+		"department_id": req.DepartmentID,
+	})
+	c.JSON(http.StatusOK, gin.H{"added": added, "skipped": skipped})
+}
+
+func (s *Server) handleOrgBatchRemoveGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	groupID := c.Param("groupId")
+	var req struct {
+		UserIDs         []string `json:"user_ids"`
+		RemoveSuspended bool     `json:"remove_suspended"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	removed, err := s.services.Org.BatchRemoveOrgGroupMembers(orgItem.ID, groupID, req.UserIDs, req.RemoveSuspended)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.members.remove", "group", groupID, map[string]any{
+		"removed":          removed,
+		"remove_suspended": req.RemoveSuspended,
+	})
+	c.JSON(http.StatusOK, gin.H{"removed": removed})
+}
+
+func (s *Server) handleOrgBatchTransferGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	groupID := c.Param("groupId")
+	var req struct {
+		TargetGroupID string   `json:"target_group_id"`
+		UserIDs       []string `json:"user_ids"`
+		Mode          string   `json:"mode"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(req.Mode))
+	if mode != "copy" {
+		mode = "move"
+	}
+	added, skipped, removed, err := s.services.Org.BatchTransferOrgGroupMembers(
+		orgItem.ID,
+		groupID,
+		req.TargetGroupID,
+		req.UserIDs,
+		mode,
+	)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.members.transfer", "group", groupID, map[string]any{
+		"target_group_id": req.TargetGroupID,
+		"mode":            mode,
+		"added":           added,
+		"skipped":         skipped,
+		"removed":         removed,
+	})
+	c.JSON(http.StatusOK, gin.H{"added": added, "skipped": skipped, "removed": removed})
+}
+
+func (s *Server) handleOrgResolveGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	groupID := c.Param("groupId")
+	var req struct {
+		Identifiers []string `json:"identifiers"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	matched, notFound, err := s.services.Org.ResolveOrgGroupMemberIdentifiers(orgItem.ID, groupID, req.Identifiers)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"matched": matched, "not_found": notFound})
+}
+
+func (s *Server) handleOrgCheckGroupMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	groupID := c.Param("groupId")
+	var req struct {
+		UserIDs []string `json:"user_ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	existing, err := s.services.Org.CheckOrgGroupMembership(orgItem.ID, groupID, req.UserIDs)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"existing_user_ids": existing})
 }
 
 func (s *Server) handleOrgCreateGroup(c *gin.Context) {

@@ -1,7 +1,9 @@
-import { Button, Drawer, Form, Input, Modal, Select, Space } from "antd";
+import { Button, Drawer, Form, Input, Modal, Select, Space, TreeSelect } from "antd";
 import type { FormInstance } from "antd";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
+import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
 import type {
   OrgDepartmentItem,
   OrgMemberItem,
@@ -70,11 +72,18 @@ export function OrgMemberModals({
   onSubmitResetPwd,
 }: OrgMemberModalsProps) {
   const { t } = useTranslation();
-  const roleOptions = roles.map((r) => ({
-    value: r.id,
-    label: formatBuiltinRoleLabel(t, r.code, r.name),
-  }));
-  const deptOptions = departments.map((d) => ({ value: d.id, label: d.name }));
+  const roleOptions = useMemo(
+    () =>
+      roles.map((r) => ({
+        value: r.id,
+        label: formatBuiltinRoleLabel(t, r.code, r.name),
+      })),
+    [roles, t],
+  );
+  const deptTreeData = useMemo(
+    () => buildDeptTreeSelectData(departments),
+    [departments],
+  );
 
   return (
     <>
@@ -95,13 +104,24 @@ export function OrgMemberModals({
             <Input />
           </Form.Item>
           <Form.Item name="role_id" label={t("orgWorkspace.rolesColumn")}>
-            <Select allowClear options={roleOptions} />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={roleOptions}
+            />
           </Form.Item>
           <Form.Item
             name="department_id"
             label={t("orgWorkspace.departmentsColumn")}
           >
-            <Select allowClear options={deptOptions} />
+            <TreeSelect
+              allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeDefaultExpandAll
+              treeData={deptTreeData}
+            />
           </Form.Item>
         </Form>
       </Modal>
@@ -160,13 +180,25 @@ export function OrgMemberModals({
             <Input />
           </Form.Item>
           <Form.Item name="role_id" label={t("orgWorkspace.rolesColumn")}>
-            <Select allowClear options={roleOptions} />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={roleOptions}
+            />
           </Form.Item>
           <Form.Item
             name="department_ids"
             label={t("orgWorkspace.departmentsColumn")}
           >
-            <Select mode="multiple" allowClear options={deptOptions} />
+            <TreeSelect
+              multiple
+              allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeDefaultExpandAll
+              treeData={deptTreeData}
+            />
           </Form.Item>
         </Form>
       </Drawer>
@@ -198,10 +230,23 @@ export function OrgMemberModals({
             name="department_ids"
             label={t("orgWorkspace.departmentsColumn")}
           >
-            <Select mode="multiple" allowClear options={deptOptions} />
+            <TreeSelect
+              multiple
+              allowClear
+              showSearch
+              treeNodeFilterProp="title"
+              treeDefaultExpandAll
+              treeData={deptTreeData}
+            />
           </Form.Item>
           <Form.Item name="role_ids" label={t("orgWorkspace.rolesColumn")}>
-            <Select mode="multiple" allowClear options={roleOptions} />
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={roleOptions}
+            />
           </Form.Item>
         </Form>
       </Modal>

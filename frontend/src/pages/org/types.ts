@@ -77,8 +77,49 @@ export type OrgGroupItem = {
   org_id: string;
   name: string;
   description: string;
-  member_ids: string[];
+  member_count: number;
+  managed_count: number;
+  personal_count: number;
   created_at: string;
+};
+
+export type OrgGroupMemberItem = {
+  user_id: string;
+  email: string;
+  phone?: string;
+  display_name: string;
+  account_type: "personal" | "managed";
+  status: "active" | "suspended";
+  employee_no: string;
+  title: string;
+  department_ids: string[];
+  added_at: string;
+};
+
+export type OrgGroupMemberSummary = {
+  total: number;
+  managed_count: number;
+  personal_count: number;
+  suspended_count: number;
+};
+
+export type OrgGroupMembersPageResponse = {
+  items: OrgGroupMemberItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: OrgGroupMemberSummary;
+};
+
+export type OrgGroupResolveItem = {
+  identifier: string;
+  member: OrgMemberItem;
+  already_in_group: boolean;
+};
+
+export type OrgGroupResolveResponse = {
+  matched: OrgGroupResolveItem[];
+  not_found: string[];
 };
 
 export type OrgAppItem = {

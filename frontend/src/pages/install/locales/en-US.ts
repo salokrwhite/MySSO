@@ -1,6 +1,5 @@
 export default {
   page: {
-    loading: "Checking installation status...",
     title: "Initialize MySSO",
     description: "The first-time setup requires database settings, system URLs, and an administrator account. The initial administrator account does not require MFA.",
     finishedTitle: "Installation Complete",

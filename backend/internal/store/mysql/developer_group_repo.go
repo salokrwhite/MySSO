@@ -101,6 +101,7 @@ func (s *MySQLStore) DeleteDeveloperGroup(id string) error {
 	}{
 		{query: `DELETE FROM org_group_members WHERE group_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_group_bindings WHERE group_id = ?`, args: []any{id}},
+		{query: `DELETE FROM role_bindings WHERE subject_type = 'group' AND subject_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_groups WHERE id = ?`, args: []any{id}},
 	}
 	for _, item := range queries {

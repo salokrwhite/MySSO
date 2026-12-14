@@ -410,6 +410,7 @@ func (s *MySQLStore) ListOrgMembersByUser(userID string) ([]domain.OrgMember, er
 func (s *MySQLStore) DeleteOrgMember(orgID, userID string) error {
 	_, _ = s.db.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND user_id = ?`, orgID, userID)
 	_, _ = s.db.Exec(`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ? AND subject_type = 'user' AND subject_id = ?`, orgID, userID)
+	_, _ = s.db.Exec(`DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.org_id = ? AND gm.user_id = ?`, orgID, userID)
 	res, err := s.db.Exec(`DELETE FROM org_members WHERE org_id = ? AND user_id = ?`, orgID, userID)
 	if err != nil {
 		return err

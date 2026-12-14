@@ -1,5 +1,6 @@
 import { KeyOutlined, PlusOutlined } from "@ant-design/icons";
 import {
+  Alert,
   Avatar,
   Button,
   Card,
@@ -9,6 +10,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Spin,
   Table,
   Tag,
   Typography,
@@ -66,6 +68,8 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   } | null>(null);
   const [accessApp, setAccessApp] = useState<OrgAppItem | null>(null);
   const [selectedAccessGroups, setSelectedAccessGroups] = useState<string[]>([]);
+  const [accessLoading, setAccessLoading] = useState(false);
+  const [accessLoadError, setAccessLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingIcon, setUploadingIcon] = useState(false);
   const [form] = Form.useForm<OrgAppFormValues>();
@@ -187,11 +191,21 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
 
   async function openAccessGroupsModal(app: OrgAppItem) {
     setAccessApp(app);
+    setSelectedAccessGroups([]);
+    setAccessLoadError(null);
+    setAccessLoading(true);
     try {
-      const res = await orgApi.listAppAccessGroups(orgId, app.id);
+      const [res, gRes] = await Promise.all([
+        orgApi.listAppAccessGroups(orgId, app.id),
+        orgApi.listGroups(orgId),
+      ]);
+      setGroups(gRes.items || []);
       setSelectedAccessGroups((res.items || []).map((i) => i.group_id));
-    } catch {
+    } catch (err) {
       setSelectedAccessGroups([]);
+      setAccessLoadError(formatOrgApiError(t, err, t("common.loadingFailed")));
+    } finally {
+      setAccessLoading(false);
     }
   }
 
@@ -391,9 +405,14 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         title={t("orgWorkspace.accessGroups")}
         destroyOnHidden
         confirmLoading={submitting}
-        onCancel={() => setAccessApp(null)}
+        okButtonProps={{ disabled: accessLoading || Boolean(accessLoadError) }}
+        onCancel={() => {
+          setAccessApp(null);
+          setSelectedAccessGroups([]);
+          setAccessLoadError(null);
+        }}
         onOk={async () => {
-          if (!accessApp) return;
+          if (!accessApp || accessLoading || accessLoadError) return;
           setSubmitting(true);
           try {
             await orgApi.updateAppAccessGroups(
@@ -403,18 +422,45 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
             );
             messageApi.success(t("orgWorkspace.saved"));
             setAccessApp(null);
+            setSelectedAccessGroups([]);
+          } catch (err) {
+            messageApi.error(
+              formatOrgApiError(t, err, t("common.loadingFailed")),
+            );
           } finally {
             setSubmitting(false);
           }
         }}
       >
-        <Select
-          mode="multiple"
-          style={{ width: "100%" }}
-          value={selectedAccessGroups}
-          onChange={setSelectedAccessGroups}
-          options={groups.map((g) => ({ value: g.id, label: g.name }))}
-        />
+        <Spin spinning={accessLoading}>
+          {accessLoadError ? (
+            <Alert
+              type="error"
+              showIcon
+              title={accessLoadError}
+              action={
+                accessApp ? (
+                  <Button
+                    size="small"
+                    onClick={() => void openAccessGroupsModal(accessApp)}
+                  >
+                    {t("orgWorkspace.refresh")}
+                  </Button>
+                ) : null
+              }
+            />
+          ) : (
+            <Select
+              mode="multiple"
+              showSearch
+              optionFilterProp="label"
+              style={{ width: "100%" }}
+              value={selectedAccessGroups}
+              onChange={setSelectedAccessGroups}
+              options={groups.map((g) => ({ value: g.id, label: g.name }))}
+            />
+          )}
+        </Spin>
       </Modal>
     </Card>
   );

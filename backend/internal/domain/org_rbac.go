@@ -213,6 +213,48 @@ type OrgMemberDepartment struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+type OrgGroupStats struct {
+	GroupID       string `json:"group_id"`
+	MemberCount   int    `json:"member_count"`
+	ManagedCount  int    `json:"managed_count"`
+	PersonalCount int    `json:"personal_count"`
+}
+
+type OrgGroupMemberItem struct {
+	UserID        string          `json:"user_id"`
+	Email         string          `json:"email"`
+	Phone         string          `json:"phone,omitempty"`
+	DisplayName   string          `json:"display_name"`
+	AccountType   AccountType     `json:"account_type"`
+	Status        OrgMemberStatus `json:"status"`
+	EmployeeNo    string          `json:"employee_no"`
+	Title         string          `json:"title"`
+	DepartmentIDs []string        `json:"department_ids"`
+	AddedAt       time.Time       `json:"added_at"`
+}
+
+type OrgGroupMemberSummary struct {
+	Total          int `json:"total"`
+	ManagedCount   int `json:"managed_count"`
+	PersonalCount  int `json:"personal_count"`
+	SuspendedCount int `json:"suspended_count"`
+}
+
+type OrgGroupMemberFilter struct {
+	Page         int
+	PageSize     int
+	Keyword      string
+	DepartmentID string
+	AccountType  string
+	Status       string
+}
+
+type OrgGroupResolveItem struct {
+	Identifier     string    `json:"identifier"`
+	Member         OrgMember `json:"member"`
+	AlreadyInGroup bool      `json:"already_in_group"`
+}
+
 type RBACRole struct {
 	ID          string        `json:"id"`
 	Scope       RoleScope     `json:"scope"`

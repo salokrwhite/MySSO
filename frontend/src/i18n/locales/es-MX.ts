@@ -8,7 +8,6 @@ const locale = {
       privacy: "Política de privacidad",
       help: "Centro de ayuda",
       logout: "Cerrar sesión",
-      accountCenter: "Centro de cuenta",
     },
     captcha: {
       securityVerification: "Verificación de seguridad",
@@ -121,17 +120,11 @@ securityP3:
       accountPrivacyPolicy: "Política de privacidad de la cuenta",
       legalConsentRequired: "Por favor lea y acepte los Términos de uso de la cuenta y la Política de privacidad de la cuenta",
       backToLoginWithAccount: "¿Ya tiene cuenta? Inicie sesión",
-      forgotPassword: "¿Olvidó su contraseña?",
       forgotPasswordPageTitle: "Restablecer contraseña",
       forgotPasswordPageSubtitle:
         "Restablezca su contraseña de inicio de sesión con su correo electrónico registrado y código de verificación.",
       forgotPasswordPrompt: "¿Olvidó su contraseña?",
       forgotPasswordAction: "Recupérala",
-      forgotPasswordDesc:
-        "Después de verificar su correo electrónico con un código, puede establecer una nueva contraseña de inicio de sesión directamente.",
-      forgotPasswordHint:
-        "Ingrese su correo electrónico registrado, el código de verificación y una nueva contraseña. Puede iniciar sesión con la nueva contraseña de inmediato después del envío.",
-      goToOtpLogin: "Usar inicio de sesión con código de correo",
       resetCode: "Código de recuperación",
       sendResetCode: "Enviar código de recuperación",
       sendResetCodeSuccess:
@@ -188,8 +181,6 @@ securityP3:
       password: "Contraseña",
       otpCode: "Código de correo",
       phoneOtpCode: "Código SMS",
-      mfaCode: "Código 2FA",
-      mfaPlaceholder: "Deje en blanco si la autenticación de dos factores no está habilitada",
       sendOtpCode: "Enviar código de correo",
       sendOtpCodeSuccess:
         "El código de correo ha sido enviado. Por favor revise su bandeja de entrada.",
@@ -203,13 +194,6 @@ securityP3:
       sendPhoneBindingCodeSuccess:
         "El código de vinculación telefónica ha sido enviado. Por favor revise su teléfono.",
       sendPhoneBindingCodeFailed: "No se pudo enviar el código de vinculación telefónica",
-      securityCaptcha: "Verificación de seguridad",
-      securityCaptchaPlaceholder:
-        "Ingrese el valor de verificación de seguridad e intente nuevamente",
-      securityCaptchaHelp:
-        "Cuando el dispositivo o IP actual envía solicitudes con demasiada frecuencia, complete esta verificación de seguridad antes de solicitar otro código.",
-      securityCaptchaRequiredTip:
-        "El volumen de solicitudes es alto. Complete la verificación de seguridad antes de solicitar otro código.",
       sendOtpCodePhoneRequired:
         "Ingrese su número de teléfono antes de solicitar un código",
       phoneBindingPageTitle: "Vincular número de teléfono",
@@ -372,12 +356,9 @@ securityP3:
       unsetShort: "No establecido",
       notFilled: "No proporcionado",
       noRecord: "Sin registros",
-      normal: "Activo",
-      accountCenter: "Centro de cuenta",
       noAuthorizedApps: "Sin aplicaciones autorizadas",
     },
     errors: {
-      applicationDisabled: "Esta aplicación ha sido deshabilitada",
       emailRequiredByServer: "Por favor ingrese su correo electrónico",
       passwordRequiredByServer: "Por favor ingrese su contraseña",
       invalidCredentials: "Cuenta o credenciales inválidas",
@@ -423,16 +404,8 @@ securityP3:
         "La sesión de vinculación telefónica ha expirado. Por favor inicie sesión o regístrese nuevamente.",
       manualMfaCodeNotSendable:
         "Esta cuenta usa un código MFA manual y no puede enviar un código",
-      emailAndPasswordRequired:
-        "Ingrese su correo electrónico y contraseña antes de solicitar un código de dos factores",
       mfaChallengeExpiredOrInvalid:
         "La sesión de verificación de dos factores ha expirado. Por favor inicie sesión nuevamente.",
-      challengeRequired:
-        "Complete el desafío de seguridad antes de solicitar un código.",
-      captchaRequired:
-        "El volumen de solicitudes es alto. Complete la verificación de seguridad primero.",
-      circuitOpen:
-        "El canal de entrega está temporalmente protegido. Por favor intente nuevamente más tarde.",
       cooldownActive:
         "Este objetivo ha solicitado códigos con demasiada frecuencia. Por favor intente nuevamente más tarde.",
       passkeyChallengeExpired: "La sesión de clave de acceso ha expirado. Por favor intente nuevamente.",
@@ -501,12 +474,9 @@ securityP3:
         "Use la nueva contraseña la próxima vez que inicie sesión, y evite reutilizar la anterior.",
       passwordMinLength: "La contraseña debe tener al menos 8 caracteres",
       passwordMismatch: "Las dos nuevas contraseñas no coinciden",
-      passwordUpdated: "Contraseña actualizada",
       passwordUpdateFailed: "No se pudo actualizar la contraseña",
       mfa: "Autenticación de dos factores",
       mfaDesc: "Cuando está habilitada, se requiere verificación adicional durante el inicio de sesión",
-      mfaTitle: "Configurar autenticación de dos factores",
-      mfaHint: "Elija el segundo método de verificación usado durante el inicio de sesión.",
       mfaTitleEnable: "Habilitar autenticación de dos factores",
       mfaTitleDisable: "Deshabilitar autenticación de dos factores",
       mfaHintEnable:
@@ -570,7 +540,6 @@ securityP3:
       editNicknameTitle: "Editar apodo",
       editGenderTitle: "Editar género",
       email: "Dirección de correo electrónico",
-      emailDesc: "Se usa para iniciar sesión, verificación y notificaciones de seguridad",
       createdAt: "Registrado",
       createdAtDesc: "La hora en que se creó esta cuenta",
       country: "País de registro",
@@ -586,15 +555,6 @@ securityP3:
         "Verifique su contraseña de inicio de sesión actual antes de descargar. El CSV incluirá datos de perfil y aplicaciones autorizadas no revocadas.",
       exportSuccess: "Descarga de datos de usuario iniciada",
       exportFailed: "No se pudieron exportar los datos de usuario",
-      minimizeTitle: "Minimización de datos",
-      minimizeDesc:
-        "El sistema solo conserva el país de registro, correo electrónico, consentimientos y datos esenciales de seguridad de inicio de sesión.",
-      scopeTitle: "Alcance de acceso actual",
-      scopeDesc:
-        "Puede revisar las aplicaciones que han accedido a su cuenta en Aplicaciones autorizadas y revocarlas en cualquier momento.",
-      statusTitle: "Estado de la cuenta",
-      statusDesc:
-        "Si la cuenta está congelada, el inicio de sesión será bloqueado hasta que un administrador lo resuelva.",
       deleteTitle: "Eliminar cuenta",
       deleteDesc:
         "Si inicia sesión nuevamente dentro de 7 días, la solicitud de eliminación se cancelará automáticamente. De lo contrario, la cuenta y los datos de consentimiento serán eliminados.",
@@ -715,7 +675,6 @@ securityP3:
       "applicantCol": "Solicitante",
       "orgInfoCol": "Organización y entidad",
       "contactCol": "Contacto",
-      "materialsCol": "Propósito y documentos",
       "statusCol": "Estado",
       "submittedAtCol": "Enviado el",
       "approveBtn": "Aprobar",
@@ -879,7 +838,6 @@ securityP3:
       "createOrg": "Crear organización",
       "createSuccess": "Organización creada",
       "createFailed": "No se pudo crear la organización",
-      "pendingInvitations": "Invitaciones pendientes",
       "accept": "Aceptar",
       "decline": "Rechazar",
       "invitationAccepted": "Te uniste a la organización",
@@ -1004,13 +962,10 @@ securityP3:
       docsSegmentCodeBlock: "Bloque de código",
       docsSegmentSection: "Sección",
       title: "Centro de ayuda",
-      loginIssueTitle: "No puede iniciar sesión",
       loginIssueDesc:
         "Si no puede iniciar sesión, primero confirme que está usando el método correcto para la cuenta, como contraseña, código de correo, código telefónico o clave de acceso. Si se rechaza un código de verificación, asegúrese de que sea el más reciente y aún dentro de su período de validez. Si la cuenta se muestra como congelada, pendiente de activación o de otra manera restringida, el problema debe ser manejado por un administrador de la plataforma. Si recientemente envió una solicitud de eliminación de cuenta, el sistema también puede requerir confirmación de eliminación o vinculación telefónica antes de que se restaure el acceso.",
-      protectTitle: "Proteja su cuenta",
       protectDesc:
         "Habilite la autenticación de dos factores lo antes posible y vincule claves de acceso en dispositivos confiables para reducir el riesgo de compromiso solo por contraseña. Nunca comparta códigos de correo, códigos SMS o códigos MFA con terceros, ni ingrese credenciales nuevamente en páginas en las que no confíe. Si usa la misma cuenta en múltiples dispositivos, revise regularmente los inicios de sesión recientes, las claves de acceso vinculadas y las aplicaciones autorizadas, y elimine dispositivos o autorizaciones que ya no use.",
-      authIssueTitle: "Problemas de autorización",
       authIssueDesc:
         "Si una aplicación parece desconocida, solicita alcances inusuales, o sospecha que está abusando de su cuenta, abra Aplicaciones autorizadas para revisar la hora de autorización, los alcances otorgados y los detalles de integración, y revóquela inmediatamente si es necesario. Después de la revocación, la aplicación ya no podrá acceder a recursos protegidos con su cuenta hasta que inicie sesión nuevamente y apruebe una nueva solicitud de consentimiento. Si el problema puede afectar toda la cuenta en lugar de una sola aplicación, también debe cambiar su contraseña, verificar su configuración de MFA y revisar los inicios de sesión recientes y la actividad de claves de acceso.",
       contactTitle: "Contáctenos",

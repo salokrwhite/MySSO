@@ -1,11 +1,5 @@
 const zhCN = {
   menu: {
-    dashboard: "首页仪表盘",
-    profile: "个人信息",
-    console: "开发者控制台",
-    userAccess: "用户分组与访问",
-    auditLogs: "审计日志",
-    analytics: "用户分析",
     integration: "对接文档",
     docsManual: "开发手册",
     docsQuickstart: "快速开始与端点",
@@ -17,7 +11,6 @@ const zhCN = {
     docsExamples: "语言示例",
   },
   appLayout: {
-    title: "开发者后台",
     role: "开发者",
     languageModalTitle: "切换开发者后台语言",
     languageModalDesc: "这里只切换开发者后台可用的语言。",

@@ -173,6 +173,15 @@ type DeveloperAccessStore interface {
 	ListDeveloperGroupMembers(groupID string) ([]string, error)
 	AddDeveloperGroupMember(groupID, userID string) error
 	RemoveDeveloperGroupMember(groupID, userID string) error
+	CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error)
+	ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error)
+	BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
+	BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error)
+	RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error)
+	ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error)
+	FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]string, error)
+	ListOrgMemberUserIDsByDepartment(orgID, departmentID string, includeSub bool) ([]string, error)
+	FindOrgMembersByIdentifiers(orgID string, identifiers []string) ([]domain.OrgMember, error)
 	ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error)
 	ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error)
 	ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error)

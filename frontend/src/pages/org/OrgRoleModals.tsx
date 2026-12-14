@@ -1,16 +1,22 @@
-import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space } from "antd";
+import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space, Spin, TreeSelect } from "antd";
 import type { FormInstance } from "antd";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   formatBuiltinRoleLabel,
   formatPermissionLabel,
 } from "../../utils/roleDisplay";
-import type { PermissionMetaItem, RBACRoleItem } from "./types";
+import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
+import type { OrgDepartmentItem, PermissionMetaItem, RBACRoleItem } from "./types";
 
 type OrgRoleModalsProps = {
   roles: RBACRoleItem[];
   catalog: PermissionMetaItem[];
+  departments: OrgDepartmentItem[];
+  bindSubjectType: "user" | "group" | "department";
   subjectOptions: Array<{ value: string; label: string }>;
+  subjectSearching?: boolean;
+  onSearchSubjectUser?: (keyword: string) => void;
   editingRole: RBACRoleItem | null;
   roleModalOpen: boolean;
   bindModalOpen: boolean;
@@ -37,7 +43,11 @@ type OrgRoleModalsProps = {
 export function OrgRoleModals({
   roles,
   catalog,
+  departments,
+  bindSubjectType,
   subjectOptions,
+  subjectSearching = false,
+  onSearchSubjectUser,
   editingRole,
   roleModalOpen,
   bindModalOpen,
@@ -51,6 +61,10 @@ export function OrgRoleModals({
   onSubmitBind,
 }: OrgRoleModalsProps) {
   const { t } = useTranslation();
+  const deptTreeData = useMemo(
+    () => buildDeptTreeSelectData(departments),
+    [departments],
+  );
 
   return (
     <>
@@ -102,6 +116,22 @@ export function OrgRoleModals({
           </Form.Item>
           <Form.Item name="description" label={t("orgWorkspace.description")}>
             <Input />
+          </Form.Item>
+          <Form.Item
+            name="data_scope"
+            label={t("orgWorkspace.roleDataScope")}
+            initialValue="all"
+          >
+            <Select
+              options={[
+                { value: "all", label: t("orgWorkspace.dataScopeAll") },
+                {
+                  value: "department_and_sub",
+                  label: t("orgWorkspace.dataScopeDeptAndSub"),
+                },
+                { value: "self", label: t("orgWorkspace.dataScopeSelf") },
+              ]}
+            />
           </Form.Item>
           <Form.Item name="permissions" label={t("orgWorkspace.permissions")}>
             <Checkbox.Group style={{ width: "100%" }}>
@@ -157,7 +187,25 @@ export function OrgRoleModals({
             label={t("orgWorkspace.subjectTarget")}
             rules={[{ required: true }]}
           >
-            <Select showSearch optionFilterProp="label" options={subjectOptions} />
+            {bindSubjectType === "department" ? (
+              <TreeSelect
+                showSearch
+                treeNodeFilterProp="title"
+                treeDefaultExpandAll
+                treeData={deptTreeData}
+              />
+            ) : bindSubjectType === "user" ? (
+              <Select
+                showSearch
+                filterOption={false}
+                onSearch={(kw) => onSearchSubjectUser?.(kw)}
+                notFoundContent={subjectSearching ? <Spin size="small" /> : null}
+                placeholder={t("orgWorkspace.searchMembersPlaceholder")}
+                options={subjectOptions}
+              />
+            ) : (
+              <Select showSearch optionFilterProp="label" options={subjectOptions} />
+            )}
           </Form.Item>
           <Form.Item
             name="role_id"
@@ -165,6 +213,8 @@ export function OrgRoleModals({
             rules={[{ required: true }]}
           >
             <Select
+              showSearch
+              optionFilterProp="label"
               options={roles.map((r) => ({
                 value: r.id,
                 label: formatBuiltinRoleLabel(t, r.code, r.name),

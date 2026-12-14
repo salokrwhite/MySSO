@@ -290,6 +290,11 @@ func ensureDeveloperAccessIndexes(db *sql.DB) error {
 			index: "idx_developer_group_members_user_group",
 			query: `ALTER TABLE org_group_members ADD INDEX idx_developer_group_members_user_group (user_id, group_id)`,
 		},
+		{
+			table: "org_group_members",
+			index: "idx_org_group_members_group_created",
+			query: `ALTER TABLE org_group_members ADD INDEX idx_org_group_members_group_created (group_id, created_at)`,
+		},
 	}
 
 	for _, item := range indexes {
@@ -298,6 +303,15 @@ func ensureDeveloperAccessIndexes(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func ensureOrgGroupScaleIndexes(db *sql.DB) error {
+	return ensureIndex(
+		db,
+		"org_members",
+		"idx_org_members_org_empno",
+		`ALTER TABLE org_members ADD INDEX idx_org_members_org_empno (org_id, employee_no)`,
+	)
 }
 
 func ensureEmailLookupIndexes(db *sql.DB) error {

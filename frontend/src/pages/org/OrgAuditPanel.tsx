@@ -1,7 +1,8 @@
-import { ReloadOutlined } from "@ant-design/icons";
-import { Button, Card, Space, Table, Tag, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Input, Space, Table, Tag, Typography, message } from "antd";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { orgApi } from "./services/orgApi";
 import {
   formatOrgAuditAction,
@@ -16,39 +17,72 @@ type OrgAuditPanelProps = {
 
 export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
   const { t } = useTranslation();
+  const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgAccessLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState("");
+  const reqSeqRef = useRef(0);
+
+  useEffect(() => {
+    setPage(1);
+    setKeyword("");
+    setLoadError(null);
+  }, [orgId]);
 
   const load = useCallback(
     async (targetPage = page, targetPageSize = pageSize) => {
+      const seq = ++reqSeqRef.current;
       setLoading(true);
+      setLoadError(null);
       try {
         const res = await orgApi.listAccessLogs(
           orgId,
           targetPage,
           targetPageSize,
         );
+        if (seq !== reqSeqRef.current) return;
         setItems(res.items || []);
         setTotal(res.total || 0);
-      } catch {
-        setItems([]);
-        setTotal(0);
+      } catch (err) {
+        if (seq !== reqSeqRef.current) return;
+        const msg = formatOrgApiError(t, err, t("common.loadingFailed"));
+        setLoadError(msg);
+        messageApi.error(msg);
       } finally {
-        setLoading(false);
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [orgId, page, pageSize],
+    [messageApi, orgId, page, pageSize, t],
   );
 
   useEffect(() => {
     void load(page, pageSize);
   }, [load, page, pageSize]);
 
+  const filteredItems = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (!kw) return items;
+    return items.filter((item) => {
+      const actionLabel = formatOrgAuditAction(t, item.action).toLowerCase();
+      return (
+        item.action.toLowerCase().includes(kw) ||
+        actionLabel.includes(kw) ||
+        (item.actor_name || "").toLowerCase().includes(kw) ||
+        (item.actor_email || "").toLowerCase().includes(kw) ||
+        (item.target_id || "").toLowerCase().includes(kw)
+      );
+    });
+  }, [items, keyword, t]);
+
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
+      {contextHolder}
       <div
         style={{
           display: "flex",
@@ -62,24 +96,48 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.auditTitle")}
         </Typography.Title>
-        <Button
-          icon={<ReloadOutlined />}
-          loading={loading}
-          onClick={() => void load(page, pageSize)}
-        >
-          {t("common.refresh")}
-        </Button>
+        <Space wrap>
+          <Input
+            allowClear
+            prefix={<SearchOutlined style={{ color: "#999" }} />}
+            placeholder={t("orgWorkspace.auditSearchPlaceholder")}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            style={{ width: 240 }}
+          />
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loading}
+            onClick={() => void load(page, pageSize)}
+          >
+            {t("common.refresh")}
+          </Button>
+        </Space>
       </div>
+      {loadError ? (
+        <Alert
+          type="error"
+          showIcon
+          title={loadError}
+          style={{ marginBottom: 16 }}
+          action={
+            <Button size="small" onClick={() => void load(page, pageSize)}>
+              {t("common.refresh")}
+            </Button>
+          }
+        />
+      ) : null}
       <Table
         rowKey="id"
         loading={loading}
-        dataSource={items}
+        dataSource={filteredItems}
         scroll={{ x: "max-content" }}
         pagination={{
           current: page,
           pageSize,
           total,
           showSizeChanger: true,
+          showQuickJumper: true,
           pageSizeOptions: [10, 20, 50, 100],
           showTotal: (count) =>
             t("orgAudit.totalCount", {
@@ -87,7 +145,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
               defaultValue: `Total ${count}`,
             }),
           onChange: (nextPage, nextSize) => {
-            setPage(nextPage);
+            setPage(nextSize !== pageSize ? 1 : nextPage);
             setPageSize(nextSize);
           },
         }}
