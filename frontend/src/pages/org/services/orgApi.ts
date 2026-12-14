@@ -2,11 +2,13 @@ import { api } from "../../../api/client";
 import type {
   OrgAccessLogItem,
   OrgAppItem,
+  OrgDeletionCheck,
   OrgDepartmentItem,
   OrgGroupItem,
   OrgInvitationRecord,
   OrgMemberItem,
   OrgOverviewResponse,
+  OrgScopeOption,
   OrgSettings,
   OrganizationItem,
   PermissionMetaItem,
@@ -29,6 +31,17 @@ export const orgApi = {
     api<{ organization: OrganizationItem }>(`/orgs/${orgId}/settings`, {
       method: "PUT",
       body: JSON.stringify(payload),
+    }),
+  getDeletionCheck: (orgId: string) =>
+    api<OrgDeletionCheck>(`/orgs/${orgId}/deletion-check`),
+  requestDeletion: (orgId: string, confirmName: string) =>
+    api<{ organization: OrganizationItem }>(`/orgs/${orgId}/deletion-request`, {
+      method: "POST",
+      body: JSON.stringify({ confirm_name: confirmName }),
+    }),
+  cancelDeletion: (orgId: string) =>
+    api<{ organization: OrganizationItem }>(`/orgs/${orgId}/deletion-cancel`, {
+      method: "POST",
     }),
   listMembers: (
     orgId: string,
@@ -154,12 +167,43 @@ export const orgApi = {
 
   listApps: (orgId: string) =>
     api<{ items: OrgAppItem[] }>(`/orgs/${orgId}/apps`),
+  listScopes: (orgId: string) =>
+    api<{ items: OrgScopeOption[] }>(`/orgs/${orgId}/scopes`),
+  uploadAppIcon: async (orgId: string, dataUrl: string): Promise<string> => {
+    const [meta, base64] = dataUrl.split(",");
+    const mimeMatch = meta?.match(/data:([^;]+);base64/);
+    const mime = mimeMatch?.[1] || "image/webp";
+    const binary = atob(base64 || "");
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const formData = new FormData();
+    formData.append("file", new Blob([bytes], { type: mime }), "app-icon.webp");
+    const res = await api<{ data?: { url?: string }; url?: string }>(
+      `/orgs/${orgId}/apps/icon`,
+      {
+        method: "POST",
+        timeout_ms: 30000,
+        body: formData,
+      },
+    );
+    const url = res.data?.url || res.url || "";
+    if (!url) {
+      throw new Error("failed to upload application icon");
+    }
+    return url;
+  },
   createApp: (
     orgId: string,
     payload: {
       name: string;
       description?: string;
+      icon_url?: string;
       redirect_uris: string[];
+      post_logout_redirect_uris?: string[];
+      frontchannel_logout_uri?: string;
+      allow_get_session_logout?: boolean;
       scopes: string[];
     },
   ) =>
@@ -173,7 +217,11 @@ export const orgApi = {
     payload: {
       name: string;
       description?: string;
+      icon_url?: string;
       redirect_uris: string[];
+      post_logout_redirect_uris?: string[];
+      frontchannel_logout_uri?: string;
+      allow_get_session_logout?: boolean;
       scopes: string[];
     },
   ) =>

@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Form,
+  Grid,
   Input,
   Popconfirm,
   Space,
@@ -37,6 +38,8 @@ type OrgMembersPanelProps = {
 
 export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [members, setMembers] = useState<OrgMemberItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -264,7 +267,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                     ? [
                         {
                           title: t("orgWorkspace.actionsColumn"),
-                          fixed: "right" as const,
+                          fixed: isMobile ? undefined : ("right" as const),
                           width: 280,
                           render: (_: unknown, r: OrgMemberItem) => (
                             <Space size={8} wrap>
@@ -395,6 +398,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                   rowKey="id"
                   loading={invLoading}
                   dataSource={invitations}
+                  scroll={{ x: "max-content" }}
                   rowSelection={
                     canWrite
                       ? {

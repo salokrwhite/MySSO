@@ -111,6 +111,7 @@ export function OrgMemberModals({
         title={t("orgWorkspace.createManagedMember")}
         placement="right"
         width={520}
+        styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
         onClose={onCloseManaged}
         footer={

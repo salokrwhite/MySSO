@@ -756,13 +756,13 @@ const locale = {
       "org_member": "Organisationsmitglied"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Anmeldeidentität wählen",
+      "selectDesc": "Ihr Konto ist mit mehreren Identitäten verknüpft. Wählen Sie das persönliche Konto oder einen Organisations-Workspace aus.",
+      "personalAccount": "Persönliches Konto",
+      "personalAccountDesc": "Persönliches Profil, Anmeldesicherheit, Autorisierungen und Datenschutz verwalten",
+      "platformAdminConsole": "Plattform-Admin-Konsole",
+      "platformAdminDesc": "Zugriff auf Plattform-Governance, Risikokontrolle, Audit-Protokolle und RBAC",
+      "switchIdentity": "Identität wechseln"
     },
     adminNav: {
       "organizations": "Organizations",

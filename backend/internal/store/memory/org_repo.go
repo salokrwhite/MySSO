@@ -221,13 +221,65 @@ func (s *MemoryStore) UpdateOrganization(org domain.Organization) error {
 	return nil
 }
 
+func (s *MemoryStore) ListOrganizationsScheduledForDeletion(before time.Time) ([]domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.Organization{}
+	for _, org := range s.organizations {
+		if org.DeletionScheduledAt != nil && !org.DeletionScheduledAt.After(before) {
+			items = append(items, org)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].DeletionScheduledAt.Before(*items[j].DeletionScheduledAt)
+	})
+	return items, nil
+}
+
 func (s *MemoryStore) DeleteOrganization(id string) error {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return fmt.Errorf("organization id is required")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.organizations[id]; !ok {
 		return ErrNotFound
 	}
 	delete(s.organizations, id)
+	for k, g := range s.developerGroups {
+		if g.OrgID == id {
+			delete(s.developerGroups, k)
+			delete(s.developerGroupMembers, k)
+			for appID, bindings := range s.appGroupBindings {
+				delete(bindings, k)
+				if len(bindings) == 0 {
+					delete(s.appGroupBindings, appID)
+				}
+			}
+		}
+	}
+	for appID, app := range s.apps {
+		if app.OrgID == id {
+			delete(s.apps, appID)
+			delete(s.appsByClientID, app.ClientID)
+			delete(s.appGroupBindings, appID)
+		}
+	}
+	filteredAccessLogs := s.developerAccessLogs[:0]
+	for _, logItem := range s.developerAccessLogs {
+		if logItem.OrgID != id {
+			filteredAccessLogs = append(filteredAccessLogs, logItem)
+		}
+	}
+	s.developerAccessLogs = filteredAccessLogs
+	for k, p := range s.policies {
+		if p.OrgID == id {
+			delete(s.policies, k)
+		}
+	}
+	delete(s.settings, "org_gateway_default_deny:"+id)
+	delete(s.settings, "org_gateway_shared_secret:"+id)
 	for k, m := range s.orgMembers {
 		if m.OrgID == id {
 			delete(s.orgMembers, k)
@@ -243,6 +295,19 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 			delete(s.orgDepartments, k)
 		}
 	}
+	for k, links := range s.orgMemberDepartments {
+		kept := links[:0]
+		for _, link := range links {
+			if link.OrgID != id {
+				kept = append(kept, link)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.orgMemberDepartments, k)
+		} else {
+			s.orgMemberDepartments[k] = kept
+		}
+	}
 	for k, r := range s.roles {
 		if r.Scope == domain.RoleScopeOrg && r.OrgID == id {
 			delete(s.roles, k)
@@ -251,6 +316,12 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 	for k, b := range s.roleBindings {
 		if b.Scope == domain.RoleScopeOrg && b.OrgID == id {
 			delete(s.roleBindings, k)
+		}
+	}
+	for tok, sess := range s.sessions {
+		if sess.ActiveOrgID == id {
+			sess.ActiveOrgID = ""
+			s.sessions[tok] = sess
 		}
 	}
 	return nil

@@ -15,6 +15,9 @@ func (s *Service) ListOrgApps(orgID string) []domain.ClientApp {
 }
 
 func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL string, redirectURIs, postLogoutURIs []string, frontChannelLogoutURI string, allowGetLogout bool, scopes []string) (domain.ClientApp, string, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.ClientApp{}, "", err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return domain.ClientApp{}, "", fmt.Errorf("application name is required")
@@ -63,9 +66,7 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 		existing.Name = trimmed
 	}
 	existing.Description = strings.TrimSpace(description)
-	if iconURL != "" {
-		existing.IconURL = strings.TrimSpace(iconURL)
-	}
+	existing.IconURL = strings.TrimSpace(iconURL)
 	if len(redirectURIs) > 0 {
 		existing.RedirectURIs = redirectURIs
 	}

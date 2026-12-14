@@ -21,9 +21,15 @@ import { formatOrgApiError } from "../utils/orgErrorMessage";
 
 type IdentitySwitcherProps = {
   buttonType?: "default" | "text" | "link";
+  compact?: boolean;
+  className?: string;
 };
 
-export function IdentitySwitcher({ buttonType = "default" }: IdentitySwitcherProps) {
+export function IdentitySwitcher({
+  buttonType = "default",
+  compact = false,
+  className,
+}: IdentitySwitcherProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -127,15 +133,33 @@ export function IdentitySwitcher({ buttonType = "default" }: IdentitySwitcherPro
       >
         <Button
           type={buttonType}
+          className={className}
           icon={<SwapOutlined />}
           loading={switching}
+          title={currentLabel}
+          aria-label={t("identity.switchIdentity")}
           style={
             buttonType === "link"
               ? { paddingInline: 0 }
-              : undefined
+              : compact
+                ? undefined
+                : { maxWidth: 200 }
           }
         >
-          {currentLabel}
+          {compact ? null : (
+            <span
+              style={{
+                display: "inline-block",
+                maxWidth: 150,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                verticalAlign: "bottom",
+              }}
+            >
+              {currentLabel}
+            </span>
+          )}
         </Button>
       </Dropdown>
     </>

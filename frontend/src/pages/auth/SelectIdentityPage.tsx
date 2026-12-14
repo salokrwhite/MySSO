@@ -18,6 +18,7 @@ import {
 import { buildSearchString } from "../../utils/urlState";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
+import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 
 export function SelectIdentityPage() {
   const { t } = useTranslation();
@@ -33,8 +34,11 @@ export function SelectIdentityPage() {
 
   useEffect(() => {
     let active = true;
-    void fetchAndSyncIdentityContext()
-      .then((nextCtx) => {
+    void Promise.all([
+      fetchAndSyncIdentityContext(),
+      applyPreferredLocaleFromSession().catch(() => undefined),
+    ])
+      .then(([nextCtx]) => {
         if (!active) return;
         setCtx(nextCtx);
         if (nextCtx.identities.length === 1) {

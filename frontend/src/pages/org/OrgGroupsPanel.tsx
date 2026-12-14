@@ -132,6 +132,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
         rowKey="id"
         loading={loading}
         dataSource={groups}
+        scroll={{ x: "max-content" }}
         pagination={false}
         columns={[
           { title: t("orgWorkspace.groupName"), dataIndex: "name" },

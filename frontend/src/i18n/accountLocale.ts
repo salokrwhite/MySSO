@@ -247,7 +247,6 @@ function isAuthenticationRoute(pathname: string) {
     "/login-mfa",
     "/phone-binding-required",
     "/login-deletion-confirm",
-    "/callback",
     "/logout-complete",
     "/account-session-conflict"
   ].includes(pathname);

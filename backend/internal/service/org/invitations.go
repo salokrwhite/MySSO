@@ -11,6 +11,9 @@ import (
 )
 
 func (s *Service) InviteMember(orgID, inviterUserID, email, roleID, departmentID string) (domain.OrgInvitation, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.OrgInvitation{}, err
+	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" || !strings.Contains(email, "@") {
 		return domain.OrgInvitation{}, fmt.Errorf("valid email is required")

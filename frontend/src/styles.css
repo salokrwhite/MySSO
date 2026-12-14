@@ -543,19 +543,41 @@ body {
 }
 
 .app-header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
   flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
 }
 
 .app-header-heading {
   min-width: 0;
+  flex: 1 1 auto;
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-header-trigger {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.app-mobile-nav-drawer .ant-drawer-body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .app-header-user {
@@ -761,6 +783,46 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.notification-popover--mobile {
+  height: 100%;
+  min-height: 0;
+}
+
+.notification-mobile-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(18, 38, 58, 0.16);
+  margin: 10px auto 2px;
+  flex-shrink: 0;
+}
+
+.notification-popover--mobile .notification-popover-header {
+  padding: 8px 16px 10px;
+}
+
+.notification-popover--mobile .notification-popover-tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notification-popover--mobile .notification-popover-tabs .ant-tabs-content-holder {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.notification-popover--mobile .notification-popover-list {
+  max-height: none;
+}
+
+.notification-popover--mobile .notification-popover-empty {
+  padding: 48px 16px;
 }
 
 .user-shell-mobile-menu {
@@ -1846,6 +1908,16 @@ body {
     padding: 14px;
   }
 
+  .ant-table-cell-fix-right,
+  .ant-table-cell-fix-left {
+    position: static !important;
+  }
+
+  .ant-table-cell-fix-right-first::after,
+  .ant-table-cell-fix-left-last::after {
+    box-shadow: none !important;
+  }
+
   .settings-shell-card {
     height: calc(100vh - 92px);
   }
@@ -1914,16 +1986,32 @@ body {
   }
 
   .app-header {
-    padding: 0 10px;
+    height: 56px;
+    line-height: 56px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .app-header-title {
+    gap: 6px;
+  }
+
+  .app-header-actions {
+    gap: 6px;
   }
 
   .app-header-user {
-    min-width: 40px;
+    height: 36px;
+    min-width: 36px;
     padding-inline: 8px;
   }
 
   .app-header-heading {
-    font-size: 18px !important;
+    font-size: 16px !important;
+  }
+
+  .app-content {
+    padding: 12px;
   }
 
   .developer-docs-descriptions {

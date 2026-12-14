@@ -263,6 +263,43 @@ func (s *Server) handleOrgListManagedUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
+func (s *Server) handleOrgDeletionCheck(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	check, err := s.services.Org.GetOrganizationDeletionCheck(orgItem.ID, user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, check)
+}
+
+func (s *Server) handleOrgRequestDeletion(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	var req struct {
+		ConfirmName string `json:"confirm_name"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	updated, err := s.services.Org.RequestOrganizationDeletion(orgItem.ID, user.ID, req.ConfirmName)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"organization": updated})
+}
+
+func (s *Server) handleOrgCancelDeletion(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	updated, err := s.services.Org.CancelOrganizationDeletion(orgItem.ID, user.ID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"organization": updated})
+}
+
 func (s *Server) handleOrgListPermissionCatalog(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": rbac.OrgPermissionCatalog()})
 }

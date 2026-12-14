@@ -11,7 +11,9 @@ import {
   Avatar,
   Badge,
   Button,
+  Drawer,
   Empty,
+  Grid,
   Popover,
   Space,
   Spin,
@@ -48,6 +50,11 @@ type NotificationTabKey = "all" | "invitations" | "system";
 export function NotificationBell() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const screens = Grid.useBreakpoint();
+  const hasMeasuredScreens = Object.keys(screens).length > 0;
+  const isMobile = hasMeasuredScreens
+    ? !screens.md
+    : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NotificationTabKey>("all");
@@ -310,10 +317,15 @@ export function NotificationBell() {
   }
 
   const popoverContent = (
-    <div className="notification-popover">
+    <div
+      className={`notification-popover${isMobile ? " notification-popover--mobile" : ""}`}
+    >
+      {isMobile ? (
+        <div className="notification-mobile-handle" aria-hidden="true" />
+      ) : null}
       <div className="notification-popover-header">
         <Space size={8}>
-          <Typography.Text strong style={{ fontSize: 15 }}>
+          <Typography.Text strong style={{ fontSize: isMobile ? 16 : 15 }}>
             {t("notifications.title", { defaultValue: "消息通知" })}
           </Typography.Text>
           {badgeCount > 0 ? (
@@ -325,20 +337,31 @@ export function NotificationBell() {
             </Tag>
           ) : null}
         </Space>
-        <Button
-          type="text"
-          size="small"
-          icon={<ReloadOutlined spin={loading} />}
-          onClick={() => void refresh(false)}
-          aria-label={t("notifications.refresh", { defaultValue: "刷新消息" })}
-        />
+        <Space size={4}>
+          <Button
+            type="text"
+            size="small"
+            icon={<ReloadOutlined spin={loading} />}
+            onClick={() => void refresh(false)}
+            aria-label={t("notifications.refresh", { defaultValue: "刷新消息" })}
+          />
+          {isMobile ? (
+            <Button
+              type="text"
+              size="small"
+              icon={<CloseOutlined />}
+              onClick={() => setOpen(false)}
+              aria-label={t("common.cancel", { defaultValue: "关闭" })}
+            />
+          ) : null}
+        </Space>
       </div>
 
       <Tabs
         activeKey={activeTab}
         onChange={(k) => setActiveTab(k as NotificationTabKey)}
         centered
-        size="small"
+        size={isMobile ? "middle" : "small"}
         className="notification-popover-tabs"
         items={[
           {
@@ -361,39 +384,82 @@ export function NotificationBell() {
     </div>
   );
 
+  const triggerNode = (
+    <span className="notification-bell-wrap">
+      <Badge count={badgeCount} size="small" offset={[6, 2]}>
+        <Button
+          type="link"
+          className="notification-bell-text-trigger"
+          onClick={
+            isMobile
+              ? () => {
+                  setOpen(true);
+                  void refresh(false);
+                }
+              : undefined
+          }
+        >
+          {t("notifications.title", { defaultValue: "消息通知" })}
+        </Button>
+      </Badge>
+    </span>
+  );
+
   return (
     <>
       {contextHolder}
-      <Popover
-        open={open}
-        onOpenChange={(nextOpen) => {
-          setOpen(nextOpen);
-          if (nextOpen) {
-            void refresh(false);
-          }
-        }}
-        trigger="click"
-        placement="bottomRight"
-        arrow={false}
-        content={popoverContent}
-        styles={{
-          container: {
-            padding: 0,
-            width: 380,
-            maxWidth: "calc(100vw - 24px)",
-            borderRadius: 12,
-            overflow: "hidden",
-          },
-        }}
-      >
-        <span className="notification-bell-wrap">
-          <Badge count={badgeCount} size="small" offset={[6, 2]}>
-            <Button type="link" className="notification-bell-text-trigger">
-              {t("notifications.title", { defaultValue: "消息通知" })}
-            </Button>
-          </Badge>
-        </span>
-      </Popover>
+      {isMobile ? (
+        <>
+          {triggerNode}
+          <Drawer
+            placement="bottom"
+            open={open}
+            onClose={() => setOpen(false)}
+            closable={false}
+            height="72vh"
+            className="notification-mobile-drawer"
+            styles={{
+              wrapper: {
+                borderRadius: "18px 18px 0 0",
+                overflow: "hidden",
+              },
+              body: {
+                padding: 0,
+                display: "flex",
+                flexDirection: "column",
+                height: "100%",
+              },
+            }}
+          >
+            {popoverContent}
+          </Drawer>
+        </>
+      ) : (
+        <Popover
+          open={open}
+          onOpenChange={(nextOpen) => {
+            setOpen(nextOpen);
+            if (nextOpen) {
+              void refresh(false);
+            }
+          }}
+          trigger="click"
+          placement="bottomRight"
+          arrow={false}
+          content={popoverContent}
+          styles={{
+            container: {
+              padding: 0,
+              width: 380,
+              maxWidth: "calc(100vw - 24px)",
+              borderRadius: 12,
+              overflow: "hidden",
+            },
+          }}
+        >
+          {triggerNode}
+        </Popover>
+      )}
     </>
   );
 }

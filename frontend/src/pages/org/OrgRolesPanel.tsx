@@ -160,6 +160,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                 rowKey="id"
                 loading={loading}
                 dataSource={roles}
+                scroll={{ x: "max-content" }}
                 pagination={false}
                 columns={[
                   {
@@ -247,6 +248,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                 rowKey="id"
                 loading={loading}
                 dataSource={bindings}
+                scroll={{ x: "max-content" }}
                 pagination={false}
                 columns={[
                   {

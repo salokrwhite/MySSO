@@ -56,6 +56,7 @@ export function GatewayPolicyDrawer({
       }
       placement="right"
       width={520}
+      styles={{ wrapper: { maxWidth: "100vw" } }}
       destroyOnHidden
       onClose={onClose}
       footer={

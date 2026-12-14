@@ -82,6 +82,13 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "subject_id is required": "subjectIdRequired",
   "subject_type must be user, group, or department": "invalidSubjectType",
   "cannot remove the last super administrator or organization owner": "cannotRemoveLastAdminOrOwner",
+  "only organization owner can delete organization": "onlyOrgOwnerCanDelete",
+  "organization deletion is already scheduled": "orgDeletionAlreadyScheduled",
+  "organization confirmation name does not match": "orgDeletionConfirmMismatch",
+  "cannot delete organization while applications still exist": "orgDeleteHasApps",
+  "cannot delete organization while other members still exist": "orgDeleteHasMembers",
+  "organization is not scheduled for deletion": "orgDeletionNotScheduled",
+  "organization is scheduled for deletion": "orgScheduledForDeletion",
 };
 
 export function formatOrgApiError(

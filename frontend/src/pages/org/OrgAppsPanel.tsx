@@ -1,10 +1,11 @@
 import { KeyOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   Alert,
+  Avatar,
   Button,
   Card,
   Form,
-  Input,
+  Grid,
   Modal,
   Popconfirm,
   Select,
@@ -16,48 +17,68 @@ import {
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { orgApi, type OrgAppItem, type OrgGroupItem } from "./orgApi";
+import {
+  orgApi,
+  type OrgAppItem,
+  type OrgGroupItem,
+  type OrgScopeOption,
+} from "./orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
+import { convertImageToSquareWebp } from "../admin/utils/imageConverter";
+import {
+  OrgAppDrawers,
+  resolveOrgAppIconUrl,
+  type OrgAppFormValues,
+} from "./OrgAppDrawers";
 
 type OrgAppsPanelProps = {
   orgId: string;
   canWrite: boolean;
 };
 
-const DEFAULT_SCOPES = [
-  "openid",
-  "profile",
-  "email",
-  "phone",
-  "org",
-  "groups",
-  "roles",
-  "gateway.read",
+const FALLBACK_SCOPES: OrgScopeOption[] = [
+  { key: "openid", display_name: "OpenID", enabled: true },
+  { key: "profile", display_name: "Profile", enabled: true },
+  { key: "email", display_name: "Email", enabled: true },
+  { key: "phone", display_name: "Phone", enabled: true },
+  { key: "org", display_name: "Organization", enabled: true },
+  { key: "groups", display_name: "Groups", enabled: true },
+  { key: "roles", display_name: "Roles", enabled: true },
+  { key: "gateway.read", display_name: "Gateway Read", enabled: true },
 ];
 
 export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [apps, setApps] = useState<OrgAppItem[]>([]);
   const [groups, setGroups] = useState<OrgGroupItem[]>([]);
+  const [scopes, setScopes] = useState<OrgScopeOption[]>(FALLBACK_SCOPES);
   const [loading, setLoading] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<OrgAppItem | null>(null);
+  const [detailApp, setDetailApp] = useState<OrgAppItem | null>(null);
   const [secretModalValue, setSecretModalValue] = useState("");
   const [accessApp, setAccessApp] = useState<OrgAppItem | null>(null);
   const [selectedAccessGroups, setSelectedAccessGroups] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [form] = Form.useForm();
+  const [uploadingIcon, setUploadingIcon] = useState(false);
+  const [form] = Form.useForm<OrgAppFormValues>();
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [aRes, gRes] = await Promise.all([
+      const [aRes, gRes, sRes] = await Promise.all([
         orgApi.listApps(orgId),
         orgApi.listGroups(orgId).catch(() => ({ items: [] })),
+        orgApi.listScopes(orgId).catch(() => ({ items: [] })),
       ]);
       setApps(aRes.items || []);
       setGroups(gRes.items || []);
+      if (sRes.items && sRes.items.length > 0) {
+        setScopes(sRes.items);
+      }
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -71,36 +92,79 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
     void load();
   }, [load]);
 
-  async function handleSaveApp(values: {
-    name: string;
-    description?: string;
-    redirect_uris_text: string;
-    scopes: string[];
-  }) {
+  function renderStatusTag(v: string) {
+    const statusMap: Record<string, { color: string; label: string }> = {
+      approved: {
+        color: "green",
+        label: t("orgWorkspace.appStatusApproved", { defaultValue: "Approved" }),
+      },
+      pending_review: {
+        color: "gold",
+        label: t("orgWorkspace.appStatusPendingReview", {
+          defaultValue: "Pending Review",
+        }),
+      },
+      draft: {
+        color: "default",
+        label: t("orgWorkspace.appStatusDraft", { defaultValue: "Draft" }),
+      },
+      rejected: {
+        color: "red",
+        label: t("orgWorkspace.appStatusRejected", { defaultValue: "Rejected" }),
+      },
+      disabled: {
+        color: "red",
+        label: t("orgWorkspace.appStatusDisabled", { defaultValue: "Disabled" }),
+      },
+    };
+    const item = statusMap[v] || { color: "gold", label: v };
+    return <Tag color={item.color}>{item.label}</Tag>;
+  }
+
+  async function handleIconUpload(file: File) {
+    setUploadingIcon(true);
+    try {
+      const dataUrl = await convertImageToSquareWebp(file, 64);
+      const iconUrl = await orgApi.uploadAppIcon(orgId, dataUrl);
+      form.setFieldValue("icon_url", iconUrl);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("orgWorkspace.iconUploadFailed")),
+      );
+    } finally {
+      setUploadingIcon(false);
+    }
+  }
+
+  async function handleSaveApp(values: OrgAppFormValues) {
     setSubmitting(true);
-    const redirectURIs = values.redirect_uris_text
+    const redirectURIs = (values.redirect_uris_text || "")
       .split(/\r?\n/)
       .map((s) => s.trim())
       .filter(Boolean);
+    const postLogoutRedirectURIs = (values.post_logout_redirect_uris_text || "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const payload = {
+      name: values.name.trim(),
+      icon_url: values.icon_url?.trim() || "",
+      description: values.description?.trim() || "",
+      redirect_uris: redirectURIs,
+      post_logout_redirect_uris: postLogoutRedirectURIs,
+      frontchannel_logout_uri: values.frontchannel_logout_uri?.trim() || "",
+      allow_get_session_logout: Boolean(values.allow_get_session_logout),
+      scopes: values.scopes || [],
+    };
     try {
       if (editing) {
-        await orgApi.updateApp(orgId, editing.id, {
-          name: values.name,
-          description: values.description,
-          redirect_uris: redirectURIs,
-          scopes: values.scopes,
-        });
+        await orgApi.updateApp(orgId, editing.id, payload);
         messageApi.success(t("orgWorkspace.saved"));
       } else {
-        const res = await orgApi.createApp(orgId, {
-          name: values.name,
-          description: values.description,
-          redirect_uris: redirectURIs,
-          scopes: values.scopes,
-        });
+        const res = await orgApi.createApp(orgId, payload);
         setSecretModalValue(res.client_secret);
       }
-      setModalOpen(false);
+      setDrawerOpen(false);
       setEditing(null);
       form.resetFields();
       await load();
@@ -123,6 +187,36 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
     }
   }
 
+  function openCreateDrawer() {
+    setEditing(null);
+    form.resetFields();
+    form.setFieldsValue({
+      icon_url: "",
+      post_logout_redirect_uris_text: "",
+      frontchannel_logout_uri: "",
+      allow_get_session_logout: false,
+      scopes: ["openid", "profile", "email", "org"],
+    });
+    setDrawerOpen(true);
+  }
+
+  function openEditDrawer(app: OrgAppItem) {
+    setEditing(app);
+    form.setFieldsValue({
+      name: app.name,
+      icon_url: app.icon_url || "",
+      description: app.description || "",
+      redirect_uris_text: (app.redirect_uris || []).join("\n"),
+      post_logout_redirect_uris_text: (app.post_logout_redirect_uris || []).join(
+        "\n",
+      ),
+      frontchannel_logout_uri: app.frontchannel_logout_uri || "",
+      allow_get_session_logout: Boolean(app.allow_get_session_logout),
+      scopes: app.scopes || [],
+    });
+    setDrawerOpen(true);
+  }
+
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
       {contextHolder}
@@ -132,6 +226,8 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           justifyContent: "space-between",
           alignItems: "center",
           marginBottom: 16,
+          gap: 12,
+          flexWrap: "wrap",
         }}
       >
         <Typography.Title level={4} style={{ margin: 0 }}>
@@ -141,13 +237,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           <Button
             type="primary"
             icon={<PlusOutlined />}
-            onClick={() => {
-              setEditing(null);
-              form.setFieldsValue({
-                scopes: ["openid", "profile", "email", "org"],
-              });
-              setModalOpen(true);
-            }}
+            onClick={openCreateDrawer}
           >
             {t("orgWorkspace.createApp")}
           </Button>
@@ -164,33 +254,41 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           {
             title: t("orgWorkspace.appName"),
             render: (_, r) => (
-              <div>
-                <Typography.Text strong>{r.name}</Typography.Text>
-                <div>
-                  <Typography.Text copyable type="secondary" style={{ fontSize: 12 }}>
-                    {r.client_id}
-                  </Typography.Text>
+              <Space size={10} align="center">
+                <Avatar
+                  shape="square"
+                  size={36}
+                  src={resolveOrgAppIconUrl(r.icon_url)}
+                  style={{
+                    borderRadius: 10,
+                    border: "1px solid rgba(18, 38, 58, 0.08)",
+                    background: "#f8fafc",
+                    color: "#94a3b8",
+                    flexShrink: 0,
+                  }}
+                >
+                  {!r.icon_url ? "APP" : null}
+                </Avatar>
+                <div style={{ minWidth: 0 }}>
+                  <Typography.Text strong>{r.name}</Typography.Text>
+                  <div>
+                    <Typography.Text
+                      copyable
+                      type="secondary"
+                      style={{ fontSize: 12 }}
+                    >
+                      {r.client_id}
+                    </Typography.Text>
+                  </div>
                 </div>
-              </div>
+              </Space>
             ),
           },
           {
             title: t("orgWorkspace.statusColumn"),
             dataIndex: "status",
-            width: 130,
-            render: (v: string) => (
-              <Tag
-                color={
-                  v === "approved"
-                    ? "green"
-                    : v === "rejected" || v === "disabled"
-                      ? "red"
-                      : "gold"
-                }
-              >
-                {v}
-              </Tag>
-            ),
+            width: 140,
+            render: (v: string) => renderStatusTag(v),
           },
           {
             title: "Scopes",
@@ -202,98 +300,69 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
               </Space>
             ),
           },
-          ...(canWrite
-            ? [
-                {
-                  title: t("orgWorkspace.actionsColumn"),
-                  fixed: "right" as const,
-                  width: 340,
-                  render: (_: unknown, r: OrgAppItem) => (
-                    <Space size={8} wrap>
-                      <Button
-                        onClick={() => {
-                          setEditing(r);
-                          form.setFieldsValue({
-                            name: r.name,
-                            description: r.description,
-                            redirect_uris_text: (r.redirect_uris || []).join("\n"),
-                            scopes: r.scopes || [],
-                          });
-                          setModalOpen(true);
-                        }}
-                      >
-                        {t("common.edit")}
+          {
+            title: t("orgWorkspace.actionsColumn"),
+            fixed: isMobile ? undefined : ("right" as const),
+            width: canWrite ? 380 : 100,
+            render: (_: unknown, r: OrgAppItem) => (
+              <Space size={8} wrap>
+                <Button onClick={() => setDetailApp(r)}>
+                  {t("orgWorkspace.appDetails")}
+                </Button>
+                {canWrite ? (
+                  <>
+                    <Button onClick={() => openEditDrawer(r)}>
+                      {t("common.edit")}
+                    </Button>
+                    <Button onClick={() => void openAccessGroupsModal(r)}>
+                      {t("orgWorkspace.accessGroups")}
+                    </Button>
+                    <Popconfirm
+                      title={t("orgWorkspace.resetSecretConfirm")}
+                      onConfirm={() =>
+                        void orgApi
+                          .resetAppSecret(orgId, r.id)
+                          .then((res) => setSecretModalValue(res.client_secret))
+                      }
+                    >
+                      <Button icon={<KeyOutlined />}>
+                        {t("orgWorkspace.resetSecret")}
                       </Button>
-                      <Button
-                        onClick={() => void openAccessGroupsModal(r)}
-                      >
-                        {t("orgWorkspace.accessGroups")}
-                      </Button>
-                      <Popconfirm
-                        title={t("orgWorkspace.resetSecretConfirm")}
-                        onConfirm={() =>
-                          void orgApi
-                            .resetAppSecret(orgId, r.id)
-                            .then((res) => setSecretModalValue(res.client_secret))
-                        }
-                      >
-                        <Button icon={<KeyOutlined />}>
-                          {t("orgWorkspace.resetSecret")}
-                        </Button>
-                      </Popconfirm>
-                      <Popconfirm
-                        title={t("orgWorkspace.deleteAppConfirm")}
-                        onConfirm={() =>
-                          void orgApi.deleteApp(orgId, r.id).then(() => load())
-                        }
-                      >
-                        <Button danger>
-                          {t("orgWorkspace.delete")}
-                        </Button>
-                      </Popconfirm>
-                    </Space>
-                  ),
-                },
-              ]
-            : []),
+                    </Popconfirm>
+                    <Popconfirm
+                      title={t("orgWorkspace.deleteAppConfirm")}
+                      onConfirm={() =>
+                        void orgApi.deleteApp(orgId, r.id).then(() => load())
+                      }
+                    >
+                      <Button danger>{t("orgWorkspace.delete")}</Button>
+                    </Popconfirm>
+                  </>
+                ) : null}
+              </Space>
+            ),
+          },
         ]}
       />
 
-      <Modal
-        open={modalOpen}
-        title={
-          editing ? t("orgWorkspace.editApp") : t("orgWorkspace.createApp")
-        }
-        destroyOnHidden
-        confirmLoading={submitting}
-        onCancel={() => {
-          setModalOpen(false);
+      <OrgAppDrawers
+        formOpen={drawerOpen}
+        editing={editing}
+        detailApp={detailApp}
+        form={form}
+        scopes={scopes}
+        submitting={submitting}
+        uploadingIcon={uploadingIcon}
+        onCloseForm={() => {
+          setDrawerOpen(false);
           setEditing(null);
+          form.resetFields();
         }}
-        onOk={() => form.submit()}
-      >
-        <Form form={form} layout="vertical" onFinish={(v) => void handleSaveApp(v)}>
-          <Form.Item name="name" label={t("orgWorkspace.appName")} rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="description" label={t("orgWorkspace.description")}>
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item
-            name="redirect_uris_text"
-            label="Redirect URIs (one per line)"
-            rules={[{ required: true }]}
-          >
-            <Input.TextArea rows={3} placeholder="https://app.example.com/callback" />
-          </Form.Item>
-          <Form.Item name="scopes" label="Scopes">
-            <Select
-              mode="multiple"
-              options={DEFAULT_SCOPES.map((s) => ({ value: s, label: s }))}
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+        onCloseDetail={() => setDetailApp(null)}
+        onSubmit={(v) => void handleSaveApp(v)}
+        onUploadIcon={handleIconUpload}
+        renderStatusTag={renderStatusTag}
+      />
 
       <Modal
         open={Boolean(secretModalValue)}

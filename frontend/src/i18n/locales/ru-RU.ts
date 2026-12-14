@@ -860,13 +860,13 @@ securityP3:
       "org_member": "Участник организации"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Выберите профиль входа",
+      "selectDesc": "К вашей учетной записи привязано несколько профилей. Выберите личный аккаунт или рабочее пространство организации.",
+      "personalAccount": "Личный аккаунт",
+      "personalAccountDesc": "Управление личным профилем, безопасностью входа, разрешениями и конфиденциальностью",
+      "platformAdminConsole": "Консоль администратора платформы",
+      "platformAdminDesc": "Управление платформой, контроль рисков, журналы аудита и права доступа",
+      "switchIdentity": "Сменить профиль"
     },
     adminNav: {
       "organizations": "Organizations",

@@ -776,13 +776,13 @@ securityP3:
       "org_member": "Anggota Organisasi"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Pilih Identitas Masuk",
+      "selectDesc": "Akun Anda terhubung dengan beberapa identitas. Pilih akun pribadi atau workspace organisasi untuk melanjutkan.",
+      "personalAccount": "Akun Pribadi",
+      "personalAccountDesc": "Kelola profil pribadi, keamanan masuk, otorisasi aplikasi, dan privasi",
+      "platformAdminConsole": "Konsol Admin Platform",
+      "platformAdminDesc": "Akses tata kelola platform, kontrol risiko, log audit, dan manajemen peran",
+      "switchIdentity": "Ganti Identitas"
     },
     adminNav: {
       "organizations": "Organizations",

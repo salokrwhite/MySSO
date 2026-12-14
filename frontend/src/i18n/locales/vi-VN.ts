@@ -776,13 +776,13 @@ securityP3:
       "org_member": "Thành viên tổ chức"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Chọn danh tính đăng nhập",
+      "selectDesc": "Tài khoản của bạn được liên kết với nhiều danh tính. Vui lòng chọn tài khoản cá nhân hoặc không gian làm việc tổ chức để tiếp tục.",
+      "personalAccount": "Tài khoản cá nhân",
+      "personalAccountDesc": "Quản lý hồ sơ cá nhân, bảo mật đăng nhập, ứng dụng được ủy quyền và quyền riêng tư",
+      "platformAdminConsole": "Bảng điều khiển quản trị nền tảng",
+      "platformAdminDesc": "Truy cập quản trị hệ thống, kiểm soát rủi ro, nhật ký kiểm tra và phân quyền",
+      "switchIdentity": "Chuyển đổi danh tính"
     },
     adminNav: {
       "organizations": "Organizations",

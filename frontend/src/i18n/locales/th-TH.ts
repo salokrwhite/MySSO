@@ -837,13 +837,13 @@ securityP3:
       "org_member": "สมาชิกองค์กร"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "เลือกตัวตนสำหรับเข้าสู่ระบบ",
+      "selectDesc": "บัญชีของคุณเชื่อมโยงกับหลายตัวตน กรุณาเลือกบัญชีส่วนตัวหรือพื้นที่ทำงานขององค์กรเพื่อดำเนินการต่อ",
+      "personalAccount": "บัญชีส่วนตัว",
+      "personalAccountDesc": "จัดการโปรไฟล์ส่วนตัว ความปลอดภัยในการเข้าสู่ระบบ แอปที่อนุญาต และความเป็นส่วนตัว",
+      "platformAdminConsole": "คอนโซลผู้ดูแลแพลตฟอร์ม",
+      "platformAdminDesc": "เข้าถึงการกำกับดูแลแพลตฟอร์ม การควบคุมความเสี่ยง บันทึกตรวจสอบ และสิทธิ์การใช้งาน",
+      "switchIdentity": "สลับตัวตน"
     },
     adminNav: {
       "organizations": "Organizations",

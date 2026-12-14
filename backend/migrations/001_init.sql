@@ -475,12 +475,15 @@ CREATE TABLE IF NOT EXISTS `organizations` (
   `status` varchar(32) NOT NULL DEFAULT 'active',
   `owner_user_id` varchar(64) NOT NULL DEFAULT '',
   `settings_json` json DEFAULT NULL,
+  `deletion_requested_at` datetime DEFAULT NULL,
+  `deletion_scheduled_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_organizations_slug` (`slug`),
   KEY `idx_organizations_owner_user_id` (`owner_user_id`),
-  KEY `idx_organizations_status` (`status`)
+  KEY `idx_organizations_status` (`status`),
+  KEY `idx_organizations_deletion_scheduled_at` (`deletion_scheduled_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `org_members` (

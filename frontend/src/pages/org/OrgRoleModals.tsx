@@ -63,6 +63,7 @@ export function OrgRoleModals({
         }
         placement="right"
         width={560}
+        styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
         onClose={onCloseRoleModal}
         footer={

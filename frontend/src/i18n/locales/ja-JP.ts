@@ -775,13 +775,13 @@ const locale = {
       "org_member": "組織メンバー"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "ログインIDを選択",
+      "selectDesc": "現在のアカウントには複数のIDが紐づいています。今回使用する個人アカウントまたは組織ワークスペースを選択してください。",
+      "personalAccount": "個人アカウント",
+      "personalAccountDesc": "個人プロフィール、ログインセキュリティ、連携アプリ、プライバシー設定を管理",
+      "platformAdminConsole": "プラットフォーム管理コンソール",
+      "platformAdminDesc": "システムガバナンス、リスク管理、監査ログ、権限管理へアクセス",
+      "switchIdentity": "IDを切り替え"
     },
     adminNav: {
       "organizations": "Organizations",

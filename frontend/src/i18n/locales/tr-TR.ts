@@ -837,13 +837,13 @@ securityP3:
       "org_member": "Kuruluş Üyesi"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Giriş Kimliğinizi Seçin",
+      "selectDesc": "Hesabınız birden fazla kimlikle ilişkilidir. Devam etmek için kişisel hesabınızı veya kuruluş çalışma alanınızı seçin.",
+      "personalAccount": "Kişisel Hesap",
+      "personalAccountDesc": "Kişisel profil, giriş güvenliği, uygulama yetkileri ve gizlilik ayarlarını yönetin",
+      "platformAdminConsole": "Platform Yönetim Konsolu",
+      "platformAdminDesc": "Platform yönetişimi, risk kontrolü, denetim günlükleri ve yetkilendirmeye erişin",
+      "switchIdentity": "Kimlik Değiştir"
     },
     adminNav: {
       "organizations": "Organizations",

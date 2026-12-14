@@ -1,6 +1,10 @@
 import type { NavigateFunction } from "react-router-dom";
 import { getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
+import i18n, {
+  ACCOUNT_LOCALE_STORAGE_KEY,
+  normalizeAccountLocale,
+} from "../../i18n/accountLocale";
 import { saveAuthorizationSession } from "./oidc";
 import { authorizeAndRedirect, readAuthorizationParams, shouldAutoApproveAuthorization } from "./authorizationFlow";
 import { buildStoredSessionMeta, persistBrowserAndTabSessionMeta, persistSessionAuth } from "../../authSession";
@@ -60,6 +64,10 @@ export async function handleLoginSuccessResult(
     persistIdentityContext(null);
     persistSessionAuth(result.user.role, authenticatedAt);
   }
+  localStorage.setItem(
+    ACCOUNT_LOCALE_STORAGE_KEY,
+    normalizeAccountLocale(i18n.language),
+  );
   const profile =
     (await applyPreferredLocaleFromSession().catch(() => undefined)) ||
     result.user;

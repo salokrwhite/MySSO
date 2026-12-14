@@ -17,8 +17,19 @@ export type OrganizationItem = {
   status: "active" | "disabled";
   owner_user_id: string;
   settings: OrgSettings;
+  deletion_requested_at?: string;
+  deletion_scheduled_at?: string;
   created_at: string;
   updated_at: string;
+};
+
+export type OrgDeletionCheck = {
+  can_delete: boolean;
+  is_owner: boolean;
+  app_count: number;
+  other_member_count: number;
+  deletion_requested_at?: string;
+  deletion_scheduled_at?: string;
 };
 
 export type OrgOverviewResponse = {
@@ -76,6 +87,7 @@ export type OrgAppItem = {
   name: string;
   icon_url: string;
   client_id: string;
+  has_client_secret?: boolean;
   redirect_uris: string[];
   post_logout_redirect_uris?: string[];
   frontchannel_logout_uri?: string;
@@ -85,6 +97,13 @@ export type OrgAppItem = {
   description: string;
   review_comment?: string;
   created_at: string;
+};
+
+export type OrgScopeOption = {
+  key: string;
+  display_name: string;
+  description?: string;
+  enabled?: boolean;
 };
 
 export type RBACRoleItem = {

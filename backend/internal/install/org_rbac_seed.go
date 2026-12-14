@@ -412,3 +412,47 @@ func ensureGatewayPolicyOrgIDColumn(db *sql.DB) error {
 	}
 	return nil
 }
+
+// ensureOrganizationDeletionColumns adds deletion cooling-off columns and index to organizations.
+func ensureOrganizationDeletionColumns(db *sql.DB) error {
+	cols := []struct {
+		name  string
+		query string
+	}{
+		{
+			name:  "deletion_requested_at",
+			query: `ALTER TABLE organizations ADD COLUMN deletion_requested_at DATETIME NULL AFTER settings_json`,
+		},
+		{
+			name:  "deletion_scheduled_at",
+			query: `ALTER TABLE organizations ADD COLUMN deletion_scheduled_at DATETIME NULL AFTER deletion_requested_at`,
+		},
+	}
+	for _, col := range cols {
+		var count int
+		if err := db.QueryRow(`
+			SELECT COUNT(*) FROM information_schema.columns
+			WHERE table_schema = DATABASE() AND table_name = 'organizations' AND column_name = ?
+		`, col.name).Scan(&count); err != nil {
+			return err
+		}
+		if count == 0 {
+			if _, err := db.Exec(col.query); err != nil {
+				return err
+			}
+		}
+	}
+	var idxCount int
+	if err := db.QueryRow(`
+		SELECT COUNT(*) FROM information_schema.statistics
+		WHERE table_schema = DATABASE() AND table_name = 'organizations' AND index_name = 'idx_organizations_deletion_scheduled_at'
+	`).Scan(&idxCount); err != nil {
+		return err
+	}
+	if idxCount == 0 {
+		if _, err := db.Exec(`ALTER TABLE organizations ADD INDEX idx_organizations_deletion_scheduled_at (deletion_scheduled_at)`); err != nil {
+			return err
+		}
+	}
+	return nil
+}

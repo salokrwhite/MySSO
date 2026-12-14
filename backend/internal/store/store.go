@@ -268,6 +268,7 @@ type OrganizationStore interface {
 	ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error)
 	ListOrganizationsByUser(userID string) ([]domain.Organization, error)
 	UpdateOrganization(org domain.Organization) error
+	ListOrganizationsScheduledForDeletion(before time.Time) ([]domain.Organization, error)
 	DeleteOrganization(id string) error
 	UpsertOrgMember(member domain.OrgMember) error
 	GetOrgMember(orgID, userID string) (domain.OrgMember, error)

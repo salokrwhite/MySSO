@@ -776,13 +776,13 @@ const locale = {
       "org_member": "조직 구성원"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "로그인 신원 선택",
+      "selectDesc": "현재 계정에 여러 신원이 연결되어 있습니다. 계속 진행할 개인 계정 또는 조직 워크스페이스를 선택하세요.",
+      "personalAccount": "개인 계정",
+      "personalAccountDesc": "개인 프로필, 로그인 보안, 승인된 앱 및 개인정보 설정 관리",
+      "platformAdminConsole": "플랫폼 관리 콘솔",
+      "platformAdminDesc": "플랫폼 거버넌스, 위험 제어, 감사 로그 및 권한 관리에 접근",
+      "switchIdentity": "신원 전환"
     },
     adminNav: {
       "organizations": "Organizations",

@@ -92,7 +92,7 @@ export function ConsoleAppLayout() {
     localStorage.getItem("site_logo_data_url") || "",
   );
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const [mobileUserMenuOpen, setMobileUserMenuOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [developerTranslationsReady, setDeveloperTranslationsReady] = useState(
     () => isDeveloperTranslationsLoaded(i18n.language),
   );
@@ -100,8 +100,11 @@ export function ConsoleAppLayout() {
   const brandingLocale = i18n.language;
   const developerFallback = getDeveloperFallbackMessages(i18n.language);
   const sharedSearch = buildSearchString(location.search);
-  const isMobile = !screens.lg;
-  const isCompactHeader = !screens.md;
+  const hasMeasuredScreens = Object.keys(screens).length > 0;
+  const isMobile = hasMeasuredScreens
+    ? !screens.md
+    : typeof window !== "undefined" && window.innerWidth < 768;
+  const isCompactHeader = isMobile || (hasMeasuredScreens && !screens.lg);
   const selectedMenuKey = useMemo(() => {
     if (location.pathname === "/admin/send-logs/emails") {
       return "/admin/send-logs/emails";
@@ -550,57 +553,109 @@ export function ConsoleAppLayout() {
 
   return (
     <Layout className="app-shell">
-      <Sider
-        width={240}
-        collapsible
-        collapsed={collapsed}
-        trigger={null}
-        theme="light"
-        className="app-sider"
-      >
-        <div className={`brand ${collapsed ? "brand-collapsed" : ""}`}>
-          {siteLogoUrl ? (
-            <img
-              src={siteLogoUrl}
-              alt={siteName}
-              className="brand-logo-image"
-            />
-          ) : (
-            <DefaultSiteLogoIcon className="brand-logo-image brand-logo-image--default" />
-          )}
-          {!collapsed ? <span>{siteName}</span> : null}
-        </div>
-        <Menu
-          className="app-side-menu"
-          mode="inline"
-          selectedKeys={[selectedMenuKey]}
-          defaultOpenKeys={openMenuKeys}
-          items={menuItems}
-          onClick={({ key }) => navigate(`${key}${sharedSearch}`)}
-        />
-      </Sider>
+      {!isMobile ? (
+        <Sider
+          width={240}
+          collapsible
+          collapsed={collapsed}
+          trigger={null}
+          theme="light"
+          className="app-sider"
+        >
+          <div className={`brand ${collapsed ? "brand-collapsed" : ""}`}>
+            {siteLogoUrl ? (
+              <img
+                src={siteLogoUrl}
+                alt={siteName}
+                className="brand-logo-image"
+              />
+            ) : (
+              <DefaultSiteLogoIcon className="brand-logo-image brand-logo-image--default" />
+            )}
+            {!collapsed ? <span>{siteName}</span> : null}
+          </div>
+          <Menu
+            className="app-side-menu"
+            mode="inline"
+            selectedKeys={[selectedMenuKey]}
+            defaultOpenKeys={openMenuKeys}
+            items={menuItems}
+            onClick={({ key }) => navigate(`${key}${sharedSearch}`)}
+          />
+        </Sider>
+      ) : (
+        <Drawer
+          placement="left"
+          width={260}
+          open={mobileNavOpen}
+          onClose={() => setMobileNavOpen(false)}
+          closable={false}
+          className="app-mobile-nav-drawer"
+          styles={{ body: { padding: 0 } }}
+        >
+          <div className="brand">
+            {siteLogoUrl ? (
+              <img
+                src={siteLogoUrl}
+                alt={siteName}
+                className="brand-logo-image"
+              />
+            ) : (
+              <DefaultSiteLogoIcon className="brand-logo-image brand-logo-image--default" />
+            )}
+            <span>{siteName}</span>
+          </div>
+          <Menu
+            className="app-side-menu"
+            mode="inline"
+            selectedKeys={[selectedMenuKey]}
+            defaultOpenKeys={openMenuKeys}
+            items={menuItems}
+            onClick={({ key }) => {
+              setMobileNavOpen(false);
+              navigate(`${key}${sharedSearch}`);
+            }}
+          />
+        </Drawer>
+      )}
       <Layout className="app-main-shell">
         <Header className="app-header">
           <div className="app-header-title">
-            <Space size={12}>
-              <Button
-                type="text"
-                className="app-header-trigger"
-                icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                onClick={() => setCollapsed((value) => !value)}
-              />
-              <Typography.Title
-                level={4}
-                className="app-header-heading"
-                style={{ margin: 0 }}
-                ellipsis={{ tooltip: headerTitleText }}
-              >
-                {headerTitleText}
-              </Typography.Title>
-            </Space>
+            <Button
+              type="text"
+              className="app-header-trigger"
+              icon={
+                isMobile ? (
+                  <MenuOutlined />
+                ) : collapsed ? (
+                  <MenuUnfoldOutlined />
+                ) : (
+                  <MenuFoldOutlined />
+                )
+              }
+              onClick={() => {
+                if (isMobile) {
+                  setMobileNavOpen(true);
+                } else {
+                  setCollapsed((value) => !value);
+                }
+              }}
+            />
+            <Typography.Title
+              level={4}
+              className="app-header-heading"
+              style={{ margin: 0 }}
+              ellipsis={{ tooltip: headerTitleText }}
+            >
+              {headerTitleText}
+            </Typography.Title>
           </div>
-          <Space size={12}>
-            <IdentitySwitcher />
+          <div className="app-header-actions">
+            <IdentitySwitcher
+              compact={isCompactHeader}
+              buttonType={isCompactHeader ? "text" : "default"}
+              className={isCompactHeader ? "app-header-user" : undefined}
+            />
             <Button
               type="text"
               className="app-header-user"
@@ -631,14 +686,14 @@ export function ConsoleAppLayout() {
               }}
             >
               <Button type="text" className="app-header-user">
-                <Space size={8}>
+                <Space size={6}>
                   <UserOutlined />
                   {isCompactHeader ? null : <span>{roleLabel}</span>}
                   <DownOutlined />
                 </Space>
               </Button>
             </Dropdown>
-          </Space>
+          </div>
         </Header>
         <Content className="app-content">
           <Outlet />

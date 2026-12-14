@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   Form,
+  Grid,
   Input,
   Popconfirm,
   Space,
@@ -51,6 +52,11 @@ export function GatewayPoliciesManagement({
   canWrite = true,
 }: GatewayPoliciesManagementProps) {
   const { t } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile =
+    Object.keys(screens).length > 0
+      ? !screens.md
+      : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [loadedScopes, setLoadedScopes] = useState<ScopeDefinition[]>(scopes);
@@ -487,7 +493,7 @@ export function GatewayPoliciesManagement({
                   {
                     title: t("admin.actions"),
                     width: 180,
-                    fixed: "right" as const,
+                    fixed: isMobile ? undefined : ("right" as const),
                     render: (_: unknown, record: Policy) => (
                       <Space size={8}>
                         <Button

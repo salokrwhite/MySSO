@@ -754,13 +754,13 @@ securityP3:
       "org_member": "Membre de l’organisation"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Choisir votre identité",
+      "selectDesc": "Votre compte est associé à plusieurs identités. Sélectionnez le compte personnel ou l'espace d'entreprise pour continuer.",
+      "personalAccount": "Compte personnel",
+      "personalAccountDesc": "Gérer le profil personnel, la sécurité de connexion, les autorisations et la confidentialité",
+      "platformAdminConsole": "Console d'administration de la plateforme",
+      "platformAdminDesc": "Accéder à la gouvernance, au contrôle des risques, aux journaux d'audit et aux rôles",
+      "switchIdentity": "Changer d'identité"
     },
     adminNav: {
       "organizations": "Organizations",

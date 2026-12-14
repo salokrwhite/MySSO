@@ -8,6 +8,7 @@ import {
   normalizeAccountLocale,
   type AccountLocale
 } from "../../i18n/accountLocale";
+import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 import { useTranslation } from "react-i18next";
 import {
   buildFirstPartyLoginPath,
@@ -109,7 +110,10 @@ export function CallbackPage() {
 
   async function tryRecoverActiveSession() {
     try {
-      const ctx = await fetchAndSyncIdentityContext();
+      const [ctx] = await Promise.all([
+        fetchAndSyncIdentityContext(),
+        applyPreferredLocaleFromSession().catch(() => undefined),
+      ]);
       if (ctx?.userId) {
         navigate(resolvePostLoginPath(ctx, search.get("org") || ""), { replace: true });
         return true;
@@ -199,7 +203,10 @@ export function CallbackPage() {
         clearPendingAuthorization(state);
         sessionStorage.removeItem(exchangeLockKey);
         if (!cancelled) {
-          const ctx = await fetchAndSyncIdentityContext().catch(() => null);
+          const [ctx] = await Promise.all([
+            fetchAndSyncIdentityContext().catch(() => null),
+            applyPreferredLocaleFromSession().catch(() => undefined),
+          ]);
           const requestedOrg = search.get("org") || "";
           if (ctx) {
             navigate(

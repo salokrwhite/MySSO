@@ -5,7 +5,7 @@ import {
   TeamOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
-import { Card, Col, Row, Statistic, Typography } from "antd";
+import { Alert, Button, Card, Col, Row, Statistic, Typography } from "antd";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { OrgOverviewResponse } from "./types";
@@ -21,11 +21,38 @@ export function OrgOverviewPanel({ orgId, overview }: OrgOverviewPanelProps) {
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      {overview?.organization.deletion_scheduled_at ? (
+        <Alert
+          type="error"
+          showIcon
+          title={t("orgWorkspace.deleteOrgScheduledTitle")}
+          description={t("orgWorkspace.deleteOrgScheduledDesc", {
+            time: new Date(
+              overview.organization.deletion_scheduled_at,
+            ).toLocaleString(),
+          })}
+          action={
+            <Button
+              size="small"
+              danger
+              onClick={() => navigate(`/org/${orgId}/settings`)}
+            >
+              {t("orgWorkspace.deleteOrgOverviewAction")}
+            </Button>
+          }
+        />
+      ) : null}
       <Card variant="borderless" style={{ borderRadius: 16 }}>
-        <Typography.Title level={3} style={{ marginTop: 0, marginBottom: 4 }}>
+        <Typography.Title
+          level={3}
+          style={{ marginTop: 0, marginBottom: 4, overflowWrap: "anywhere" }}
+        >
           {overview?.organization.name}
         </Typography.Title>
-        <Typography.Text type="secondary">
+        <Typography.Text
+          type="secondary"
+          style={{ display: "block", overflowWrap: "anywhere" }}
+        >
           @{overview?.organization.slug}
           {overview?.organization.description
             ? ` · ${overview.organization.description}`

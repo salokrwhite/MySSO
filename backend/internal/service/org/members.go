@@ -47,6 +47,9 @@ func (s *Service) ListMembers(orgID string, page, pageSize int, keyword, statusF
 }
 
 func (s *Service) CreateManagedMember(orgID, email, displayName, password, employeeNo, title, roleID string, departmentIDs []string) (domain.OrgMember, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.OrgMember{}, err
+	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	displayName = strings.TrimSpace(displayName)
 	if email == "" || !strings.Contains(email, "@") {

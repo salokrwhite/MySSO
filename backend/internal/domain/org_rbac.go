@@ -142,17 +142,19 @@ func DefaultOrgSettings() OrgSettings {
 }
 
 type Organization struct {
-	ID          string             `json:"id"`
-	Slug        string             `json:"slug"`
-	Name        string             `json:"name"`
-	LogoURL     string             `json:"logo_url"`
-	Description string             `json:"description"`
-	OrgType     OrganizationType   `json:"org_type"`
-	Status      OrganizationStatus `json:"status"`
-	OwnerUserID string             `json:"owner_user_id"`
-	Settings    OrgSettings        `json:"settings"`
-	CreatedAt   time.Time          `json:"created_at"`
-	UpdatedAt   time.Time          `json:"updated_at"`
+	ID                  string             `json:"id"`
+	Slug                string             `json:"slug"`
+	Name                string             `json:"name"`
+	LogoURL             string             `json:"logo_url"`
+	Description         string             `json:"description"`
+	OrgType             OrganizationType   `json:"org_type"`
+	Status              OrganizationStatus `json:"status"`
+	OwnerUserID         string             `json:"owner_user_id"`
+	Settings            OrgSettings        `json:"settings"`
+	DeletionRequestedAt *time.Time         `json:"deletion_requested_at,omitempty"`
+	DeletionScheduledAt *time.Time         `json:"deletion_scheduled_at,omitempty"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
 type OrgMember struct {

@@ -778,13 +778,13 @@ securityP3:
       "org_member": "عضو المؤسسة"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "اختر هوية تسجيل الدخول",
+      "selectDesc": "يرتبط حسابك بعدة هويات. يرجى اختيار الحساب الشخصي أو مساحة عمل المؤسسة للمتابعة.",
+      "personalAccount": "الهوية الشخصية",
+      "personalAccountDesc": "إدارة الملف الشخصي وأمان تسجيل الدخول والتطبيقات المصرح بها والخصوصية",
+      "platformAdminConsole": "لوحة إدارة المنصة",
+      "platformAdminDesc": "الدخول إلى حوكمة النظام وإدارة المخاطر والتدقيق والصلاحيات",
+      "switchIdentity": "تبديل الهوية"
     },
     adminNav: {
       "organizations": "Organizations",

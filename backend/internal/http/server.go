@@ -262,9 +262,13 @@ func (s *Server) registerRoutes() {
 	orgGroup := api.Group("/orgs/:orgId", s.requireSession())
 	orgGroup.GET("/overview", s.requireOrgPermission(domain.PermOrgOverviewRead), s.handleOrgOverview)
 	orgGroup.PUT("/settings", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgUpdateSettings)
+	orgGroup.GET("/deletion-check", s.requireOrgPermission(domain.PermOrgSettingsRead), s.handleOrgDeletionCheck)
+	orgGroup.POST("/deletion-request", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgRequestDeletion)
+	orgGroup.POST("/deletion-cancel", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgCancelDeletion)
 	orgGroup.GET("/permissions", s.requireOrgPermission(domain.PermOrgRolesRead), s.handleOrgListPermissionCatalog)
 	orgGroup.GET("/scopes", s.requireOrgPermission(domain.PermOrgAppsRead), s.handleDeveloperScopes)
 	orgGroup.GET("/apps", s.requireOrgPermission(domain.PermOrgAppsRead), s.handleOrgListApps)
+	orgGroup.POST("/apps/icon", s.requireOrgPermission(domain.PermOrgAppsWrite), s.handleUploadDeveloperAppIcon)
 	orgGroup.POST("/apps", s.requireOrgPermission(domain.PermOrgAppsWrite), s.handleOrgCreateApp)
 	orgGroup.PUT("/apps/:appId", s.requireOrgPermission(domain.PermOrgAppsWrite), s.handleOrgUpdateApp)
 	orgGroup.POST("/apps/:appId/reset-secret", s.requireOrgPermission(domain.PermOrgAppsWrite), s.handleOrgResetAppSecret)
@@ -398,6 +402,7 @@ func (s *Server) startCleanupWorker() {
 				if s.services != nil {
 					_ = s.services.User.CleanupRuntimeData()
 					_ = s.services.User.CleanupExpiredDeletionRequests()
+					_ = s.services.Org.CleanupExpiredDeletionRequests()
 				}
 			}
 		}()

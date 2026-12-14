@@ -31,6 +31,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         rowKey="id"
         loading={loading}
         dataSource={items}
+        scroll={{ x: "max-content" }}
         pagination={false}
         columns={[
           {

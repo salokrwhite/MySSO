@@ -860,13 +860,13 @@ securityP3:
       "org_member": "Miembro de la organización"
     },
     identity: {
-      "selectTitle": "Choose Your Identity",
-      "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
-      "personalAccount": "Personal Account",
-      "personalAccountDesc": "Manage personal profile, login security, authorizations, and privacy",
-      "platformAdminConsole": "Platform Admin Console",
-      "platformAdminDesc": "Access platform governance, risk control, audit logs, and RBAC",
-      "switchIdentity": "Switch Identity"
+      "selectTitle": "Elegir identidad de inicio de sesión",
+      "selectDesc": "Tu cuenta tiene varias identidades asociadas. Selecciona tu cuenta personal o el espacio de trabajo empresarial para continuar.",
+      "personalAccount": "Cuenta personal",
+      "personalAccountDesc": "Administra tu perfil personal, seguridad de inicio de sesión, autorizaciones y privacidad",
+      "platformAdminConsole": "Consola de administración de la plataforma",
+      "platformAdminDesc": "Accede a la gobernanza de la plataforma, control de riesgos, auditoría y permisos",
+      "switchIdentity": "Cambiar identidad"
     },
     adminNav: {
       "organizations": "Organizations",
