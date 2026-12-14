@@ -220,12 +220,9 @@ export function RegisterPage() {
         </Button>
       </div>
       <Card className="auth-card auth-card--glass">
-        <Space direction="vertical" size={20} style={{ width: "100%" }}>
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
           <div className="auth-entry-page__hero">
-            <Typography.Title level={2}>{t("auth.registerPageTitle")}</Typography.Title>
-            <Typography.Text type="secondary" className="auth-entry-page__subtitle">
-              {t("auth.registerPageSubtitle")}
-            </Typography.Text>
+            <Typography.Title level={2} style={{ margin: 0 }}>{t("auth.registerPageTitle")}</Typography.Title>
           </div>
 
           {!checkingSettings && !registrationAllowed ? (

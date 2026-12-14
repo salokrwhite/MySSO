@@ -97,8 +97,6 @@ securityP3:
       noAccount: "¿No tiene cuenta?",
       registerNow: "Regístrese ahora",
       registerPageTitle: "Crear cuenta",
-      registerPageSubtitle:
-        "Complete el registro con su país, correo electrónico y código de verificación de correo electrónico.",
       registerDisabled: "El registro está actualmente deshabilitado",
       registerSuccess:
         "Registro exitoso. Inicie sesión con su contraseña.",
@@ -121,8 +119,6 @@ securityP3:
       legalConsentRequired: "Por favor lea y acepte los Términos de uso de la cuenta y la Política de privacidad de la cuenta",
       backToLoginWithAccount: "¿Ya tiene cuenta? Inicie sesión",
       forgotPasswordPageTitle: "Restablecer contraseña",
-      forgotPasswordPageSubtitle:
-        "Restablezca su contraseña de inicio de sesión con su correo electrónico registrado y código de verificación.",
       forgotPasswordPrompt: "¿Olvidó su contraseña?",
       forgotPasswordAction: "Recupérala",
       resetCode: "Código de recuperación",

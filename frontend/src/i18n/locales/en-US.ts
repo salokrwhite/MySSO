@@ -97,8 +97,6 @@ const locale = {
       noAccount: "No account?",
       registerNow: "Register now",
       registerPageTitle: "Create Account",
-      registerPageSubtitle:
-        "Complete registration with your country, email, and email verification code.",
       registerDisabled: "Registration is currently disabled",
       registerSuccess:
         "Registration successful. Please sign in with your password.",
@@ -122,8 +120,6 @@ const locale = {
         "Please read and agree to the Account Terms of Use and Account Privacy Policy",
       backToLoginWithAccount: "Already have an account? Sign in",
       forgotPasswordPageTitle: "Reset Password",
-      forgotPasswordPageSubtitle:
-        "Reset your sign-in password with your registered email and verification code.",
       forgotPasswordPrompt: "Forgot your password?",
       forgotPasswordAction: "Recover it",
       resetCode: "Recovery Code",

@@ -97,8 +97,6 @@ securityP3:
       noAccount: "Нет аккаунта?",
       registerNow: "Зарегистрироваться",
       registerPageTitle: "Регистрация",
-      registerPageSubtitle:
-        "Для завершения регистрации укажите страну, электронную почту и код подтверждения.",
       registerDisabled: "Регистрация в данный момент отключена",
       registerSuccess:
         "Регистрация выполнена. Пожалуйста, войдите с помощью пароля.",
@@ -121,8 +119,6 @@ securityP3:
       legalConsentRequired: "Пожалуйста, прочитайте и примите Условия использования аккаунта и Политику конфиденциальности аккаунта",
       backToLoginWithAccount: "Уже есть аккаунт? Войти",
       forgotPasswordPageTitle: "Сброс пароля",
-      forgotPasswordPageSubtitle:
-        "Сбросьте пароль с помощью зарегистрированной электронной почты и кода подтверждения.",
       forgotPasswordPrompt: "Забыли пароль?",
       forgotPasswordAction: "Восстановить",
       resetCode: "Код восстановления",

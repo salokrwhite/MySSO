@@ -211,16 +211,11 @@ export function ForgotPasswordPage() {
         </Button>
       </div>
       <Card className="auth-card auth-card--glass">
-        <Space direction="vertical" size={20} style={{ width: "100%" }}>
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
           <div className="auth-entry-page__hero">
-            <Typography.Title level={2}>
+            <Typography.Title level={2} style={{ margin: 0 }}>
               {t("auth.forgotPasswordPageTitle")}
             </Typography.Title>
-            <div className="auth-entry-page__subtitle-wrap">
-              <Typography.Text type="secondary" className="auth-entry-page__subtitle">
-                {t("auth.forgotPasswordPageSubtitle")}
-              </Typography.Text>
-            </div>
           </div>
           <Form form={form} layout="vertical" onFinish={submit}>
             <Form.Item
