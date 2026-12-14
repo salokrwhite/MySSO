@@ -367,8 +367,10 @@ export function useSystemSettings(
     const values = await logRetentionForm.validateFields([
       "log_auto_cleanup_enabled",
       "log_audit_retention_days",
+      "log_org_audit_retention_days",
       "log_risk_retention_days",
-      "log_send_retention_days"
+      "log_send_retention_days",
+      "log_revoked_consent_retention_days"
     ]);
     await saveSystemSettings(values, "admin.logRetentionPolicySaved");
   }, [logRetentionForm, saveSystemSettings]);

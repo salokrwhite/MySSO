@@ -222,6 +222,7 @@ func (s *Server) handleOrgListRoles(c *gin.Context) {
 
 func (s *Server) handleOrgCreateRole(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
 	var req struct {
 		Code        string               `json:"code"`
 		Name        string               `json:"name"`
@@ -238,11 +239,13 @@ func (s *Server) handleOrgCreateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.role.create", "role", role.ID, map[string]any{"code": role.Code, "name": role.Name})
 	c.JSON(http.StatusCreated, gin.H{"role": role})
 }
 
 func (s *Server) handleOrgUpdateRole(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
 	var req struct {
 		Name        string               `json:"name"`
 		Description string               `json:"description"`
@@ -258,15 +261,19 @@ func (s *Server) handleOrgUpdateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.role.update", "role", role.ID, map[string]any{"code": role.Code, "name": role.Name})
 	c.JSON(http.StatusOK, gin.H{"role": role})
 }
 
 func (s *Server) handleOrgDeleteRole(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	if err := s.services.RBAC.DeleteRole(domain.RoleScopeOrg, orgItem.ID, c.Param("roleId")); err != nil {
+	user := c.MustGet("user").(domain.User)
+	roleID := c.Param("roleId")
+	if err := s.services.RBAC.DeleteRole(domain.RoleScopeOrg, orgItem.ID, roleID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.role.delete", "role", roleID, nil)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -282,6 +289,7 @@ func (s *Server) handleOrgListRoleBindings(c *gin.Context) {
 
 func (s *Server) handleOrgCreateRoleBinding(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
 	var req struct {
 		SubjectType domain.RoleSubjectType `json:"subject_type"`
 		SubjectID   string                 `json:"subject_id"`
@@ -300,14 +308,22 @@ func (s *Server) handleOrgCreateRoleBinding(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.role.bind", "role_binding", binding.ID, map[string]any{
+		"subject_type": string(req.SubjectType),
+		"subject_id":   req.SubjectID,
+		"role_id":      req.RoleID,
+	})
 	c.JSON(http.StatusCreated, gin.H{"binding": binding})
 }
 
 func (s *Server) handleOrgDeleteRoleBinding(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	if err := s.services.RBAC.UnbindRole(domain.RoleScopeOrg, orgItem.ID, c.Param("bindingId")); err != nil {
+	user := c.MustGet("user").(domain.User)
+	bindingID := c.Param("bindingId")
+	if err := s.services.RBAC.UnbindRole(domain.RoleScopeOrg, orgItem.ID, bindingID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.role.unbind", "role_binding", bindingID, nil)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

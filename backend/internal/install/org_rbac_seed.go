@@ -245,7 +245,7 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 		FROM users u
 		WHERE u.role = 'developer'
 		   OR EXISTS (SELECT 1 FROM client_apps a WHERE a.owner_user_id = u.id AND a.org_id = '')
-		   OR EXISTS (SELECT 1 FROM developer_groups g WHERE g.owner_user_id = u.id AND g.org_id = '')
+		   OR EXISTS (SELECT 1 FROM org_groups g WHERE g.owner_user_id = u.id AND g.org_id = '')
 	`)
 	if err != nil {
 		return err
@@ -320,10 +320,10 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 		if _, err := db.Exec(`UPDATE client_apps SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
 			return err
 		}
-		if _, err := db.Exec(`UPDATE developer_groups SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
+		if _, err := db.Exec(`UPDATE org_groups SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
 			return err
 		}
-		if _, err := db.Exec(`UPDATE developer_access_logs SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
+		if _, err := db.Exec(`UPDATE org_audit_logs SET org_id = ? WHERE owner_user_id = ? AND org_id = ''`, orgID, dev.id); err != nil {
 			return err
 		}
 	}
@@ -455,4 +455,45 @@ func ensureOrganizationDeletionColumns(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// renameDeveloperTablesToOrg idempotently renames legacy developer_* tables to org_* tables.
+func renameDeveloperTablesToOrg(db *sql.DB) error {
+	renames := []struct {
+		oldName string
+		newName string
+		query   string
+	}{
+		{"developer_groups", "org_groups", `RENAME TABLE developer_groups TO org_groups`},
+		{"developer_group_members", "org_group_members", `RENAME TABLE developer_group_members TO org_group_members`},
+		{"developer_access_logs", "org_audit_logs", `RENAME TABLE developer_access_logs TO org_audit_logs`},
+	}
+	for _, r := range renames {
+		var oldCount, newCount int
+		if err := db.QueryRow(`
+			SELECT COUNT(*) FROM information_schema.tables
+			WHERE table_schema = DATABASE() AND table_name = ?
+		`, r.oldName).Scan(&oldCount); err != nil {
+			return err
+		}
+		if err := db.QueryRow(`
+			SELECT COUNT(*) FROM information_schema.tables
+			WHERE table_schema = DATABASE() AND table_name = ?
+		`, r.newName).Scan(&newCount); err != nil {
+			return err
+		}
+		if oldCount > 0 && newCount == 0 {
+			if _, err := db.Exec(r.query); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// normalizeLegacyDeveloperRoles migrates legacy users.role = 'developer' to 'user'
+// after migrateLegacyAdminsAndDevelopers has ensured their org_owner workspaces exist.
+func normalizeLegacyDeveloperRoles(db *sql.DB) error {
+	_, err := db.Exec(`UPDATE users SET role = 'user' WHERE role = 'developer'`)
+	return err
 }

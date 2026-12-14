@@ -499,8 +499,10 @@ export type SystemSettings = {
   developer_managed_users_search_limit: number;
   log_auto_cleanup_enabled: boolean;
   log_audit_retention_days: number;
+  log_org_audit_retention_days: number;
   log_risk_retention_days: number;
   log_send_retention_days: number;
+  log_revoked_consent_retention_days: number;
 };
 
 export type SettingsTabKey =

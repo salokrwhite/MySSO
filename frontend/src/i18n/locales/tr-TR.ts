@@ -329,6 +329,7 @@ securityP3:
       help: "Yardım Merkezi",
     },
     common: {
+      refresh: "Yenile",
       loadingFailed: "Yüklenme başarısız",
       revokeFailed: "İzin iptali başarısız",
       revokeSuccess: "İzin iptal edildi",

@@ -310,6 +310,7 @@ const locale = {
       help: "Hilfe",
     },
     common: {
+      refresh: "Aktualisieren",
       loadingFailed: "Laden fehlgeschlagen",
       revokeFailed: "Fehler beim Widerrufen der Autorisierung",
       revokeSuccess: "Autorisierung widerrufen",

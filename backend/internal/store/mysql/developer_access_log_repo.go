@@ -116,7 +116,7 @@ func (s *MySQLStore) BumpAppUserAccessVersion(appID, userID string, updatedAt ti
 
 func (s *MySQLStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
 	_, err := s.db.Exec(`
-		INSERT INTO developer_access_logs (id, owner_user_id, org_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)
+		INSERT INTO org_audit_logs (id, owner_user_id, org_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, log.ID, log.OwnerUserID, log.OrgID, log.ActorID, log.Action, log.TargetType, log.TargetID, log.AppID, log.UserID, log.GroupID, mustJSON(log.Detail), log.CreatedAt, nullableTime(log.DeletedAt))
 	return err
@@ -143,7 +143,7 @@ func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domai
 func (s *MySQLStore) ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
 	query := `
 		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM developer_access_logs
+		FROM org_audit_logs
 		WHERE owner_user_id = ?
 	`
 	args := []any{ownerUserID}
@@ -168,7 +168,7 @@ func (s *MySQLStore) ListDeveloperAccessLogs(ownerUserID string, includeDeleted 
 }
 
 func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
-	countQuery := `SELECT COUNT(*) FROM developer_access_logs WHERE owner_user_id = ?`
+	countQuery := `SELECT COUNT(*) FROM org_audit_logs WHERE owner_user_id = ?`
 	countArgs := []any{ownerUserID}
 	if !includeDeleted {
 		countQuery += ` AND deleted_at IS NULL`
@@ -186,7 +186,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includ
 
 	query := `
 		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM developer_access_logs
+		FROM org_audit_logs
 		WHERE owner_user_id = ?
 	`
 	args := []any{ownerUserID}
@@ -220,7 +220,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 	if pageSize <= 0 {
 		pageSize = 20
 	}
-	countQuery := `SELECT COUNT(*) FROM developer_access_logs WHERE org_id = ?`
+	countQuery := `SELECT COUNT(*) FROM org_audit_logs WHERE org_id = ?`
 	countArgs := []any{orgID}
 	if !includeDeleted {
 		countQuery += ` AND deleted_at IS NULL`
@@ -232,7 +232,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 	offset := (page - 1) * pageSize
 	query := `
 		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM developer_access_logs
+		FROM org_audit_logs
 		WHERE org_id = ?
 	`
 	args := []any{orgID}
@@ -260,7 +260,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 func (s *MySQLStore) ListAllDeveloperAccessLogs(includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
 	query := `
 		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM developer_access_logs
+		FROM org_audit_logs
 	`
 	if !includeDeleted {
 		query += ` WHERE deleted_at IS NULL`
@@ -289,7 +289,7 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 	if pageSize <= 0 {
 		pageSize = 10
 	}
-	countQuery := `SELECT COUNT(*) FROM developer_access_logs`
+	countQuery := `SELECT COUNT(*) FROM org_audit_logs`
 	if !includeDeleted {
 		countQuery += ` WHERE deleted_at IS NULL`
 	}
@@ -300,7 +300,7 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 
 	query := `
 		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM developer_access_logs
+		FROM org_audit_logs
 	`
 	if !includeDeleted {
 		query += ` WHERE deleted_at IS NULL`
@@ -338,7 +338,7 @@ func (s *MySQLStore) SoftDeleteDeveloperAccessLogs(ownerUserID string, ids []str
 		args = append(args, id)
 	}
 	_, err := s.db.Exec(fmt.Sprintf(`
-		UPDATE developer_access_logs
+		UPDATE org_audit_logs
 		SET deleted_at = ?
 		WHERE owner_user_id = ? AND id IN (%s) AND deleted_at IS NULL
 	`, strings.Join(placeholders, ",")), args...)
@@ -356,7 +356,7 @@ func (s *MySQLStore) HardDeleteDeveloperAccessLogs(ids []string) error {
 		args = append(args, id)
 	}
 	_, err := s.db.Exec(fmt.Sprintf(
-		`DELETE FROM developer_access_logs WHERE id IN (%s)`,
+		`DELETE FROM org_audit_logs WHERE id IN (%s)`,
 		strings.Join(placeholders, ","),
 	), args...)
 	return err

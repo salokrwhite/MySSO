@@ -15,7 +15,7 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 	// #nosec G202 -- app/email/group SQL fragments are fixed predicates; all values are bound parameters.
 	rows, err := s.db.Query(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
-		FROM developer_groups
+		FROM org_groups
 		WHERE owner_user_id = ?
 		ORDER BY name ASC, created_at ASC
 	`, ownerUserID)
@@ -37,7 +37,7 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 func (s *MySQLStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
-		FROM developer_groups
+		FROM org_groups
 		WHERE org_id = ?
 		ORDER BY name ASC, created_at ASC
 	`, orgID)
@@ -60,7 +60,7 @@ func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
 	var item domain.DeveloperGroup
 	err := s.db.QueryRow(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
-		FROM developer_groups
+		FROM org_groups
 		WHERE id = ?
 	`, id).Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
 
 func (s *MySQLStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 	_, err := s.db.Exec(`
-		INSERT INTO developer_groups (id, owner_user_id, org_id, name, description, created_at, updated_at)
+		INSERT INTO org_groups (id, owner_user_id, org_id, name, description, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`, group.ID, group.OwnerUserID, group.OrgID, group.Name, group.Description, group.CreatedAt, group.UpdatedAt)
 	return err
@@ -82,7 +82,7 @@ func (s *MySQLStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 
 func (s *MySQLStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
 	_, err := s.db.Exec(`
-		UPDATE developer_groups
+		UPDATE org_groups
 		SET name = ?, description = ?, updated_at = ?
 		WHERE id = ?
 	`, group.Name, group.Description, group.UpdatedAt, group.ID)
@@ -99,9 +99,9 @@ func (s *MySQLStore) DeleteDeveloperGroup(id string) error {
 		query string
 		args  []any
 	}{
-		{query: `DELETE FROM developer_group_members WHERE group_id = ?`, args: []any{id}},
+		{query: `DELETE FROM org_group_members WHERE group_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_group_bindings WHERE group_id = ?`, args: []any{id}},
-		{query: `DELETE FROM developer_groups WHERE id = ?`, args: []any{id}},
+		{query: `DELETE FROM org_groups WHERE id = ?`, args: []any{id}},
 	}
 	for _, item := range queries {
 		if _, err := tx.Exec(item.query, item.args...); err != nil {
@@ -114,7 +114,7 @@ func (s *MySQLStore) DeleteDeveloperGroup(id string) error {
 func (s *MySQLStore) ListDeveloperGroupMembers(groupID string) ([]string, error) {
 	rows, err := s.db.Query(`
 		SELECT user_id
-		FROM developer_group_members
+		FROM org_group_members
 		WHERE group_id = ?
 		ORDER BY user_id ASC
 	`, groupID)
@@ -135,22 +135,22 @@ func (s *MySQLStore) ListDeveloperGroupMembers(groupID string) ([]string, error)
 
 func (s *MySQLStore) AddDeveloperGroupMember(groupID, userID string) error {
 	_, err := s.db.Exec(`
-		INSERT IGNORE INTO developer_group_members (group_id, user_id, created_at)
+		INSERT IGNORE INTO org_group_members (group_id, user_id, created_at)
 		VALUES (?, ?, UTC_TIMESTAMP())
 	`, groupID, userID)
 	return err
 }
 
 func (s *MySQLStore) RemoveDeveloperGroupMember(groupID, userID string) error {
-	_, err := s.db.Exec(`DELETE FROM developer_group_members WHERE group_id = ? AND user_id = ?`, groupID, userID)
+	_, err := s.db.Exec(`DELETE FROM org_group_members WHERE group_id = ? AND user_id = ?`, groupID, userID)
 	return err
 }
 
 func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
-		FROM developer_groups g
-		INNER JOIN developer_group_members m ON m.group_id = g.id
+		FROM org_groups g
+		INNER JOIN org_group_members m ON m.group_id = g.id
 		WHERE g.owner_user_id = ? AND m.user_id = ?
 		ORDER BY g.name ASC, g.created_at ASC
 	`, ownerUserID, userID)
@@ -172,8 +172,8 @@ func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain
 func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
-		FROM developer_groups g
-		INNER JOIN developer_group_members m ON m.group_id = g.id
+		FROM org_groups g
+		INNER JOIN org_group_members m ON m.group_id = g.id
 		WHERE g.org_id = ? AND m.user_id = ?
 		ORDER BY g.name ASC, g.created_at ASC
 	`, orgID, userID)
@@ -196,7 +196,7 @@ func (s *MySQLStore) ListAppGroupBindings(appID string) ([]domain.AppGroupBindin
 	rows, err := s.db.Query(`
 		SELECT b.app_id, b.group_id, g.name, b.created_at
 		FROM app_group_bindings b
-		INNER JOIN developer_groups g ON g.id = b.group_id
+		INNER JOIN org_groups g ON g.id = b.group_id
 		WHERE b.app_id = ?
 		ORDER BY g.name ASC, b.created_at ASC
 	`, appID)

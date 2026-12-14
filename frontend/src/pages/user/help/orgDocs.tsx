@@ -172,12 +172,53 @@ function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
                   <>部门管理：维护多级树形部门结构，支持调整上级部门并按部门筛选成员或批量授权。</>,
                   <>自定义用户组：按项目或业务线创建自定义用户组并维护成员，配合 OIDC <IC>groups</IC> 作用域下发给下游业务系统。</>,
                   <>角色与权限：除内置的「组织所有者 / 组织管理员 / 应用开发者 / 组织成员」外，还可按需创建自定义角色，并将角色绑定到个人、用户组或整个部门。</>,
-                  <>组织审计与设置：审计本组织内的关键操作记录，并在设置中配置组织资料、允许的登录方式与强制 MFA 策略。</>,
+                  <>组织审计与设置：审计本组织内的关键操作记录，并在「组织设置」中配置组织资料、允许的登录方式、强制 MFA 策略或发起组织注销。</>,
                 ]}
               />
             </Space>
           ),
-          markdown: `组织工作台包含：工作台概览、应用管理、成员管理（邀请/创建托管账号）、多级部门树、自定义用户组、RBAC 角色与权限绑定、组织审计日志及组织设置。`,
+          markdown: `组织工作台包含：工作台概览、应用管理、网关策略、成员管理（邀请/创建托管账号）、多级部门树、自定义用户组、RBAC 角色与权限绑定、操作与访问日志及组织设置。`,
+        },
+        {
+          id: "org-audit-logs",
+          heading: "四、操作与访问日志记录范围",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                工作台「操作与访问日志」按组织严格隔离展示当前组织内的所有关键写操作记录（按时间倒序分页、支持手动刷新），每条记录均包含时间、操作动作、操作者姓名/邮箱及可读的操作详情：
+              </P>
+              <UL
+                items={[
+                  <>组织设置与注销：修改组织设置、申请注销组织、撤销注销组织。</>,
+                  <>应用接入：创建/修改/删除应用、重置应用密钥、更新应用访问控制组。</>,
+                  <>成员与邀请：发送/撤销/删除/批量删除成员邀请、创建企业托管账号、更新成员信息、重置托管账号密码、移出组织成员。</>,
+                  <>部门与自定义用户组：新建/更新/删除部门、新建/更新/删除自定义用户组、更新用户组成员。</>,
+                  <>角色权限与网关策略：新建/更新/删除自定义角色、新增/解除角色授权绑定、保存/删除网关策略、更新网关安全配置。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `工作台「操作与访问日志」记录当前组织内的全部关键写操作，包括组织设置与注销、应用接入、成员与邀请、部门架构、自定义用户组、角色权限以及网关策略与安全配置。`,
+        },
+        {
+          id: "org-deletion-guide",
+          heading: "五、注销组织与 7 天冷静期",
+          content: (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              <P>
+                仅「组织所有者」可在工作台「组织设置」底部发起注销组织。为防止误删，注销采用三步向导与 7 天冷静期机制：
+              </P>
+              <UL
+                items={[
+                  <>第 1 步 · 风险须知：确认了解冷静期规则与永久删除范围。</>,
+                  <>第 2 步 · 系统检测：系统自动校验两项前置条件——① 该组织下不能存在任何应用（需先全部删除）；② 除组织所有者本人外，不能存在其他组织成员（需先全部移出）。</>,
+                  <>第 3 步 · 确认注销：输入组织名称或标识（Slug）二次核对后，组织正式进入 7 天冷静期。</>,
+                  <>冷静期与永久删除：冷静期内禁止新增应用或成员，组织所有者可随时点击「撤销注销」恢复正常。7 天到期后系统自动执行永久硬删除，彻底清除该组织的日志、自定义用户组、部门架构、成员与邀请记录、网关策略、角色权限等全部关联数据，绝不影响其他组织或个人账号配置。</>,
+                ]}
+              />
+            </Space>
+          ),
+          markdown: `仅组织所有者可在「组织设置」发起注销（三步向导：风险须知 -> 系统检测[需清空应用且移出其他成员] -> 名称/Slug 确认）。进入 7 天冷静期期间可随时撤销；到期后自动永久硬删除该组织全部关联数据，不影响个人账号或其他组织。`,
         },
       ],
     },
@@ -255,12 +296,14 @@ function getZhTWOrgDocs(siteName: string): HelpDocItem[] {
               <UL
                 items={[
                   <>組織識別碼（Slug）：全平台唯一，用於 <IC>@slug</IC> 顯示、直達登入與 OIDC <IC>org_slug</IC> 欄位。</>,
-                  <>工作台模組：涵蓋工作台概覽、應用接入管理、成員與託管帳號、多級部門樹、自訂群組、RBAC 角色綁定、稽核日誌與安全設定。</>,
+                  <>工作台模組：涵蓋工作台概覽、應用接入管理、閘道策略、成員與託管帳號、多級部門樹、自訂群組、RBAC 角色綁定、操作與存取日誌及組織設定。</>,
+                  <>操作與存取日誌：嚴格依組織隔離記錄目前組織內的所有關鍵寫入操作（組織設定與註銷、應用接入、成員與邀請、部門架構、自訂群組、角色權限與閘道策略），顯示操作者姓名/信箱與可讀詳情。</>,
+                  <>註銷組織與 7 天冷靜期：僅組織擁有者可在「組織設定」發起三步註銷精靈（風險須知 → 系統檢測[須清空應用並移出除擁有者外全部成員] → 名稱/Slug 二次確認）。冷靜期內可隨時撤銷，7 天到期後系統自動執行永久硬刪除，徹底清除該組織全部關聯資料且不影響個人帳號或其他組織。</>,
                 ]}
               />
             </Space>
           ),
-          markdown: `工作台提供應用管理、成員與託管帳號、部門樹、自訂群組、RBAC 角色與權限綁定、稽核日誌與安全策略設定。`,
+          markdown: `工作台提供應用管理、閘道策略、成員與託管帳號、部門樹、自訂群組、RBAC 角色與權限綁定、操作與存取日誌（完整記錄組織寫入操作）及組織設定（支援三步檢測與 7 天冷靜期註銷組織）。`,
         },
       ],
     },
@@ -338,12 +381,14 @@ function getEnOrgDocs(siteName: string): HelpDocItem[] {
               <UL
                 items={[
                   <>Unique Organization Slug: Globally unique lowercase identifier used for <IC>@slug</IC>, <IC>/login?org=slug</IC>, and OIDC <IC>org_slug</IC> claims.</>,
-                  <>Workspace Modules: Overview, OIDC Applications, Members & Managed Accounts, Department Tree, Custom Groups, RBAC Roles & Bindings, Audit Logs, and Organization Settings.</>,
+                  <>Workspace Modules: Overview, OIDC Applications, Gateway Policies, Members & Managed Accounts, Department Tree, Custom Groups, RBAC Roles & Bindings, Audit & Access Logs, and Organization Settings.</>,
+                  <>Audit & Access Logs: Strictly scoped to the active organization, recording all write operations (organization settings & deletion, apps, members & invitations, departments, custom groups, RBAC roles/bindings, and gateway policies/config) with actor name/email, readable details, pagination, and manual refresh.</>,
+                  <>Organization Deletion & 7-Day Cooling-Off: Only the Organization Owner can initiate deletion in Organization Settings via a 3-step wizard (Risk Notice → System Check requiring 0 remaining apps and 0 other members → Name/Slug confirmation). Deletion can be cancelled anytime during the 7-day cooling-off period; once elapsed, all data belonging to that organization is permanently hard-deleted without affecting other organizations or personal accounts.</>,
                 ]}
               />
             </Space>
           ),
-          markdown: `Each organization has a globally unique slug and includes Overview, OIDC Apps, Members, Department Tree, Custom Groups, RBAC Roles, Audit Logs, and Settings.`,
+          markdown: `Workspace includes Overview, OIDC Apps, Gateway Policies, Members, Department Tree, Custom Groups, RBAC Roles, Audit & Access Logs (recording all org write operations), and Organization Settings (including 3-step pre-checked deletion with a 7-day cooling-off period).`,
         },
       ],
     },

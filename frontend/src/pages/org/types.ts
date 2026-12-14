@@ -153,9 +153,13 @@ export type OrgInvitationRecord = {
 
 export type OrgAccessLogItem = {
   id: string;
+  org_id?: string;
   actor_id: string;
+  actor_name?: string;
+  actor_email?: string;
   action: string;
   target_type: string;
   target_id: string;
+  detail?: Record<string, unknown>;
   created_at: string;
 };

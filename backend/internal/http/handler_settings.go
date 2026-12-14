@@ -394,8 +394,10 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		DeveloperManagedUsersSearchLimit:     req.DeveloperManagedUsersSearchLimit,
 		LogAutoCleanupEnabled:                logAutoCleanupEnabled,
 		LogAuditRetentionDays:                req.LogAuditRetentionDays,
+		LogOrgAuditRetentionDays:             req.LogOrgAuditRetentionDays,
 		LogRiskRetentionDays:                 req.LogRiskRetentionDays,
 		LogSendRetentionDays:                 req.LogSendRetentionDays,
+		LogRevokedConsentRetentionDays:       req.LogRevokedConsentRetentionDays,
 	}); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

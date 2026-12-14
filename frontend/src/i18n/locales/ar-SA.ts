@@ -322,6 +322,7 @@ securityP3:
       help: "مركز المساعدة",
     },
     common: {
+      refresh: "تحديث",
       loadingFailed: "فشل التحميل",
       revokeFailed: "فشل إلغاء التفويض",
       revokeSuccess: "تم إلغاء التفويض",

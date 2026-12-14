@@ -49,7 +49,7 @@ func managedUsersGroupPredicate(groupIDs []string) (string, []any) {
 		args = append(args, groupID)
 	}
 	// #nosec G202 -- placeholders are generated constants; group IDs are bound as query parameters.
-	return " AND EXISTS (SELECT 1 FROM developer_group_members gm WHERE gm.user_id = c.user_id AND gm.group_id IN (" + strings.Join(placeholders, ",") + "))", args
+	return " AND EXISTS (SELECT 1 FROM org_group_members gm WHERE gm.user_id = c.user_id AND gm.group_id IN (" + strings.Join(placeholders, ",") + "))", args
 }
 
 func appendUserIDInClause(query string, args []any, userIDs []string) (string, []any) {
@@ -234,8 +234,8 @@ func (s *MySQLStore) loadManagedUserGroups(groupScopeCol, scopeID string, userID
 	// #nosec G202 -- app predicate and IN placeholders are fixed fragments; all values are bound parameters.
 	query := `
 		SELECT m.user_id, g.id, g.name
-		FROM developer_group_members m
-		INNER JOIN developer_groups g ON g.id = m.group_id
+		FROM org_group_members m
+		INNER JOIN org_groups g ON g.id = m.group_id
 		WHERE ` + groupScopeCol + ` = ? AND m.user_id IN (`
 	args := []any{scopeID}
 	query, args = appendUserIDInClause(query, args, userIDs)

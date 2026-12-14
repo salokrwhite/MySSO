@@ -140,8 +140,8 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 		{"users", "can_create_org", "ALTER TABLE users ADD COLUMN can_create_org TINYINT(1) NOT NULL DEFAULT 0 AFTER home_org_id"},
 		{"users", "org_creation_application_json", "ALTER TABLE users ADD COLUMN org_creation_application_json TEXT NULL AFTER can_create_org"},
 		{"client_apps", "org_id", "ALTER TABLE client_apps ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
-		{"developer_groups", "org_id", "ALTER TABLE developer_groups ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
-		{"developer_access_logs", "org_id", "ALTER TABLE developer_access_logs ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
+		{"org_groups", "org_id", "ALTER TABLE org_groups ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
+		{"org_audit_logs", "org_id", "ALTER TABLE org_audit_logs ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
 		{"sessions", "active_org_id", "ALTER TABLE sessions ADD COLUMN active_org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER role"},
 		{"authorization_codes", "org_id", "ALTER TABLE authorization_codes ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER user_id"},
 		{"refresh_tokens", "org_id", "ALTER TABLE refresh_tokens ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER user_id"},
@@ -166,8 +166,8 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 	idxs := []idxDef{
 		{"users", "idx_users_home_org_id", "ALTER TABLE users ADD INDEX idx_users_home_org_id (home_org_id)"},
 		{"client_apps", "idx_client_apps_org_id", "ALTER TABLE client_apps ADD INDEX idx_client_apps_org_id (org_id)"},
-		{"developer_groups", "idx_developer_groups_org_id", "ALTER TABLE developer_groups ADD INDEX idx_developer_groups_org_id (org_id)"},
-		{"developer_access_logs", "idx_developer_access_logs_org_created_at", "ALTER TABLE developer_access_logs ADD INDEX idx_developer_access_logs_org_created_at (org_id, created_at)"},
+		{"org_groups", "idx_developer_groups_org_id", "ALTER TABLE org_groups ADD INDEX idx_developer_groups_org_id (org_id)"},
+		{"org_audit_logs", "idx_developer_access_logs_org_created_at", "ALTER TABLE org_audit_logs ADD INDEX idx_developer_access_logs_org_created_at (org_id, created_at)"},
 	}
 	for _, idx := range idxs {
 		exists, err := orgIndexExists(db, idx.table, idx.name)

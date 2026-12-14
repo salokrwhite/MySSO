@@ -238,9 +238,9 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		args  []any
 	}{
 		// Custom groups & bindings
-		{`DELETE gm FROM developer_group_members gm INNER JOIN developer_groups g ON g.id = gm.group_id WHERE g.org_id = ?`, []any{id}},
-		{`DELETE b FROM app_group_bindings b INNER JOIN developer_groups g ON g.id = b.group_id WHERE g.org_id = ?`, []any{id}},
-		{`DELETE FROM developer_groups WHERE org_id = ?`, []any{id}},
+		{`DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.org_id = ?`, []any{id}},
+		{`DELETE b FROM app_group_bindings b INNER JOIN org_groups g ON g.id = b.group_id WHERE g.org_id = ?`, []any{id}},
+		{`DELETE FROM org_groups WHERE org_id = ?`, []any{id}},
 		// Residual app-linked data (safety net if admin force-deletes an org with apps)
 		{`DELETE b FROM app_group_bindings b INNER JOIN client_apps a ON a.id = b.app_id WHERE a.org_id = ?`, []any{id}},
 		{`DELETE st FROM app_user_access_states st INNER JOIN client_apps a ON a.id = st.app_id WHERE a.org_id = ?`, []any{id}},
@@ -251,7 +251,7 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		{`DELETE FROM authorization_codes WHERE org_id = ?`, []any{id}},
 		{`DELETE FROM client_apps WHERE org_id = ?`, []any{id}},
 		// Organization logs
-		{`DELETE FROM developer_access_logs WHERE org_id = ?`, []any{id}},
+		{`DELETE FROM org_audit_logs WHERE org_id = ?`, []any{id}},
 		// Organization gateway policies & gateway config
 		{`DELETE FROM gateway_policies WHERE org_id = ?`, []any{id}},
 		{`DELETE FROM system_settings WHERE setting_key IN (?, ?)`, []any{"org_gateway_default_deny:" + id, "org_gateway_shared_secret:" + id}},

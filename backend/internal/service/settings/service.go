@@ -172,8 +172,10 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"developer_managed_users_search_limit",
 		"log_auto_cleanup_enabled",
 		"log_audit_retention_days",
+		"log_org_audit_retention_days",
 		"log_risk_retention_days",
 		"log_send_retention_days",
+		"log_revoked_consent_retention_days",
 	)
 	if err != nil {
 		return SystemSettings{}, err
@@ -391,8 +393,10 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		DeveloperManagedUsersSearchLimit:     developerManagedUsersSearchLimit,
 		LogAutoCleanupEnabled:                authutil.FallbackBoolSetting(values["log_auto_cleanup_enabled"], true),
 		LogAuditRetentionDays:                clampInt(parseIntSetting(values["log_audit_retention_days"], 180), 7, 3650),
+		LogOrgAuditRetentionDays:             clampInt(parseIntSetting(values["log_org_audit_retention_days"], 180), 7, 3650),
 		LogRiskRetentionDays:                 clampInt(parseIntSetting(values["log_risk_retention_days"], 90), 7, 3650),
 		LogSendRetentionDays:                 clampInt(parseIntSetting(values["log_send_retention_days"], 90), 7, 3650),
+		LogRevokedConsentRetentionDays:       clampInt(parseIntSetting(values["log_revoked_consent_retention_days"], 365), 7, 3650),
 	}, nil
 }
 
@@ -637,11 +641,17 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	if input.LogAuditRetentionDays <= 0 {
 		input.LogAuditRetentionDays = currentSettings.LogAuditRetentionDays
 	}
+	if input.LogOrgAuditRetentionDays <= 0 {
+		input.LogOrgAuditRetentionDays = currentSettings.LogOrgAuditRetentionDays
+	}
 	if input.LogRiskRetentionDays <= 0 {
 		input.LogRiskRetentionDays = currentSettings.LogRiskRetentionDays
 	}
 	if input.LogSendRetentionDays <= 0 {
 		input.LogSendRetentionDays = currentSettings.LogSendRetentionDays
+	}
+	if input.LogRevokedConsentRetentionDays <= 0 {
+		input.LogRevokedConsentRetentionDays = currentSettings.LogRevokedConsentRetentionDays
 	}
 	if err := s.deps.Store.UpsertSettings(map[string]string{
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
@@ -774,8 +784,10 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"developer_managed_users_search_limit":          strconv.Itoa(input.DeveloperManagedUsersSearchLimit),
 		"log_auto_cleanup_enabled":                      strconv.FormatBool(input.LogAutoCleanupEnabled),
 		"log_audit_retention_days":                      strconv.Itoa(clampInt(input.LogAuditRetentionDays, 7, 3650)),
+		"log_org_audit_retention_days":                  strconv.Itoa(clampInt(input.LogOrgAuditRetentionDays, 7, 3650)),
 		"log_risk_retention_days":                       strconv.Itoa(clampInt(input.LogRiskRetentionDays, 7, 3650)),
 		"log_send_retention_days":                       strconv.Itoa(clampInt(input.LogSendRetentionDays, 7, 3650)),
+		"log_revoked_consent_retention_days":            strconv.Itoa(clampInt(input.LogRevokedConsentRetentionDays, 7, 3650)),
 	}); err != nil {
 		return err
 	}

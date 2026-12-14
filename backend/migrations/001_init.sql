@@ -94,7 +94,7 @@ CREATE TABLE `auth_challenges` (
   KEY `idx_auth_challenges_expires_at` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `developer_groups` (
+CREATE TABLE `org_groups` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -108,7 +108,7 @@ CREATE TABLE `developer_groups` (
   KEY `idx_developer_groups_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `developer_group_members` (
+CREATE TABLE `org_group_members` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `group_id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
@@ -146,7 +146,7 @@ CREATE TABLE `app_user_access_states` (
   KEY `idx_app_user_access_states_ban_expires_at` (`ban_expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `developer_access_logs` (
+CREATE TABLE `org_audit_logs` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',

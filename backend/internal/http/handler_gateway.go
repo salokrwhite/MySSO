@@ -170,16 +170,24 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.policy.upsert", "gateway_policy", policy.ID, map[string]any{
+		"name":    policy.Name,
+		"method":  policy.Method,
+		"path":    policy.Path,
+		"enabled": policy.Enabled,
+	})
 	c.JSON(http.StatusOK, gin.H{"policy": policy})
 }
 
 func (s *Server) handleOrgDeleteGatewayPolicy(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	actor := c.MustGet("user").(domain.User)
-	if err := s.services.Admin.DeleteGatewayPolicyForOrg(orgItem.ID, actor.ID, c.Param("id")); err != nil {
+	policyID := c.Param("id")
+	if err := s.services.Admin.DeleteGatewayPolicyForOrg(orgItem.ID, actor.ID, policyID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.policy.delete", "gateway_policy", policyID, nil)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -205,6 +213,10 @@ func (s *Server) handleOrgUpdateGatewayConfig(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.config.update", "gateway_config", orgItem.ID, map[string]any{
+		"default_deny":   cfg.DefaultDeny,
+		"secret_updated": strings.TrimSpace(req.SharedSecret) != "" || req.ClearSecret,
+	})
 	c.JSON(http.StatusOK, gin.H{"config": cfg})
 }
 

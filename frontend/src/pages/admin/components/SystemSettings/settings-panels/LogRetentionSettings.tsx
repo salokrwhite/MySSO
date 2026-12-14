@@ -11,7 +11,12 @@ type LogRetentionSettingsProps = {
   onSave: () => void;
 };
 
-export function LogRetentionSettings({ form, initialValues, saving, onSave }: LogRetentionSettingsProps) {
+export function LogRetentionSettings({
+  form,
+  initialValues,
+  saving,
+  onSave,
+}: LogRetentionSettingsProps) {
   const { t } = useAdminI18n();
   const autoEnabled = Form.useWatch("log_auto_cleanup_enabled", form);
 
@@ -25,7 +30,7 @@ export function LogRetentionSettings({ form, initialValues, saving, onSave }: Lo
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message={t("admin.theBackgroundWorkerCleansExpired")}
+          title={t("admin.theBackgroundWorkerCleansExpired")}
         />
 
         <Form.Item
@@ -45,7 +50,29 @@ export function LogRetentionSettings({ form, initialValues, saving, onSave }: Lo
               rules={[{ required: true, message: t("admin.enterDays") }]}
               extra={t("admin.appliesToAuditLogsDeveloper")}
             >
-              <InputNumber min={7} max={3650} precision={0} disabled={!autoEnabled} style={{ width: "100%" }} />
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                disabled={!autoEnabled}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={8}>
+            <Form.Item
+              label={t("admin.orgAuditLogRetentionDays")}
+              name="log_org_audit_retention_days"
+              rules={[{ required: true, message: t("admin.enterDays") }]}
+              extra={t("admin.appliesToOrgAuditLogs")}
+            >
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                disabled={!autoEnabled}
+                style={{ width: "100%" }}
+              />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
@@ -55,7 +82,13 @@ export function LogRetentionSettings({ form, initialValues, saving, onSave }: Lo
               rules={[{ required: true, message: t("admin.enterDays") }]}
               extra={t("admin.appliesToRiskEventsLogin")}
             >
-              <InputNumber min={7} max={3650} precision={0} disabled={!autoEnabled} style={{ width: "100%" }} />
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                disabled={!autoEnabled}
+                style={{ width: "100%" }}
+              />
             </Form.Item>
           </Col>
           <Col xs={24} md={8}>
@@ -65,7 +98,28 @@ export function LogRetentionSettings({ form, initialValues, saving, onSave }: Lo
               rules={[{ required: true, message: t("admin.enterDays") }]}
               extra={t("admin.appliesToEmailAndSms")}
             >
-              <InputNumber min={7} max={3650} precision={0} disabled={!autoEnabled} style={{ width: "100%" }} />
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                disabled={!autoEnabled}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={8}>
+            <Form.Item
+              label={t("admin.revokedConsentRetentionDays")}
+              name="log_revoked_consent_retention_days"
+              rules={[{ required: true, message: t("admin.enterDays") }]}
+              extra={t("admin.appliesToRevokedConsents")}
+            >
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                style={{ width: "100%" }}
+              />
             </Form.Item>
           </Col>
         </Row>

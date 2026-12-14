@@ -320,6 +320,7 @@ const locale = {
       help: "ヘルプセンター",
     },
     common: {
+      refresh: "更新",
       loadingFailed: "読み込みに失敗しました",
       revokeFailed: "承認の取り消しに失敗しました",
       revokeSuccess: "承認が取り消されました",

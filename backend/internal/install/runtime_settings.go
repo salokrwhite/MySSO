@@ -14,6 +14,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		return nil
 	}
 	schemaSteps := []func(*sql.DB) error{
+		renameDeveloperTablesToOrg,
 		ensureUserGenderColumn,
 		ensureUserMFAMethodColumn,
 		ensureUserAuthVersionColumn,
@@ -49,6 +50,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,
 		migrateLegacyAdminsAndDevelopers,
+		normalizeLegacyDeveloperRoles,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

@@ -320,6 +320,7 @@ const locale = {
       help: "도움 센터",
     },
     common: {
+      refresh: "새로고침",
       loadingFailed: "로드 실패",
       revokeFailed: "권한 취소 실패",
       revokeSuccess: "권한이 취소되었습니다",

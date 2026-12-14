@@ -320,6 +320,7 @@ securityP3:
       help: "Pusat Bantuan",
     },
     common: {
+      refresh: "Segarkan",
       loadingFailed: "Gagal memuat",
       revokeFailed: "Gagal membatalkan otorisasi",
       revokeSuccess: "Otorisasi telah dibatalkan",

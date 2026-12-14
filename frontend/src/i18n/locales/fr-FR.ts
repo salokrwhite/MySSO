@@ -308,6 +308,7 @@ securityP3:
       help: "Centre d'aide",
     },
     common: {
+      refresh: "Actualiser",
       loadingFailed: "Échec du chargement",
       revokeFailed: "Échec de la révocation du consentement",
       revokeSuccess: "Consentement révoqué",

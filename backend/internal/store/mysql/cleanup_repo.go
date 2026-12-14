@@ -42,7 +42,7 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		statements = append(statements, struct {
 			query string
 			args  []any
-		}{query: `DELETE FROM developer_access_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.DeveloperAccessLogBefore}})
+		}{query: `DELETE FROM org_audit_logs WHERE created_at < ? LIMIT 1000`, args: []any{plan.DeveloperAccessLogBefore}})
 	}
 	if !plan.UserOperationLogBefore.IsZero() {
 		statements = append(statements, struct {

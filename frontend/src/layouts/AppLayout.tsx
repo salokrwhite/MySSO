@@ -1,11 +1,12 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Spin } from "antd";
 import { useLocation } from "react-router-dom";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
 
-const UserAppLayout = lazy(() =>
+const UserAppLayout = lazyWithRetry(() =>
   import("./UserAppLayout").then((m) => ({ default: m.UserAppLayout })),
 );
-const ConsoleAppLayout = lazy(() =>
+const ConsoleAppLayout = lazyWithRetry(() =>
   import("./ConsoleAppLayout").then((m) => ({ default: m.ConsoleAppLayout })),
 );
 

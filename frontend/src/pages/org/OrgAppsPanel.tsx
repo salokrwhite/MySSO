@@ -1,6 +1,5 @@
 import { KeyOutlined, PlusOutlined } from "@ant-design/icons";
 import {
-  Alert,
   Avatar,
   Button,
   Card,
@@ -25,6 +24,7 @@ import {
 } from "./orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { convertImageToSquareWebp } from "../admin/utils/imageConverter";
+import { DeveloperSecretRevealModal } from "../developer/components/common/DeveloperSecretRevealModal";
 import {
   OrgAppDrawers,
   resolveOrgAppIconUrl,
@@ -59,7 +59,11 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<OrgAppItem | null>(null);
   const [detailApp, setDetailApp] = useState<OrgAppItem | null>(null);
-  const [secretModalValue, setSecretModalValue] = useState("");
+  const [revealedSecret, setRevealedSecret] = useState<{
+    title: string;
+    clientId: string;
+    clientSecret: string;
+  } | null>(null);
   const [accessApp, setAccessApp] = useState<OrgAppItem | null>(null);
   const [selectedAccessGroups, setSelectedAccessGroups] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -162,7 +166,11 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         messageApi.success(t("orgWorkspace.saved"));
       } else {
         const res = await orgApi.createApp(orgId, payload);
-        setSecretModalValue(res.client_secret);
+        setRevealedSecret({
+          title: t("orgWorkspace.createApp"),
+          clientId: res.app?.client_id || "",
+          clientSecret: res.client_secret,
+        });
       }
       setDrawerOpen(false);
       setEditing(null);
@@ -322,7 +330,13 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                       onConfirm={() =>
                         void orgApi
                           .resetAppSecret(orgId, r.id)
-                          .then((res) => setSecretModalValue(res.client_secret))
+                          .then((res) =>
+                            setRevealedSecret({
+                              title: t("orgWorkspace.resetSecret"),
+                              clientId: r.client_id,
+                              clientSecret: res.client_secret,
+                            }),
+                          )
                       }
                     >
                       <Button icon={<KeyOutlined />}>
@@ -364,26 +378,13 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         renderStatusTag={renderStatusTag}
       />
 
-      <Modal
-        open={Boolean(secretModalValue)}
-        title="Client Secret"
-        footer={
-          <Button type="primary" onClick={() => setSecretModalValue("")}>
-            {t("common.confirm")}
-          </Button>
-        }
-        onCancel={() => setSecretModalValue("")}
-      >
-        <Alert
-          type="warning"
-          showIcon
-          title={t("orgWorkspace.secretOnceNotice")}
-          style={{ marginBottom: 12 }}
-        />
-        <Typography.Paragraph copyable code>
-          {secretModalValue}
-        </Typography.Paragraph>
-      </Modal>
+      <DeveloperSecretRevealModal
+        open={Boolean(revealedSecret)}
+        title={revealedSecret?.title || ""}
+        clientId={revealedSecret?.clientId || ""}
+        clientSecret={revealedSecret?.clientSecret || ""}
+        onClose={() => setRevealedSecret(null)}
+      />
 
       <Modal
         open={Boolean(accessApp)}

@@ -340,8 +340,10 @@ type updateSystemSettingsRequest struct {
 	DeveloperManagedUsersSearchLimit     int    `json:"developer_managed_users_search_limit"`
 	LogAutoCleanupEnabled                *bool  `json:"log_auto_cleanup_enabled"`
 	LogAuditRetentionDays                int    `json:"log_audit_retention_days"`
+	LogOrgAuditRetentionDays             int    `json:"log_org_audit_retention_days"`
 	LogRiskRetentionDays                 int    `json:"log_risk_retention_days"`
 	LogSendRetentionDays                 int    `json:"log_send_retention_days"`
+	LogRevokedConsentRetentionDays       int    `json:"log_revoked_consent_retention_days"`
 }
 
 type testEmailRequest struct {

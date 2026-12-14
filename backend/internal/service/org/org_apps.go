@@ -28,7 +28,7 @@ func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL st
 	if len(scopes) == 0 {
 		scopes = []string{"openid", "profile", "email"}
 	}
-	rawSecret := "mysso_sec_" + generateSecureToken(24)
+	rawSecret := "sec_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	hashedSecret, err := security.HashPassword(rawSecret)
 	if err != nil {
 		return domain.ClientApp{}, "", err
@@ -90,7 +90,7 @@ func (s *Service) ResetOrgAppSecret(orgID, appID string) (string, error) {
 	if err != nil || existing.OrgID != orgID {
 		return "", fmt.Errorf("application not found in organization")
 	}
-	rawSecret := "mysso_sec_" + generateSecureToken(24)
+	rawSecret := "sec_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	hashedSecret, err := security.HashPassword(rawSecret)
 	if err != nil {
 		return "", err

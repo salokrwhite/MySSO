@@ -286,9 +286,9 @@ func ensureDeveloperAccessIndexes(db *sql.DB) error {
 		query string
 	}{
 		{
-			table: "developer_group_members",
+			table: "org_group_members",
 			index: "idx_developer_group_members_user_group",
-			query: `ALTER TABLE developer_group_members ADD INDEX idx_developer_group_members_user_group (user_id, group_id)`,
+			query: `ALTER TABLE org_group_members ADD INDEX idx_developer_group_members_user_group (user_id, group_id)`,
 		},
 	}
 

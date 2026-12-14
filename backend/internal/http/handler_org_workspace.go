@@ -51,6 +51,10 @@ func (s *Server) handleOrgUpdateSettings(c *gin.Context) {
 		return
 	}
 	s.services.Audit.Record(user.ID, user.Role, "org.settings.update", orgItem.ID, map[string]any{"name": updated.Name})
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.settings.update", "organization", orgItem.ID, map[string]any{
+		"name": updated.Name,
+		"slug": updated.Slug,
+	})
 	c.JSON(http.StatusOK, gin.H{"organization": updated})
 }
 
@@ -81,11 +85,16 @@ func (s *Server) handleOrgCreateApp(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.create", "app", app.ID, map[string]any{
+		"name":      app.Name,
+		"client_id": app.ClientID,
+	})
 	c.JSON(http.StatusCreated, gin.H{"app": app, "client_secret": rawSecret})
 }
 
 func (s *Server) handleOrgUpdateApp(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
 	var req struct {
 		Name                   string   `json:"name"`
 		Description            string   `json:"description"`
@@ -105,25 +114,35 @@ func (s *Server) handleOrgUpdateApp(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.update", "app", app.ID, map[string]any{
+		"name":      app.Name,
+		"client_id": app.ClientID,
+	})
 	c.JSON(http.StatusOK, gin.H{"app": app})
 }
 
 func (s *Server) handleOrgResetAppSecret(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	rawSecret, err := s.services.Org.ResetOrgAppSecret(orgItem.ID, c.Param("appId"))
+	user := c.MustGet("user").(domain.User)
+	appID := c.Param("appId")
+	rawSecret, err := s.services.Org.ResetOrgAppSecret(orgItem.ID, appID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.reset_secret", "app", appID, map[string]any{"app_id": appID})
 	c.JSON(http.StatusOK, gin.H{"client_secret": rawSecret})
 }
 
 func (s *Server) handleOrgDeleteApp(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	if err := s.services.Org.DeleteOrgApp(orgItem.ID, c.Param("appId")); err != nil {
+	user := c.MustGet("user").(domain.User)
+	appID := c.Param("appId")
+	if err := s.services.Org.DeleteOrgApp(orgItem.ID, appID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.delete", "app", appID, map[string]any{"app_id": appID})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -165,11 +184,13 @@ func (s *Server) handleOrgCreateGroup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.create", "group", grp.ID, map[string]any{"name": grp.Name})
 	c.JSON(http.StatusCreated, gin.H{"group": grp})
 }
 
 func (s *Server) handleOrgUpdateGroup(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
 	var req struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
@@ -183,11 +204,14 @@ func (s *Server) handleOrgUpdateGroup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.update", "group", grp.ID, map[string]any{"name": grp.Name})
 	c.JSON(http.StatusOK, gin.H{"group": grp})
 }
 
 func (s *Server) handleOrgReplaceGroupMembers(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	groupID := c.Param("groupId")
 	var req struct {
 		UserIDs []string `json:"user_ids"`
 	}
@@ -195,24 +219,30 @@ func (s *Server) handleOrgReplaceGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ReplaceOrgGroupMembers(orgItem.ID, c.Param("groupId"), req.UserIDs); err != nil {
+	if err := s.services.Org.ReplaceOrgGroupMembers(orgItem.ID, groupID, req.UserIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.members.update", "group", groupID, map[string]any{"count": len(req.UserIDs)})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 func (s *Server) handleOrgDeleteGroup(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	if err := s.services.Org.DeleteOrgGroup(orgItem.ID, c.Param("groupId")); err != nil {
+	user := c.MustGet("user").(domain.User)
+	groupID := c.Param("groupId")
+	if err := s.services.Org.DeleteOrgGroup(orgItem.ID, groupID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.group.delete", "group", groupID, map[string]any{"group_id": groupID})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 func (s *Server) handleOrgUpdateAppAccessGroups(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	appID := c.Param("appId")
 	var req struct {
 		GroupIDs []string `json:"group_ids"`
 	}
@@ -220,10 +250,11 @@ func (s *Server) handleOrgUpdateAppAccessGroups(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ReplaceOrgAppGroupBindings(orgItem.ID, c.Param("appId"), req.GroupIDs); err != nil {
+	if err := s.services.Org.ReplaceOrgAppGroupBindings(orgItem.ID, appID, req.GroupIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.access_groups.update", "app", appID, map[string]any{"count": len(req.GroupIDs)})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -240,7 +271,7 @@ func (s *Server) handleOrgListAppAccessGroups(c *gin.Context) {
 func (s *Server) handleOrgListAccessLogs(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	page, pageSize := parsePageParams(c, 20)
-	items, total, err := s.services.Org.ListOrgAccessLogs(orgItem.ID, page, pageSize)
+	items, total, err := s.services.Org.ListOrgAccessLogViews(orgItem.ID, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -286,6 +317,11 @@ func (s *Server) handleOrgRequestDeletion(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	detail := map[string]any{"name": updated.Name}
+	if updated.DeletionScheduledAt != nil {
+		detail["scheduled_at"] = updated.DeletionScheduledAt.Format("2006-01-02 15:04:05 UTC")
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.deletion.request", "organization", orgItem.ID, detail)
 	c.JSON(http.StatusOK, gin.H{"organization": updated})
 }
 
@@ -297,6 +333,7 @@ func (s *Server) handleOrgCancelDeletion(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.deletion.cancel", "organization", orgItem.ID, map[string]any{"name": updated.Name})
 	c.JSON(http.StatusOK, gin.H{"organization": updated})
 }
 

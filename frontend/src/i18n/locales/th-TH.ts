@@ -328,6 +328,7 @@ securityP3:
       help: "ศูนย์ช่วยเหลือ",
     },
     common: {
+      refresh: "รีเฟรช",
       loadingFailed: "การโหลดล้มเหลว",
       revokeFailed: "การยกเลิกความยินยอมล้มเหลว",
       revokeSuccess: "ความยินยอมถูกยกเลิกแล้ว",

@@ -145,8 +145,10 @@ export const defaultSettings: SystemSettings = {
   developer_managed_users_search_limit: 5,
   log_auto_cleanup_enabled: true,
   log_audit_retention_days: 180,
+  log_org_audit_retention_days: 180,
   log_risk_retention_days: 90,
-  log_send_retention_days: 90
+  log_send_retention_days: 90,
+  log_revoked_consent_retention_days: 365
 };
 
 export function getSettingsTabs(t: (key: AdminTranslationKey) => string): SettingsTab[] {

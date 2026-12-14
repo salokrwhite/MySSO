@@ -320,6 +320,7 @@ securityP3:
       help: "Trung tâm trợ giúp",
     },
     common: {
+      refresh: "Làm mới",
       loadingFailed: "Tải thất bại",
       revokeFailed: "Hủy ủy quyền thất bại",
       revokeSuccess: "Ủy quyền đã được hủy",

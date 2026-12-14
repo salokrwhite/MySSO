@@ -348,6 +348,7 @@ securityP3:
       help: "Центр помощи",
     },
     common: {
+      refresh: "Обновить",
       loadingFailed: "Ошибка загрузки",
       revokeFailed: "Не удалось отозвать согласие",
       revokeSuccess: "Согласие отозвано",

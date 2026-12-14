@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ConfigProvider, Spin } from "antd";
 import type { Locale } from "antd/es/locale";
 import { useTranslation } from "react-i18next";
@@ -10,77 +10,78 @@ import {
 } from "./i18n/accountLocale";
 import { getInitialAntdLocale, loadAntdAndDayjsLocale } from "./i18n/antdLocale";
 import { AppLayout } from "./layouts/AppLayout";
+import { lazyWithRetry } from "./utils/lazyWithRetry";
 
-const LoginPage = lazy(() =>
+const LoginPage = lazyWithRetry(() =>
   import("./pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
-const LoginMFAPage = lazy(() =>
+const LoginMFAPage = lazyWithRetry(() =>
   import("./pages/auth/LoginMFAPage").then((m) => ({ default: m.LoginMFAPage })),
 );
-const RegisterPage = lazy(() =>
+const RegisterPage = lazyWithRetry(() =>
   import("./pages/auth/RegisterPage").then((m) => ({ default: m.RegisterPage })),
 );
-const PhoneBindingRequiredPage = lazy(() =>
+const PhoneBindingRequiredPage = lazyWithRetry(() =>
   import("./pages/auth/PhoneBindingRequiredPage").then((m) => ({
     default: m.PhoneBindingRequiredPage,
   })),
 );
-const ForgotPasswordPage = lazy(() =>
+const ForgotPasswordPage = lazyWithRetry(() =>
   import("./pages/auth/ForgotPasswordPage").then((m) => ({
     default: m.ForgotPasswordPage,
   })),
 );
-const LoginDeletionConfirmPage = lazy(() =>
+const LoginDeletionConfirmPage = lazyWithRetry(() =>
   import("./pages/auth/LoginDeletionConfirmPage").then((m) => ({
     default: m.LoginDeletionConfirmPage,
   })),
 );
-const LoginStepUpPage = lazy(() =>
+const LoginStepUpPage = lazyWithRetry(() =>
   import("./pages/auth/LoginStepUpPage").then((m) => ({
     default: m.LoginStepUpPage,
   })),
 );
-const ForcedMFAEnrollmentPage = lazy(() =>
+const ForcedMFAEnrollmentPage = lazyWithRetry(() =>
   import("./pages/auth/ForcedMFAEnrollmentPage").then((m) => ({
     default: m.ForcedMFAEnrollmentPage,
   })),
 );
-const AuthorizePage = lazy(() =>
+const AuthorizePage = lazyWithRetry(() =>
   import("./pages/auth/AuthorizePage").then((m) => ({ default: m.AuthorizePage })),
 );
-const CallbackPage = lazy(() =>
+const CallbackPage = lazyWithRetry(() =>
   import("./pages/auth/CallbackPage").then((m) => ({ default: m.CallbackPage })),
 );
-const LogoutCompletePage = lazy(() =>
+const LogoutCompletePage = lazyWithRetry(() =>
   import("./pages/auth/LogoutCompletePage").then((m) => ({
     default: m.LogoutCompletePage,
   })),
 );
-const SessionConflictPage = lazy(() =>
+const SessionConflictPage = lazyWithRetry(() =>
   import("./pages/auth/SessionConflictPage").then((m) => ({
     default: m.SessionConflictPage,
   })),
 );
-const SelectIdentityPage = lazy(() =>
+const SelectIdentityPage = lazyWithRetry(() =>
   import("./pages/auth/SelectIdentityPage").then((m) => ({
     default: m.SelectIdentityPage,
   })),
 );
-const OrgWorkspacePage = lazy(() =>
+const OrgWorkspacePage = lazyWithRetry(() =>
   import("./pages/org/OrgWorkspacePage").then((m) => ({
     default: m.OrgWorkspacePage,
   })),
 );
-const AdminPage = lazy(() =>
+const AdminPage = lazyWithRetry(() =>
   import("./pages/admin").then((m) => ({ default: m.AdminPage })),
 );
-const UserPage = lazy(() =>
+const UserPage = lazyWithRetry(() =>
   import("./pages/user/UserPage").then((m) => ({ default: m.UserPage })),
 );
-const InstallPage = lazy(() =>
+const InstallPage = lazyWithRetry(() =>
   import("./pages/install/InstallPage").then((m) => ({ default: m.InstallPage })),
 );
-const LegalPage = lazy(() =>
+const LegalPage = lazyWithRetry(() =>
   import("./pages/legal/LegalPage").then((m) => ({ default: m.LegalPage })),
 );
 
