@@ -84,8 +84,8 @@ body {
   flex: 0 0 auto;
 }
 
-.login-page--glass > .auth-card,
-.auth-entry-page--glass > .auth-card {
+.login-page--glass>.auth-card,
+.auth-entry-page--glass>.auth-card {
   margin-top: auto;
   margin-bottom: auto;
 }
@@ -218,11 +218,11 @@ body {
 }
 
 .login-page__hero {
-  padding: 4px 2px 10px;
+  padding: 0 2px 0;
 }
 
 .login-page__hero-copy {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .auth-entry-page__hero {
@@ -243,6 +243,25 @@ body {
 
 .login-page--glass .ant-tabs-tab {
   color: rgba(18, 38, 58, 0.72);
+}
+
+.login-page--glass .ant-segmented,
+.auth-entry-page--glass .ant-segmented {
+  background: rgba(18, 38, 58, 0.055);
+  padding: 3px;
+}
+
+.login-page--glass .ant-segmented-item-selected,
+.auth-entry-page--glass .ant-segmented-item-selected {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #1677ff !important;
+  box-shadow: 0 1px 3px rgba(18, 38, 58, 0.08);
+}
+
+.login-page--glass .ant-segmented-thumb,
+.auth-entry-page--glass .ant-segmented-thumb {
+  background: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: 0 1px 3px rgba(18, 38, 58, 0.08);
 }
 
 .login-page--glass .ant-input,
@@ -326,6 +345,7 @@ body {
 }
 
 @media (max-width: 640px) {
+
   .login-page--glass,
   .auth-entry-page--glass {
     padding: 18px 14px 12px;
@@ -658,12 +678,12 @@ body {
   border-radius: 8px;
 }
 
-.developer-user-access-tabs > .ant-tabs-nav {
+.developer-user-access-tabs>.ant-tabs-nav {
   margin: 0;
   padding: 0 24px;
 }
 
-.developer-user-access-tabs > .ant-tabs-content-holder {
+.developer-user-access-tabs>.ant-tabs-content-holder {
   border-top: 1px solid #f0f0f0;
 }
 
@@ -671,14 +691,14 @@ body {
   padding: 24px;
 }
 
-.developer-user-access-tabs .ant-tabs-tabpane > .ant-card,
-.developer-user-access-tabs .ant-tabs-tabpane > .ant-space > .ant-card {
+.developer-user-access-tabs .ant-tabs-tabpane>.ant-card,
+.developer-user-access-tabs .ant-tabs-tabpane>.ant-space>.ant-card {
   border: 0;
   box-shadow: none;
 }
 
-.developer-user-access-tabs .ant-tabs-tabpane > .ant-card > .ant-card-body,
-.developer-user-access-tabs .ant-tabs-tabpane > .ant-space > .ant-card > .ant-card-body {
+.developer-user-access-tabs .ant-tabs-tabpane>.ant-card>.ant-card-body,
+.developer-user-access-tabs .ant-tabs-tabpane>.ant-space>.ant-card>.ant-card-body {
   padding: 0;
 }
 
@@ -1383,8 +1403,8 @@ body {
   padding: 14px 0;
 }
 
-.admin-profile-card .account-info-row > .ant-typography,
-.admin-profile-card .account-info-row > .ant-typography-copy {
+.admin-profile-card .account-info-row>.ant-typography,
+.admin-profile-card .account-info-row>.ant-typography-copy {
   max-width: 58%;
   margin-inline-start: auto;
   text-align: end;
@@ -1461,7 +1481,7 @@ body {
   height: calc(100vh - 112px);
 }
 
-.settings-shell-card > .ant-card-body {
+.settings-shell-card>.ant-card-body {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -1493,7 +1513,7 @@ body {
   font-size: 15px;
 }
 
-.settings-tabs .ant-tabs-tab + .ant-tabs-tab {
+.settings-tabs .ant-tabs-tab+.ant-tabs-tab {
   margin-inline-start: 24px;
 }
 
@@ -1521,8 +1541,8 @@ body {
   background: #f7fbff;
 }
 
-.developer-audit-log-table .ant-table-thead > tr > th,
-.developer-audit-log-table .ant-table-tbody > tr > td {
+.developer-audit-log-table .ant-table-thead>tr>th,
+.developer-audit-log-table .ant-table-tbody>tr>td {
   vertical-align: top;
 }
 
@@ -1824,7 +1844,7 @@ body {
     grid-template-columns: 1fr;
   }
 
-  .account-layout > .account-sidebar {
+  .account-layout>.account-sidebar {
     display: none;
   }
 
@@ -1868,7 +1888,7 @@ body {
     flex-direction: column;
   }
 
-  .settings-tabs .ant-tabs-tab + .ant-tabs-tab {
+  .settings-tabs .ant-tabs-tab+.ant-tabs-tab {
     margin-inline-start: 12px;
   }
 
@@ -1967,7 +1987,7 @@ body {
     min-width: 680px;
   }
 
-  .developer-user-access-tabs > .ant-tabs-nav {
+  .developer-user-access-tabs>.ant-tabs-nav {
     padding: 0 16px;
   }
 
@@ -2012,7 +2032,7 @@ body {
     gap: 10px !important;
   }
 
-  .auth-authorize-card__icon-row > div {
+  .auth-authorize-card__icon-row>div {
     width: 56px !important;
     height: 56px !important;
     border-radius: 16px !important;
@@ -2059,7 +2079,7 @@ body {
     min-width: 620px;
   }
 
-  .developer-user-access-tabs > .ant-tabs-nav {
+  .developer-user-access-tabs>.ant-tabs-nav {
     padding: 0 12px;
   }
 

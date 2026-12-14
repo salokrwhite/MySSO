@@ -1,6 +1,5 @@
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button, Form, Input, Segmented, Space, Typography } from "antd";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type OrgLoginMode = "slug" | "email_domain";
@@ -13,14 +12,21 @@ export type OrgLoginFormValues = {
 };
 
 type OrgLoginFormProps = {
+  mode: OrgLoginMode;
+  onModeChange: (mode: OrgLoginMode) => void;
   loading: boolean;
   onSubmit: (values: OrgLoginFormValues) => Promise<void>;
   onBack: () => void;
 };
 
-export function OrgLoginForm({ loading, onSubmit, onBack }: OrgLoginFormProps) {
+export function OrgLoginForm({
+  mode,
+  onModeChange,
+  loading,
+  onSubmit,
+  onBack,
+}: OrgLoginFormProps) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<OrgLoginMode>("slug");
   const [form] = Form.useForm<OrgLoginFormValues>();
 
   return (
@@ -51,7 +57,7 @@ export function OrgLoginForm({ loading, onSubmit, onBack }: OrgLoginFormProps) {
         block
         value={mode}
         onChange={(val) => {
-          setMode(val as OrgLoginMode);
+          onModeChange(val as OrgLoginMode);
         }}
         options={[
           {
@@ -127,7 +133,7 @@ export function OrgLoginForm({ loading, onSubmit, onBack }: OrgLoginFormProps) {
         </Form.Item>
 
         <Button type="primary" htmlType="submit" block loading={loading}>
-          {t("auth.orgLoginSubmit", { defaultValue: "登录组织" })}
+          {t("auth.login")}
         </Button>
       </Form>
     </Space>

@@ -21,7 +21,7 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { browserSupportsPasskey, getPasskeyAssertion } from "../../utils/webauthn";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
-import { OrgLoginForm, type OrgLoginFormValues } from "./OrgLoginForm";
+import { OrgLoginForm, type OrgLoginFormValues, type OrgLoginMode } from "./OrgLoginForm";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 
 type LoginTabKey = "password" | "otp" | "sms" | "passkey" | "qr";
@@ -83,7 +83,6 @@ export function LoginPage() {
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
-  const [orgLoginMode, setOrgLoginMode] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [smsSending, setSMSSending] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -105,6 +104,8 @@ export function LoginPage() {
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
   const requestedTab = searchParams.get("tab");
+  const orgLoginMode = requestedTab === "org" || requestedTab === "org_email";
+  const orgLoginSubMode: OrgLoginMode = requestedTab === "org_email" ? "email_domain" : "slug";
   const loginTab: LoginTabKey =
     requestedTab === "otp" || requestedTab === "sms" || requestedTab === "passkey" || requestedTab === "qr" ? requestedTab : "password";
   const initialSwitches = readStoredLoginSwitches();
@@ -686,7 +687,7 @@ export function LoginPage() {
         </Button>
       </div>
       <Card className="auth-card auth-card--glass">
-        <Space direction="vertical" size={20} style={{ width: "100%" }}>
+        <Space direction="vertical" size={8} style={{ width: "100%" }}>
           <div className="login-page__hero">
             <div className="auth-brand">
               {siteLogoUrl ? (
@@ -714,9 +715,31 @@ export function LoginPage() {
             <Skeleton active paragraph={{ rows: 4 }} />
           ) : orgLoginMode ? (
             <OrgLoginForm
+              mode={orgLoginSubMode}
+              onModeChange={(nextMode) => {
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: withUpdatedSearch(location.search, {
+                      tab: nextMode === "email_domain" ? "org_email" : "org",
+                    }),
+                  },
+                  { replace: true },
+                );
+              }}
               loading={loading}
               onSubmit={(values) => submitOrgLogin(values)}
-              onBack={() => setOrgLoginMode(false)}
+              onBack={() => {
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: withUpdatedSearch(location.search, {
+                      tab: enabledLoginTabs[0] ?? "password",
+                    }),
+                  },
+                  { replace: true },
+                );
+              }}
             />
           ) : (
             <div>
@@ -903,7 +926,15 @@ export function LoginPage() {
             icon={<ApartmentOutlined />}
             block
             style={{ marginTop: 12 }}
-            onClick={() => setOrgLoginMode(true)}
+            onClick={() => {
+              navigate(
+                {
+                  pathname: location.pathname,
+                  search: withUpdatedSearch(location.search, { tab: "org" }),
+                },
+                { replace: true },
+              );
+            }}
           >
             {t("auth.orgLoginButton", { defaultValue: "组织登录" })}
           </Button>
