@@ -54,8 +54,20 @@ func getClientRisk(c *gin.Context) riskservice.ClientInfo {
 
 func clientRiskWithServerDevice(c *gin.Context, deviceID string) riskservice.ClientInfo {
 	client := getClientRisk(c)
+	serverDeviceID := strings.TrimSpace(deviceID)
 	if strings.EqualFold(strings.TrimSpace(client.ClientType), "web") {
-		client.Fingerprint = strings.TrimSpace(deviceID)
+		client.Fingerprint = serverDeviceID
+		return client
+	}
+	// Non-web X-Client-Type headers on HTTP requests without verified asymmetric device keys
+	// cannot assert a trusted browser fingerprint directly.
+	rawFP := strings.TrimSpace(client.Fingerprint)
+	if rawFP == "" {
+		if serverDeviceID != "" {
+			client.Fingerprint = "unverified:" + serverDeviceID
+		}
+	} else if !strings.HasPrefix(rawFP, "unverified:") {
+		client.Fingerprint = "unverified:" + rawFP
 	}
 	return client
 }

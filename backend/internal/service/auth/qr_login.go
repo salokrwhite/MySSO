@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/orgdomain"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 )
@@ -170,13 +171,23 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 	if targetIP == "" {
 		targetIP = strings.TrimSpace(ip)
 	}
+	opts := postAuthRiskOptions{RiskCaptchaAllowed: false}
+	if user.AccountType == domain.AccountTypeManaged {
+		orgItem, _, orgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user)
+		if orgErr != nil {
+			return QRLoginStatusResult{}, orgErr
+		}
+		opts.TargetOrgID = orgItem.ID
+		opts.ForceOrgMFA = orgItem.Settings.RequireMFA
+	}
 	flow, err := s.continuePostAuthenticationWithRiskOptions(
 		user,
 		targetIP,
 		"qr_login",
 		"urn:mysso:acr:qr-login",
 		riskservice.ClientInfo{ClientType: "web", UserAgent: strings.TrimSpace(challenge.UserAgent)},
-		postAuthRiskOptions{RiskCaptchaAllowed: false},
+		opts,
+		binding...,
 	)
 	if err != nil {
 		return QRLoginStatusResult{}, err

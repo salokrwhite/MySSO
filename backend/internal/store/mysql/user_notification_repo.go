@@ -108,21 +108,25 @@ func (s *MySQLStore) MarkUserNotificationsRead(userID string, ids []string) erro
 		return err
 	}
 
-	placeholders := make([]string, len(cleanIDs))
-	args := make([]any, 0, len(cleanIDs)+1)
-	args = append(args, userID)
-	for i, id := range cleanIDs {
-		placeholders[i] = "?"
-		args = append(args, id)
+	for _, chunk := range chunkStrings(cleanIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, userID)
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholder list contains only fixed '?' tokens
+		query := `
+			UPDATE user_notifications
+			SET read_at = UTC_TIMESTAMP()
+			WHERE user_id = ? AND deleted_at IS NULL AND read_at IS NULL AND id IN (` + strings.Join(placeholders, ",") + `)
+		`
+		if _, err := s.db.Exec(query, args...); err != nil {
+			return err
+		}
 	}
-	// #nosec G201 -- placeholder list contains only fixed '?' tokens
-	query := `
-		UPDATE user_notifications
-		SET read_at = UTC_TIMESTAMP()
-		WHERE user_id = ? AND deleted_at IS NULL AND read_at IS NULL AND id IN (` + strings.Join(placeholders, ",") + `)
-	`
-	_, err := s.db.Exec(query, args...)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) SoftDeleteUserNotification(userID, id string) error {

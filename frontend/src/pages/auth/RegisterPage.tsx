@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
+import { saveAuthChallenge } from "../../utils/challengeStorage";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   accountLocaleLabel,
@@ -176,9 +177,11 @@ export function RegisterPage() {
       });
       if (result.requires_phone_binding && result.phone_binding_challenge_token) {
         messageApi.success(t("auth.phoneBindingRequiredAfterRegister"));
-        navigate(
-          `/phone-binding-required?challenge_token=${encodeURIComponent(result.phone_binding_challenge_token)}&reason=${encodeURIComponent(result.phone_binding_reason || "post_register")}`
-        );
+        saveAuthChallenge("phone_binding", {
+          challengeToken: result.phone_binding_challenge_token,
+          reason: result.phone_binding_reason || "post_register",
+        });
+        navigate(`/phone-binding-required${authSearch}`, { replace: true });
         return;
       }
       messageApi.success(t("auth.registerSuccess"));

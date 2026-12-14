@@ -78,11 +78,53 @@ func (s *MemoryStore) ConsumeEmailVerificationCode(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	item, ok := s.emailCodes[id]
-	if !ok {
+	if !ok || item.Consumed || !item.ExpiresAt.After(time.Now().UTC()) {
 		return ErrNotFound
 	}
 	item.Consumed = true
 	s.emailCodes[id] = item
+	return nil
+}
+
+func (s *MemoryStore) InvalidateEmailVerificationCodes(email, purpose string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, item := range s.emailCodes {
+		if strings.EqualFold(item.Email, email) && item.Purpose == purpose && !item.Consumed {
+			item.Consumed = true
+			s.emailCodes[id] = item
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) IncrementEmailVerificationCodeAttempt(email, purpose string, maxAttempts int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	now := time.Now().UTC()
+	var latestID string
+	var latest domain.EmailVerificationCode
+	found := false
+	for id, item := range s.emailCodes {
+		if strings.EqualFold(item.Email, email) && item.Purpose == purpose && !item.Consumed && item.ExpiresAt.After(now) {
+			if !found || item.CreatedAt.After(latest.CreatedAt) {
+				latest = item
+				latestID = id
+				found = true
+			}
+		}
+	}
+	if !found {
+		return nil
+	}
+	latest.FailedAttempts++
+	if latest.FailedAttempts >= maxAttempts {
+		latest.Consumed = true
+	}
+	s.emailCodes[latestID] = latest
 	return nil
 }
 
@@ -163,7 +205,7 @@ func (s *MemoryStore) ConsumeSMSVerificationCode(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	item, ok := s.smsCodes[id]
-	if !ok {
+	if !ok || item.Consumed || !item.ExpiresAt.After(time.Now().UTC()) {
 		return ErrNotFound
 	}
 	item.Consumed = true
@@ -171,10 +213,55 @@ func (s *MemoryStore) ConsumeSMSVerificationCode(id string) error {
 	return nil
 }
 
+func (s *MemoryStore) InvalidateSMSVerificationCodes(phone, purpose string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	phone = strings.TrimSpace(phone)
+	for id, item := range s.smsCodes {
+		if strings.TrimSpace(item.Phone) == phone && item.Purpose == purpose && !item.Consumed {
+			item.Consumed = true
+			s.smsCodes[id] = item
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) IncrementSMSVerificationCodeAttempt(phone, purpose string, maxAttempts int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	phone = strings.TrimSpace(phone)
+	now := time.Now().UTC()
+	var latestID string
+	var latest domain.SMSVerificationCode
+	found := false
+	for id, item := range s.smsCodes {
+		if strings.TrimSpace(item.Phone) == phone && item.Purpose == purpose && !item.Consumed && item.ExpiresAt.After(now) {
+			if !found || item.CreatedAt.After(latest.CreatedAt) {
+				latest = item
+				latestID = id
+				found = true
+			}
+		}
+	}
+	if !found {
+		return nil
+	}
+	latest.FailedAttempts++
+	if latest.FailedAttempts >= maxAttempts {
+		latest.Consumed = true
+	}
+	s.smsCodes[latestID] = latest
+	return nil
+}
+
 func (s *MemoryStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) error {
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID    string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -202,6 +289,7 @@ func (s *MemoryStore) GetMFALoginChallenge(token string) (domain.MFALoginChallen
 	}
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
@@ -212,6 +300,7 @@ func (s *MemoryStore) GetMFALoginChallenge(token string) (domain.MFALoginChallen
 		Method:         item.Channel,
 		Target:         item.Target,
 		RiskClientJSON: payload.RiskClientJSON,
+		TargetOrgID:    payload.TargetOrgID,
 		ExpiresAt:      item.ExpiresAt,
 		CreatedAt:      item.CreatedAt,
 	}, nil
@@ -233,7 +322,8 @@ func (s *MemoryStore) SaveDeletionLoginChallenge(challenge domain.DeletionLoginC
 	payload, err := authChallengePayload(struct {
 		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
 		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID         string    `json:"target_org_id,omitempty"`
+	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -261,6 +351,7 @@ func (s *MemoryStore) GetDeletionLoginChallenge(token string) (domain.DeletionLo
 	payload, err := parseAuthChallengePayload[struct {
 		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
 		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
+		TargetOrgID         string    `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.DeletionLoginChallenge{}, err
@@ -270,6 +361,7 @@ func (s *MemoryStore) GetDeletionLoginChallenge(token string) (domain.DeletionLo
 		UserID:              item.UserID,
 		ACR:                 item.ACR,
 		RiskClientJSON:      payload.RiskClientJSON,
+		TargetOrgID:         payload.TargetOrgID,
 		DeletionScheduledAt: payload.DeletionScheduledAt,
 		ExpiresAt:           item.ExpiresAt,
 		CreatedAt:           item.CreatedAt,

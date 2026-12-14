@@ -27,7 +27,7 @@ type UserDeletionCheckResult struct {
 }
 
 func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult, error) {
-	orgs, err := s.deps.Store.ListOrganizationsByUser(userID)
+	orgs, err := s.deps.Store.ListAllOrganizationsByUser(userID)
 	if err != nil {
 		return UserDeletionCheckResult{}, err
 	}
@@ -123,21 +123,22 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	}
 	emailVerification, err := s.deps.Store.GetEmailVerificationCode(email, "delete_account", emailCode)
 	if err != nil {
+		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "delete_account", 5)
 		if limitErr := s.failUserAttempt(emailAttempt, "invalid_code"); limitErr != nil {
 			return domain.User{}, limitErr
 		}
 		return domain.User{}, fmt.Errorf("invalid or expired email verification code")
 	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(emailVerification.ID); err != nil {
-		return domain.User{}, err
-	}
-	s.resetUserAttempt(emailAttempt)
 	phone := strings.TrimSpace(user.Phone)
+	var phoneVerificationID string
+	var smsAttempt userAttemptAuditContext
+	hasPhoneVerify := false
 	if phone != "" && s.settings.IsAccountDeletionPhoneCodeRequired() {
 		if phoneCode == "" {
 			return domain.User{}, fmt.Errorf("phone verification code is required")
 		}
-		smsAttempt := userAttemptAuditContext{
+		hasPhoneVerify = true
+		smsAttempt = userAttemptAuditContext{
 			Kind:       "sms_code_verify",
 			Identifier: user.ID,
 			IP:         strings.TrimSpace(ip),
@@ -149,18 +150,26 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 		}
 		phoneVerification, err := s.deps.Store.GetSMSVerificationCode(phone, "delete_account", phoneCode)
 		if err != nil {
+			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "delete_account", 5)
 			if limitErr := s.failUserAttempt(smsAttempt, "invalid_code"); limitErr != nil {
 				return domain.User{}, limitErr
 			}
 			return domain.User{}, fmt.Errorf("invalid or expired phone verification code")
 		}
-		if err := s.deps.Store.ConsumeSMSVerificationCode(phoneVerification.ID); err != nil {
-			return domain.User{}, err
-		}
-		s.resetUserAttempt(smsAttempt)
+		phoneVerificationID = phoneVerification.ID
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "delete_account"); err != nil {
 		return domain.User{}, err
+	}
+	if err := s.deps.Store.ConsumeEmailVerificationCode(emailVerification.ID); err != nil {
+		return domain.User{}, err
+	}
+	s.resetUserAttempt(emailAttempt)
+	if hasPhoneVerify {
+		if err := s.deps.Store.ConsumeSMSVerificationCode(phoneVerificationID); err != nil {
+			return domain.User{}, err
+		}
+		s.resetUserAttempt(smsAttempt)
 	}
 	now := time.Now().UTC()
 	deletionAt := now.Add(appdefaults.AccountDeletionGracePeriod)

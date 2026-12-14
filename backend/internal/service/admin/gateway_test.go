@@ -73,14 +73,27 @@ func TestGatewayPolicyMatchingPriority(t *testing.T) {
 func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 	svc := newTestAdminService()
 
-	// Default allow when no policy matches
+	// Secure by default: uninitialized gateway defaults to default_deny=true
 	decision := svc.EvaluateGatewayRequest("GET", "/api/unmatched/route", map[string]any{"sub": "u1"})
-	if !decision.Allowed || decision.Matched {
-		t.Fatalf("expected default allow, got %+v", decision)
+	if decision.Allowed || decision.Matched {
+		t.Fatalf("expected secure default deny on uninitialized gateway, got %+v", decision)
 	}
 
-	// Switch to default deny (whitelist mode) + set shared secret
-	cfg, err := svc.UpdateGatewayConfig("admin-1", true, "top-secret-key", false)
+	// Explicitly allow unmatched routes when admin saves default_deny=false
+	cfg, err := svc.UpdateGatewayConfig("admin-1", false, "", false)
+	if err != nil {
+		t.Fatalf("update gateway config to allow: %v", err)
+	}
+	if cfg.DefaultDeny {
+		t.Fatalf("expected default_deny=false after update, got %+v", cfg)
+	}
+	decision = svc.EvaluateGatewayRequest("GET", "/api/unmatched/route", map[string]any{"sub": "u1"})
+	if !decision.Allowed || decision.Matched {
+		t.Fatalf("expected allow after explicit default_deny=false, got %+v", decision)
+	}
+
+	// Switch back to default deny (whitelist mode) + set shared secret
+	cfg, err = svc.UpdateGatewayConfig("admin-1", true, "top-secret-key", false)
 	if err != nil {
 		t.Fatalf("update gateway config: %v", err)
 	}
@@ -93,11 +106,11 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 		t.Fatalf("expected default deny, got %+v", decision)
 	}
 
-	if svc.VerifyGatewaySecret("wrong") {
+	if ok, auth := svc.VerifyGatewaySecretWithStatus("wrong"); ok || auth {
 		t.Fatalf("expected wrong secret to fail")
 	}
-	if !svc.VerifyGatewaySecret("top-secret-key") {
-		t.Fatalf("expected valid secret to pass")
+	if ok, auth := svc.VerifyGatewaySecretWithStatus("top-secret-key"); !ok || !auth {
+		t.Fatalf("expected valid secret to pass with secretAuthenticated=true")
 	}
 
 	// Clear secret
@@ -108,8 +121,8 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 	if cfg.SharedSecretConfigured || cfg.DefaultDeny {
 		t.Fatalf("expected cleared secret and default_deny=false, got %+v", cfg)
 	}
-	if !svc.VerifyGatewaySecret("") {
-		t.Fatalf("expected empty secret to pass when unconfigured")
+	if ok, auth := svc.VerifyGatewaySecretWithStatus(""); !ok || auth {
+		t.Fatalf("expected empty secret to pass with secretAuthenticated=false when unconfigured")
 	}
 }
 
@@ -166,5 +179,82 @@ func TestGatewayOrgMultiTenantIsolation(t *testing.T) {
 	// Cross-tenant delete must fail
 	if err := svc.DeleteGatewayPolicyForOrg("org-b", "user-b", "p-org-a"); err == nil {
 		t.Fatalf("expected cross-tenant delete to fail")
+	}
+}
+
+func TestGatewayCrossTenantTokenIsolationAndPathNormalization(t *testing.T) {
+	st := memory.NewStore()
+	svc := New(&deps.Deps{Store: st}, nil)
+
+	_ = st.CreateOrganization(domain.Organization{ID: "org-a", Name: "Org A", Slug: "org-a", Status: domain.OrgStatusActive})
+	_ = st.CreateOrganization(domain.Organization{ID: "org-b", Name: "Org B", Slug: "org-b", Status: domain.OrgStatusActive})
+	_ = st.UpsertOrgMember(domain.OrgMember{ID: "m-1", OrgID: "org-a", UserID: "u-shared", Status: domain.OrgMemberActive})
+	_ = st.UpsertOrgMember(domain.OrgMember{ID: "m-2", OrgID: "org-b", UserID: "u-shared", Status: domain.OrgMemberActive})
+	_, _ = st.CreateApp(domain.ClientApp{ID: "app-a", ClientID: "client-a", OrgID: "org-a", Status: domain.AppApproved})
+	_, _ = st.CreateApp(domain.ClientApp{ID: "app-b", ClientID: "client-b", OrgID: "org-b", Status: domain.AppApproved})
+	_, _ = st.CreateApp(domain.ClientApp{ID: "app-b-pending", ClientID: "client-b-pending", OrgID: "org-b", Status: domain.AppPending})
+
+	// Token issued for Org A client MUST NOT pass Org B gateway even if u-shared is an active member of Org B
+	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-a", map[string]any{"org_id": "org-a"}) {
+		t.Fatalf("expected token from client-a to be rejected by org-b gateway")
+	}
+	// Token issued for Org B client with conflicting org_id claim MUST NOT pass
+	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b", map[string]any{"org_id": "org-a"}) {
+		t.Fatalf("expected token with mismatched org_id claim to be rejected")
+	}
+	// Token issued for unapproved Org B client MUST NOT pass
+	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b-pending", map[string]any{"org_id": "org-b"}) {
+		t.Fatalf("expected token from pending app to be rejected")
+	}
+	// Non-member user with Org B client MUST NOT pass
+	if svc.IsTokenAuthorizedForOrg("org-b", "u-outsider", "client-b", map[string]any{"org_id": "org-b"}) {
+		t.Fatalf("expected non-member user to be rejected by org-b gateway")
+	}
+	// Valid Org B client + active Org B member + matching org_id claim passes
+	if !svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b", map[string]any{"org_id": "org-b"}) {
+		t.Fatalf("expected valid org-b token to pass")
+	}
+
+	// Path traversal and encoded-slash bypass tests
+	_, _ = svc.UpdateGatewayConfigForOrg("org-b", "u-shared", false, "sec", false)
+	_, err := svc.UpsertGatewayPolicyForOrg("org-b", "u-shared", domain.GatewayPolicy{
+		ID:      "p-admin",
+		Name:    "Protect Admin",
+		Method:  "ANY",
+		Path:    "/api/admin/*",
+		Scopes:  []string{"admin.full"},
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("upsert protect admin policy: %v", err)
+	}
+	_, err = svc.UpsertGatewayPolicyForOrg("org-b", "u-shared", domain.GatewayPolicy{
+		ID:      "p-public",
+		Name:    "Public Prefix",
+		Method:  "ANY",
+		Path:    "/api/public/*",
+		Scopes:  []string{},
+		Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("upsert public policy: %v", err)
+	}
+
+	// Traversal /api/public/../admin/users must resolve to /api/admin/users and require admin.full
+	decTraversal := svc.EvaluateGatewayRequestForOrg("org-b", "GET", "/api/public/../admin/users", map[string]any{"scope": "openid"})
+	if decTraversal.Allowed || decTraversal.PolicyID != "p-admin" {
+		t.Fatalf("expected path traversal /api/public/../admin/users to hit p-admin and deny, got %+v", decTraversal)
+	}
+
+	// Encoded slash %2f in path must be rejected outright even when default_deny=false
+	decEncodedSlash := svc.EvaluateGatewayRequestForOrg("org-b", "GET", "/api/admin%2fusers", map[string]any{"scope": "admin.full"})
+	if decEncodedSlash.Allowed {
+		t.Fatalf("expected encoded slash %%2f in path to be rejected, got %+v", decEncodedSlash)
+	}
+
+	// Encoded slash %2F inside query string MUST still be allowed when path itself is clean
+	decCleanQuery := svc.EvaluateGatewayRequestForOrg("org-b", "GET", "/api/public/items?next=%2Fdashboard", map[string]any{"scope": "openid"})
+	if !decCleanQuery.Allowed || decCleanQuery.PolicyID != "p-public" {
+		t.Fatalf("expected clean path with %%2F in query parameter to pass, got %+v", decCleanQuery)
 	}
 }

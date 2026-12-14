@@ -4,6 +4,7 @@ import type {
   OrgAppItem,
   OrgDeletionCheck,
   OrgDepartmentItem,
+  OrgEmailDomainRecord,
   OrgGroupItem,
   OrgGroupMembersPageResponse,
   OrgGroupResolveResponse,
@@ -433,6 +434,28 @@ export const orgApi = {
     }),
   deleteRoleBinding: (orgId: string, bindingId: string) =>
     api(`/orgs/${orgId}/role-bindings/${bindingId}`, { method: "DELETE" }),
+
+  listEmailDomains: (orgId: string) =>
+    api<{
+      items: OrgEmailDomainRecord[];
+      allowed_email_domains: string[];
+      restrict_email_domain_platform_register: boolean;
+    }>(`/orgs/${orgId}/email-domains`),
+  addEmailDomain: (orgId: string, domainName: string) =>
+    api<{ domain: OrgEmailDomainRecord }>(`/orgs/${orgId}/email-domains`, {
+      method: "POST",
+      body: JSON.stringify({ domain: domainName }),
+    }),
+  verifyEmailDomain: (orgId: string, domainName: string) =>
+    api<{ domain: OrgEmailDomainRecord; organization: OrganizationItem }>(
+      `/orgs/${orgId}/email-domains/${encodeURIComponent(domainName)}/verify`,
+      { method: "POST", timeout_ms: 35000 },
+    ),
+  deleteEmailDomain: (orgId: string, domainName: string) =>
+    api<{ ok: boolean; organization: OrganizationItem }>(
+      `/orgs/${orgId}/email-domains/${encodeURIComponent(domainName)}`,
+      { method: "DELETE" },
+    ),
 
   listAccessLogs: (orgId: string, page = 1, pageSize = 20) =>
     api<{ items: OrgAccessLogItem[]; total: number }>(

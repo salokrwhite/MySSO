@@ -237,6 +237,7 @@ const locale = {
         chooseAccountDesc:
           "请选择继续使用当前账号授权登录，或切换为其他账号后再继续。",
         currentAccountFallback: "当前账号",
+        activeOrgContext: "当前组织身份：{{orgName}}",
         useCurrentAccount: "使用当前账号继续",
         useAnotherAccount: "使用新账号登录",
         permissionTitle: "申请权限",
@@ -767,7 +768,10 @@ const locale = {
       "domainNotBound": "该域名未绑定到此组织",
       "publicEmailDomainBlocked": "公共或受限邮箱域名不允许绑定到组织：{{domain}}",
       "invalidEmailRootDomain": "无效的邮箱根域名格式：{{domain}}",
-      "emailDomainAlreadyBound": "邮箱域名 {{domain}} 已被其他组织绑定"
+      "emailDomainAlreadyBound": "邮箱域名 {{domain}} 已被其他组织绑定或认领中",
+      "emailDomainAlreadyAdded": "邮箱域名 {{domain}} 已添加至当前组织",
+      "dnsTxtLookupFailed": "未查询到 {{host}} 的 DNS TXT 记录，请确认解析已生效后重试",
+      "dnsTxtRecordMismatch": "DNS TXT 记录值不匹配（主机 {{host}}，期望值 {{expected}}）"
     },
     orgMeta: {
       "typeEnterprise": "企业组织",
@@ -790,8 +794,10 @@ const locale = {
       "platform_roles_write": "管理平台角色与授权",
       "platform_risk_read": "查看风控画像与事件",
       "platform_risk_write": "管理风控黑名单与处置",
-      "platform_audit_read": "查看与管理审计日志",
-      "platform_send_logs_read": "查看与管理发信记录",
+      "platform_audit_read": "查看审计日志",
+      "platform_audit_write": "删除与清理审计日志",
+      "platform_send_logs_read": "查看发信记录",
+      "platform_send_logs_write": "删除与清理发信记录",
       "platform_settings_read": "查看系统设置",
       "platform_settings_write": "修改系统设置",
       "org_wildcard": "组织全部权限",
@@ -1198,7 +1204,23 @@ const locale = {
       "batchManagedErrEmail": "邮箱格式无效",
       "batchManagedErrDuplicate": "CSV 内邮箱重复",
       "batchManagedErrName": "缺少姓名",
-      "batchManagedErrPassword": "密码不足 8 位"
+      "batchManagedErrPassword": "密码不足 8 位",
+      "csvFileTooLarge": "CSV 文件大小不能超过 2MB，请拆分后导入",
+      "dnsVerificationBannerTitle": "企业邮箱域名所有权校验（DNS TXT）",
+      "dnsVerificationBannerDesc": "添加企业根域名后，请在您的域名 DNS 服务商处添加对应的 TXT 解析记录并点击「校验所有权」。仅通过 DNS TXT 校验的域名才会生效并支持企业邮箱直登与注册拦截。",
+      "addEmailDomainBtn": "添加域名",
+      "emailDomainsEmpty": "暂未添加企业邮箱域名",
+      "emailDomainStatusVerified": "已验证",
+      "emailDomainStatusPending": "待验证 DNS TXT",
+      "verifyDnsTxtBtn": "校验所有权",
+      "removeEmailDomainBtn": "解绑",
+      "removeEmailDomainConfirm": "确认解绑并移除域名 {{domain}}？",
+      "emailDomainAddedPending": "域名已添加，请按提示配置 DNS TXT 记录后完成校验",
+      "emailDomainVerifySuccess": "域名 {{domain}} DNS TXT 所有权校验通过并已生效",
+      "emailDomainRemoved": "已移除域名 {{domain}}",
+      "dnsTxtInstruction": "请在域名 DNS 控制台添加以下 TXT 记录（生效通常需 1~5 分钟）：",
+      "dnsTxtHostLabel": "主机记录 / 完整域名",
+      "dnsTxtValueLabel": "TXT 记录值"
     },
     orgAudit: {
       "detailColumn": "操作详情",
@@ -1206,6 +1228,9 @@ const locale = {
       "actions": {
         "org_settings_update": "修改组织设置",
         "org_email_domains_update": "更新企业邮箱域名设置",
+        "org_email_domains_add": "添加待验证企业邮箱域名",
+        "org_email_domains_verify": "通过企业邮箱域名 DNS TXT 校验",
+        "org_email_domains_delete": "解绑企业邮箱域名",
         "org_email_domains_admin_update": "平台管理员更新企业邮箱域名",
         "org_email_domains_admin_unbind": "平台管理员解绑企业邮箱域名",
         "org_deletion_request": "申请注销组织",

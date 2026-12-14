@@ -16,8 +16,8 @@ type authAttemptAuditContext struct {
 }
 
 func (s *AuthService) checkAuthAttempt(ctx authAttemptAuditContext) error {
-	if ctx.User != nil && ctx.User.Role == domain.RoleAdmin {
-		return nil
+	if err := authutil.DefaultAttemptLimiter.Check(ctx.Identifier, ctx.IP); err != nil {
+		return err
 	}
 	if s.risk != nil {
 		return s.risk.CheckAttempt(ctx.Identifier, ctx.IP)
@@ -26,9 +26,11 @@ func (s *AuthService) checkAuthAttempt(ctx authAttemptAuditContext) error {
 }
 
 func (s *AuthService) resetAuthAttempt(ctx authAttemptAuditContext) {
+	authutil.DefaultAttemptLimiter.Reset(ctx.Identifier, ctx.IP)
 }
 
 func (s *AuthService) failAuthAttempt(ctx authAttemptAuditContext, reason string) error {
+	limitErr := authutil.DefaultAttemptLimiter.RecordFailure(ctx.Identifier, ctx.IP)
 	if s.risk != nil {
 		userID := ""
 		if ctx.User != nil {
@@ -40,7 +42,7 @@ func (s *AuthService) failAuthAttempt(ctx authAttemptAuditContext, reason string
 		}
 	}
 	s.auditAuthAttempt(ctx, "failed", reason)
-	return nil
+	return limitErr
 }
 
 func (s *AuthService) auditAuthAttempt(ctx authAttemptAuditContext, outcome, reason string) {

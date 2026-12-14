@@ -882,7 +882,7 @@ func (s *SettingsService) syncFirstPartyClient(settings SystemSettings) error {
 		return err
 	}
 
-	s.deps.Store.CreateApp(domain.ClientApp{
+	_, err = s.deps.Store.CreateApp(domain.ClientApp{
 		ID:              uuid.NewString(),
 		Name:            appdefaults.FirstPartyWebPortalName,
 		OwnerUserID:     appdefaults.FirstPartyClientOwnerID,
@@ -896,7 +896,7 @@ func (s *SettingsService) syncFirstPartyClient(settings SystemSettings) error {
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	})
-	return nil
+	return err
 }
 
 func validateRiskControlPrerequisites(input SystemSettings) error {
@@ -1012,6 +1012,31 @@ func parseAllowedCountriesSetting(raw string) []string {
 		return []string{}
 	}
 	return normalizeAllowedCountries(parseRiskListSetting(raw))
+}
+
+func (s *SettingsService) ValidateRegistrationCountry(rawCountry string) (string, error) {
+	country := strings.ToUpper(strings.TrimSpace(rawCountry))
+	if len(country) != 2 || country[0] < 'A' || country[0] > 'Z' || country[1] < 'A' || country[1] > 'Z' {
+		return "", fmt.Errorf("valid two-letter country code is required")
+	}
+	values, err := s.deps.Store.GetSettings("allowed_countries")
+	if err != nil {
+		return country, nil
+	}
+	allowed := parseAllowedCountriesSetting(values["allowed_countries"])
+	if len(allowed) > 0 {
+		matched := false
+		for _, item := range allowed {
+			if strings.EqualFold(item, country) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return "", fmt.Errorf("registration is not available in selected country")
+		}
+	}
+	return country, nil
 }
 
 var DefaultUserNotificationTypes = []string{

@@ -1,7 +1,9 @@
 package http
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"net/http"
@@ -16,6 +18,46 @@ import (
 	"mysso/backend/internal/service"
 )
 
+const promptLoginChallengeCookieName = "mysso_prompt_login_ts"
+
+func (s *Server) signPromptLoginTimestamp(unixSec int64) string {
+	raw := strconv.FormatInt(unixSec, 10)
+	key := append([]byte("prompt_login_ts:"), s.deviceCookieSigningKey()...)
+	mac := hmac.New(sha256.New, key)
+	_, _ = mac.Write([]byte(raw))
+	return raw + "." + hex.EncodeToString(mac.Sum(nil))
+}
+
+func (s *Server) readPromptLoginStartedAt(c *gin.Context) time.Time {
+	cookieVal, err := c.Cookie(promptLoginChallengeCookieName)
+	if err != nil || strings.TrimSpace(cookieVal) == "" {
+		return time.Time{}
+	}
+	parts := strings.SplitN(strings.TrimSpace(cookieVal), ".", 2)
+	if len(parts) != 2 {
+		return time.Time{}
+	}
+	ts, parseErr := strconv.ParseInt(parts[0], 10, 64)
+	if parseErr != nil || ts <= 0 {
+		return time.Time{}
+	}
+	expected := s.signPromptLoginTimestamp(ts)
+	if !hmac.Equal([]byte(cookieVal), []byte(expected)) {
+		return time.Time{}
+	}
+	return time.Unix(ts, 0).UTC()
+}
+
+func (s *Server) setPromptLoginStartedCookie(c *gin.Context, now time.Time) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(promptLoginChallengeCookieName, s.signPromptLoginTimestamp(now.Unix()), 900, "/", "", s.shouldUseSecureSessionCookie(c), true)
+}
+
+func (s *Server) clearPromptLoginStartedCookie(c *gin.Context) {
+	c.SetSameSite(http.SameSiteLaxMode)
+	c.SetCookie(promptLoginChallengeCookieName, "", -1, "/", "", s.shouldUseSecureSessionCookie(c), true)
+}
+
 func (s *Server) handleAuthorize(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
@@ -23,9 +65,9 @@ func (s *Server) handleAuthorize(c *gin.Context) {
 	redirectURI := strings.TrimSpace(c.Query("redirect_uri"))
 	state := c.Query("state")
 	promptValues := parsePromptValues(c.Query("prompt"))
-	promptLoginSatisfied := strings.TrimSpace(c.Query("prompt_login_satisfied")) == "1"
 	canRedirectError := s.canRedirectAuthorizeError(c.Query("client_id"), redirectURI)
-	if promptValues["login"] && !promptLoginSatisfied {
+	if promptValues["login"] {
+		s.setPromptLoginStartedCookie(c, time.Now().UTC().Add(-2*time.Second))
 		s.redirectAuthorizeToFrontend(c)
 		return
 	}
@@ -51,7 +93,7 @@ func (s *Server) handleAuthorize(c *gin.Context) {
 		s.redirectAuthorizeToFrontend(c)
 		return
 	}
-	redirectURL, err := s.buildAuthorizeRedirectURL(session, authorizeRequest{
+	redirectURL, err := s.buildAuthorizeRedirectURL(c, session, authorizeRequest{
 		ClientID:            c.Query("client_id"),
 		RedirectURI:         c.Query("redirect_uri"),
 		ResponseType:        c.Query("response_type"),
@@ -86,16 +128,20 @@ func (s *Server) handleSessionAuthorize(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	redirectURL, err := s.buildAuthorizeRedirectURL(session, req)
+	redirectURL, err := s.buildAuthorizeRedirectURL(c, session, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if parsePromptValues(req.Prompt)["login"] {
+		s.clearPromptLoginStartedCookie(c)
+	}
 	c.JSON(http.StatusOK, gin.H{"redirect_url": redirectURL})
 }
 
-func (s *Server) buildAuthorizeRedirectURL(session domain.Session, req authorizeRequest) (string, error) {
-	code, err := s.services.OAuth.GenerateAuthorizationCode(
+func (s *Server) buildAuthorizeRedirectURL(c *gin.Context, session domain.Session, req authorizeRequest) (string, error) {
+	promptStartedAt := s.readPromptLoginStartedAt(c)
+	code, err := s.services.OAuth.GenerateAuthorizationCodeWithPromptContext(
 		session,
 		req.ClientID,
 		req.RedirectURI,
@@ -109,6 +155,7 @@ func (s *Server) buildAuthorizeRedirectURL(session domain.Session, req authorize
 		req.MaxAge,
 		req.ACRValues,
 		req.ConsentAccepted,
+		promptStartedAt,
 	)
 	if err != nil {
 		return "", err
@@ -360,20 +407,21 @@ func (s *Server) redirectAuthorizeToFrontend(c *gin.Context) {
 }
 
 type logoutFrontChannelEntry struct {
-	uris      []string
-	expiresAt time.Time
+	uris                  []string
+	postLogoutRedirectURI string
+	state                 string
+	expiresAt             time.Time
 }
 
-func (s *Server) storeLogoutFrontChannelURIs(uris []string) string {
-	clean := make([]string, 0, len(uris))
-	for _, item := range uris {
+func (s *Server) storeLogoutBridgeTransaction(result service.LogoutResult) string {
+	clean := make([]string, 0, len(result.FrontChannelLogoutURIs))
+	for _, item := range result.FrontChannelLogoutURIs {
 		if trimmed := strings.TrimSpace(item); trimmed != "" {
 			clean = append(clean, trimmed)
 		}
 	}
-	if len(clean) == 0 {
-		return ""
-	}
+	postRedirect := strings.TrimSpace(result.PostLogoutRedirectURI)
+	state := strings.TrimSpace(result.State)
 	buf := make([]byte, 16)
 	if _, err := rand.Read(buf); err != nil {
 		return ""
@@ -391,8 +439,10 @@ func (s *Server) storeLogoutFrontChannelURIs(uris []string) string {
 		}
 	}
 	s.logoutFrontChannel[tx] = logoutFrontChannelEntry{
-		uris:      clean,
-		expiresAt: now.Add(60 * time.Second),
+		uris:                  clean,
+		postLogoutRedirectURI: postRedirect,
+		state:                 state,
+		expiresAt:             now.Add(60 * time.Second),
 	}
 	return tx
 }
@@ -400,7 +450,7 @@ func (s *Server) storeLogoutFrontChannelURIs(uris []string) string {
 func (s *Server) handleGetLogoutFrontChannel(c *gin.Context) {
 	tx := strings.TrimSpace(c.Query("tx"))
 	if tx == "" {
-		c.JSON(http.StatusOK, gin.H{"uris": []string{}})
+		c.JSON(http.StatusOK, gin.H{"valid": false, "uris": []string{}, "post_logout_redirect_uri": "", "state": ""})
 		return
 	}
 	now := time.Now().UTC()
@@ -411,10 +461,15 @@ func (s *Server) handleGetLogoutFrontChannel(c *gin.Context) {
 	}
 	s.logoutFrontChannelMu.Unlock()
 	if !ok || now.After(entry.expiresAt) {
-		c.JSON(http.StatusOK, gin.H{"uris": []string{}})
+		c.JSON(http.StatusOK, gin.H{"valid": false, "uris": []string{}, "post_logout_redirect_uri": "", "state": ""})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"uris": entry.uris})
+	c.JSON(http.StatusOK, gin.H{
+		"valid":                    true,
+		"uris":                     entry.uris,
+		"post_logout_redirect_uri": entry.postLogoutRedirectURI,
+		"state":                    entry.state,
+	})
 }
 
 func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
@@ -429,13 +484,7 @@ func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
 		return target + "/login"
 	}
 	query := u.Query()
-	if result.PostLogoutRedirectURI != "" {
-		query.Set("post_logout_redirect_uri", result.PostLogoutRedirectURI)
-	}
-	if result.State != "" {
-		query.Set("state", result.State)
-	}
-	if tx := s.storeLogoutFrontChannelURIs(result.FrontChannelLogoutURIs); tx != "" {
+	if tx := s.storeLogoutBridgeTransaction(result); tx != "" {
 		query.Set("logout_tx", tx)
 	}
 	u.RawQuery = query.Encode()

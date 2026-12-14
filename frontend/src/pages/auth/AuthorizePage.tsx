@@ -54,6 +54,7 @@ export function AuthorizePage() {
   const [appIconUrl, setAppIconUrl] = useState("");
   const [thirdPartyIconFailed, setThirdPartyIconFailed] = useState(false);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [activeOrgDisplayName, setActiveOrgDisplayName] = useState("");
   const [autoApproveEnabled, setAutoApproveEnabled] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
 
@@ -288,6 +289,11 @@ export function AuthorizePage() {
           role: user?.role?.trim() || "",
           avatarURL: user?.avatar_url?.trim() || ""
         });
+        const actOrgId = (me.active_org_id || "").trim();
+        const matchedOrg = (me.organizations || []).find(
+          (o) => o.org_id === actOrgId,
+        );
+        setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
         const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
         setAutoApproveEnabled(canAutoApprove);
         if (canAutoApprove) {
@@ -530,6 +536,15 @@ export function AuthorizePage() {
                   ? t("auth.authorize.chooseAccountDesc")
                   : t("auth.authorize.desc")}
               </Typography.Paragraph>
+              {activeOrgDisplayName ? (
+                <div>
+                  <Tag color="geekblue" style={{ marginTop: 4 }}>
+                    {t("auth.authorize.activeOrgContext", {
+                      orgName: activeOrgDisplayName,
+                    })}
+                  </Tag>
+                </div>
+              ) : null}
             </Space>
           </div>
 

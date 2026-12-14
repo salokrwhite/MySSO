@@ -4,11 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { clearAllSessionMeta } from "../../authSession";
 import { useTranslation } from "react-i18next";
-import { ACCOUNT_LOCALE_STORAGE_KEY, getBrowserAccountLocale } from "../../i18n/accountLocale";
-
-function clearBrowserSession() {
-  clearAllSessionMeta();
-}
+import {
+  ACCOUNT_LOCALE_STORAGE_KEY,
+  getBrowserAccountLocale,
+} from "../../i18n/accountLocale";
+import { sanitizeInternalPath } from "../../utils/safeRedirect";
 
 function appendState(target: string, state: string) {
   if (!target || !state) {
@@ -36,17 +36,24 @@ function appendLocaleForAuthRoute(target: string, locale: string) {
       "/login-mfa",
       "/phone-binding-required",
       "/login-deletion-confirm",
-      "/account-session-conflict"
+      "/account-session-conflict",
     ]);
-    if (isSameOrigin && authRoutes.has(url.pathname) && !url.searchParams.get("locale")) {
+    if (
+      isSameOrigin &&
+      authRoutes.has(url.pathname) &&
+      !url.searchParams.get("locale")
+    ) {
       url.searchParams.set("locale", locale);
     }
     if (isSameOrigin) {
-      return `${url.pathname}${url.search}${url.hash}`;
+      return sanitizeInternalPath(
+        `${url.pathname}${url.search}${url.hash}`,
+        "/login",
+      );
     }
     return url.toString();
   } catch {
-    return fallbackTarget;
+    return "/login";
   }
 }
 
@@ -62,83 +69,105 @@ function isSafeFrontChannelLogoutURL(target: string) {
   }
 }
 
+type LogoutFrontChannelResponse = {
+  valid?: boolean;
+  uris?: string[];
+  post_logout_redirect_uri?: string;
+  state?: string;
+};
+
 export function LogoutCompletePage() {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const postLogoutRedirectURI = search.get("post_logout_redirect_uri") || "";
-  const state = search.get("state") || "";
+  const search = useMemo(
+    () => new URLSearchParams(location.search),
+    [location.search],
+  );
   const logoutTx = search.get("logout_tx") || "";
-  const initialQueryFrontChannelURIs = useMemo(
-    () =>
-      search
-        .getAll("frontchannel_logout_uri")
-        .map((item) => item.trim())
-        .filter((item) => item && isSafeFrontChannelLogoutURL(item)),
-    [search]
-  );
-  const [frontChannelLogoutURIs, setFrontChannelLogoutURIs] = useState<string[]>(
-    initialQueryFrontChannelURIs
-  );
+  const [frontChannelLogoutURIs, setFrontChannelLogoutURIs] = useState<
+    string[]
+  >([]);
 
   useEffect(() => {
-    clearBrowserSession();
-    localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
-
-    if (logoutTx || initialQueryFrontChannelURIs.length > 0) {
-      const cleanParams = new URLSearchParams(location.search);
-      cleanParams.delete("logout_tx");
-      cleanParams.delete("frontchannel_logout_uri");
-      const cleanSearch = cleanParams.toString();
-      window.history.replaceState(
-        null,
-        "",
-        `${location.pathname}${cleanSearch ? `?${cleanSearch}` : ""}`
-      );
+    if (location.search) {
+      window.history.replaceState(null, "", location.pathname);
     }
 
     let cancelled = false;
     let timer: number | undefined;
     const browserLocale = getBrowserAccountLocale();
-    const redirectTarget = appendLocaleForAuthRoute(
-      appendState(postLogoutRedirectURI, state) || "/login",
-      browserLocale
+    const fallbackInternalTarget = appendLocaleForAuthRoute(
+      "/login",
+      browserLocale,
     );
 
-    const scheduleRedirect = (delayMs: number) => {
+    const scheduleRedirect = (target: string, allowExternal: boolean, delayMs: number) => {
       timer = window.setTimeout(() => {
         if (cancelled) {
           return;
         }
-        if (redirectTarget.startsWith("http://") || redirectTarget.startsWith("https://")) {
-          window.location.assign(redirectTarget);
+        if (
+          allowExternal &&
+          (target.startsWith("http://") || target.startsWith("https://"))
+        ) {
+          window.location.assign(target);
           return;
         }
-        navigate(redirectTarget, { replace: true });
+        navigate(sanitizeInternalPath(target, "/login"), { replace: true });
       }, delayMs);
     };
 
-    if (logoutTx) {
-      void api<{ uris?: string[] }>(`/auth/logout-frontchannel?tx=${encodeURIComponent(logoutTx)}`)
-        .then((res) => {
-          if (cancelled) {
-            return;
-          }
-          const safeURIs = (res.uris || [])
-            .map((item) => item.trim())
-            .filter((item) => item && isSafeFrontChannelLogoutURL(item));
-          setFrontChannelLogoutURIs(safeURIs);
-          scheduleRedirect(safeURIs.length > 0 ? 1200 : 250);
-        })
-        .catch(() => {
-          if (!cancelled) {
-            scheduleRedirect(250);
-          }
-        });
-    } else {
-      scheduleRedirect(initialQueryFrontChannelURIs.length > 0 ? 1200 : 250);
+    if (!logoutTx) {
+      // Bare visits without a server-issued logout_tx must never trust URL redirect/iframe parameters
+      // and must not clear active client session metadata.
+      scheduleRedirect(fallbackInternalTarget, false, 150);
+      return () => {
+        cancelled = true;
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+        }
+      };
     }
+
+    void api<LogoutFrontChannelResponse>(
+      `/auth/logout-frontchannel?tx=${encodeURIComponent(logoutTx)}`,
+    )
+      .then((res) => {
+        if (cancelled) {
+          return;
+        }
+        if (!res.valid) {
+          scheduleRedirect(fallbackInternalTarget, false, 150);
+          return;
+        }
+        clearAllSessionMeta();
+        localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
+
+        const safeURIs = (res.uris || [])
+          .map((item) => item.trim())
+          .filter((item) => item && isSafeFrontChannelLogoutURL(item));
+        setFrontChannelLogoutURIs(safeURIs);
+
+        const verifiedRedirect = (res.post_logout_redirect_uri || "").trim();
+        const verifiedState = (res.state || "").trim();
+        const redirectTarget = verifiedRedirect
+          ? appendLocaleForAuthRoute(
+              appendState(verifiedRedirect, verifiedState),
+              browserLocale,
+            )
+          : fallbackInternalTarget;
+        scheduleRedirect(
+          redirectTarget,
+          Boolean(verifiedRedirect),
+          safeURIs.length > 0 ? 1200 : 250,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          scheduleRedirect(fallbackInternalTarget, false, 250);
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -146,7 +175,7 @@ export function LogoutCompletePage() {
         window.clearTimeout(timer);
       }
     };
-  }, [initialQueryFrontChannelURIs.length, location.pathname, location.search, logoutTx, navigate, postLogoutRedirectURI, state]);
+  }, [location.pathname, location.search, logoutTx, navigate]);
 
   return (
     <div className="center-page">
@@ -158,7 +187,7 @@ export function LogoutCompletePage() {
           background: "#fff",
           border: "1px solid rgba(18, 38, 58, 0.08)",
           boxShadow: "0 18px 48px rgba(15, 23, 42, 0.08)",
-          textAlign: "center"
+          textAlign: "center",
         }}
       >
         <Spin />

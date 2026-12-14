@@ -74,9 +74,9 @@ func (s *Service) RequestOrganizationDeletion(orgID, actorUserID, confirmName st
 	}
 
 	trimmedConfirm := strings.TrimSpace(confirmName)
-	if trimmedConfirm != "" &&
-		!strings.EqualFold(trimmedConfirm, strings.TrimSpace(orgItem.Name)) &&
-		!strings.EqualFold(trimmedConfirm, strings.TrimSpace(orgItem.Slug)) {
+	if trimmedConfirm == "" ||
+		(!strings.EqualFold(trimmedConfirm, strings.TrimSpace(orgItem.Name)) &&
+			!strings.EqualFold(trimmedConfirm, strings.TrimSpace(orgItem.Slug))) {
 		return domain.Organization{}, fmt.Errorf("organization confirmation name does not match")
 	}
 
@@ -99,6 +99,7 @@ func (s *Service) RequestOrganizationDeletion(orgID, actorUserID, confirmName st
 	if err := s.store.UpdateOrganization(orgItem); err != nil {
 		return domain.Organization{}, err
 	}
+	_ = s.store.RevokePendingOrgInvitationsByOrg(orgID)
 	return orgItem, nil
 }
 
@@ -119,6 +120,7 @@ func (s *Service) CancelOrganizationDeletion(orgID, actorUserID string) (domain.
 	if err := s.store.UpdateOrganization(orgItem); err != nil {
 		return domain.Organization{}, err
 	}
+	_ = s.store.RevokePendingOrgInvitationsByOrg(orgID)
 	return orgItem, nil
 }
 
@@ -129,6 +131,10 @@ func (s *Service) CleanupExpiredDeletionRequests() error {
 		return err
 	}
 	for _, orgItem := range orgs {
+		check, chkErr := s.GetOrganizationDeletionCheck(orgItem.ID, orgItem.OwnerUserID)
+		if chkErr != nil || check.AppCount > 0 || check.OtherMemberCount > 0 {
+			continue
+		}
 		_ = s.DeleteOrganization(orgItem.ID)
 	}
 	return nil

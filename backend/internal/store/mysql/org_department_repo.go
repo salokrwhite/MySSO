@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -62,25 +63,100 @@ func (s *MySQLStore) UpdateOrgDepartment(dept domain.OrgDepartment) error {
 }
 
 func (s *MySQLStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error {
+	if strings.TrimSpace(oldPrefix) == "" {
+		return nil
+	}
 	_, err := s.db.Exec(`
 		UPDATE org_departments
 		SET path = CONCAT(?, SUBSTRING(path, CHAR_LENGTH(?) + 1))
-		WHERE org_id = ? AND (path = ? OR path LIKE CONCAT(?, '/%'))
-	`, newPrefix, oldPrefix, orgID, oldPrefix, oldPrefix)
+		WHERE org_id = ? AND (path = ? OR LEFT(path, CHAR_LENGTH(?) + 1) = CONCAT(?, '/'))
+	`, newPrefix, oldPrefix, orgID, oldPrefix, oldPrefix, oldPrefix)
 	return err
 }
 
+func (s *MySQLStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, oldPrefix, newPrefix string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// Lock organization departments to prevent concurrent cycle creation.
+	lockRows, err := tx.Query(`SELECT id, parent_id, path FROM org_departments WHERE org_id = ? FOR UPDATE`, dept.OrgID)
+	if err != nil {
+		return err
+	}
+	deptMap := map[string]struct {
+		parentID string
+		path     string
+	}{}
+	for lockRows.Next() {
+		var id, parentID, p string
+		if scanErr := lockRows.Scan(&id, &parentID, &p); scanErr == nil {
+			deptMap[id] = struct {
+				parentID string
+				path     string
+			}{parentID: parentID, path: p}
+		}
+	}
+	lockRows.Close()
+
+	cur, exists := deptMap[dept.ID]
+	if !exists {
+		return ErrNotFound
+	}
+	if dept.ParentID != "" {
+		parent, pExists := deptMap[dept.ParentID]
+		if !pExists {
+			return fmt.Errorf("parent department not found")
+		}
+		if cur.path != "" && (parent.path == cur.path || strings.HasPrefix(parent.path, cur.path+"/")) {
+			return fmt.Errorf("cannot move department into its own descendant")
+		}
+	}
+
+	if _, err := tx.Exec(`
+		UPDATE org_departments SET parent_id = ?, path = ?, name = ?, sort_order = ?, updated_at = ?
+		WHERE id = ? AND org_id = ?
+	`, dept.ParentID, dept.Path, strings.TrimSpace(dept.Name), dept.SortOrder, dept.UpdatedAt, dept.ID, dept.OrgID); err != nil {
+		return err
+	}
+	if oldPrefix != "" && oldPrefix != newPrefix {
+		if _, err := tx.Exec(`
+			UPDATE org_departments
+			SET path = CONCAT(?, SUBSTRING(path, CHAR_LENGTH(?) + 1))
+			WHERE org_id = ? AND id <> ? AND LEFT(path, CHAR_LENGTH(?) + 1) = CONCAT(?, '/')
+		`, newPrefix, oldPrefix, dept.OrgID, dept.ID, oldPrefix, oldPrefix); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *MySQLStore) DeleteOrgDepartment(orgID, id string) error {
-	_, _ = s.db.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND department_id = ?`, orgID, id)
-	_, _ = s.db.Exec(`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ? AND subject_type = 'department' AND subject_id = ?`, orgID, id)
-	res, err := s.db.Exec(`DELETE FROM org_departments WHERE org_id = ? AND id = ?`, orgID, id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND department_id = ?`, orgID, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ? AND subject_type = 'department' AND subject_id = ?`, orgID, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE org_invitations SET department_id = '' WHERE org_id = ? AND department_id = ? AND status = 'pending'`, orgID, id); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM org_departments WHERE org_id = ? AND id = ?`, orgID, id)
 	if err != nil {
 		return err
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *MySQLStore) ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error {
@@ -104,11 +180,17 @@ func (s *MySQLStore) ReplaceOrgMemberDepartments(orgID, userID string, departmen
 		}
 		seen[deptID] = struct{}{}
 		isPrimary := deptID == primaryDeptID || (primaryDeptID == "" && i == 0)
-		if _, err := tx.Exec(`
+		res, err := tx.Exec(`
 			INSERT INTO org_member_departments (org_id, user_id, department_id, is_primary, created_at)
-			VALUES (?, ?, ?, ?, ?)
-		`, orgID, userID, deptID, isPrimary, createdAt); err != nil {
+			SELECT ?, ?, d.id, ?, ?
+			FROM org_departments d
+			WHERE d.org_id = ? AND d.id = ?
+		`, orgID, userID, isPrimary, createdAt, orgID, deptID)
+		if err != nil {
 			return err
+		}
+		if affected, _ := res.RowsAffected(); affected == 0 {
+			return fmt.Errorf("department does not belong to target organization")
 		}
 	}
 	return tx.Commit()

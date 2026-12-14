@@ -14,8 +14,8 @@ type userAttemptAuditContext struct {
 }
 
 func (s *UserService) checkUserAttempt(ctx userAttemptAuditContext) error {
-	if ctx.User != nil && ctx.User.Role == domain.RoleAdmin {
-		return nil
+	if err := authutil.DefaultAttemptLimiter.Check(ctx.Identifier, ctx.IP); err != nil {
+		return err
 	}
 	if s.risk != nil {
 		return s.risk.CheckAttempt(ctx.Identifier, ctx.IP)
@@ -24,10 +24,12 @@ func (s *UserService) checkUserAttempt(ctx userAttemptAuditContext) error {
 }
 
 func (s *UserService) resetUserAttempt(ctx userAttemptAuditContext) {
+	authutil.DefaultAttemptLimiter.Reset(ctx.Identifier, ctx.IP)
 }
 
 func (s *UserService) failUserAttempt(ctx userAttemptAuditContext, reason string) error {
-	if s.risk != nil && (ctx.User == nil || ctx.User.Role != domain.RoleAdmin) {
+	limitErr := authutil.DefaultAttemptLimiter.RecordFailure(ctx.Identifier, ctx.IP)
+	if s.risk != nil {
 		userID := ""
 		if ctx.User != nil {
 			userID = ctx.User.ID
@@ -35,7 +37,7 @@ func (s *UserService) failUserAttempt(ctx userAttemptAuditContext, reason string
 		s.risk.RecordFailedAttemptForUser(userID, ctx.Identifier, ctx.IP, ctx.DeviceID, ctx.Kind, reason)
 	}
 	s.auditUserAttempt(ctx, "failed", reason)
-	return nil
+	return limitErr
 }
 
 func (s *UserService) auditUserAttempt(ctx userAttemptAuditContext, outcome, reason string) {

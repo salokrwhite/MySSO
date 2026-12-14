@@ -81,12 +81,53 @@ func (s *Service) UpdateOrgGroup(orgID, groupID, name, description string) (doma
 	return existing, nil
 }
 
+func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userIDs []string) {
+	if len(userIDs) == 0 {
+		return
+	}
+	appIDs, err := s.store.ListAppIDsByGroup(groupID)
+	if err != nil || len(appIDs) == 0 {
+		return
+	}
+	now := time.Now().UTC()
+	for _, appID := range appIDs {
+		app, appErr := s.store.GetApp(appID)
+		if appErr != nil || app.OrgID != orgID {
+			continue
+		}
+		for _, uid := range userIDs {
+			uid = strings.TrimSpace(uid)
+			if uid == "" {
+				continue
+			}
+			_, _ = s.store.BumpAppUserAccessVersion(app.ID, uid, now)
+			_ = s.store.RevokeRefreshTokensByUserClient(uid, app.ClientID)
+		}
+	}
+}
+
 func (s *Service) DeleteOrgGroup(orgID, groupID string) error {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return fmt.Errorf("group not found in organization")
 	}
-	return s.store.DeleteDeveloperGroup(groupID)
+	members, _ := s.store.ListDeveloperGroupMembers(groupID)
+	appIDs, _ := s.store.ListAppIDsByGroup(groupID)
+	if err := s.store.DeleteDeveloperGroup(groupID); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, appID := range appIDs {
+		app, appErr := s.store.GetApp(appID)
+		if appErr != nil || app.OrgID != orgID {
+			continue
+		}
+		for _, uid := range members {
+			_, _ = s.store.BumpAppUserAccessVersion(app.ID, uid, now)
+			_ = s.store.RevokeRefreshTokensByUserClient(uid, app.ClientID)
+		}
+	}
+	return nil
 }
 
 func (s *Service) ListOrgGroupMembers(orgID, groupID string) ([]string, error) {
@@ -174,13 +215,28 @@ func (s *Service) BatchRemoveOrgGroupMembers(orgID, groupID string, userIDs []st
 		return 0, fmt.Errorf("group not found in organization")
 	}
 	if removeSuspended {
-		return s.store.RemoveSuspendedOrgGroupMembers(orgID, groupID)
+		beforeMembers, _ := s.store.ListDeveloperGroupMembers(groupID)
+		removedCount, err := s.store.RemoveSuspendedOrgGroupMembers(orgID, groupID)
+		if err != nil {
+			return 0, err
+		}
+		if removedCount > 0 && len(beforeMembers) > 0 {
+			s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, beforeMembers)
+		}
+		return removedCount, nil
 	}
 	cleaned := dedupeStrings(userIDs)
 	if len(cleaned) == 0 {
 		return 0, nil
 	}
-	return s.store.BatchRemoveDeveloperGroupMembers(groupID, cleaned)
+	removedCount, err := s.store.BatchRemoveDeveloperGroupMembers(groupID, cleaned)
+	if err != nil {
+		return 0, err
+	}
+	if removedCount > 0 {
+		s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, cleaned)
+	}
+	return removedCount, nil
 }
 
 func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroupID string, userIDs []string, mode string) (int, int, int, error) {
@@ -224,6 +280,9 @@ func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroup
 		removed, err = s.store.BatchRemoveDeveloperGroupMembers(sourceGroupID, validIDs)
 		if err != nil {
 			return added, skipped, 0, err
+		}
+		if removed > 0 {
+			s.bumpAndRevokeTokensForGroupUsers(orgID, sourceGroupID, validIDs)
 		}
 	}
 	return added, skipped, removed, nil
@@ -337,6 +396,9 @@ func (s *Service) ReplaceOrgGroupMembers(orgID, groupID string, userIDs []string
 	if _, err := s.store.BatchRemoveDeveloperGroupMembers(groupID, toRemove); err != nil {
 		return err
 	}
+	if len(toRemove) > 0 {
+		s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, toRemove)
+	}
 	if _, err := s.store.BatchAddDeveloperGroupMembers(groupID, validTarget, time.Now().UTC()); err != nil {
 		return err
 	}
@@ -348,5 +410,24 @@ func (s *Service) ListOrgAccessLogs(orgID string, page, pageSize int) ([]domain.
 }
 
 func (s *Service) ListOrgManagedUsers(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string) ([]domain.DeveloperManagedUser, int, error) {
-	return s.store.ListManagedUsersByOrgPaginated(orgID, page, pageSize, appID, emailKeyword, groupIDs, time.Now().UTC())
+	trimmedAppID := strings.TrimSpace(appID)
+	if trimmedAppID != "" {
+		app, err := s.store.GetApp(trimmedAppID)
+		if err != nil || app.OrgID != orgID {
+			return []domain.DeveloperManagedUser{}, 0, nil
+		}
+	}
+	cleanGroups := make([]string, 0, len(groupIDs))
+	for _, rawGID := range groupIDs {
+		gid := strings.TrimSpace(rawGID)
+		if gid == "" {
+			continue
+		}
+		grp, gErr := s.store.GetDeveloperGroup(gid)
+		if gErr != nil || grp.OrgID != orgID {
+			return []domain.DeveloperManagedUser{}, 0, nil
+		}
+		cleanGroups = append(cleanGroups, gid)
+	}
+	return s.store.ListManagedUsersByOrgPaginated(orgID, page, pageSize, trimmedAppID, emailKeyword, cleanGroups, time.Now().UTC())
 }

@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"time"
@@ -283,6 +284,9 @@ func (s *MemoryStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	defer s.mu.Unlock()
 	if s.policies == nil {
 		s.policies = map[string]domain.GatewayPolicy{}
+	}
+	if existing, ok := s.policies[policy.ID]; ok && existing.OrgID != policy.OrgID {
+		return fmt.Errorf("gateway policy belongs to another organization")
 	}
 	s.policies[policy.ID] = policy
 	return nil

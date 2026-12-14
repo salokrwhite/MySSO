@@ -101,8 +101,8 @@ function RouteLoadingFallback() {
 }
 import { withUpdatedSearch } from "./utils/urlState";
 import {
-  clearAllSessionMeta,
   clearLegacyOIDCTokens,
+  performFullLogout,
   readBrowserSessionMeta,
   readSessionToken,
   readTabSessionMeta,
@@ -110,6 +110,7 @@ import {
   syncTabSessionFromBrowser,
 } from "./authSession";
 import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   persistIdentityContext,
   readIdentityContext,
@@ -208,9 +209,11 @@ function RequireRoleRouteMatch() {
     const syncFromStorage = () => {
       setCtx(readIdentityContext());
     };
-    window.addEventListener("identity-context-updated", syncFromStorage);
+    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, syncFromStorage);
+    window.addEventListener("storage", syncFromStorage);
     return () => {
-      window.removeEventListener("identity-context-updated", syncFromStorage);
+      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, syncFromStorage);
+      window.removeEventListener("storage", syncFromStorage);
     };
   }, []);
 
@@ -268,9 +271,8 @@ function RequireRoleRouteMatch() {
             <Button
               type="primary"
               onClick={() => {
-                clearAllSessionMeta();
                 persistIdentityContext(null);
-                window.location.href = "/login";
+                void performFullLogout("/login");
               }}
             >
               {t("common.logout", { defaultValue: "退出登录" })}

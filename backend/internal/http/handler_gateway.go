@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
@@ -31,9 +32,15 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	if !s.services.Admin.VerifyGatewaySecretForOrg(orgID, c.GetHeader("X-Gateway-Secret")) {
+	ok, secretAuthenticated := s.services.Admin.VerifyGatewaySecretWithStatusForOrg(orgID, c.GetHeader("X-Gateway-Secret"))
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "invalid gateway secret"})
 		return
+	}
+	if !secretAuthenticated {
+		if !s.allowRateLimited(c, "gateway_verify:"+orgID+":"+c.ClientIP(), 120, time.Minute) {
+			return
+		}
 	}
 
 	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
@@ -56,7 +63,7 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	sub := gatewayClaimString(claims["sub"])
 	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
 
-	if orgID != "" && !s.services.Admin.IsTokenAuthorizedForOrg(orgID, sub, clientID) {
+	if orgID != "" && !s.services.Admin.IsTokenAuthorizedForOrg(orgID, sub, clientID, claims) {
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed": false,
 			"error":   "token does not belong to target organization",
@@ -79,6 +86,13 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 
 	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, claims)
 	if !decision.Allowed {
+		if !secretAuthenticated {
+			c.JSON(http.StatusForbidden, gin.H{
+				"allowed": false,
+				"error":   "access denied by gateway policy",
+			})
+			return
+		}
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed":     false,
 			"matched":     decision.Matched,

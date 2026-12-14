@@ -124,18 +124,23 @@ location /api/protected/ {
   }) {
     setSimulating(true);
     try {
-      const parsedClaims: Record<string, unknown> = { sub: "sim-user" };
+      const forbiddenKeys = new Set(["__proto__", "constructor", "prototype"]);
+      const parsedClaims: Record<string, unknown> = Object.assign(
+        Object.create(null) as Record<string, unknown>,
+        { sub: "sim-user" },
+      );
       const lines = (values.claims_text || "")
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter(Boolean);
       for (const line of lines) {
         const idx = line.indexOf("=");
-        if (idx > 0) {
-          parsedClaims[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-        } else {
-          parsedClaims[line] = "present";
+        const rawKey = idx > 0 ? line.slice(0, idx).trim() : line;
+        if (!rawKey || forbiddenKeys.has(rawKey)) {
+          continue;
         }
+        parsedClaims[rawKey] =
+          idx > 0 ? line.slice(idx + 1).trim() : "present";
       }
       const res = await api<{ decision: SimulationDecision }>(
         `${apiPrefix}/gateway-policies/simulate`,

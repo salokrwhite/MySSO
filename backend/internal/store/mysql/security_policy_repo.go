@@ -32,38 +32,89 @@ func (s *MySQLStore) GetUserSecurityPolicy(userID string) (domain.UserSecurityPo
 }
 
 func (s *MySQLStore) UpsertUserSecurityPolicy(policy domain.UserSecurityPolicy) error {
-	if policy.LoginStepUpMode == "" {
-		policy.LoginStepUpMode = domain.LoginStepUpModeNone
-	}
-	raw, err := json.Marshal(policy)
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`UPDATE users SET security_policy_json = ? WHERE id = ?`, string(raw), policy.UserID)
-	return err
+	defer func() { _ = tx.Rollback() }()
+
+	var raw sql.NullString
+	if err := tx.QueryRow(`SELECT security_policy_json FROM users WHERE id = ? FOR UPDATE`, policy.UserID).Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return ErrNotFound
+		}
+		return err
+	}
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		var existing domain.UserSecurityPolicy
+		if json.Unmarshal([]byte(raw.String), &existing) == nil && policy.CreatedAt.IsZero() {
+			policy.CreatedAt = existing.CreatedAt
+		}
+	}
+	if policy.CreatedAt.IsZero() {
+		policy.CreatedAt = time.Now().UTC()
+	}
+	if policy.UpdatedAt.IsZero() {
+		policy.UpdatedAt = time.Now().UTC()
+	}
+	if policy.LoginStepUpMode == "" {
+		policy.LoginStepUpMode = domain.LoginStepUpModeNone
+	}
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE users SET security_policy_json = ? WHERE id = ?`, string(encoded), policy.UserID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) UpdatePhoneBindingRiskState(userID, mode string, required bool, loginCount int) error {
 	if loginCount < 0 {
 		loginCount = 0
 	}
-	now := time.Now().UTC()
-	policy, err := s.GetUserSecurityPolicy(userID)
+	tx, err := s.db.Begin()
 	if err != nil {
-		if err != ErrNotFound {
-			return err
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var raw sql.NullString
+	if err := tx.QueryRow(`SELECT security_policy_json FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return ErrNotFound
 		}
-		policy = domain.UserSecurityPolicy{
-			UserID:          userID,
-			LoginStepUpMode: domain.LoginStepUpModeNone,
-			CreatedAt:       now,
+		return err
+	}
+	now := time.Now().UTC()
+	policy := domain.UserSecurityPolicy{
+		UserID:          userID,
+		LoginStepUpMode: domain.LoginStepUpModeNone,
+		CreatedAt:       now,
+	}
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		var parsed domain.UserSecurityPolicy
+		if json.Unmarshal([]byte(raw.String), &parsed) == nil {
+			policy = parsed
+			policy.UserID = userID
+			if policy.LoginStepUpMode == "" {
+				policy.LoginStepUpMode = domain.LoginStepUpModeNone
+			}
 		}
 	}
 	policy.PhoneBindingRiskMode = strings.TrimSpace(mode)
 	policy.PhoneBindingRiskRequired = required
 	policy.PhoneBindingRiskLoginCount = loginCount
 	policy.UpdatedAt = now
-	return s.UpsertUserSecurityPolicy(policy)
+	encoded, err := json.Marshal(policy)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE users SET security_policy_json = ? WHERE id = ?`, string(encoded), userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) DeleteUserSecurityPolicy(userID string) error {
@@ -77,11 +128,13 @@ func (s *MySQLStore) SaveLoginStepUpChallenge(challenge domain.LoginStepUpChalle
 		EmailTarget    string `json:"email_target"`
 		PhoneTarget    string `json:"phone_target"`
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}{
 		EffectiveMode:  string(challenge.EffectiveMode),
 		EmailTarget:    challenge.EmailTarget,
 		PhoneTarget:    challenge.PhoneTarget,
 		RiskClientJSON: challenge.RiskClientJSON,
+		TargetOrgID:    challenge.TargetOrgID,
 	})
 	if err != nil {
 		return err
@@ -108,6 +161,7 @@ func (s *MySQLStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpCh
 		EmailTarget    string `json:"email_target"`
 		PhoneTarget    string `json:"phone_target"`
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.LoginStepUpChallenge{}, err
@@ -119,6 +173,7 @@ func (s *MySQLStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpCh
 	return domain.LoginStepUpChallenge{
 		Token:          item.Token,
 		UserID:         item.UserID,
+		TargetOrgID:    payload.TargetOrgID,
 		LoginMethod:    item.Channel,
 		ACR:            item.ACR,
 		EffectiveMode:  effectiveMode,
@@ -142,7 +197,8 @@ func (s *MySQLStore) SaveLoginMFAEnrollmentChallenge(challenge domain.LoginMFAEn
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, RiskStepUpSatisfied: challenge.RiskStepUpSatisfied})
+		TargetOrgID         string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -166,6 +222,7 @@ func (s *MySQLStore) GetLoginMFAEnrollmentChallenge(token string) (domain.LoginM
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		TargetOrgID         string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.LoginMFAEnrollmentChallenge{}, err
@@ -173,6 +230,7 @@ func (s *MySQLStore) GetLoginMFAEnrollmentChallenge(token string) (domain.LoginM
 	return domain.LoginMFAEnrollmentChallenge{
 		Token:               item.Token,
 		UserID:              item.UserID,
+		TargetOrgID:         payload.TargetOrgID,
 		LoginMethod:         item.Channel,
 		ACR:                 item.ACR,
 		RiskClientJSON:      payload.RiskClientJSON,

@@ -39,6 +39,17 @@ func scanOrgInvitation(row interface{ Scan(dest ...any) error }) (domain.OrgInvi
 	return inv, nil
 }
 
+func (s *MySQLStore) GetOrgInvitationByID(id string) (domain.OrgInvitation, error) {
+	return scanOrgInvitation(s.db.QueryRow(`
+		SELECT i.id, i.org_id, COALESCE(o.name, ''), COALESCE(o.slug, ''), COALESCE(o.logo_url, ''),
+		       i.email, i.inviter_user_id, i.role_id, i.department_id,
+		       i.token, i.status, i.expires_at, i.accepted_at, i.created_at
+		FROM org_invitations i
+		LEFT JOIN organizations o ON o.id = i.org_id
+		WHERE i.id = ?
+	`, strings.TrimSpace(id)))
+}
+
 func (s *MySQLStore) GetOrgInvitationByToken(token string) (domain.OrgInvitation, error) {
 	return scanOrgInvitation(s.db.QueryRow(`
 		SELECT i.id, i.org_id, COALESCE(o.name, ''), COALESCE(o.slug, ''), COALESCE(o.logo_url, ''),
@@ -144,7 +155,7 @@ func (s *MySQLStore) ListPendingOrgInvitationsByEmail(email string) ([]domain.Or
 
 func (s *MySQLStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error {
 	res, err := s.db.Exec(`
-		UPDATE org_invitations SET status = ?, accepted_at = ? WHERE id = ?
+		UPDATE org_invitations SET status = ?, accepted_at = ? WHERE id = ? AND status = 'pending'
 	`, status, nullableTime(acceptedAt), id)
 	if err != nil {
 		return err
@@ -153,6 +164,73 @@ func (s *MySQLStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvit
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (s *MySQLStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
+	_, err := s.db.Exec(`
+		UPDATE org_invitations SET status = 'revoked' WHERE org_id = ? AND status = 'pending'
+	`, strings.TrimSpace(orgID))
+	return err
+}
+
+func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.Exec(`
+		UPDATE org_invitations
+		SET status = 'accepted', accepted_at = ?
+		WHERE id = ? AND org_id = ? AND status = 'pending' AND expires_at > ?
+	`, now, strings.TrimSpace(invID), strings.TrimSpace(orgID), now)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected != 1 {
+		return ErrNotFound
+	}
+
+	if member.Status == "" {
+		member.Status = domain.OrgMemberActive
+	}
+	if _, err := tx.Exec(`
+		INSERT INTO org_members (id, org_id, user_id, status, employee_no, title, joined_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			status = VALUES(status),
+			updated_at = VALUES(updated_at)
+	`, member.ID, member.OrgID, member.UserID, member.Status, member.EmployeeNo, member.Title, member.JoinedAt, member.UpdatedAt); err != nil {
+		return err
+	}
+
+	if roleBinding != nil && strings.TrimSpace(roleBinding.RoleID) != "" {
+		if _, err := tx.Exec(`
+			INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+			SELECT ?, 'org', ?, 'user', ?, r.id, ?
+			FROM roles r
+			WHERE r.id = ? AND r.scope = 'org' AND r.org_id = ?
+		`, roleBinding.ID, orgID, member.UserID, now, roleBinding.RoleID, orgID); err != nil {
+			return err
+		}
+	}
+
+	if deptID := strings.TrimSpace(departmentID); deptID != "" {
+		if _, err := tx.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND user_id = ?`, orgID, member.UserID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`
+			INSERT INTO org_member_departments (org_id, user_id, department_id, is_primary, created_at)
+			SELECT ?, ?, d.id, 1, ?
+			FROM org_departments d
+			WHERE d.org_id = ? AND d.id = ?
+		`, orgID, member.UserID, now, orgID, deptID); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
 }
 
 func (s *MySQLStore) DeleteOrgInvitation(orgID, id string) error {
@@ -169,22 +247,27 @@ func (s *MySQLStore) DeleteOrgInvitation(orgID, id string) error {
 }
 
 func (s *MySQLStore) BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error) {
-	if len(ids) == 0 {
+	chunks := chunkStrings(ids, defaultSQLInBatchSize)
+	if len(chunks) == 0 {
 		return 0, nil
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+1)
-	args = append(args, orgID)
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
+	var totalDeleted int64
+	for _, batch := range chunks {
+		placeholders := make([]string, len(batch))
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, orgID)
+		for i, id := range batch {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G202 -- placeholders only contains "?" tokens
+		query := "DELETE FROM org_invitations WHERE org_id = ? AND id IN (" + strings.Join(placeholders, ",") + ")"
+		res, err := s.db.Exec(query, args...)
+		if err != nil {
+			return totalDeleted, err
+		}
+		affected, _ := res.RowsAffected()
+		totalDeleted += affected
 	}
-	// #nosec G202 -- placeholders only contains "?" tokens
-	query := "DELETE FROM org_invitations WHERE org_id = ? AND id IN (" + strings.Join(placeholders, ",") + ")"
-	res, err := s.db.Exec(query, args...)
-	if err != nil {
-		return 0, err
-	}
-	affected, _ := res.RowsAffected()
-	return affected, nil
+	return totalDeleted, nil
 }

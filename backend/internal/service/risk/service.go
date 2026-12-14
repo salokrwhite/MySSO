@@ -84,13 +84,15 @@ func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
 	}
 	mitigationActive := false
 	trustedDeviceActive := false
+	unverifiedClientFingerprint := strings.HasPrefix(fingerprint, "unverified:") ||
+		(!strings.EqualFold(normalizeClientType(params.Client.ClientType), "web") && strings.TrimSpace(params.DeviceKeyID) == "")
 	if cfg.EnableRiskMitigation {
-		if hasDeviceProfile && deviceProfile.TrustedUntil != nil && deviceProfile.TrustedUntil.After(now) {
+		if !unverifiedClientFingerprint && hasDeviceProfile && deviceProfile.TrustedUntil != nil && deviceProfile.TrustedUntil.After(now) {
 			trustedDeviceActive = true
 			mitigationActive = true
 			signals = append(signals, domain.RiskSignal{Category: "trust", Name: "trusted_device", Detail: deviceProfile.TrustedUntil.Format(time.RFC3339)})
 		}
-		if hasDeviceProfile && deviceProfile.MitigatedUntil != nil && deviceProfile.MitigatedUntil.After(now) {
+		if !unverifiedClientFingerprint && hasDeviceProfile && deviceProfile.MitigatedUntil != nil && deviceProfile.MitigatedUntil.After(now) {
 			mitigationActive = true
 			signals = append(signals, domain.RiskSignal{Category: "trust", Name: "risk_mitigated_device", Detail: deviceProfile.MitigatedUntil.Format(time.RFC3339)})
 		}

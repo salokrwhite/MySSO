@@ -1199,6 +1199,10 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.whenTheAndroidVersioncodeIs": "Android 端 versionCode 低于该值时，扫码登录确认会提示版本已过期，并引导下载最新版。",
   "admin.youCanFinishDeliveryProvider": "可以先完成发信接口配置，模板部分后续再补充。",
   "admin.youCanSaveTemplateAnd": "可以先保存模板和各服务商参数，后面切换接口时无需重新录入。",
+  "admin.orgEmailDomainPendingTag": "待验证",
+  "admin.platformSuperAdministrator": "平台超级管理员",
+  "admin.developerLegacy": "开发者（历史兼容）",
+  "admin.userBaseRoleSemanticsHint": "仅区分普通用户与平台超级管理员（拥有全部平台权限）。细粒度后台权限请在「角色与权限管理」中分配；应用接入与团队协作请在企业组织工作台中管理。",
 };
 
 export default zhCN;

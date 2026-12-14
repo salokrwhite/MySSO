@@ -1,5 +1,8 @@
 import { api } from "./api/client";
 import { readBrowserSessionMeta } from "./authSession";
+import { sanitizeInternalPath } from "./utils/safeRedirect";
+
+export const IDENTITY_CONTEXT_UPDATED_EVENT = "mysso:identity-context-updated";
 
 export type AccountType = "personal" | "managed";
 
@@ -8,7 +11,7 @@ export type UserOrgSummary = {
   slug: string;
   name: string;
   logo_url: string;
-  org_type: "enterprise" | "personal_workspace";
+  org_type: "enterprise";
   member_status?: "active" | "suspended";
   member_title?: string;
   roles: string[];
@@ -22,7 +25,7 @@ export type IdentityOption = {
   org_slug?: string;
   name: string;
   logo_url?: string;
-  org_type?: "enterprise" | "personal_workspace";
+  org_type?: "enterprise";
   roles?: string[];
   role_names?: string[];
   permissions?: string[];
@@ -96,19 +99,72 @@ export type StoredIdentityContext = {
 };
 
 const IDENTITY_CONTEXT_KEY = "mysso_identity_context";
+let inMemoryIdentityContext: StoredIdentityContext | null = null;
+
+function sanitizeContextForStorage(
+  ctx: StoredIdentityContext,
+): StoredIdentityContext {
+  return {
+    ...ctx,
+    orgCreationApplication: ctx.orgCreationApplication
+      ? {
+          status: ctx.orgCreationApplication.status,
+          org_name: ctx.orgCreationApplication.org_name,
+          entity_type: ctx.orgCreationApplication.entity_type,
+          contact_name: "",
+          contact_info: "",
+          purpose: "",
+          material_note: "",
+          attachments: [],
+          submitted_at: ctx.orgCreationApplication.submitted_at,
+          reviewed_at: ctx.orgCreationApplication.reviewed_at,
+          reviewer_id: ctx.orgCreationApplication.reviewer_id,
+          review_comment: ctx.orgCreationApplication.review_comment,
+        }
+      : null,
+    pendingInvitations: (ctx.pendingInvitations || []).map((inv) => ({
+      ...inv,
+      token: "",
+    })),
+    notifications: (ctx.notifications || []).map((notif) => ({
+      ...notif,
+      payload_json: undefined,
+    })),
+  };
+}
+
+function dispatchIdentityContextUpdated() {
+  window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
+  window.dispatchEvent(new CustomEvent("identity-context-updated"));
+}
 
 export function readIdentityContext(): StoredIdentityContext | null {
   try {
-    const raw = localStorage.getItem(IDENTITY_CONTEXT_KEY);
+    const browserMeta = readBrowserSessionMeta();
+    if (inMemoryIdentityContext) {
+      if (
+        browserMeta?.userId &&
+        inMemoryIdentityContext.userId &&
+        inMemoryIdentityContext.userId !== browserMeta.userId
+      ) {
+        inMemoryIdentityContext = null;
+        sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+        localStorage.removeItem(IDENTITY_CONTEXT_KEY);
+        return null;
+      }
+      return inMemoryIdentityContext;
+    }
+    // Clean up any legacy localStorage persistence
+    localStorage.removeItem(IDENTITY_CONTEXT_KEY);
+    const raw = sessionStorage.getItem(IDENTITY_CONTEXT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredIdentityContext;
-    const browserMeta = readBrowserSessionMeta();
     if (
       browserMeta?.userId &&
       parsed?.userId &&
       parsed.userId !== browserMeta.userId
     ) {
-      localStorage.removeItem(IDENTITY_CONTEXT_KEY);
+      sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
       return null;
     }
     return parsed;
@@ -118,13 +174,23 @@ export function readIdentityContext(): StoredIdentityContext | null {
 }
 
 export function persistIdentityContext(ctx: StoredIdentityContext | null) {
+  localStorage.removeItem(IDENTITY_CONTEXT_KEY);
   if (!ctx) {
-    localStorage.removeItem(IDENTITY_CONTEXT_KEY);
-    window.dispatchEvent(new CustomEvent("identity-context-updated"));
+    inMemoryIdentityContext = null;
+    sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+    dispatchIdentityContextUpdated();
     return;
   }
-  localStorage.setItem(IDENTITY_CONTEXT_KEY, JSON.stringify(ctx));
-  window.dispatchEvent(new CustomEvent("identity-context-updated"));
+  inMemoryIdentityContext = ctx;
+  try {
+    sessionStorage.setItem(
+      IDENTITY_CONTEXT_KEY,
+      JSON.stringify(sanitizeContextForStorage(ctx)),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  dispatchIdentityContextUpdated();
 }
 
 export function hasPlatformPermission(
@@ -258,30 +324,30 @@ export function resolvePostLoginDestination(
     requestedOrg?: string;
   },
 ): string {
-  const rawRedirect = (options?.redirect || "").trim();
+  const safeRedirect = sanitizeInternalPath(options?.redirect, "");
   const requestedOrg = options?.requestedOrg || "";
   if ((ctx.activeOrgId || "").trim()) {
     return resolvePostLoginPath(ctx, requestedOrg);
   }
-  if (rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")) {
-    let pathname = rawRedirect.split("?")[0] || "";
+  if (safeRedirect) {
+    let pathname = safeRedirect.split("?")[0] || "";
     try {
-      pathname = new URL(rawRedirect, "http://localhost").pathname;
+      pathname = new URL(safeRedirect, "http://localhost").pathname;
     } catch {
-      // keep fallback pathname
+      pathname = "";
     }
     if (pathname === "/admin" || pathname.startsWith("/admin/")) {
       if (hasPlatformPermission(ctx.platformPermissions)) {
-        return rawRedirect;
+        return safeRedirect;
       }
     } else if (pathname.startsWith("/org/")) {
       const orgId = pathname.split("/").filter(Boolean)[1] || "";
       if (orgId && ctx.organizations.some((item) => item.org_id === orgId)) {
-        return rawRedirect;
+        return safeRedirect;
       }
     } else if (pathname === "/me" || pathname.startsWith("/me/")) {
       if (ctx.accountType !== "managed" && ctx.identities.length <= 1) {
-        return rawRedirect;
+        return safeRedirect;
       }
     }
   }

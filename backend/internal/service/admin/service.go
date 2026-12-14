@@ -23,26 +23,28 @@ func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
 }
 
 type CreateUserInput struct {
-	Email        string
-	DisplayName  string
-	Password     string
-	Role         domain.Role
-	Status       domain.UserStatus
-	FreezeReason string
-	Country      string
+	Email             string
+	DisplayName       string
+	Password          string
+	Role              domain.Role
+	Status            domain.UserStatus
+	FreezeReason      string
+	Country           string
+	ActorIsSuperAdmin bool
 }
 
 type UpdateUserInput struct {
-	Email        string
-	DisplayName  string
-	Phone        string
-	Password     string
-	Role         domain.Role
-	Status       domain.UserStatus
-	FreezeReason string
-	Country      string
-	Gender       *string
-	CanCreateOrg *bool
+	Email             string
+	DisplayName       string
+	Phone             string
+	Password          string
+	Role              domain.Role
+	Status            domain.UserStatus
+	FreezeReason      string
+	Country           string
+	Gender            *string
+	CanCreateOrg      *bool
+	ActorIsSuperAdmin bool
 }
 
 type AdminAuthorizedApp struct {
@@ -105,6 +107,7 @@ type UpdateUserSecurityPolicyInput struct {
 	ForcePhoneBindingNextLogin  bool
 	ForceMFAEnrollmentNextLogin bool
 	LoginStepUpMode             domain.LoginStepUpMode
+	ActorIsSuperAdmin           bool
 }
 
 func (s *AdminService) GetDashboardSummary() (DashboardSummary, error) {

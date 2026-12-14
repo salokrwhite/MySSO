@@ -152,7 +152,8 @@ func (s *Server) emitUserNotification(userID, category, notifType, orgID, orgNam
 
 func (s *Server) handleNotificationStream(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
-	if s.notifHub == nil {
+	sessionToken := s.extractSessionToken(c)
+	if s.notifHub == nil || sessionToken == "" {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
@@ -200,6 +201,13 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 			}
 			flusher.Flush()
 		case <-heartbeat.C:
+			if s.services == nil || s.services.Auth == nil {
+				return
+			}
+			currentUser, _, authErr := s.services.Auth.CurrentUser(sessionToken)
+			if authErr != nil || currentUser.ID != user.ID {
+				return
+			}
 			if _, err := c.Writer.Write([]byte(": ping\n\n")); err != nil {
 				return
 			}

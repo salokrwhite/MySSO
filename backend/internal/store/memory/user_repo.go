@@ -31,6 +31,12 @@ func (s *MemoryStore) CreateUser(user domain.User) error {
 	if user.AuthVersion < 1 {
 		user.AuthVersion = 1
 	}
+	if !user.EmailVerified && !user.EmailUnverified && (user.AccountType == "" || user.AccountType == domain.AccountTypePersonal) {
+		user.EmailVerified = true
+	}
+	if user.Status != domain.UserFrozen {
+		user.FreezeSource = ""
+	}
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
 	return nil
@@ -180,9 +186,26 @@ func (s *MemoryStore) UpdateUser(user domain.User) error {
 	if user.AuthVersion < 1 {
 		user.AuthVersion = 1
 	}
+	if user.Status != domain.UserFrozen {
+		user.FreezeSource = ""
+	}
 	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
+	return nil
+}
+
+func (s *MemoryStore) UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	current, ok := s.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	current.CanCreateOrg = canCreateOrg
+	current.OrgCreationApplication = app
+	s.users[userID] = current
 	return nil
 }
 
@@ -200,6 +223,9 @@ func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	}
 	if user.AuthVersion < 1 {
 		user.AuthVersion = 1
+	}
+	if user.Status != domain.UserFrozen {
+		user.FreezeSource = ""
 	}
 	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
 	s.users[user.ID] = user
@@ -302,10 +328,62 @@ func (s *MemoryStore) DeleteUser(id string) error {
 	}
 	ownedAppIDs := map[string]struct{}{}
 	for appID, app := range s.apps {
-		if app.OwnerUserID == id {
-			ownedAppIDs[appID] = struct{}{}
-			delete(s.appsByClientID, app.ClientID)
-			delete(s.apps, appID)
+		if app.OwnerUserID != id {
+			continue
+		}
+		if strings.TrimSpace(app.OrgID) != "" {
+			if org, exists := s.organizations[app.OrgID]; exists && org.OwnerUserID != "" && org.OwnerUserID != id {
+				app.OwnerUserID = org.OwnerUserID
+				s.apps[appID] = app
+				continue
+			}
+		}
+		ownedAppIDs[appID] = struct{}{}
+		delete(s.appsByClientID, app.ClientID)
+		delete(s.apps, appID)
+		delete(s.appGroupBindings, appID)
+	}
+	for groupID, group := range s.developerGroups {
+		if group.OwnerUserID != id {
+			continue
+		}
+		if strings.TrimSpace(group.OrgID) != "" {
+			if org, exists := s.organizations[group.OrgID]; exists && org.OwnerUserID != "" && org.OwnerUserID != id {
+				group.OwnerUserID = org.OwnerUserID
+				s.developerGroups[groupID] = group
+				continue
+			}
+		}
+		delete(s.developerGroups, groupID)
+		delete(s.developerGroupMembers, groupID)
+		for appID, bindings := range s.appGroupBindings {
+			delete(bindings, groupID)
+			if len(bindings) == 0 {
+				delete(s.appGroupBindings, appID)
+			}
+		}
+	}
+	for k, m := range s.orgMembers {
+		if m.UserID == id {
+			delete(s.orgMembers, k)
+		}
+	}
+	for k, links := range s.orgMemberDepartments {
+		kept := links[:0]
+		for _, link := range links {
+			if link.UserID != id {
+				kept = append(kept, link)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.orgMemberDepartments, k)
+		} else {
+			s.orgMemberDepartments[k] = kept
+		}
+	}
+	for bk, b := range s.roleBindings {
+		if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == id {
+			delete(s.roleBindings, bk)
 		}
 	}
 	filteredAuditLogs := s.auditLogs[:0]

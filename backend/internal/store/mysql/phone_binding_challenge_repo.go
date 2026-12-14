@@ -9,7 +9,8 @@ import (
 func (s *MySQLStore) SavePhoneBindingChallenge(challenge domain.PhoneBindingChallenge) error {
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID    string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -32,6 +33,7 @@ func (s *MySQLStore) GetPhoneBindingChallenge(token string) (domain.PhoneBinding
 	}
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.PhoneBindingChallenge{}, err
@@ -39,6 +41,7 @@ func (s *MySQLStore) GetPhoneBindingChallenge(token string) (domain.PhoneBinding
 	return domain.PhoneBindingChallenge{
 		Token:          item.Token,
 		UserID:         item.UserID,
+		TargetOrgID:    payload.TargetOrgID,
 		Reason:         item.Target,
 		ACR:            item.ACR,
 		RiskClientJSON: payload.RiskClientJSON,

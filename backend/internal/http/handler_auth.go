@@ -264,6 +264,9 @@ func (s *Server) handleBrowserLogout(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
+	if s.rejectCrossSiteUnsafeRequest(c) {
+		return
+	}
 	returnTo := strings.TrimSpace(c.Query("return_to"))
 	if returnTo != "" && s.isAllowedLegacyLogoutReturnTo(returnTo) {
 		result, err := s.services.OAuth.Logout(s.extractSessionToken(c), "", "", "", "")
@@ -282,7 +285,7 @@ func (s *Server) isAllowedLegacyLogoutReturnTo(target string) bool {
 	if target == "" {
 		return false
 	}
-	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") && !strings.Contains(target, "\\") && !strings.ContainsAny(target, "\r\n\x00") {
 		return true
 	}
 	parsedTarget, err := url.Parse(target)

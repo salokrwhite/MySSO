@@ -1,4 +1,5 @@
 import { readIdentityContext, hasPlatformPermission } from "./identitySession";
+import { sanitizeInternalPath } from "./utils/safeRedirect";
 
 export type AccountRole = "admin" | "developer" | "user";
 
@@ -50,20 +51,19 @@ export function isPathAllowedForRole(path: string, role: AccountRole) {
 }
 
 export function resolveRoleAwareRedirect(redirect: string, role: AccountRole) {
-  if (!redirect) {
+  const safePath = sanitizeInternalPath(redirect, "");
+  if (!safePath) {
     return getRoleHomePath(role);
   }
 
   try {
-    const url = new URL(redirect, "http://localhost");
+    const url = new URL(safePath, "http://localhost");
     const nextPath = `${url.pathname}${url.search}`;
     if (isPathAllowedForRole(url.pathname, role)) {
       return nextPath;
     }
   } catch {
-    if (isPathAllowedForRole(redirect.split("?")[0] || "", role)) {
-      return redirect;
-    }
+    // fall through to role home path
   }
 
   return getRoleHomePath(role);

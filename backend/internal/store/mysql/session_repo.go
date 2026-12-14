@@ -7,11 +7,12 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-func (s *MySQLStore) CreateSession(session domain.Session) {
-	_, _ = s.db.Exec(`
+func (s *MySQLStore) CreateSession(session domain.Session) error {
+	_, err := s.db.Exec(`
 		INSERT INTO sessions (token, user_id, role, active_org_id, authenticated_at, acr, device_key_id, device_public_key, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, session.Token, session.UserID, session.Role, strings.TrimSpace(session.ActiveOrgID), session.AuthenticatedAt, session.ACR, strings.TrimSpace(session.DeviceKeyID), strings.TrimSpace(session.DevicePublicKey), session.ExpiresAt)
+	return err
 }
 
 func (s *MySQLStore) GetSession(token string) (domain.Session, error) {
@@ -43,6 +44,20 @@ func (s *MySQLStore) UpdateSessionActiveOrg(token, activeOrgID string) error {
 		}
 	}
 	return nil
+}
+
+func (s *MySQLStore) ClearSessionsActiveOrgByUser(userID, orgID string) error {
+	_, err := s.db.Exec(`
+		UPDATE sessions SET active_org_id = '' WHERE user_id = ? AND active_org_id = ?
+	`, strings.TrimSpace(userID), strings.TrimSpace(orgID))
+	return err
+}
+
+func (s *MySQLStore) ClearSessionsActiveOrgByOrg(orgID string) error {
+	_, err := s.db.Exec(`
+		UPDATE sessions SET active_org_id = '' WHERE active_org_id = ?
+	`, strings.TrimSpace(orgID))
+	return err
 }
 
 func (s *MySQLStore) DeleteSession(token string) error {

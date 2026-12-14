@@ -19,6 +19,7 @@ import (
 	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/orgdomain"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"mysso/backend/internal/service/user"
@@ -389,6 +390,22 @@ func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, d
 	if err != nil {
 		return auth.PasswordLoginResult{}, fmt.Errorf("passkey verification failed")
 	}
+	if loginUser.Status != domain.UserActive && loginUser.Status != domain.UserPending {
+		return auth.PasswordLoginResult{}, fmt.Errorf("account is unavailable")
+	}
+	targetOrgID := ""
+	forceOrgMFA := false
+	if loginUser.AccountType == domain.AccountTypeManaged {
+		orgItem, _, orgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, loginUser)
+		if orgErr != nil {
+			return auth.PasswordLoginResult{}, orgErr
+		}
+		if !orgItem.Settings.EnablePasskeyLogin {
+			return auth.PasswordLoginResult{}, fmt.Errorf("passkey login is disabled by organization policy")
+		}
+		targetOrgID = orgItem.ID
+		forceOrgMFA = orgItem.Settings.RequireMFA
+	}
 	if err := s.deps.Store.ConsumePasskeyLoginChallenge(challengeToken, time.Now().UTC()); err != nil {
 		return auth.PasswordLoginResult{}, fmt.Errorf("passkey challenge expired")
 	}
@@ -416,12 +433,14 @@ func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, d
 		CreatedAt:    time.Now().UTC(),
 	})
 
-	auth := auth.New(s.deps, s.audit, s.settings, s.user, s.risk)
-	return auth.ContinuePostAuthenticationWithRisk(
+	authSvc := auth.New(s.deps, s.audit, s.settings, s.user, s.risk)
+	return authSvc.ContinuePostAuthenticationWithOrgAndRisk(
 		loginUser,
 		ip,
 		"passkey",
 		"urn:mysso:acr:passkey",
+		targetOrgID,
+		forceOrgMFA,
 		riskservice.ClientInfo{
 			ClientType:  "web",
 			Fingerprint: strings.TrimSpace(deviceID),

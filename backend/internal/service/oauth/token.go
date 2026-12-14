@@ -12,16 +12,20 @@ import (
 )
 
 func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectURI, verifier string) (map[string]any, error) {
+	if strings.TrimSpace(verifier) == "" {
+		return nil, fmt.Errorf("code_verifier is required")
+	}
 	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
 	if err != nil {
 		return nil, err
 	}
-	return s.ExchangeAuthorizationCode(
+	return s.exchangeAuthorizationCode(
 		clientID,
 		clientSecret,
 		codeValue,
 		redirectURI,
 		verifier,
+		false,
 	)
 }
 
@@ -40,6 +44,10 @@ func (s *OAuthService) ExchangeFirstPartyRefreshTokenWithContext(refreshToken, i
 }
 
 func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier string) (map[string]any, error) {
+	return s.exchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier, true)
+}
+
+func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier string, issueRefreshToken bool) (map[string]any, error) {
 	app, err := s.deps.Store.FindAppByClientID(clientID)
 	if err != nil {
 		return nil, fmt.Errorf("application not found")
@@ -49,6 +57,9 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	}
 	if !matchesClientSecret(clientSecret, app.ClientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
+	}
+	if s.isFirstPartyClient(clientID) && strings.TrimSpace(verifier) == "" {
+		return nil, fmt.Errorf("code_verifier is required")
 	}
 	code, err := s.deps.Store.ConsumeAuthorizationCode(codeValue, clientID, redirectURI, authutil.DerivePKCEChallenge(verifier))
 	if err != nil {
@@ -65,6 +76,9 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 			return nil, fmt.Errorf("pkce verification failed")
 		}
 		return nil, err
+	}
+	if s.isFirstPartyClient(clientID) && strings.TrimSpace(code.CodeChallenge) == "" {
+		return nil, fmt.Errorf("pkce verification failed")
 	}
 
 	user, err := s.deps.Store.GetUser(code.UserID)
@@ -85,6 +99,7 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	}
 	if authutil.Contains(code.Scopes, "email") {
 		idTokenClaims["email"] = user.Email
+		idTokenClaims["email_verified"] = user.EmailVerified
 	}
 	if authutil.Contains(code.Scopes, "phone") {
 		idTokenClaims["phone"] = user.Phone
@@ -112,6 +127,7 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	s.attachOrgClaims(accessTokenClaims, code.Scopes, user.ID, effectiveOrgID)
 	if authutil.Contains(code.Scopes, "email") {
 		accessTokenClaims["email"] = user.Email
+		accessTokenClaims["email_verified"] = user.EmailVerified
 	}
 	if authutil.Contains(code.Scopes, "phone") {
 		accessTokenClaims["phone"] = user.Phone
@@ -130,25 +146,31 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if err != nil {
 		return nil, err
 	}
-	refreshToken := domain.RefreshToken{
-		Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
-		UserID:    user.ID,
-		ClientID:  clientID,
-		Scopes:    code.Scopes,
-		CreatedAt: time.Now().UTC(),
-		ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
+	response := map[string]any{
+		"token_type":   "Bearer",
+		"expires_in":   int(s.deps.Cfg.OIDC.AccessTokenTTL.Seconds()),
+		"access_token": accessToken,
+		"id_token":     idToken,
+		"scope":        strings.Join(code.Scopes, " "),
 	}
-	s.deps.Store.SaveRefreshToken(refreshToken)
+	if issueRefreshToken {
+		refreshToken := domain.RefreshToken{
+			Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
+			UserID:    user.ID,
+			ClientID:  clientID,
+			OrgID:     effectiveOrgID,
+			Scopes:    code.Scopes,
+			CreatedAt: time.Now().UTC(),
+			ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
+		}
+		if err := s.deps.Store.SaveRefreshToken(refreshToken); err != nil {
+			return nil, err
+		}
+		response["refresh_token"] = refreshToken.Token
+	}
 	s.audit.Record(user.ID, user.Role, "oauth.token", clientID, map[string]any{"grant_type": "authorization_code"})
 
-	return map[string]any{
-		"token_type":    "Bearer",
-		"expires_in":    int(s.deps.Cfg.OIDC.AccessTokenTTL.Seconds()),
-		"access_token":  accessToken,
-		"id_token":      idToken,
-		"refresh_token": refreshToken.Token,
-		"scope":         strings.Join(code.Scopes, " "),
-	}, nil
+	return response, nil
 }
 
 func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, refreshTokenValue, ip, userAgent string) (map[string]any, error) {
@@ -197,6 +219,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	}
 	nextRefreshToken.UserID = token.UserID
 	nextRefreshToken.ClientID = token.ClientID
+	nextRefreshToken.OrgID = token.OrgID
 	nextRefreshToken.Scopes = token.Scopes
 	nextRefreshToken.RotatedFrom = token.Token
 	user, err := s.deps.Store.GetUser(token.UserID)
@@ -209,6 +232,10 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
 		return nil, err
 	}
+	effectiveOrgID := strings.TrimSpace(token.OrgID)
+	if effectiveOrgID == "" {
+		effectiveOrgID = strings.TrimSpace(app.OrgID)
+	}
 	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(token.Scopes, " "),
@@ -216,8 +243,10 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 		"azp":     clientID,
 		"app_ver": appAccessVersion,
 	}
+	s.attachOrgClaims(accessTokenClaims, token.Scopes, user.ID, effectiveOrgID)
 	if authutil.Contains(token.Scopes, "email") {
 		accessTokenClaims["email"] = user.Email
+		accessTokenClaims["email_verified"] = user.EmailVerified
 	}
 	if authutil.Contains(token.Scopes, "phone") {
 		accessTokenClaims["phone"] = user.Phone
@@ -237,6 +266,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	}
 	if authutil.Contains(token.Scopes, "email") {
 		idTokenClaims["email"] = user.Email
+		idTokenClaims["email_verified"] = user.EmailVerified
 	}
 	if authutil.Contains(token.Scopes, "phone") {
 		idTokenClaims["phone"] = user.Phone
@@ -250,6 +280,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if authutil.Contains(token.Scopes, "role") {
 		idTokenClaims["role"] = string(user.Role)
 	}
+	s.attachOrgClaims(idTokenClaims, token.Scopes, user.ID, effectiveOrgID)
 	idToken, err := s.deps.JWT.Sign(user.ID, clientID, s.deps.Cfg.OIDC.AccessTokenTTL, idTokenClaims)
 	if err != nil {
 		return nil, err
@@ -314,6 +345,7 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	}
 	if authutil.Contains(scopes, "email") {
 		result["email"] = user.Email
+		result["email_verified"] = user.EmailVerified
 	}
 	if authutil.Contains(scopes, "phone") {
 		result["phone"] = user.Phone
@@ -327,6 +359,15 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	if authutil.Contains(scopes, "role") {
 		result["role"] = user.Role
 	}
+	effectiveOrgID := claimString(claims["org_id"])
+	if effectiveOrgID == "" {
+		if azp := claimString(claims["azp"]); azp != "" {
+			if app, appErr := s.deps.Store.FindAppByClientID(azp); appErr == nil {
+				effectiveOrgID = strings.TrimSpace(app.OrgID)
+			}
+		}
+	}
+	s.attachOrgClaims(result, scopes, user.ID, effectiveOrgID)
 	return result, nil
 }
 

@@ -37,11 +37,12 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("super admin role not found: %v", err)
 	}
-	binding, err := rbacSvc.BindRole(domain.RoleScopePlatform, "", domain.RoleSubjectUser, adminUser.ID, superRole.ID)
+	superActor := rbacSvc.BuildPlatformActor(adminUser)
+	binding, err := rbacSvc.BindRole(superActor, domain.RoleScopePlatform, "", domain.RoleSubjectUser, adminUser.ID, superRole.ID)
 	if err != nil {
 		t.Fatalf("bind super admin failed: %v", err)
 	}
-	if err := rbacSvc.UnbindRole(domain.RoleScopePlatform, "", binding.ID); err == nil {
+	if err := rbacSvc.UnbindRole(superActor, domain.RoleScopePlatform, "", binding.ID); err == nil {
 		t.Fatalf("expected error when removing last super admin")
 	}
 
@@ -73,11 +74,12 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 		t.Fatalf("accept invitation failed: %v", err)
 	}
 
-	customRole, err := rbacSvc.CreateRole(domain.RoleScopeOrg, createdOrg.ID, "dept_auditor", "Dept Auditor", "", domain.RoleDataScopeAll, []string{domain.PermOrgAuditRead})
+	ownerActor := rbacSvc.BuildOrgActor(createdOrg, adminUser.ID)
+	customRole, err := rbacSvc.CreateRole(ownerActor, domain.RoleScopeOrg, createdOrg.ID, "dept_auditor", "Dept Auditor", "", domain.RoleDataScopeAll, []string{domain.PermOrgAuditRead})
 	if err != nil {
 		t.Fatalf("create custom org role failed: %v", err)
 	}
-	if _, err := rbacSvc.BindRole(domain.RoleScopeOrg, createdOrg.ID, domain.RoleSubjectDepartment, rootDept.ID, customRole.ID); err != nil {
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, createdOrg.ID, domain.RoleSubjectDepartment, rootDept.ID, customRole.ID); err != nil {
 		t.Fatalf("bind role to ancestor dept failed: %v", err)
 	}
 
@@ -93,11 +95,11 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	_ = st.CreateDeveloperGroup(grp)
 	_ = st.AddDeveloperGroupMember(grp.ID, normalUser.ID)
 
-	groupRole, err := rbacSvc.CreateRole(domain.RoleScopeOrg, createdOrg.ID, "app_viewer", "App Viewer", "", domain.RoleDataScopeAll, []string{domain.PermOrgAppsRead})
+	groupRole, err := rbacSvc.CreateRole(ownerActor, domain.RoleScopeOrg, createdOrg.ID, "app_viewer", "App Viewer", "", domain.RoleDataScopeAll, []string{domain.PermOrgAppsRead})
 	if err != nil {
 		t.Fatalf("create group role failed: %v", err)
 	}
-	if _, err := rbacSvc.BindRole(domain.RoleScopeOrg, createdOrg.ID, domain.RoleSubjectGroup, grp.ID, groupRole.ID); err != nil {
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, createdOrg.ID, domain.RoleSubjectGroup, grp.ID, groupRole.ID); err != nil {
 		t.Fatalf("bind role to group failed: %v", err)
 	}
 
@@ -132,5 +134,149 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	offboardedUser, _ := st.GetUser(managed.UserID)
 	if offboardedUser.Status != domain.UserFrozen {
 		t.Fatalf("expected managed user to be frozen upon offboarding, got %s", offboardedUser.Status)
+	}
+}
+
+func TestRBACPrivilegeAttenuationBuiltinImmutabilityAndOwnerProtection(t *testing.T) {
+	st := memory.NewStore()
+	rbacSvc := rbac.NewService(st)
+	orgSvc := org.NewService(st, rbacSvc)
+
+	if err := rbacSvc.EnsureBuiltinPlatformRoles(); err != nil {
+		t.Fatalf("seed platform roles failed: %v", err)
+	}
+
+	var ownerUser, subAdminUser, otherUser domain.User
+	for _, u := range st.ListUsers() {
+		if u.Role == domain.RoleAdmin {
+			ownerUser = u
+		} else if u.Role == domain.RoleUser {
+			subAdminUser = u
+		}
+	}
+	otherUser = domain.User{
+		ID:          "usr_other_org",
+		Email:       "other@outside.com",
+		DisplayName: "Other",
+		Role:        domain.RoleUser,
+		Status:      domain.UserActive,
+	}
+	_ = st.CreateUser(otherUser)
+
+	orgA, err := orgSvc.CreateOrganization(ownerUser.ID, "Org Alpha", "org-alpha", "", "", domain.OrgTypeEnterprise)
+	if err != nil {
+		t.Fatalf("create orgA failed: %v", err)
+	}
+	orgB, err := orgSvc.CreateOrganization(ownerUser.ID, "Org Beta", "org-beta", "", "", domain.OrgTypeEnterprise)
+	if err != nil {
+		t.Fatalf("create orgB failed: %v", err)
+	}
+
+	// Add subAdminUser to Org Alpha and grant ONLY roles:read + roles:write + members:read
+	inv, err := orgSvc.InviteMember(orgA.ID, ownerUser.ID, subAdminUser.Email, "", "")
+	if err != nil {
+		t.Fatalf("invite subAdminUser: %v", err)
+	}
+	if _, err := orgSvc.AcceptInvitation(inv.Token, subAdminUser); err != nil {
+		t.Fatalf("accept invitation: %v", err)
+	}
+
+	ownerActor := rbacSvc.BuildOrgActor(orgA, ownerUser.ID)
+	limitedRoleManager, err := rbacSvc.CreateRole(
+		ownerActor,
+		domain.RoleScopeOrg,
+		orgA.ID,
+		"limited_role_mgr",
+		"Limited Role Manager",
+		"",
+		domain.RoleDataScopeAll,
+		[]string{domain.PermOrgRolesRead, domain.PermOrgRolesWrite, domain.PermOrgMembersRead},
+	)
+	if err != nil {
+		t.Fatalf("create limited_role_mgr: %v", err)
+	}
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, orgA.ID, domain.RoleSubjectUser, subAdminUser.ID, limitedRoleManager.ID); err != nil {
+		t.Fatalf("bind limited_role_mgr: %v", err)
+	}
+
+	subActor := rbacSvc.BuildOrgActor(orgA, subAdminUser.ID)
+
+	// 1. Privilege attenuation: subAdminUser MUST NOT create a role with org:* or org.apps:write
+	if _, err := rbacSvc.CreateRole(
+		subActor,
+		domain.RoleScopeOrg,
+		orgA.ID,
+		"escalated_wildcard",
+		"Escalated Wildcard",
+		"",
+		domain.RoleDataScopeAll,
+		[]string{domain.PermOrgWildcard},
+	); err == nil {
+		t.Fatalf("expected privilege attenuation error when granting org:* without owner privilege")
+	}
+	if _, err := rbacSvc.CreateRole(
+		subActor,
+		domain.RoleScopeOrg,
+		orgA.ID,
+		"escalated_apps",
+		"Escalated Apps",
+		"",
+		domain.RoleDataScopeAll,
+		[]string{domain.PermOrgAppsWrite},
+	); err == nil {
+		t.Fatalf("expected privilege attenuation error when granting org.apps:write not held by actor")
+	}
+
+	// 2. Privilege attenuation on BindRole: subAdminUser MUST NOT bind builtin owner role to themselves
+	ownerRole, err := st.FindRoleByCode(domain.RoleScopeOrg, orgA.ID, domain.RoleCodeOrgOwner)
+	if err != nil {
+		t.Fatalf("find owner role: %v", err)
+	}
+	if _, err := rbacSvc.BindRole(subActor, domain.RoleScopeOrg, orgA.ID, domain.RoleSubjectUser, subAdminUser.ID, ownerRole.ID); err == nil {
+		t.Fatalf("expected privilege attenuation error when binding owner role without holding org:*")
+	}
+
+	// 3. Builtin role immutability: even owner MUST NOT mutate or delete builtin roles
+	if _, err := rbacSvc.UpdateRole(ownerActor, domain.RoleScopeOrg, orgA.ID, ownerRole.ID, "Tampered", "", domain.RoleDataScopeAll, []string{domain.PermOrgOverviewRead}); err == nil {
+		t.Fatalf("expected builtin role update to be rejected")
+	}
+	if err := rbacSvc.DeleteRole(ownerActor, domain.RoleScopeOrg, orgA.ID, ownerRole.ID); err == nil {
+		t.Fatalf("expected builtin role deletion to be rejected")
+	}
+
+	// 4. Cross-org subject binding prevention: cannot bind non-member or Org B department into Org A
+	deptB, err := orgSvc.CreateDepartment(orgB.ID, "", "Beta Dept", 1)
+	if err != nil {
+		t.Fatalf("create deptB: %v", err)
+	}
+	subsetRole, err := rbacSvc.CreateRole(subActor, domain.RoleScopeOrg, orgA.ID, "member_viewer", "Member Viewer", "", domain.RoleDataScopeAll, []string{domain.PermOrgMembersRead})
+	if err != nil {
+		t.Fatalf("create subsetRole: %v", err)
+	}
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, orgA.ID, domain.RoleSubjectUser, otherUser.ID, subsetRole.ID); err == nil {
+		t.Fatalf("expected binding non-member user to org role to fail")
+	}
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, orgA.ID, domain.RoleSubjectDepartment, deptB.ID, subsetRole.ID); err == nil {
+		t.Fatalf("expected binding Org B department to Org A role to fail")
+	}
+
+	// 5. Primary OwnerUserID protection: even if owner binds a second owner, second owner CANNOT unbind primary owner's owner role
+	if _, err := rbacSvc.BindRole(ownerActor, domain.RoleScopeOrg, orgA.ID, domain.RoleSubjectUser, subAdminUser.ID, ownerRole.ID); err != nil {
+		t.Fatalf("owner binding second owner failed: %v", err)
+	}
+	secondOwnerActor := rbacSvc.BuildOrgActor(orgA, subAdminUser.ID)
+	bindings, _ := st.ListRoleBindings(domain.RoleScopeOrg, orgA.ID)
+	var primaryOwnerBindingID string
+	for _, b := range bindings {
+		if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == ownerUser.ID && b.RoleID == ownerRole.ID {
+			primaryOwnerBindingID = b.ID
+			break
+		}
+	}
+	if primaryOwnerBindingID == "" {
+		t.Fatalf("primary owner binding not found")
+	}
+	if err := rbacSvc.UnbindRole(secondOwnerActor, domain.RoleScopeOrg, orgA.ID, primaryOwnerBindingID); err == nil {
+		t.Fatalf("expected primary organization OwnerUserID unbind to be blocked")
 	}
 }

@@ -256,6 +256,7 @@ const locale = {
         chooseAccountDesc:
           "Choose whether to continue with the current account or sign in with a different account first.",
         currentAccountFallback: "Current account",
+        activeOrgContext: "Active organization context: {{orgName}}",
         useCurrentAccount: "Continue with this account",
         useAnotherAccount: "Sign in with another account",
         permissionTitle: "Requested permissions",
@@ -857,7 +858,10 @@ const locale = {
       "domainNotBound": "This domain is not bound to the organization",
       "publicEmailDomainBlocked": "Public or restricted email domain cannot be bound to an organization: {{domain}}",
       "invalidEmailRootDomain": "Invalid email root domain format: {{domain}}",
-      "emailDomainAlreadyBound": "Email domain {{domain}} is already bound to another organization"
+      "emailDomainAlreadyBound": "Email domain {{domain}} is already bound or claimed by another organization",
+      "emailDomainAlreadyAdded": "Email domain {{domain}} has already been added to this organization",
+      "dnsTxtLookupFailed": "No DNS TXT record found for {{host}} yet. Please wait for DNS propagation and try again",
+      "dnsTxtRecordMismatch": "DNS TXT record value mismatch on {{host}} (expected {{expected}})"
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
@@ -880,8 +884,10 @@ const locale = {
       "platform_roles_write": "Manage Platform Roles",
       "platform_risk_read": "View Risk Control",
       "platform_risk_write": "Manage Risk Control & Blacklist",
-      "platform_audit_read": "View & Manage Audit Logs",
-      "platform_send_logs_read": "View & Manage Send Logs",
+      "platform_audit_read": "View Audit Logs",
+      "platform_audit_write": "Delete & Clean Audit Logs",
+      "platform_send_logs_read": "View Send Logs",
+      "platform_send_logs_write": "Delete & Clean Send Logs",
       "platform_settings_read": "View System Settings",
       "platform_settings_write": "Modify System Settings",
       "org_wildcard": "All Organization Permissions",
@@ -1288,7 +1294,23 @@ const locale = {
       "batchManagedErrEmail": "Invalid email",
       "batchManagedErrDuplicate": "Duplicate email in CSV",
       "batchManagedErrName": "Missing name",
-      "batchManagedErrPassword": "Password < 8 chars"
+      "batchManagedErrPassword": "Password < 8 chars",
+      "csvFileTooLarge": "CSV file size cannot exceed 2 MB. Please split the file before importing.",
+      "dnsVerificationBannerTitle": "Domain Ownership Verification (DNS TXT)",
+      "dnsVerificationBannerDesc": "After adding a root domain, publish the displayed DNS TXT record at your DNS provider and click Verify Ownership. Only verified domains take effect for enterprise email login and registration restrictions.",
+      "addEmailDomainBtn": "Add Domain",
+      "emailDomainsEmpty": "No enterprise email domains added yet",
+      "emailDomainStatusVerified": "Verified",
+      "emailDomainStatusPending": "Pending DNS TXT",
+      "verifyDnsTxtBtn": "Verify Ownership",
+      "removeEmailDomainBtn": "Remove",
+      "removeEmailDomainConfirm": "Unbind and remove domain {{domain}}?",
+      "emailDomainAddedPending": "Domain added. Configure the DNS TXT record below and click Verify Ownership.",
+      "emailDomainVerifySuccess": "Domain {{domain}} verified via DNS TXT and activated",
+      "emailDomainRemoved": "Removed domain {{domain}}",
+      "dnsTxtInstruction": "Add the following TXT record in your DNS provider console (propagation typically takes 1–5 minutes):",
+      "dnsTxtHostLabel": "Host / Record Name",
+      "dnsTxtValueLabel": "TXT Value"
     },
     orgAudit: {
       "detailColumn": "Details",
@@ -1296,6 +1318,9 @@ const locale = {
       "actions": {
         "org_settings_update": "Update Organization Settings",
         "org_email_domains_update": "Update Enterprise Email Domains",
+        "org_email_domains_add": "Add Pending Enterprise Email Domain",
+        "org_email_domains_verify": "Verify Enterprise Email Domain via DNS TXT",
+        "org_email_domains_delete": "Unbind Enterprise Email Domain",
         "org_email_domains_admin_update": "Platform Admin Updated Email Domains",
         "org_email_domains_admin_unbind": "Platform Admin Unbound Email Domain",
         "org_deletion_request": "Request Organization Deletion",

@@ -9,7 +9,8 @@ import (
 func (s *MemoryStore) SavePhoneBindingChallenge(challenge domain.PhoneBindingChallenge) error {
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID    string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -39,6 +40,7 @@ func (s *MemoryStore) GetPhoneBindingChallenge(token string) (domain.PhoneBindin
 	}
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.PhoneBindingChallenge{}, err
@@ -49,6 +51,7 @@ func (s *MemoryStore) GetPhoneBindingChallenge(token string) (domain.PhoneBindin
 		Reason:         item.Target,
 		ACR:            item.ACR,
 		RiskClientJSON: payload.RiskClientJSON,
+		TargetOrgID:    payload.TargetOrgID,
 		ExpiresAt:      item.ExpiresAt,
 		CreatedAt:      item.CreatedAt,
 	}, nil

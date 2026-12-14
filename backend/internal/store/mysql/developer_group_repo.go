@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"fmt"
 	"mysso/backend/internal/domain"
 	"strings"
 	"time"
@@ -197,8 +198,9 @@ func (s *MySQLStore) ListAppGroupBindings(appID string) ([]domain.AppGroupBindin
 	rows, err := s.db.Query(`
 		SELECT b.app_id, b.group_id, g.name, b.created_at
 		FROM app_group_bindings b
+		INNER JOIN client_apps a ON a.id = b.app_id
 		INNER JOIN org_groups g ON g.id = b.group_id
-		WHERE b.app_id = ?
+		WHERE b.app_id = ? AND ((a.org_id <> '' AND g.org_id = a.org_id) OR (a.org_id = '' AND g.org_id = '' AND g.owner_user_id = a.owner_user_id))
 		ORDER BY g.name ASC, b.created_at ASC
 	`, appID)
 	if err != nil {
@@ -230,11 +232,18 @@ func (s *MySQLStore) ReplaceAppGroupBindings(appID string, groupIDs []string, cr
 		if groupID == "" {
 			continue
 		}
-		if _, err := tx.Exec(`
+		res, err := tx.Exec(`
 			INSERT INTO app_group_bindings (app_id, group_id, created_at)
-			VALUES (?, ?, ?)
-		`, appID, groupID, createdAt); err != nil {
+			SELECT a.id, g.id, ?
+			FROM client_apps a
+			INNER JOIN org_groups g ON g.id = ?
+			WHERE a.id = ? AND ((a.org_id <> '' AND g.org_id = a.org_id) OR (a.org_id = '' AND g.org_id = '' AND g.owner_user_id = a.owner_user_id))
+		`, createdAt, groupID, appID)
+		if err != nil {
 			return err
+		}
+		if affected, _ := res.RowsAffected(); affected == 0 {
+			return fmt.Errorf("group does not belong to target application scope")
 		}
 	}
 	return tx.Commit()

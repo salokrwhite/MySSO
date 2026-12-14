@@ -124,19 +124,21 @@ func (s *Server) handleAdminDashboardSummary(c *gin.Context) {
 
 func (s *Server) handleCreateUser(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req createAdminUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	user, err := s.services.Admin.CreateUser(admin.ID, service.CreateUserInput{
-		Email:        req.Email,
-		DisplayName:  req.DisplayName,
-		Password:     req.Password,
-		Role:         domain.Role(req.Role),
-		Status:       domain.UserStatus(req.Status),
-		FreezeReason: req.FreezeReason,
-		Country:      req.Country,
+		Email:             req.Email,
+		DisplayName:       req.DisplayName,
+		Password:          req.Password,
+		Role:              domain.Role(req.Role),
+		Status:            domain.UserStatus(req.Status),
+		FreezeReason:      req.FreezeReason,
+		Country:           req.Country,
+		ActorIsSuperAdmin: actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -147,22 +149,24 @@ func (s *Server) handleCreateUser(c *gin.Context) {
 
 func (s *Server) handleUpdateUser(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req updateAdminUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	user, err := s.services.Admin.UpdateUser(admin.ID, c.Param("id"), service.UpdateUserInput{
-		Email:        req.Email,
-		DisplayName:  req.DisplayName,
-		Phone:        req.Phone,
-		Password:     req.Password,
-		Role:         domain.Role(req.Role),
-		Status:       domain.UserStatus(req.Status),
-		FreezeReason: req.FreezeReason,
-		Country:      req.Country,
-		Gender:       req.Gender,
-		CanCreateOrg: req.CanCreateOrg,
+		Email:             req.Email,
+		DisplayName:       req.DisplayName,
+		Phone:             req.Phone,
+		Password:          req.Password,
+		Role:              domain.Role(req.Role),
+		Status:            domain.UserStatus(req.Status),
+		FreezeReason:      req.FreezeReason,
+		Country:           req.Country,
+		Gender:            req.Gender,
+		CanCreateOrg:      req.CanCreateOrg,
+		ActorIsSuperAdmin: actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -173,12 +177,13 @@ func (s *Server) handleUpdateUser(c *gin.Context) {
 
 func (s *Server) handleFreezeUser(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req freezeUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	user, err := s.services.Admin.FreezeUser(admin.ID, c.Param("id"), req.Frozen, req.Reason)
+	user, err := s.services.Admin.FreezeUserWithActor(admin.ID, actor.IsOwnerOrSuper, c.Param("id"), req.Frozen, req.Reason)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -188,12 +193,13 @@ func (s *Server) handleFreezeUser(c *gin.Context) {
 
 func (s *Server) handleBatchFreezeUsers(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req batchFreezeUsersRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Admin.BatchFreezeUsers(admin.ID, req.UserIDs, req.Frozen, req.Reason); err != nil {
+	if err := s.services.Admin.BatchFreezeUsersWithActor(admin.ID, actor.IsOwnerOrSuper, req.UserIDs, req.Frozen, req.Reason); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -202,12 +208,13 @@ func (s *Server) handleBatchFreezeUsers(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteUsers(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req batchUsersRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Admin.DeleteUsers(admin.ID, req.UserIDs); err != nil {
+	if err := s.services.Admin.DeleteUsersWithActor(admin.ID, actor.IsOwnerOrSuper, req.UserIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -239,6 +246,7 @@ func (s *Server) handleGetUserSecurityPolicy(c *gin.Context) {
 
 func (s *Server) handleUpdateUserSecurityPolicy(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req updateUserSecurityPolicyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -248,6 +256,7 @@ func (s *Server) handleUpdateUserSecurityPolicy(c *gin.Context) {
 		ForcePhoneBindingNextLogin:  req.ForcePhoneBindingNextLogin,
 		ForceMFAEnrollmentNextLogin: req.ForceMFAEnrollmentNextLogin,
 		LoginStepUpMode:             domain.LoginStepUpMode(req.LoginStepUpMode),
+		ActorIsSuperAdmin:           actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

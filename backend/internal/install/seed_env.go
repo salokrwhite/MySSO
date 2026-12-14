@@ -154,11 +154,31 @@ func upsertSetting(db *sql.DB, key, value string, updatedAt time.Time) error {
 	return err
 }
 
+func formatSafeEnvValue(key, raw string) (string, error) {
+	if strings.ContainsAny(raw, "\r\n\x00") {
+		return "", fmt.Errorf("invalid control character in configuration value for %s", key)
+	}
+	if raw == "" {
+		return "", nil
+	}
+	needsQuote := strings.HasPrefix(raw, " ") ||
+		strings.HasSuffix(raw, " ") ||
+		strings.ContainsAny(raw, "#\"'\t")
+	if !needsQuote {
+		return raw, nil
+	}
+	escaped := strings.ReplaceAll(raw, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, `"`, `\"`)
+	return `"` + escaped + `"`, nil
+}
+
 func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 	envPath := filepath.Join(".env")
 	databaseURL := buildDatabaseURL(req.DB)
 	lines := map[string]string{
+		"INSTALL_ENABLED":                     "false",
 		"HTTP_ADDR":                           sdefault(strings.TrimSpace(cfg.HTTP.Addr), ":8080"),
+		"HTTP_TRUSTED_PROXIES":                strings.Join(cfg.HTTP.TrustedProxies, ","),
 		"PUBLIC_BASE_URL":                     req.PublicBaseURL,
 		"FRONTEND_BASE_URL":                   cfg.HTTP.FrontendBase,
 		"DEVICE_COOKIE_SECRET":                cfg.HTTP.DeviceCookieSecret,
@@ -166,15 +186,17 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"OIDC_AUTH_CODE_TTL_MINUTES":          "5",
 		"OIDC_ACCESS_TOKEN_TTL_MINUTES":       "15",
 		"OIDC_REFRESH_TOKEN_TTL_HOURS":        "24",
-		"OIDC_SIGNING_KEY_ID":                 "default-rsa-key",
+		"OIDC_SIGNING_KEY_ID":                 sdefault(strings.TrimSpace(cfg.OIDC.DefaultSigningKeyID), "default-rsa-key"),
 		"OIDC_SIGNING_PRIVATE_KEY_PATH":       sdefault(strings.TrimSpace(cfg.OIDC.SigningPrivateKeyPath), "data/oidc_signing_key.pem"),
 		"OIDC_SIGNING_PRIVATE_KEY_PEM":        "",
-		"OIDC_ADDITIONAL_VERIFY_KEY_IDS":      "",
-		"OIDC_ADDITIONAL_VERIFY_KEY_PATHS":    "",
-		"OIDC_DEFAULT_AUDIENCE":               "mysso-resource",
+		"OIDC_ADDITIONAL_VERIFY_KEY_IDS":      strings.Join(cfg.OIDC.AdditionalVerifyKeyIDs, ","),
+		"OIDC_ADDITIONAL_VERIFY_KEY_PATHS":    strings.Join(cfg.OIDC.AdditionalVerifyKeyPaths, ","),
+		"OIDC_DEFAULT_AUDIENCE":               sdefault(strings.TrimSpace(cfg.OIDC.DefaultAudience), "mysso-resource"),
 		"OIDC_FIRST_PARTY_CLIENT_ID":          cfg.OIDC.FirstPartyClientID,
 		"OIDC_FIRST_PARTY_CLIENT_SECRET":      cfg.OIDC.FirstPartyClientSecret,
 		"OIDC_FIRST_PARTY_SCOPE":              cfg.OIDC.FirstPartyScope,
+		"OIDC_AUTO_APPROVE_CLIENT_IDS":        strings.Join(cfg.OIDC.AutoApproveClientIDs, ","),
+		"OIDC_AUTO_APPROVE_REDIRECT_HOSTS":    strings.Join(cfg.OIDC.AutoApproveHosts, ","),
 		"DB_DRIVER":                           req.DB.Driver,
 		"DATABASE_URL":                        databaseURL,
 		"SMTP_HOST":                           "",
@@ -205,9 +227,13 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"ALIYUN_SMS_RESET_TEMPLATE_CODE":      appdefaults.DefaultAliyunSMSResetTemplateCode,
 		"ALIYUN_SMS_BIND_PHONE_TEMPLATE_CODE": appdefaults.DefaultAliyunSMSBindPhoneTemplateCode,
 		"ALIYUN_SMS_DELETE_TEMPLATE_CODE":     appdefaults.DefaultAliyunSMSDeleteTemplateCode,
+		"IP2REGION_IPV4_XDB":                  sdefault(strings.TrimSpace(cfg.Risk.IP2RegionIPv4Path), "data/geoip/ip2region_v4.xdb"),
+		"IP2REGION_IPV6_XDB":                  sdefault(strings.TrimSpace(cfg.Risk.IP2RegionIPv6Path), "data/geoip/ip2region_v6.xdb"),
 	}
 	order := []string{
+		"INSTALL_ENABLED",
 		"HTTP_ADDR",
+		"HTTP_TRUSTED_PROXIES",
 		"PUBLIC_BASE_URL",
 		"FRONTEND_BASE_URL",
 		"DEVICE_COOKIE_SECRET",
@@ -216,10 +242,16 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"OIDC_ACCESS_TOKEN_TTL_MINUTES",
 		"OIDC_REFRESH_TOKEN_TTL_HOURS",
 		"OIDC_SIGNING_KEY_ID",
+		"OIDC_SIGNING_PRIVATE_KEY_PATH",
+		"OIDC_SIGNING_PRIVATE_KEY_PEM",
+		"OIDC_ADDITIONAL_VERIFY_KEY_IDS",
+		"OIDC_ADDITIONAL_VERIFY_KEY_PATHS",
 		"OIDC_DEFAULT_AUDIENCE",
 		"OIDC_FIRST_PARTY_CLIENT_ID",
 		"OIDC_FIRST_PARTY_CLIENT_SECRET",
 		"OIDC_FIRST_PARTY_SCOPE",
+		"OIDC_AUTO_APPROVE_CLIENT_IDS",
+		"OIDC_AUTO_APPROVE_REDIRECT_HOSTS",
 		"DB_DRIVER",
 		"DATABASE_URL",
 		"SMTP_HOST",
@@ -250,12 +282,18 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"ALIYUN_SMS_RESET_TEMPLATE_CODE",
 		"ALIYUN_SMS_BIND_PHONE_TEMPLATE_CODE",
 		"ALIYUN_SMS_DELETE_TEMPLATE_CODE",
+		"IP2REGION_IPV4_XDB",
+		"IP2REGION_IPV6_XDB",
 	}
 	builder := strings.Builder{}
 	for _, key := range order {
+		formattedVal, err := formatSafeEnvValue(key, lines[key])
+		if err != nil {
+			return err
+		}
 		builder.WriteString(key)
 		builder.WriteString("=")
-		builder.WriteString(lines[key])
+		builder.WriteString(formattedVal)
 		builder.WriteString("\n")
 	}
 	return os.WriteFile(envPath, []byte(builder.String()), 0600)
@@ -343,21 +381,45 @@ func requiresGeneratedSecret(value string) bool {
 	return value == "" || value == "demo-secret" || value == "123456" || strings.Contains(value, "change-me")
 }
 
+func isAllowedInstallDBHost(host string, allowedHosts []string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(host))
+	if trimmed == "" {
+		return false
+	}
+	for _, item := range allowedHosts {
+		if strings.EqualFold(strings.TrimSpace(item), trimmed) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) validateInstallDBTarget(dbCfg config.DBConfig) error {
 	host := strings.ToLower(strings.TrimSpace(dbCfg.Host))
-	if host == "" && strings.TrimSpace(dbCfg.URL) == "" {
+	rawURL := strings.TrimSpace(dbCfg.URL)
+	if host == "" && rawURL == "" {
 		return fmt.Errorf("database host is required")
 	}
 	allowedHosts := s.cfg.Install.AllowedDBHosts
 	if len(allowedHosts) == 0 {
 		allowedHosts = []string{"127.0.0.1", "localhost", "::1"}
 	}
-	for _, item := range allowedHosts {
-		if strings.EqualFold(strings.TrimSpace(item), host) {
-			return nil
+	if rawURL != "" {
+		parsed, err := url.Parse(rawURL)
+		if err != nil || !strings.EqualFold(parsed.Scheme, "mysql") {
+			return fmt.Errorf("invalid database url")
+		}
+		if !isAllowedInstallDBHost(parsed.Hostname(), allowedHosts) {
+			return fmt.Errorf("database host is not allowed during installation")
 		}
 	}
-	return fmt.Errorf("database host is not allowed during installation")
+	if host != "" && !isAllowedInstallDBHost(host, allowedHosts) {
+		return fmt.Errorf("database host is not allowed during installation")
+	}
+	if _, err := dbCfg.DSN(); err != nil {
+		return err
+	}
+	return nil
 }
 
 func buildDatabaseURL(cfg config.DBConfig) string {

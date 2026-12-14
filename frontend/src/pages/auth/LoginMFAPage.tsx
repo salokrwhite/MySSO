@@ -17,6 +17,8 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
 
 type PublicSettings = {
   data?: {
@@ -34,7 +36,6 @@ export function LoginMFAPage() {
   const [sending, setSending] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const rawSearchParams = new URLSearchParams(location.search);
   const searchParams = pickAllowedSearchParams(location.search);
   const { t, i18n } = useTranslation();
   const [form] = Form.useForm<{ otp: string }>();
@@ -43,9 +44,20 @@ export function LoginMFAPage() {
   const [initialCooldownApplied, setInitialCooldownApplied] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const accountLocale = normalizeAccountLocale(i18n.language);
-  const challengeToken = rawSearchParams.get("challenge_token") || "";
-  const mfaMethod = (rawSearchParams.get("mfa_method") || "") as "email" | "sms" | "";
-  const maskedTarget = rawSearchParams.get("masked_target") || "";
+  const [challengeState] = useState(() =>
+    readAndStripAuthChallenge<{
+      challengeToken: string;
+      mfaMethod: string;
+      maskedTarget: string;
+    }>("mfa", location.pathname, location.search, {
+      challengeToken: "challenge_token",
+      mfaMethod: "mfa_method",
+      maskedTarget: "masked_target",
+    }),
+  );
+  const challengeToken = challengeState.challengeToken;
+  const mfaMethod = challengeState.mfaMethod as "email" | "sms" | "";
+  const maskedTarget = challengeState.maskedTarget;
   const cooldownTarget = useMemo(() => `${mfaMethod}:${maskedTarget}:${challengeToken}`, [challengeToken, maskedTarget, mfaMethod]);
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(cooldownTarget, "login");
   const authSearch = buildSearchString(location.search);
@@ -143,6 +155,7 @@ export function LoginMFAPage() {
           otp: values.otp
         })
       });
+      clearAuthChallenge("mfa");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.loginFailed")));
@@ -194,7 +207,7 @@ export function LoginMFAPage() {
     );
   }
 
-  const siteLogoUrl = siteLogoDataUrl ? (siteLogoDataUrl.startsWith("http") ? siteLogoDataUrl : `${backendOrigin}${siteLogoDataUrl}`) : "";
+  const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
 
   return (
     <div className="center-page">

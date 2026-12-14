@@ -51,6 +51,7 @@ import {
 } from "../identitySession";
 import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../components/NotificationBell";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
+import { resolveSafeImageURL } from "../utils/safeRedirect";
 import {
   persistFirstPartySessionContext,
   readBrowserSessionMeta,
@@ -415,14 +416,10 @@ export function ConsoleAppLayout() {
         : "当前账号";
   const headerTitleText = isCompactHeader ? roleTitle : `${siteName} ${roleTitle}`;
 
-  const siteLogoUrl = useMemo(() => {
-    if (!siteLogoDataUrl) {
-      return "";
-    }
-    return siteLogoDataUrl.startsWith("http") || siteLogoDataUrl.startsWith("data:")
-      ? siteLogoDataUrl
-      : `${backendOrigin}${siteLogoDataUrl}`;
-  }, [backendOrigin, siteLogoDataUrl]);
+  const siteLogoUrl = useMemo(
+    () => resolveSafeImageURL(siteLogoDataUrl, backendOrigin),
+    [backendOrigin, siteLogoDataUrl],
+  );
 
   useEffect(() => {
     if (browserSession?.authenticatedAt) {

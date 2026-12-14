@@ -6,10 +6,11 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-func (s *MemoryStore) SaveAuthorizationCode(code domain.AuthorizationCode) {
+func (s *MemoryStore) SaveAuthorizationCode(code domain.AuthorizationCode) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.authCodes[code.Code] = code
+	return nil
 }
 
 func (s *MemoryStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expectedCodeChallenge string) (domain.AuthorizationCode, error) {
@@ -33,10 +34,11 @@ func (s *MemoryStore) ConsumeAuthorizationCode(value, clientID, redirectURI, exp
 	return code, nil
 }
 
-func (s *MemoryStore) SaveConsent(consent domain.Consent) {
+func (s *MemoryStore) SaveConsent(consent domain.Consent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.consents[consent.ID] = consent
+	return nil
 }
 
 func (s *MemoryStore) ListConsentsByUser(userID string) []domain.Consent {
@@ -91,10 +93,22 @@ func (s *MemoryStore) RevokeConsent(id string) error {
 	return nil
 }
 
-func (s *MemoryStore) SaveRefreshToken(token domain.RefreshToken) {
+func (s *MemoryStore) DeleteConsentsByUser(userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, consent := range s.consents {
+		if consent.UserID == userID {
+			delete(s.consents, id)
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) SaveRefreshToken(token domain.RefreshToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.refreshTokens[token.Token] = token
+	return nil
 }
 
 func (s *MemoryStore) RotateRefreshToken(oldToken, expectedClientID string, next domain.RefreshToken) (domain.RefreshToken, error) {
@@ -122,6 +136,7 @@ func (s *MemoryStore) RotateRefreshToken(oldToken, expectedClientID string, next
 	token.ReplacedByToken = next.Token
 	next.UserID = token.UserID
 	next.ClientID = token.ClientID
+	next.OrgID = token.OrgID
 	next.Scopes = token.Scopes
 	next.RotatedFrom = token.Token
 	s.refreshTokens[oldToken] = token
@@ -176,6 +191,30 @@ func (s *MemoryStore) RevokeRefreshTokensByUserClient(userID, clientID string) e
 			token.Revoked = true
 			token.RevokedAt = &now
 			s.refreshTokens[key] = token
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) RevokeRefreshTokensByOrg(orgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().UTC()
+	for key, token := range s.refreshTokens {
+		if !token.Revoked {
+			matched := token.OrgID == orgID
+			if !matched {
+				if appID, ok := s.appsByClientID[token.ClientID]; ok {
+					if app, exists := s.apps[appID]; exists && app.OrgID == orgID {
+						matched = true
+					}
+				}
+			}
+			if matched {
+				token.Revoked = true
+				token.RevokedAt = &now
+				s.refreshTokens[key] = token
+			}
 		}
 	}
 	return nil

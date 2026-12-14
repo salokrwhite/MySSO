@@ -14,7 +14,7 @@ export type OrganizationItem = {
   name: string;
   logo_url: string;
   description: string;
-  org_type: "enterprise" | "personal_workspace";
+  org_type: "enterprise";
   status: "active" | "disabled";
   owner_user_id: string;
   settings: OrgSettings;
@@ -194,6 +194,18 @@ export type OrgInvitationRecord = {
   status: string;
   expires_at: string;
   created_at: string;
+};
+
+export type OrgEmailDomainRecord = {
+  domain: string;
+  org_id: string;
+  verification_token?: string;
+  status: "pending" | "verified";
+  dns_txt_host: string;
+  dns_txt_value?: string;
+  verified_at?: string;
+  created_at: string;
+  updated_at: string;
 };
 
 export type OrgAccessLogItem = {

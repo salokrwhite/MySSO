@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 export function ForcedMFAEnrollmentPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -14,15 +15,23 @@ export function ForcedMFAEnrollmentPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const challengeToken = searchParams.get("mfa_enrollment_challenge_token") || "";
+  const [challengeState] = useState(() =>
+    readAndStripAuthChallenge<{
+      challengeToken: string;
+      availableMethods: string;
+    }>("mfa_enrollment", location.pathname, location.search, {
+      challengeToken: "mfa_enrollment_challenge_token",
+      availableMethods: "available_mfa_methods",
+    }),
+  );
+  const challengeToken = challengeState.challengeToken;
   const availableMethods = useMemo(() => {
-    const raw = (searchParams.get("available_mfa_methods") || "")
+    const raw = (challengeState.availableMethods || "")
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
     return raw.includes("sms") ? (raw as Array<"email" | "sms">) : ["email"];
-  }, [searchParams]);
+  }, [challengeState.availableMethods]);
   const [form] = Form.useForm<{ method: "email" | "sms"; otp: string }>();
   const { requestCaptcha, captchaModal } = useCaptchaGate();
   const selectedMethod = Form.useWatch("method", form) || availableMethods[0] || "email";
@@ -116,6 +125,7 @@ export function ForcedMFAEnrollmentPage() {
           otp: values.otp,
         }),
       });
+      clearAuthChallenge("mfa_enrollment");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (error) {
       messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));

@@ -136,20 +136,22 @@ func (s *MySQLStore) DeletePasskey(userID, passkeyID string) error {
 }
 
 func (s *MySQLStore) DeletePasskeys(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(
+			fmt.Sprintf("DELETE FROM passkeys WHERE id IN (%s)", strings.Join(placeholders, ",")),
+			args...,
+		); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM passkeys WHERE id IN (%s)", strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) SavePasskeyRegistrationChallenge(challenge domain.PasskeyRegistrationChallenge) error {
@@ -322,10 +324,10 @@ func (s *MySQLStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
 	rows, err := s.db.Query(`
 		SELECT id, user_id, action, target_id, detail_json, created_at
 		FROM user_operation_logs
-		WHERE action LIKE ?
+		WHERE action LIKE ? ESCAPE '\\'
 		ORDER BY created_at DESC
 		LIMIT 1000
-	`, passkeyUsageActionPrefix+"%")
+	`, escapeLikePattern(passkeyUsageActionPrefix)+"%")
 	if err != nil {
 		return nil
 	}
@@ -346,10 +348,10 @@ func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyU
 	rows, err := s.db.Query(`
 		SELECT id, user_id, action, target_id, detail_json, created_at
 		FROM user_operation_logs
-		WHERE user_id = ? AND action LIKE ?
+		WHERE user_id = ? AND action LIKE ? ESCAPE '\\'
 		ORDER BY created_at DESC
 		LIMIT 1000
-	`, userID, passkeyUsageActionPrefix+"%")
+	`, userID, escapeLikePattern(passkeyUsageActionPrefix)+"%")
 	if err != nil {
 		return nil
 	}
@@ -367,20 +369,22 @@ func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyU
 }
 
 func (s *MySQLStore) DeletePasskeyUsageLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	likePrefix := escapeLikePattern(passkeyUsageActionPrefix) + "%"
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, likePrefix)
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholders are generated from slice length; values are bound parameters.
+		if _, err := s.db.Exec(
+			fmt.Sprintf(`DELETE FROM user_operation_logs WHERE action LIKE ? ESCAPE '\\' AND id IN (%s)`, strings.Join(placeholders, ",")),
+			args...,
+		); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+1)
-	args = append(args, passkeyUsageActionPrefix+"%")
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	// #nosec G202 -- placeholders are generated from slice length; values are bound parameters.
-	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM user_operation_logs WHERE action LIKE ? AND id IN (%s)", strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
+	return nil
 }

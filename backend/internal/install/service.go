@@ -72,41 +72,48 @@ func (s *Service) ValidateDB(dbCfg config.DBConfig) error {
 	return nil
 }
 
-func (s *Service) Complete(req CompleteRequest) error {
+func (s *Service) Complete(req CompleteRequest) (config.Config, error) {
 	if err := s.validateInstallDBTarget(req.DB); err != nil {
-		return err
+		return config.Config{}, err
+	}
+	if strings.ContainsAny(req.PublicBaseURL+req.FrontendBaseURL+req.Issuer, "\r\n\x00") {
+		return config.Config{}, fmt.Errorf("invalid control character in installation urls")
 	}
 	db, err := openDB(req.DB)
 	if err != nil {
-		return err
+		return config.Config{}, err
 	}
 	defer db.Close()
 
 	installed, err := isInstalled(db)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+		return config.Config{}, err
 	}
 	if installed {
-		return ErrAlreadyInstalled
+		return config.Config{}, ErrAlreadyInstalled
 	}
 	if err := runInitialMigration(db); err != nil {
-		return err
+		return config.Config{}, err
 	}
 	installed, err = isInstalled(db)
 	if err == nil && installed {
-		return ErrAlreadyInstalled
+		return config.Config{}, ErrAlreadyInstalled
 	}
 	runtimeCfg, err := buildInstallRuntimeConfig(s.cfg, req)
 	if err != nil {
-		return err
+		return config.Config{}, err
 	}
+	runtimeCfg.Install.Enabled = false
 	if err := ensureSigningKeyMaterial(&runtimeCfg); err != nil {
-		return err
+		return config.Config{}, err
 	}
 	if err := seedInitialData(db, req, runtimeCfg); err != nil {
-		return err
+		return config.Config{}, err
 	}
-	return writeEnvFile(req, runtimeCfg)
+	if err := writeEnvFile(req, runtimeCfg); err != nil {
+		return config.Config{}, err
+	}
+	return runtimeCfg, nil
 }
 
 func openDB(dbCfg config.DBConfig) (*sql.DB, error) {

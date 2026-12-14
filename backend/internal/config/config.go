@@ -2,14 +2,19 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	gomysql "github.com/go-sql-driver/mysql"
 	"github.com/joho/godotenv"
 )
+
+var validMySQLCharsetPattern = regexp.MustCompile(`^[a-zA-Z0-9_]{1,32}$`)
 
 type Config struct {
 	Install InstallConfig
@@ -198,19 +203,69 @@ func (c DBConfig) DSN() (string, error) {
 	return c.DSNWithMultiStatements(false)
 }
 
+func hasUnsafeDSNToken(val string) bool {
+	return strings.ContainsAny(val, "\r\n\x00")
+}
+
+func validateMySQLDatabaseName(name string) error {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return fmt.Errorf("database name is required")
+	}
+	if hasUnsafeDSNToken(trimmed) || strings.ContainsAny(trimmed, "?&;/\\") {
+		return fmt.Errorf("invalid database name")
+	}
+	return nil
+}
+
 func (c DBConfig) DSNWithMultiStatements(enabled bool) (string, error) {
 	if strings.TrimSpace(c.URL) != "" {
 		return mysqlDSNFromURL(c.URL, enabled)
 	}
-	charset := c.Charset
+	charset := strings.TrimSpace(c.Charset)
 	if charset == "" {
 		charset = "utf8mb4"
 	}
-	return c.User + ":" + c.Password + "@tcp(" + c.Host + ":" + c.Port + ")/" + c.Name + "?parseTime=true&charset=" + charset + "&multiStatements=" + strconv.FormatBool(enabled), nil
+	if !validMySQLCharsetPattern.MatchString(charset) {
+		return "", fmt.Errorf("invalid database charset")
+	}
+	if err := validateMySQLDatabaseName(c.Name); err != nil {
+		return "", err
+	}
+	host := strings.TrimSpace(c.Host)
+	port := strings.TrimSpace(c.Port)
+	if port == "" {
+		port = "3306"
+	}
+	if host == "" || hasUnsafeDSNToken(host) || hasUnsafeDSNToken(port) || strings.ContainsAny(host, "@/\\?&") || strings.ContainsAny(port, "@/\\?&:") {
+		return "", fmt.Errorf("invalid database host or port")
+	}
+	if hasUnsafeDSNToken(c.User) || hasUnsafeDSNToken(c.Password) {
+		return "", fmt.Errorf("invalid database credentials")
+	}
+
+	myCfg := gomysql.NewConfig()
+	myCfg.User = c.User
+	myCfg.Passwd = c.Password
+	myCfg.Net = "tcp"
+	myCfg.Addr = net.JoinHostPort(host, port)
+	myCfg.DBName = strings.TrimSpace(c.Name)
+	myCfg.ParseTime = true
+	myCfg.MultiStatements = enabled
+	myCfg.AllowAllFiles = false
+	myCfg.AllowOldPasswords = false
+	myCfg.AllowCleartextPasswords = false
+	myCfg.Params = map[string]string{
+		"charset": charset,
+	}
+	return myCfg.FormatDSN(), nil
 }
 
 func mysqlDSNFromURL(raw string, multiStatements bool) (string, error) {
-	parsed, err := url.Parse(raw)
+	if hasUnsafeDSNToken(raw) {
+		return "", fmt.Errorf("invalid database url")
+	}
+	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return "", err
 	}
@@ -224,21 +279,70 @@ func mysqlDSNFromURL(raw string, multiStatements bool) (string, error) {
 		user = parsed.User.Username()
 		password, _ = parsed.User.Password()
 	}
-	host := parsed.Hostname()
-	port := parsed.Port()
+	host := strings.TrimSpace(parsed.Hostname())
+	port := strings.TrimSpace(parsed.Port())
 	if port == "" {
 		port = "3306"
 	}
+	if host == "" {
+		return "", fmt.Errorf("database host is required")
+	}
 	dbName := strings.TrimPrefix(parsed.Path, "/")
+	if err := validateMySQLDatabaseName(dbName); err != nil {
+		return "", err
+	}
+
 	query := parsed.Query()
-	if query.Get("parseTime") == "" {
-		query.Set("parseTime", "true")
+	charset := strings.TrimSpace(query.Get("charset"))
+	if charset == "" {
+		charset = "utf8mb4"
 	}
-	if query.Get("charset") == "" {
-		query.Set("charset", "utf8mb4")
+	if !validMySQLCharsetPattern.MatchString(charset) {
+		return "", fmt.Errorf("invalid database charset")
 	}
-	query.Set("multiStatements", strconv.FormatBool(multiStatements))
-	return user + ":" + password + "@tcp(" + host + ":" + port + ")/" + dbName + "?" + query.Encode(), nil
+
+	myCfg := gomysql.NewConfig()
+	myCfg.User = user
+	myCfg.Passwd = password
+	myCfg.Net = "tcp"
+	myCfg.Addr = net.JoinHostPort(host, port)
+	myCfg.DBName = dbName
+	myCfg.ParseTime = true
+	myCfg.MultiStatements = multiStatements
+	myCfg.AllowAllFiles = false
+	myCfg.AllowOldPasswords = false
+	myCfg.AllowCleartextPasswords = false
+	myCfg.Params = map[string]string{
+		"charset": charset,
+	}
+
+	if collation := strings.TrimSpace(query.Get("collation")); collation != "" && validMySQLCharsetPattern.MatchString(collation) {
+		myCfg.Collation = collation
+	}
+	if locName := strings.TrimSpace(query.Get("loc")); locName != "" {
+		if loc, locErr := time.LoadLocation(locName); locErr == nil {
+			myCfg.Loc = loc
+		}
+	}
+	if timeoutStr := strings.TrimSpace(query.Get("timeout")); timeoutStr != "" {
+		if d, dErr := time.ParseDuration(timeoutStr); dErr == nil && d > 0 {
+			myCfg.Timeout = d
+		}
+	}
+	if rTimeoutStr := strings.TrimSpace(query.Get("readTimeout")); rTimeoutStr != "" {
+		if d, dErr := time.ParseDuration(rTimeoutStr); dErr == nil && d > 0 {
+			myCfg.ReadTimeout = d
+		}
+	}
+	if wTimeoutStr := strings.TrimSpace(query.Get("writeTimeout")); wTimeoutStr != "" {
+		if d, dErr := time.ParseDuration(wTimeoutStr); dErr == nil && d > 0 {
+			myCfg.WriteTimeout = d
+		}
+	}
+	if tlsVal := strings.ToLower(strings.TrimSpace(query.Get("tls"))); tlsVal == "true" || tlsVal == "preferred" {
+		myCfg.TLSConfig = tlsVal
+	}
+	return myCfg.FormatDSN(), nil
 }
 
 func getEnv(key, fallback string) string {

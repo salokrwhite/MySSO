@@ -111,6 +111,7 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 		code        string
 		name        string
 		description string
+		dataScope   string
 		perms       []string
 	}
 	seeds := []roleSeed{
@@ -118,12 +119,14 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 			code:        domain.RoleCodeOrgOwner,
 			name:        "Organization Owner",
 			description: "Full administrative control over the organization, members, roles, apps, and settings.",
+			dataScope:   string(domain.RoleDataScopeAll),
 			perms:       []string{domain.PermOrgWildcard},
 		},
 		{
 			code:        domain.RoleCodeOrgAdmin,
 			name:        "Organization Admin",
 			description: "Manage members, departments, custom groups, roles, apps, and settings.",
+			dataScope:   string(domain.RoleDataScopeAll),
 			perms: []string{
 				domain.PermOrgOverviewRead,
 				domain.PermOrgMembersRead,
@@ -139,6 +142,8 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 				domain.PermOrgRolesRead,
 				domain.PermOrgRolesWrite,
 				domain.PermOrgAuditRead,
+				domain.PermOrgGatewayRead,
+				domain.PermOrgGatewayWrite,
 				domain.PermOrgSettingsRead,
 				domain.PermOrgSettingsWrite,
 			},
@@ -147,6 +152,7 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 			code:        domain.RoleCodeOrgDeveloper,
 			name:        "Application Developer",
 			description: "Manage OIDC applications, access control groups, and view analytics/audit logs.",
+			dataScope:   string(domain.RoleDataScopeAll),
 			perms: []string{
 				domain.PermOrgOverviewRead,
 				domain.PermOrgAppsRead,
@@ -156,12 +162,15 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 				domain.PermOrgAccessRead,
 				domain.PermOrgAccessWrite,
 				domain.PermOrgAuditRead,
+				domain.PermOrgGatewayRead,
+				domain.PermOrgGatewayWrite,
 			},
 		},
 		{
 			code:        domain.RoleCodeOrgMember,
 			name:        "Organization Member",
 			description: "Standard organization member with overview access.",
+			dataScope:   string(domain.RoleDataScopeSelf),
 			perms: []string{
 				domain.PermOrgOverviewRead,
 			},
@@ -180,8 +189,8 @@ func ensureBuiltinRolesForOrg(db *sql.DB, orgID string, now time.Time) (string, 
 			roleID = "role_" + uuid.NewString()
 			if _, err := db.Exec(`
 				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at)
-				VALUES (?, 'org', ?, ?, ?, ?, 1, 'all', ?, ?, ?)
-			`, roleID, orgID, seed.code, seed.name, seed.description, string(permsJSON), now, now); err != nil {
+				VALUES (?, 'org', ?, ?, ?, ?, 1, ?, ?, ?, ?)
+			`, roleID, orgID, seed.code, seed.name, seed.description, seed.dataScope, string(permsJSON), now, now); err != nil {
 				return "", err
 			}
 		} else if err != nil {
@@ -239,7 +248,11 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 		}
 	}
 
-	// 2. Migrate legacy developers (and any user owning apps/groups without org_id) into personal_workspace orgs.
+	// 2. Migrate any legacy personal_workspace organizations to enterprise,
+	// and migrate legacy developers (or users owning apps/groups without org_id) into enterprise orgs.
+	if _, err := db.Exec(`UPDATE organizations SET org_type = 'enterprise' WHERE org_type = 'personal_workspace' OR org_type = ''`); err != nil {
+		return fmt.Errorf("migrate personal_workspace organizations to enterprise: %w", err)
+	}
 	devRows, err := db.Query(`
 		SELECT DISTINCT u.id, u.display_name, u.email
 		FROM users u
@@ -270,7 +283,7 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 	for _, dev := range devUsers {
 		var orgID string
 		err := db.QueryRow(
-			`SELECT id FROM organizations WHERE owner_user_id = ? AND org_type = 'personal_workspace' LIMIT 1`,
+			`SELECT id FROM organizations WHERE owner_user_id = ? LIMIT 1`,
 			dev.id,
 		).Scan(&orgID)
 		if err == sql.ErrNoRows {
@@ -290,7 +303,7 @@ func migrateLegacyAdminsAndDevelopers(db *sql.DB) error {
 			slug := strings.ToLower("ws-" + slugSuffix)
 			if _, err := db.Exec(`
 				INSERT INTO organizations (id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, created_at, updated_at)
-				VALUES (?, ?, ?, '', '', 'personal_workspace', 'active', ?, ?, ?, ?)
+				VALUES (?, ?, ?, '', '', 'enterprise', 'active', ?, ?, ?, ?)
 			`, orgID, slug, wsName, dev.id, string(defaultSettingsJSON), now, now); err != nil {
 				return err
 			}
@@ -363,7 +376,13 @@ func ensureGatewayPolicyOrgIDColumn(db *sql.DB) error {
 		}
 	}
 
-	// Ensure existing builtin org_admin and org_developer roles include org.gateway:read/write.
+	// One-time migration backfill of org.gateway:read/write for legacy builtin roles.
+	var migrated string
+	_ = db.QueryRow(`SELECT setting_value FROM system_settings WHERE setting_key = 'migration_org_gateway_perms_backfilled_v1' LIMIT 1`).Scan(&migrated)
+	if strings.EqualFold(strings.TrimSpace(migrated), "true") {
+		return nil
+	}
+
 	rows, err := db.Query(`
 		SELECT id, permissions_json
 		FROM roles
@@ -410,6 +429,11 @@ func ensureGatewayPolicyOrgIDColumn(db *sql.DB) error {
 		raw, _ := json.Marshal(u.perms)
 		_, _ = db.Exec(`UPDATE roles SET permissions_json = ?, updated_at = ? WHERE id = ?`, string(raw), time.Now().UTC(), u.id)
 	}
+	_, _ = db.Exec(`
+		INSERT INTO system_settings (setting_key, setting_value, updated_at)
+		VALUES ('migration_org_gateway_perms_backfilled_v1', 'true', ?)
+		ON DUPLICATE KEY UPDATE setting_value = 'true', updated_at = VALUES(updated_at)
+	`, time.Now().UTC())
 	return nil
 }
 

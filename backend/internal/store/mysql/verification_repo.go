@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -83,7 +84,39 @@ func (s *MySQLStore) GetLatestEmailVerificationCode(email, purpose string) (doma
 }
 
 func (s *MySQLStore) ConsumeEmailVerificationCode(id string) error {
-	_, err := s.db.Exec(`UPDATE verification_codes SET consumed = 1 WHERE id = ? AND channel = 'email'`, id)
+	res, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE id = ? AND channel = 'email' AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, id)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *MySQLStore) InvalidateEmailVerificationCodes(email, purpose string) error {
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0
+	`, strings.ToLower(strings.TrimSpace(email)), strings.TrimSpace(purpose))
+	return err
+}
+
+func (s *MySQLStore) IncrementEmailVerificationCodeAttempt(email, purpose string, maxAttempts int) error {
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET failed_attempts = failed_attempts + 1,
+		    consumed = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE consumed END
+		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, maxAttempts, strings.ToLower(strings.TrimSpace(email)), strings.TrimSpace(purpose))
 	return err
 }
 
@@ -223,14 +256,47 @@ func (s *MySQLStore) GetLatestSMSVerificationCode(phone, purpose string) (domain
 }
 
 func (s *MySQLStore) ConsumeSMSVerificationCode(id string) error {
-	_, err := s.db.Exec(`UPDATE verification_codes SET consumed = 1 WHERE id = ? AND channel = 'sms'`, id)
+	res, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE id = ? AND channel = 'sms' AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, id)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *MySQLStore) InvalidateSMSVerificationCodes(phone, purpose string) error {
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0
+	`, strings.TrimSpace(phone), strings.TrimSpace(purpose))
+	return err
+}
+
+func (s *MySQLStore) IncrementSMSVerificationCodeAttempt(phone, purpose string, maxAttempts int) error {
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET failed_attempts = failed_attempts + 1,
+		    consumed = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE consumed END
+		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, maxAttempts, strings.TrimSpace(phone), strings.TrimSpace(purpose))
 	return err
 }
 
 func (s *MySQLStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) error {
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID    string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -253,6 +319,7 @@ func (s *MySQLStore) GetMFALoginChallenge(token string) (domain.MFALoginChalleng
 	}
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
@@ -260,6 +327,7 @@ func (s *MySQLStore) GetMFALoginChallenge(token string) (domain.MFALoginChalleng
 	return domain.MFALoginChallenge{
 		Token:          item.Token,
 		UserID:         item.UserID,
+		TargetOrgID:    payload.TargetOrgID,
 		Method:         item.Channel,
 		Target:         item.Target,
 		RiskClientJSON: payload.RiskClientJSON,
@@ -280,7 +348,8 @@ func (s *MySQLStore) SaveDeletionLoginChallenge(challenge domain.DeletionLoginCh
 	payload, err := authChallengePayload(struct {
 		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
 		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON})
+		TargetOrgID         string    `json:"target_org_id,omitempty"`
+	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -303,6 +372,7 @@ func (s *MySQLStore) GetDeletionLoginChallenge(token string) (domain.DeletionLog
 	payload, err := parseAuthChallengePayload[struct {
 		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
 		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
+		TargetOrgID         string    `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.DeletionLoginChallenge{}, err
@@ -310,6 +380,7 @@ func (s *MySQLStore) GetDeletionLoginChallenge(token string) (domain.DeletionLog
 	return domain.DeletionLoginChallenge{
 		Token:               item.Token,
 		UserID:              item.UserID,
+		TargetOrgID:         payload.TargetOrgID,
 		ACR:                 item.ACR,
 		RiskClientJSON:      payload.RiskClientJSON,
 		DeletionScheduledAt: payload.DeletionScheduledAt,

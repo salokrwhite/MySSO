@@ -1,3 +1,6 @@
+import { api } from "./api/client";
+import { clearAuthChallenge } from "./utils/challengeStorage";
+
 const BROWSER_SESSION_META_KEY = "browser_session_meta";
 const TAB_SESSION_META_KEY = "tab_session_meta";
 const USER_ROLE_STORAGE_KEY = "user_role";
@@ -62,6 +65,7 @@ function clearStoredBrowserSessionMeta() {
   localStorage.removeItem(BROWSER_SESSION_META_KEY);
   localStorage.removeItem(FIRST_PARTY_SESSION_CONTEXT_KEY);
   localStorage.removeItem("mysso_identity_context");
+  sessionStorage.removeItem("mysso_identity_context");
   clearLegacyOIDCTokens();
 }
 
@@ -191,6 +195,19 @@ export function clearTabSessionMeta() {
 export function clearAllSessionMeta() {
   clearBrowserSessionMeta();
   clearTabSessionMeta();
+  clearAuthChallenge();
+}
+
+export async function performFullLogout(redirectTo = "/login") {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {
+    // proceed with local cleanup even if session cookie already expired
+  }
+  clearAllSessionMeta();
+  if (redirectTo) {
+    window.location.replace(redirectTo);
+  }
 }
 
 export function getSessionDisplayLabel(meta: StoredSessionMeta | null) {

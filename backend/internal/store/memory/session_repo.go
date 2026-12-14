@@ -2,10 +2,11 @@ package memory
 
 import "mysso/backend/internal/domain"
 
-func (s *MemoryStore) CreateSession(session domain.Session) {
+func (s *MemoryStore) CreateSession(session domain.Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sessions[session.Token] = session
+	return nil
 }
 
 func (s *MemoryStore) GetSession(token string) (domain.Session, error) {
@@ -34,6 +35,30 @@ func (s *MemoryStore) DeleteSessionsByUser(userID string) error {
 	for token, session := range s.sessions {
 		if session.UserID == userID {
 			delete(s.sessions, token)
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) ClearSessionsActiveOrgByUser(userID, orgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for token, session := range s.sessions {
+		if session.UserID == userID && session.ActiveOrgID == orgID {
+			session.ActiveOrgID = ""
+			s.sessions[token] = session
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) ClearSessionsActiveOrgByOrg(orgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for token, session := range s.sessions {
+		if session.ActiveOrgID == orgID {
+			session.ActiveOrgID = ""
+			s.sessions[token] = session
 		}
 	}
 	return nil

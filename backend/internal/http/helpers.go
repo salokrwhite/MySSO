@@ -69,6 +69,7 @@ func buildUserResponse(
 		"country":                       user.Country,
 		"gender":                        user.Gender,
 		"email":                         user.Email,
+		"email_verified":                user.EmailVerified,
 		"phone":                         user.Phone,
 		"display_name":                  user.DisplayName,
 		"role":                          user.Role,

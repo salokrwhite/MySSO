@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/audit"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/store"
 	"strings"
 	"time"
@@ -75,17 +77,62 @@ func (s *Service) GetCurrentAppAccessVersion(appID, userID string) int {
 	return effectiveAppAccessVersion(item)
 }
 
+func (s *Service) isFirstPartyClientID(clientID string) bool {
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" {
+		return false
+	}
+	values, err := s.deps.Store.GetSettings("oidc_first_party_client_id")
+	configured := ""
+	if err == nil {
+		configured = strings.TrimSpace(values["oidc_first_party_client_id"])
+	}
+	if configured == "" && s.deps.Cfg != nil {
+		configured = strings.TrimSpace(s.deps.Cfg.OIDC.FirstPartyClientID)
+	}
+	return configured != "" && clientID == configured
+}
+
 func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now time.Time) (string, string, *time.Time, *time.Time, error) {
 	orgID := strings.TrimSpace(app.OrgID)
+	user, userErr := s.deps.Store.GetUser(userID)
+	if userErr == nil && user.AccountType == domain.AccountTypeManaged {
+		if _, _, mOrgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); mOrgErr != nil {
+			restrictedAt := now
+			return ConsentAccessStatusBanned, mOrgErr.Error(), &restrictedAt, nil, nil
+		}
+		if !user.EmailVerified && !s.isFirstPartyClientID(app.ClientID) {
+			if orgID == "" || orgID != strings.TrimSpace(user.HomeOrgID) {
+				restrictedAt := now
+				return ConsentAccessStatusRestricted, "unverified managed account can only access applications within its home organization", &restrictedAt, nil, nil
+			}
+		}
+	}
+
 	var (
+		orgItem   domain.Organization
 		member    domain.OrgMember
 		memberErr error
 	)
 	if orgID != "" {
+		var orgErr error
+		orgItem, orgErr = s.deps.Store.GetOrganization(orgID)
+		if orgErr != nil || orgItem.Status != domain.OrgStatusActive {
+			restrictedAt := now
+			return ConsentAccessStatusRestricted, "organization is disabled or unavailable", &restrictedAt, nil, nil
+		}
 		member, memberErr = s.deps.Store.GetOrgMember(orgID, userID)
 		if memberErr == nil && member.Status == domain.OrgMemberSuspended {
 			restrictedAt := member.UpdatedAt
 			return ConsentAccessStatusBanned, "organization membership is suspended", &restrictedAt, nil, nil
+		}
+		if orgItem.Settings.RequireMFA && userErr == nil && !authutil.EffectiveUserMFAEnabled(user) && user.Role != domain.RoleAdmin {
+			restrictedAt := now
+			return ConsentAccessStatusRestricted, "organization requires multi-factor authentication (MFA) to be enabled", &restrictedAt, nil, nil
+		}
+		if orgItem.Settings.RestrictAppLoginToOrg && (memberErr != nil || member.Status != domain.OrgMemberActive) {
+			restrictedAt := now
+			return ConsentAccessStatusRestricted, "only active members of this organization can access this application", &restrictedAt, nil, nil
 		}
 	}
 
@@ -158,10 +205,31 @@ func (s *Service) EnsureAppAccessAllowed(clientID, userID string, now time.Time)
 		}
 		return fmt.Errorf("application access banned")
 	case ConsentAccessStatusRestricted:
+		if reason != "" {
+			return fmt.Errorf("application access restricted: %s", reason)
+		}
 		return fmt.Errorf("application access restricted")
 	default:
 		return nil
 	}
+}
+
+func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID string, now time.Time) error {
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil {
+		return err
+	}
+	if err := s.EnsureAppAccessAllowed(clientID, session.UserID, now); err != nil {
+		return err
+	}
+	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
+		if orgItem, orgErr := s.deps.Store.GetOrganization(orgID); orgErr == nil && orgItem.Settings.RestrictAppLoginToOrg {
+			if strings.TrimSpace(session.ActiveOrgID) != orgID {
+				return fmt.Errorf("application access restricted: organization identity is required")
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) DecorateConsents(userID string, items []domain.Consent) []domain.Consent {

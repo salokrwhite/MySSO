@@ -41,6 +41,7 @@ import { buildDeptPathMap, buildDeptTreeSelectData } from "./deptTreeUtils";
 import {
   CSV_TEMPLATE_FILENAME,
   CSV_TEMPLATE_URL,
+  MAX_CSV_FILE_BYTES,
   parseGroupMembersCsv,
 } from "./csvImport";
 import { MemberIdentityCell } from "./MemberIdentityCell";
@@ -297,6 +298,10 @@ export function GroupMemberPickerModal({
 
   async function handleCsvFile(file: File) {
     if (!group) return false;
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      messageApi.warning(t("orgWorkspace.csvFileTooLarge"));
+      return false;
+    }
     setCsvResolving(true);
     try {
       const text = await file.text();

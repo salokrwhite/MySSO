@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,14 @@ func (s *MemoryStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error
 func (s *MemoryStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, existing := range s.developerGroups {
+		if existing.OrgID != "" && existing.OrgID == group.OrgID && strings.EqualFold(existing.Name, group.Name) {
+			return fmt.Errorf("group name already exists")
+		}
+		if existing.OrgID == "" && group.OrgID == "" && existing.OwnerUserID == group.OwnerUserID && strings.EqualFold(existing.Name, group.Name) {
+			return fmt.Errorf("group name already exists")
+		}
+	}
 	s.developerGroups[group.ID] = group
 	if _, ok := s.developerGroupMembers[group.ID]; !ok {
 		s.developerGroupMembers[group.ID] = map[string]struct{}{}
@@ -53,6 +62,17 @@ func (s *MemoryStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
 	defer s.mu.Unlock()
 	if _, ok := s.developerGroups[group.ID]; !ok {
 		return ErrNotFound
+	}
+	for id, existing := range s.developerGroups {
+		if id == group.ID {
+			continue
+		}
+		if existing.OrgID != "" && existing.OrgID == group.OrgID && strings.EqualFold(existing.Name, group.Name) {
+			return fmt.Errorf("group name already exists")
+		}
+		if existing.OrgID == "" && group.OrgID == "" && existing.OwnerUserID == group.OwnerUserID && strings.EqualFold(existing.Name, group.Name) {
+			return fmt.Errorf("group name already exists")
+		}
 	}
 	s.developerGroups[group.ID] = group
 	return nil
@@ -127,12 +147,23 @@ func (s *MemoryStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domai
 func (s *MemoryStore) ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	app, appExists := s.apps[appID]
 	bindings := s.appGroupBindings[appID]
 	items := make([]domain.AppGroupBinding, 0, len(bindings))
 	for _, binding := range bindings {
-		if group, ok := s.developerGroups[binding.GroupID]; ok {
-			binding.GroupName = group.Name
+		group, ok := s.developerGroups[binding.GroupID]
+		if !ok {
+			continue
 		}
+		if appExists {
+			if app.OrgID != "" && group.OrgID != app.OrgID {
+				continue
+			}
+			if app.OrgID == "" && (group.OrgID != "" || group.OwnerUserID != app.OwnerUserID) {
+				continue
+			}
+		}
+		binding.GroupName = group.Name
 		items = append(items, binding)
 	}
 	slices.SortFunc(items, func(a, b domain.AppGroupBinding) int {
@@ -144,11 +175,28 @@ func (s *MemoryStore) ListAppGroupBindings(appID string) ([]domain.AppGroupBindi
 func (s *MemoryStore) ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	app, ok := s.apps[appID]
+	if !ok {
+		return ErrNotFound
+	}
 	next := map[string]domain.AppGroupBinding{}
 	for _, groupID := range groupIDs {
 		groupID = strings.TrimSpace(groupID)
 		if groupID == "" {
 			continue
+		}
+		group, exists := s.developerGroups[groupID]
+		if !exists {
+			return fmt.Errorf("group not found")
+		}
+		if app.OrgID != "" {
+			if group.OrgID != app.OrgID {
+				return fmt.Errorf("group does not belong to organization")
+			}
+		} else {
+			if group.OrgID != "" || group.OwnerUserID != app.OwnerUserID {
+				return fmt.Errorf("group does not belong to owner")
+			}
 		}
 		next[groupID] = domain.AppGroupBinding{
 			AppID:     appID,

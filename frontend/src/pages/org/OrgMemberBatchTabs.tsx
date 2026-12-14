@@ -24,6 +24,7 @@ import {
   INVITE_CSV_TEMPLATE_URL,
   MANAGED_CSV_TEMPLATE_FILENAME,
   MANAGED_CSV_TEMPLATE_URL,
+  MAX_CSV_FILE_BYTES,
   parseInviteEmailsCsv,
   parseManagedMembersCsv,
   type ParsedManagedMemberRow,
@@ -68,11 +69,19 @@ export function BatchInviteTab({
   }, [emailsText]);
 
   async function handleCsvUpload(file: File) {
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      messageApi.warning(t("orgWorkspace.csvFileTooLarge"));
+      return false;
+    }
     try {
       const text = await file.text();
       const emails = parseInviteEmailsCsv(text);
       if (emails.length === 0) {
         messageApi.warning(t("orgWorkspace.batchInviteCsvEmpty"));
+        return false;
+      }
+      if (emails.length > 500) {
+        messageApi.warning(t("orgWorkspace.batchInviteLimitError"));
         return false;
       }
       setEmailsText((prev) => {
@@ -347,6 +356,10 @@ export function BatchManagedImportTab({
   }
 
   async function handleCsvUpload(file: File) {
+    if (file.size > MAX_CSV_FILE_BYTES) {
+      messageApi.warning(t("orgWorkspace.csvFileTooLarge"));
+      return false;
+    }
     try {
       const text = await file.text();
       const parsed = parseManagedMembersCsv(text);

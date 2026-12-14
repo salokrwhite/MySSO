@@ -78,11 +78,13 @@ func (s *MemoryStore) SaveLoginStepUpChallenge(challenge domain.LoginStepUpChall
 		EmailTarget    string `json:"email_target"`
 		PhoneTarget    string `json:"phone_target"`
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}{
 		EffectiveMode:  string(challenge.EffectiveMode),
 		EmailTarget:    challenge.EmailTarget,
 		PhoneTarget:    challenge.PhoneTarget,
 		RiskClientJSON: challenge.RiskClientJSON,
+		TargetOrgID:    challenge.TargetOrgID,
 	})
 	if err != nil {
 		return err
@@ -114,6 +116,7 @@ func (s *MemoryStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpC
 		EmailTarget    string `json:"email_target"`
 		PhoneTarget    string `json:"phone_target"`
 		RiskClientJSON string `json:"risk_client_json,omitempty"`
+		TargetOrgID    string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.LoginStepUpChallenge{}, err
@@ -131,6 +134,7 @@ func (s *MemoryStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpC
 		EmailTarget:    payload.EmailTarget,
 		PhoneTarget:    payload.PhoneTarget,
 		RiskClientJSON: payload.RiskClientJSON,
+		TargetOrgID:    payload.TargetOrgID,
 		ExpiresAt:      item.ExpiresAt,
 		CreatedAt:      item.CreatedAt,
 	}, nil
@@ -152,7 +156,8 @@ func (s *MemoryStore) SaveLoginMFAEnrollmentChallenge(challenge domain.LoginMFAE
 	payload, err := authChallengePayload(struct {
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, RiskStepUpSatisfied: challenge.RiskStepUpSatisfied})
+		TargetOrgID         string `json:"target_org_id,omitempty"`
+	}{RiskClientJSON: challenge.RiskClientJSON, RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID})
 	if err != nil {
 		return err
 	}
@@ -181,6 +186,7 @@ func (s *MemoryStore) GetLoginMFAEnrollmentChallenge(token string) (domain.Login
 	payload, err := parseAuthChallengePayload[struct {
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		TargetOrgID         string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
 		return domain.LoginMFAEnrollmentChallenge{}, err
@@ -192,6 +198,7 @@ func (s *MemoryStore) GetLoginMFAEnrollmentChallenge(token string) (domain.Login
 		ACR:                 item.ACR,
 		RiskClientJSON:      payload.RiskClientJSON,
 		RiskStepUpSatisfied: payload.RiskStepUpSatisfied,
+		TargetOrgID:         payload.TargetOrgID,
 		ExpiresAt:           item.ExpiresAt,
 		CreatedAt:           item.CreatedAt,
 	}, nil

@@ -15,23 +15,16 @@ import {
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 import { resolveRoleAwareRedirect } from "../../roleRouting";
 import {
-  clearBrowserSessionMeta,
   getSessionDisplayLabel,
+  performFullLogout,
   readBrowserSessionMeta,
   readTabSessionMeta,
   syncTabSessionFromBrowser,
   type StoredSessionMeta
 } from "../../authSession";
 import { getSafeRedirect } from "../../utils/urlState";
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
-
-function resolveAssetURL(asset: string, backendOrigin: string) {
-  const value = asset.trim();
-  if (!value) {
-    return "";
-  }
-  return value.startsWith("http") ? value : `${backendOrigin}${value}`;
-}
 
 export function SessionConflictPage() {
   const navigate = useNavigate();
@@ -76,7 +69,7 @@ export function SessionConflictPage() {
   }, [i18n.language]);
 
   const redirect = getSafeRedirect(location.search);
-  const siteLogoURL = useMemo(() => resolveAssetURL(siteLogoDataUrl, backendOrigin), [backendOrigin, siteLogoDataUrl]);
+  const siteLogoURL = useMemo(() => resolveSafeImageURL(siteLogoDataUrl, backendOrigin), [backendOrigin, siteLogoDataUrl]);
 
   function getAccountSubtitle(meta: StoredSessionMeta | null) {
     if (!meta) {
@@ -98,13 +91,13 @@ export function SessionConflictPage() {
     navigate(resolveRoleAwareRedirect(redirect, synced.role), { replace: true });
   }
 
-  function switchBrowserToThisTabAccount() {
-    clearBrowserSessionMeta();
+  async function switchBrowserToThisTabAccount() {
+    await performFullLogout("");
     navigate("/login", { replace: true });
   }
 
-  function signOutAndRelogin() {
-    clearBrowserSessionMeta();
+  async function signOutAndRelogin() {
+    await performFullLogout("");
     navigate("/login", { replace: true });
   }
 
@@ -225,7 +218,7 @@ export function SessionConflictPage() {
             </div>
           </div>
 
-          <Button type="link" onClick={signOutAndRelogin}>
+          <Button type="link" onClick={() => void signOutAndRelogin()}>
             {t("auth.sessionConflict.relogin")}
           </Button>
         </Space>

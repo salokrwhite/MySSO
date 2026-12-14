@@ -11,10 +11,7 @@ func managedUsersEmailPredicate(emailKeyword string) (string, []any) {
 	if keyword == "" {
 		return "", nil
 	}
-	if strings.ContainsAny(keyword, "%_") {
-		keyword = strings.NewReplacer("%", `\%`, "_", `\_`).Replace(keyword)
-	}
-	return " AND u.email LIKE ?", []any{"%" + keyword + "%"}
+	return ` AND LOWER(u.email) LIKE ? ESCAPE '\\'`, []any{"%" + escapeLikePattern(keyword) + "%"}
 }
 
 func managedUsersAppPredicate(appID string) (string, []any) {
@@ -25,7 +22,7 @@ func managedUsersAppPredicate(appID string) (string, []any) {
 	return " AND a.id = ?", []any{appID}
 }
 
-func managedUsersGroupPredicate(groupIDs []string) (string, []any) {
+func managedUsersGroupPredicate(groupScopeCol, scopeID string, groupIDs []string) (string, []any) {
 	normalized := make([]string, 0, len(groupIDs))
 	seen := map[string]struct{}{}
 	for _, groupID := range groupIDs {
@@ -38,18 +35,22 @@ func managedUsersGroupPredicate(groupIDs []string) (string, []any) {
 		}
 		seen[groupID] = struct{}{}
 		normalized = append(normalized, groupID)
+		if len(normalized) >= 100 {
+			break
+		}
 	}
 	if len(normalized) == 0 {
 		return "", nil
 	}
 	placeholders := make([]string, 0, len(normalized))
-	args := make([]any, 0, len(normalized))
+	args := make([]any, 0, 1+len(normalized))
+	args = append(args, scopeID)
 	for _, groupID := range normalized {
 		placeholders = append(placeholders, "?")
 		args = append(args, groupID)
 	}
-	// #nosec G202 -- placeholders are generated constants; group IDs are bound as query parameters.
-	return " AND EXISTS (SELECT 1 FROM org_group_members gm WHERE gm.user_id = c.user_id AND gm.group_id IN (" + strings.Join(placeholders, ",") + "))", args
+	// #nosec G202 -- groupScopeCol is an internal constant and placeholders are "?" tokens; values are bound parameters.
+	return " AND EXISTS (SELECT 1 FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE gm.user_id = c.user_id AND " + groupScopeCol + " = ? AND gm.group_id IN (" + strings.Join(placeholders, ",") + "))", args
 }
 
 func appendUserIDInClause(query string, args []any, userIDs []string) (string, []any) {
@@ -60,6 +61,21 @@ func appendUserIDInClause(query string, args []any, userIDs []string) (string, [
 	}
 	// #nosec G202 -- placeholders are generated constants; user IDs are bound as query parameters.
 	return query + strings.Join(placeholders, ",") + ")", args
+}
+
+func maskManagedUserEmail(email string) string {
+	email = strings.TrimSpace(email)
+	at := strings.LastIndex(email, "@")
+	if at <= 0 || at >= len(email)-1 {
+		return email
+	}
+	local := email[:at]
+	domainPart := email[at:]
+	runes := []rune(local)
+	if len(runes) <= 2 {
+		return string(runes[:1]) + "***" + domainPart
+	}
+	return string(runes[:2]) + "***" + domainPart
 }
 
 func maskManagedUserPhone(phone string) string {
@@ -110,7 +126,7 @@ func (s *MySQLStore) listManagedUsersByScope(scopeType, scopeID string, page, pa
 	}
 	appClause, appArgs := managedUsersAppPredicate(appID)
 	emailClause, emailArgs := managedUsersEmailPredicate(emailKeyword)
-	groupClause, groupArgs := managedUsersGroupPredicate(groupIDs)
+	groupClause, groupArgs := managedUsersGroupPredicate(groupScopeCol, scopeID, groupIDs)
 	baseArgs := []any{scopeID}
 	baseArgs = append(baseArgs, appArgs...)
 	baseArgs = append(baseArgs, emailArgs...)
@@ -154,7 +170,7 @@ func (s *MySQLStore) listManagedUsersByScope(scopeType, scopeID string, page, pa
 			return nil, 0, err
 		}
 		item.DisplayName = strings.TrimSpace(item.DisplayName)
-		item.MaskedEmail = strings.TrimSpace(email)
+		item.MaskedEmail = maskManagedUserEmail(email)
 		item.MaskedPhone = maskManagedUserPhone(phone)
 		item.AuthorizedApps = []domain.DeveloperManagedUserAuthorizedApp{}
 		item.GroupIDs = []string{}

@@ -510,3 +510,48 @@ func (s *Server) handleLeaveOrganization(c *gin.Context) {
 	})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
+
+func (s *Server) handleSendCurrentEmailVerificationCode(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	cooldownSeconds, err := s.services.User.SendCurrentEmailVerificationCode(user.ID)
+	if err != nil {
+		var cooldownErr *service.VerificationCooldownError
+		if errors.As(err, &cooldownErr) {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error":               err.Error(),
+				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
+				"cooldown_seconds":    cooldownSeconds,
+			})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sent": true, "cooldown_seconds": cooldownSeconds})
+}
+
+func (s *Server) handleConfirmCurrentEmailVerification(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req struct {
+		Code string `json:"code"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updated, err := s.services.User.ConfirmCurrentEmailVerification(user.ID, req.Code, c.ClientIP(), deviceID)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	avatarURL, _ := s.services.User.GetUserAvatarURL(updated.ID)
+	announcementEnabled, announcementContent, _ := s.services.User.GetUserAnnouncement(updated.ID)
+	c.JSON(http.StatusOK, gin.H{
+		"ok":   true,
+		"user": buildUserResponse(updated, avatarURL, announcementEnabled, announcementContent),
+	})
+}

@@ -161,12 +161,16 @@ export function EditUserModal({
           name="role"
           label={t("admin.role")}
           rules={[{ required: true, message: t("admin.pleaseSelectARole") }]}
+          extra={t("admin.userBaseRoleSemanticsHint")}
         >
           <Select
+            disabled={user?.role === "admin"}
             options={[
               { label: t("admin.user2"), value: "user" },
-              { label: t("admin.developer"), value: "developer" },
-              { label: t("admin.administrator"), value: "admin" },
+              ...(user?.role === "developer"
+                ? [{ label: t("admin.developerLegacy"), value: "developer" }]
+                : []),
+              { label: t("admin.platformSuperAdministrator"), value: "admin" },
             ]}
           />
         </Form.Item>

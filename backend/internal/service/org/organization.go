@@ -2,18 +2,42 @@ package org
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/service/common/orgdomain"
+	"mysso/backend/internal/service/rbac"
 )
+
+func validateSafeImageAssetURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if strings.HasPrefix(trimmed, "/uploads/") && !strings.HasPrefix(trimmed, "//") && !strings.Contains(trimmed, `\`) && !strings.Contains(trimmed, "..") {
+		return trimmed, nil
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("invalid image url")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("image url must use http or https")
+	}
+	return trimmed, nil
+}
 
 func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoURL string, orgType domain.OrganizationType) (domain.Organization, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return domain.Organization{}, fmt.Errorf("organization name is required")
+	}
+	safeLogoURL, err := validateSafeImageAssetURL(logoURL)
+	if err != nil {
+		return domain.Organization{}, err
 	}
 	owner, err := s.store.GetUser(ownerUserID)
 	if err != nil {
@@ -35,7 +59,7 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 		ID:          "org_" + uuid.NewString(),
 		Slug:        normalizedSlug,
 		Name:        name,
-		LogoURL:     strings.TrimSpace(logoURL),
+		LogoURL:     safeLogoURL,
 		Description: strings.TrimSpace(description),
 		OrgType:     orgType,
 		Status:      domain.OrgStatusActive,
@@ -66,7 +90,7 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 		return domain.Organization{}, err
 	}
 	if ownerRoleID != "" {
-		_, _ = s.rbac.BindRole(domain.RoleScopeOrg, org.ID, domain.RoleSubjectUser, owner.ID, ownerRoleID)
+		_, _ = s.rbac.BindRole(rbac.SystemActor(), domain.RoleScopeOrg, org.ID, domain.RoleSubjectUser, owner.ID, ownerRoleID)
 	}
 	return org, nil
 }
@@ -84,6 +108,7 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 	if err != nil {
 		return domain.Organization{}, err
 	}
+	prevStatus := existing.Status
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		existing.Name = trimmed
 	}
@@ -96,22 +121,24 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 	}
 	existing.Description = strings.TrimSpace(description)
 	if logoURL != "" {
-		existing.LogoURL = strings.TrimSpace(logoURL)
+		safeLogoURL, lErr := validateSafeImageAssetURL(logoURL)
+		if lErr != nil {
+			return domain.Organization{}, lErr
+		}
+		existing.LogoURL = safeLogoURL
 	}
 	if settings != nil {
-		normalizedDomains, err := domain.NormalizeAndValidateOrgEmailDomainsWithBlacklist(
-			settings.AllowedEmailDomains,
-			orgdomain.LoadBlockedEmailDomains(s.store),
-		)
-		if err != nil {
-			return domain.Organization{}, err
+		if !settings.EnablePasswordLogin && !settings.EnableEmailOTPLogin && !settings.EnablePasskeyLogin {
+			return domain.Organization{}, fmt.Errorf("at least one organization login method must remain enabled")
 		}
-		if err := orgdomain.EnsureEmailDomainsUnique(s.store, orgID, normalizedDomains); err != nil {
-			return domain.Organization{}, err
+		verifiedDomains, dErr := s.listVerifiedDomainNames(orgID)
+		if dErr != nil {
+			return domain.Organization{}, dErr
 		}
 		updatedSettings := *settings
-		updatedSettings.AllowedEmailDomains = normalizedDomains
-		if len(normalizedDomains) == 0 {
+		// AllowedEmailDomains is strictly derived from DNS-verified org_email_domains records.
+		updatedSettings.AllowedEmailDomains = verifiedDomains
+		if len(verifiedDomains) == 0 {
 			updatedSettings.RestrictEmailDomainPlatformRegister = false
 		}
 		existing.Settings = updatedSettings
@@ -122,6 +149,10 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 	existing.UpdatedAt = time.Now().UTC()
 	if err := s.store.UpdateOrganization(existing); err != nil {
 		return domain.Organization{}, err
+	}
+	if existing.Status == domain.OrgStatusDisabled && prevStatus != domain.OrgStatusDisabled {
+		_ = s.store.RevokeRefreshTokensByOrg(orgID)
+		_ = s.store.ClearSessionsActiveOrgByOrg(orgID)
 	}
 	return existing, nil
 }

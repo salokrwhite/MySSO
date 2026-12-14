@@ -21,6 +21,7 @@ func (s *Server) requirePlatformPermission(required ...string) gin.HandlerFunc {
 			return
 		}
 		c.Set("platform_permissions", perms)
+		c.Set("platform_actor", s.services.RBAC.BuildPlatformActor(user))
 		c.Next()
 	}
 }
@@ -46,14 +47,67 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "not an active member of this organization"})
 			return
 		}
-		_, perms := s.services.RBAC.ResolveOrgRolesAndPermissions(orgID, user.ID)
-		if !rbac.HasAnyPermission(perms, required...) {
+		if orgItem.Settings.RequireMFA && !user.MFAEnabled {
+			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
+				"error": "organization requires multi-factor authentication (MFA) to be enabled",
+				"code":  "org_mfa_required",
+			})
+			return
+		}
+		actor := s.services.RBAC.BuildOrgActor(orgItem, user.ID)
+		if !rbac.HasAnyPermission(actor.Perms, required...) {
 			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "forbidden: missing required organization permission"})
 			return
 		}
+		if len(required) > 0 && !actor.IsOwnerOrSuper {
+			satisfiedWithValidScope := false
+			requiresFullScope := false
+			for _, reqPerm := range required {
+				if !rbac.HasPermission(actor.Perms, reqPerm) {
+					continue
+				}
+				if rbac.RequiresFullOrgDataScope(reqPerm) {
+					requiresFullScope = true
+					if rbac.EffectiveScopeFor(actor.ScopeMap, reqPerm) == domain.RoleDataScopeAll {
+						satisfiedWithValidScope = true
+						break
+					}
+				} else {
+					satisfiedWithValidScope = true
+					break
+				}
+			}
+			if requiresFullScope && !satisfiedWithValidScope {
+				c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "forbidden: full organization data scope required"})
+				return
+			}
+		}
 		c.Set("org", orgItem)
 		c.Set("org_member", member)
-		c.Set("org_permissions", perms)
+		c.Set("org_permissions", actor.Perms)
+		c.Set("org_permission_scopes", actor.ScopeMap)
+		c.Set("org_actor", actor)
 		c.Next()
 	}
+}
+
+func (s *Server) currentPlatformActor(c *gin.Context) rbac.ActorContext {
+	if v, ok := c.Get("platform_actor"); ok {
+		if actor, valid := v.(rbac.ActorContext); valid {
+			return actor
+		}
+	}
+	user := c.MustGet("user").(domain.User)
+	return s.services.RBAC.BuildPlatformActor(user)
+}
+
+func (s *Server) currentOrgActor(c *gin.Context) rbac.ActorContext {
+	if v, ok := c.Get("org_actor"); ok {
+		if actor, valid := v.(rbac.ActorContext); valid {
+			return actor
+		}
+	}
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	return s.services.RBAC.BuildOrgActor(orgItem, user.ID)
 }

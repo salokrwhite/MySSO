@@ -18,7 +18,7 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		statements = append(statements, struct {
 			query string
 			args  []any
-		}{query: `DELETE FROM user_operation_logs WHERE action LIKE 'passkey_usage.%' AND created_at < ? LIMIT 1000`, args: []any{plan.PasskeyUsageLogBefore}})
+		}{query: `DELETE FROM user_operation_logs WHERE action LIKE 'passkey\_usage.%' ESCAPE '\\' AND created_at < ? LIMIT 1000`, args: []any{plan.PasskeyUsageLogBefore}})
 	}
 	if !plan.EmailSendLogBefore.IsZero() {
 		statements = append(statements, struct {

@@ -152,13 +152,8 @@ export function formatPermissionLabel(
 
 export function formatOrgTypeLabel(t: TFunction, orgType?: string | null): string {
   const trimmed = (orgType || "").trim();
-  if (trimmed === "enterprise") {
+  if (!trimmed || trimmed === "enterprise") {
     return t("orgMeta.typeEnterprise", { defaultValue: "Enterprise" });
-  }
-  if (trimmed === "personal_workspace") {
-    return t("orgMeta.typePersonalWorkspace", {
-      defaultValue: "Personal Workspace",
-    });
   }
   return trimmed;
 }

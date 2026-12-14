@@ -155,9 +155,32 @@ func (s *MySQLStore) ListOrganizationsByUser(userID string) ([]domain.Organizati
 		SELECT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
 		FROM organizations o
 		INNER JOIN org_members m ON m.org_id = o.id
-		WHERE m.user_id = ? AND o.status = 'active'
+		WHERE m.user_id = ? AND m.status = 'active' AND o.status = 'active'
 		ORDER BY o.created_at ASC
 	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []domain.Organization{}
+	for rows.Next() {
+		item, err := scanOrganization(rows)
+		if err == nil {
+			items = append(items, item)
+		}
+	}
+	return items, nil
+}
+
+func (s *MySQLStore) ListAllOrganizationsByUser(userID string) ([]domain.Organization, error) {
+	rows, err := s.db.Query(`
+		SELECT DISTINCT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
+		FROM organizations o
+		LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = ?
+		WHERE o.owner_user_id = ? OR m.user_id IS NOT NULL
+		ORDER BY o.created_at ASC
+	`, userID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +286,15 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		// Organization RBAC roles & bindings
 		{`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ?`, []any{id}},
 		{`DELETE FROM roles WHERE scope = 'org' AND org_id = ?`, []any{id}},
+		// Organization email domains
+		{`DELETE FROM org_email_domains WHERE org_id = ?`, []any{id}},
+		// Freeze enterprise-managed accounts bound to this deleted organization and invalidate their auth state
+		{`DELETE s FROM sessions s INNER JOIN users u ON u.id = s.user_id WHERE u.account_type = 'managed' AND u.home_org_id = ?`, []any{id}},
+		{`UPDATE refresh_tokens rt INNER JOIN users u ON u.id = rt.user_id SET rt.revoked = 1, rt.revoked_at = UTC_TIMESTAMP() WHERE u.account_type = 'managed' AND u.home_org_id = ? AND rt.revoked = 0`, []any{id}},
+		{`DELETE ac FROM auth_challenges ac INNER JOIN users u ON u.id = ac.user_id WHERE u.account_type = 'managed' AND u.home_org_id = ?`, []any{id}},
+		{`DELETE p FROM passkeys p INNER JOIN users u ON u.id = p.user_id WHERE u.account_type = 'managed' AND u.home_org_id = ?`, []any{id}},
+		{`UPDATE users SET status = 'frozen', freeze_source = 'org', freeze_reason = 'Organization deleted', auth_version = auth_version + 1, updated_at = UTC_TIMESTAMP() WHERE account_type = 'managed' AND home_org_id = ?`, []any{id}},
+		{`UPDATE users SET home_org_id = '' WHERE account_type <> 'managed' AND home_org_id = ?`, []any{id}},
 		// Clear active_org_id on user sessions without revoking personal sessions
 		{`UPDATE sessions SET active_org_id = '' WHERE active_org_id = ?`, []any{id}},
 	}
@@ -333,8 +365,9 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 	whereParts := []string{"m.org_id = ?"}
 	args := []any{orgID}
 	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
-		whereParts = append(whereParts, "(LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ? OR LOWER(m.employee_no) LIKE ?)")
-		args = append(args, "%"+kw+"%", "%"+kw+"%", "%"+kw+"%")
+		escaped := "%" + escapeLikePattern(kw) + "%"
+		whereParts = append(whereParts, `(LOWER(u.email) LIKE ? ESCAPE '\\' OR LOWER(u.display_name) LIKE ? ESCAPE '\\' OR LOWER(m.employee_no) LIKE ? ESCAPE '\\')`)
+		args = append(args, escaped, escaped, escaped)
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
 		whereParts = append(whereParts, "m.status = ?")
@@ -343,9 +376,10 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 	if deptID := strings.TrimSpace(departmentID); deptID != "" {
 		whereParts = append(whereParts, `EXISTS (
 			SELECT 1 FROM org_member_departments md
-			INNER JOIN org_departments d ON d.id = md.department_id
+			INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = md.org_id
+			LEFT JOIN org_departments root_d ON root_d.id = ? AND root_d.org_id = m.org_id
 			WHERE md.org_id = m.org_id AND md.user_id = m.user_id
-			  AND (d.id = ? OR d.path LIKE CONCAT((SELECT path FROM org_departments WHERE id = ? LIMIT 1), '/%'))
+			  AND (d.id = ? OR (root_d.path IS NOT NULL AND root_d.path <> '' AND LEFT(d.path, CHAR_LENGTH(root_d.path) + 1) = CONCAT(root_d.path, '/')))
 		)`)
 		args = append(args, deptID, deptID)
 	}
@@ -408,15 +442,27 @@ func (s *MySQLStore) ListOrgMembersByUser(userID string) ([]domain.OrgMember, er
 }
 
 func (s *MySQLStore) DeleteOrgMember(orgID, userID string) error {
-	_, _ = s.db.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND user_id = ?`, orgID, userID)
-	_, _ = s.db.Exec(`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ? AND subject_type = 'user' AND subject_id = ?`, orgID, userID)
-	_, _ = s.db.Exec(`DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.org_id = ? AND gm.user_id = ?`, orgID, userID)
-	res, err := s.db.Exec(`DELETE FROM org_members WHERE org_id = ? AND user_id = ?`, orgID, userID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.Exec(`DELETE FROM org_member_departments WHERE org_id = ? AND user_id = ?`, orgID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM role_bindings WHERE scope = 'org' AND org_id = ? AND subject_type = 'user' AND subject_id = ?`, orgID, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.org_id = ? AND gm.user_id = ?`, orgID, userID); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM org_members WHERE org_id = ? AND user_id = ?`, orgID, userID)
 	if err != nil {
 		return err
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }

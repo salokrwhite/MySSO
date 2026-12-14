@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
@@ -452,6 +453,12 @@ func (s *Server) handleOrgListAccessLogs(c *gin.Context) {
 
 func (s *Server) handleOrgListManagedUsers(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	if strings.TrimSpace(c.Query("email")) != "" {
+		if !s.allowRateLimited(c, "org_managed_users_search:"+user.ID+":"+c.ClientIP(), 60, time.Minute) {
+			return
+		}
+	}
 	page, pageSize := parsePageParams(c, 20)
 	groupIDs := []string{}
 	if raw := strings.TrimSpace(c.Query("group_ids")); raw != "" {

@@ -33,7 +33,10 @@ export function DeveloperSecretRevealModal({
   }, [open]);
 
   const csvContent = useMemo(() => {
-    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const escape = (value: string) => {
+      const formulaSafe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+      return `"${formulaSafe.replace(/"/g, '""')}"`;
+    };
     return [
       "Client ID,Client Secret",
       `${escape(clientId)},${escape(clientSecret)}`,

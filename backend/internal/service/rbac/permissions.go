@@ -28,8 +28,10 @@ func PlatformPermissionCatalog() []PermissionMeta {
 		{Code: domain.PermPlatformRolesWrite, Group: "roles", Label: "Roles Write", Description: "Create, edit, delete platform roles and manage role bindings"},
 		{Code: domain.PermPlatformRiskRead, Group: "risk", Label: "Risk Control Read", Description: "View risk accounts, risk events, and IP blacklist"},
 		{Code: domain.PermPlatformRiskWrite, Group: "risk", Label: "Risk Control Write", Description: "Manage IP blacklist, risk trust/mitigation, and clear risk events"},
-		{Code: domain.PermPlatformAuditRead, Group: "logs", Label: "Audit Logs Read", Description: "View and manage platform audit logs and access logs"},
-		{Code: domain.PermPlatformSendLogsRead, Group: "logs", Label: "Send Logs Read", Description: "View and manage email and SMS send logs"},
+		{Code: domain.PermPlatformAuditRead, Group: "logs", Label: "Audit Logs Read", Description: "View platform audit logs, access logs, operation logs, and login history"},
+		{Code: domain.PermPlatformAuditWrite, Group: "logs", Label: "Audit Logs Write", Description: "Delete or purge platform audit logs, access logs, operation logs, login history, and notification logs"},
+		{Code: domain.PermPlatformSendLogsRead, Group: "logs", Label: "Send Logs Read", Description: "View email and SMS send logs"},
+		{Code: domain.PermPlatformSendLogsWrite, Group: "logs", Label: "Send Logs Write", Description: "Delete or purge email and SMS send logs"},
 		{Code: domain.PermPlatformSettingsRead, Group: "settings", Label: "System Settings Read", Description: "View system settings, scopes, SMTP/SMS, and templates"},
 		{Code: domain.PermPlatformSettingsWrite, Group: "settings", Label: "System Settings Write", Description: "Modify system settings, scopes, SMTP/SMS, and templates"},
 	}

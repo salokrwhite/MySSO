@@ -17,12 +17,19 @@ import {
   validateIDToken
 } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
-import { clearLegacyOIDCTokens, readUserRole } from "../../authSession";
 import {
+  buildStoredSessionMeta,
+  clearLegacyOIDCTokens,
+  persistBrowserAndTabSessionMeta,
+  readUserRole,
+} from "../../authSession";
+import {
+  type MeIdentityResponse,
   fetchAndSyncIdentityContext,
   resolvePostLoginDestination,
   resolvePostLoginPath,
 } from "../../identitySession";
+import { sanitizeInternalPath } from "../../utils/safeRedirect";
 
 const OIDC_EXCHANGE_LOCK_PREFIX = "oidc_exchange_lock_";
 const OIDC_CALLBACK_TIMEOUT_MS = 15000;
@@ -108,8 +115,26 @@ export function CallbackPage() {
     }
   }
 
+  async function syncBrowserSessionMetaFromServer() {
+    const me = await api<MeIdentityResponse>("/me");
+    if (me.user?.id) {
+      persistBrowserAndTabSessionMeta(
+        buildStoredSessionMeta(
+          me.user.role || "user",
+          new Date().toISOString(),
+          {
+            id: me.user.id,
+            email: me.user.email,
+            display_name: me.user.display_name,
+          },
+        ),
+      );
+    }
+  }
+
   async function tryRecoverActiveSession() {
     try {
+      await syncBrowserSessionMetaFromServer();
       const [ctx] = await Promise.all([
         fetchAndSyncIdentityContext(),
         applyPreferredLocaleFromSession().catch(() => undefined),
@@ -203,6 +228,7 @@ export function CallbackPage() {
         clearPendingAuthorization(state);
         sessionStorage.removeItem(exchangeLockKey);
         if (!cancelled) {
+          await syncBrowserSessionMetaFromServer().catch(() => undefined);
           const [ctx] = await Promise.all([
             fetchAndSyncIdentityContext().catch(() => null),
             applyPreferredLocaleFromSession().catch(() => undefined),
@@ -217,9 +243,13 @@ export function CallbackPage() {
               { replace: true }
             );
           } else {
-            navigate(postLoginRedirect || getRoleHomePathByRole(readUserRole()), {
-              replace: true
-            });
+            navigate(
+              sanitizeInternalPath(
+                postLoginRedirect,
+                getRoleHomePathByRole(readUserRole()),
+              ),
+              { replace: true },
+            );
           }
         }
       } catch (err) {

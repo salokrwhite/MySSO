@@ -61,8 +61,8 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 		args = append(args, trimmedAction)
 	}
 	if kw := strings.TrimSpace(keyword); kw != "" {
-		like := "%" + kw + "%"
-		where = append(where, `(l.user_id LIKE ? OR COALESCE(u.email, '') LIKE ? OR l.action LIKE ? OR l.target_id LIKE ?)`)
+		like := "%" + escapeLikePattern(kw) + "%"
+		where = append(where, `(l.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR l.action LIKE ? ESCAPE '\\' OR l.target_id LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like, like)
 	}
 	whereSQL := ""
@@ -110,18 +110,19 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 }
 
 func (s *MySQLStore) DeleteUserOperationLogsByIDs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		// #nosec G202 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(`DELETE FROM user_operation_logs WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	// #nosec G202 -- placeholder list contains only fixed '?' tokens
-	_, err := s.db.Exec(`DELETE FROM user_operation_logs WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) DeleteAllUserOperationLogs() (int64, error) {
@@ -146,8 +147,8 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 		where = append(where, `h.success = 0`)
 	}
 	if kw := strings.TrimSpace(keyword); kw != "" {
-		like := "%" + kw + "%"
-		where = append(where, `(h.user_id LIKE ? OR COALESCE(u.email, '') LIKE ? OR h.ip_address LIKE ? OR h.ip_city LIKE ?)`)
+		like := "%" + escapeLikePattern(kw) + "%"
+		where = append(where, `(h.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR h.ip_address LIKE ? ESCAPE '\\' OR h.ip_city LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like, like)
 	}
 	whereSQL := ""
@@ -192,18 +193,19 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 }
 
 func (s *MySQLStore) DeleteLoginHistoryByIDs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		// #nosec G202 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(`DELETE FROM login_history WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	// #nosec G202 -- placeholder list contains only fixed '?' tokens
-	_, err := s.db.Exec(`DELETE FROM login_history WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) DeleteAllLoginHistory() (int64, error) {
@@ -234,8 +236,8 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 		where = append(where, `n.deleted_at IS NOT NULL`)
 	}
 	if kw := strings.TrimSpace(keyword); kw != "" {
-		like := "%" + kw + "%"
-		where = append(where, `(n.user_id LIKE ? OR COALESCE(u.email, '') LIKE ? OR n.org_name LIKE ? OR n.type LIKE ?)`)
+		like := "%" + escapeLikePattern(kw) + "%"
+		where = append(where, `(n.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR n.org_name LIKE ? ESCAPE '\\' OR n.type LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like, like)
 	}
 	whereSQL := ""
@@ -289,18 +291,19 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 }
 
 func (s *MySQLStore) HardDeleteUserNotificationsByIDs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		// #nosec G202 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(`DELETE FROM user_notifications WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args[i] = id
-	}
-	// #nosec G202 -- placeholder list contains only fixed '?' tokens
-	_, err := s.db.Exec(`DELETE FROM user_notifications WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) HardDeleteAllUserNotifications() (int64, error) {

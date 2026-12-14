@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
+import { sanitizeInternalPath } from "../../utils/safeRedirect";
 
 type LegalKind = "agreement" | "privacy";
 
@@ -17,8 +18,7 @@ export function LegalPage() {
   const legalKind: LegalKind = kind === "privacy" ? "privacy" : "agreement";
   const backTo = useMemo(() => {
     const search = new URLSearchParams(location.search);
-    const raw = search.get("back_to") || "";
-    return raw.startsWith("/") ? raw : "/me/security";
+    return sanitizeInternalPath(search.get("back_to"), "/me/security");
   }, [location.search]);
 
   useEffect(() => {

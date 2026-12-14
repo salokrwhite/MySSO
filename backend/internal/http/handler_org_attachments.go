@@ -13,7 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -23,12 +25,13 @@ import (
 )
 
 const (
-	maxOrgAttachmentBytes    = 10 << 20 // 10 MB per file
-	maxOrgAttachmentOverhead = 256 << 10
-	maxOrgAttachmentsCount   = 3
-	maxZipUncompressedBytes  = 100 << 20 // 100 MB anti-zip-bomb limit
-	maxZipEntries            = 200
-	orgAttachmentDir         = "data/org_app_attachments"
+	maxOrgAttachmentBytes       = 10 << 20 // 10 MB per file
+	maxOrgAttachmentOverhead    = 256 << 10
+	maxOrgAttachmentsCount      = 3
+	maxUserStoredOrgAttachments = 6
+	maxZipUncompressedBytes     = 100 << 20 // 100 MB anti-zip-bomb limit
+	maxZipEntries               = 200
+	orgAttachmentDir            = "data/org_app_attachments"
 )
 
 var safeOrgAttachmentIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{8,120}\.(pdf|png|jpg|webp|zip|rar|7z)$`)
@@ -68,9 +71,24 @@ func detectSafeAttachmentType(data []byte) (ext string, mimeType string, err err
 			return "", "", fmt.Errorf("zip archive contains too many files")
 		}
 		var totalUncompressed uint64
+		var actualUncompressed int64
 		for _, f := range zr.File {
+			if f.UncompressedSize64 > maxZipUncompressedBytes || totalUncompressed > maxZipUncompressedBytes-f.UncompressedSize64 {
+				return "", "", fmt.Errorf("zip archive uncompressed size exceeds limit")
+			}
 			totalUncompressed += f.UncompressedSize64
-			if totalUncompressed > maxZipUncompressedBytes {
+			rc, openErr := f.Open()
+			if openErr != nil {
+				return "", "", fmt.Errorf("invalid zip archive entry")
+			}
+			remaining := int64(maxZipUncompressedBytes) - actualUncompressed
+			n, copyErr := io.Copy(io.Discard, io.LimitReader(rc, remaining+1))
+			_ = rc.Close()
+			if copyErr != nil {
+				return "", "", fmt.Errorf("invalid zip archive stream")
+			}
+			actualUncompressed += n
+			if actualUncompressed > int64(maxZipUncompressedBytes) {
 				return "", "", fmt.Errorf("zip archive uncompressed size exceeds limit")
 			}
 		}
@@ -118,6 +136,88 @@ func orgAttachmentOwnerPrefix(userID string) string {
 	return clean + "__"
 }
 
+func enforceUserOrgAttachmentStorageQuota(user domain.User) error {
+	entries, err := os.ReadDir(orgAttachmentDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	prefix := orgAttachmentOwnerPrefix(user.ID)
+	referenced := map[string]struct{}{}
+	if user.OrgCreationApplication != nil {
+		for _, item := range user.OrgCreationApplication.Attachments {
+			referenced[strings.TrimSpace(item.ID)] = struct{}{}
+		}
+	}
+	type storedFile struct {
+		name    string
+		modTime time.Time
+		inUse   bool
+	}
+	userFiles := make([]storedFile, 0, 8)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		info, infoErr := entry.Info()
+		var modTime time.Time
+		if infoErr == nil {
+			modTime = info.ModTime()
+		}
+		_, inUse := referenced[entry.Name()]
+		userFiles = append(userFiles, storedFile{
+			name:    entry.Name(),
+			modTime: modTime,
+			inUse:   inUse,
+		})
+	}
+	if len(userFiles) < maxUserStoredOrgAttachments {
+		return nil
+	}
+	sort.Slice(userFiles, func(i, j int) bool {
+		return userFiles[i].modTime.Before(userFiles[j].modTime)
+	})
+	remaining := len(userFiles)
+	for _, item := range userFiles {
+		if remaining < maxUserStoredOrgAttachments {
+			break
+		}
+		if item.inUse {
+			continue
+		}
+		if rmErr := os.Remove(filepath.Join(orgAttachmentDir, item.name)); rmErr == nil {
+			remaining--
+		}
+	}
+	if remaining >= maxUserStoredOrgAttachments {
+		return fmt.Errorf("attachment upload quota reached; please submit or remove existing files")
+	}
+	return nil
+}
+
+func cleanupUnreferencedUserOrgAttachments(userID string, keep []domain.OrgCreationAttachment) {
+	entries, err := os.ReadDir(orgAttachmentDir)
+	if err != nil {
+		return
+	}
+	prefix := orgAttachmentOwnerPrefix(userID)
+	keepSet := make(map[string]struct{}, len(keep))
+	for _, item := range keep {
+		keepSet[strings.TrimSpace(item.ID)] = struct{}{}
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		if _, ok := keepSet[entry.Name()]; ok {
+			continue
+		}
+		_ = os.Remove(filepath.Join(orgAttachmentDir, entry.Name()))
+	}
+}
+
 func (s *Server) handleUploadOrgApplicationAttachment(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	if user.AccountType == domain.AccountTypeManaged {
@@ -126,6 +226,17 @@ func (s *Server) handleUploadOrgApplicationAttachment(c *gin.Context) {
 	}
 	if s.services.Org.CanUserCreateOrganization(user) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "organization creation permission already granted"})
+		return
+	}
+	if user.OrgCreationApplication != nil && user.OrgCreationApplication.Status == "pending" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "organization creation application is already pending review"})
+		return
+	}
+	if !s.allowRateLimited(c, "org_attachment_upload:"+user.ID, 10, 10*time.Minute) {
+		return
+	}
+	if quotaErr := enforceUserOrgAttachmentStorageQuota(user); quotaErr != nil {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": quotaErr.Error()})
 		return
 	}
 

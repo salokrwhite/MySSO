@@ -68,6 +68,11 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	if email == "" || country == "" || code == "" || password == "" {
 		return RegisterResult{}, fmt.Errorf("country, email, password and verification code are required")
 	}
+	validatedCountry, countryErr := s.settings.ValidateRegistrationCountry(country)
+	if countryErr != nil {
+		return RegisterResult{}, countryErr
+	}
+	country = validatedCountry
 	if len(password) < 8 {
 		return RegisterResult{}, fmt.Errorf("password must be at least 8 characters")
 	}
@@ -93,16 +98,26 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 			}
 			return RegisterResult{}, fmt.Errorf("user already exists")
 		}
+		if existingUser.Status == domain.UserFrozen && existingUser.FreezeSource == domain.FreezeSourcePlatform {
+			if limitErr := s.failAuthAttempt(attempt, "user_platform_frozen"); limitErr != nil {
+				return RegisterResult{}, limitErr
+			}
+			return RegisterResult{}, fmt.Errorf("account has been suspended by administrator")
+		}
 		upgradingManaged = true
 		previousHomeOrgID = existingUser.HomeOrgID
 	}
 
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "register", code)
 	if err != nil {
+		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "register", 5)
 		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 			return RegisterResult{}, limitErr
 		}
 		return RegisterResult{}, fmt.Errorf("invalid or expired verification code")
+	}
+	if strings.TrimSpace(verification.Country) != "" && !strings.EqualFold(strings.TrimSpace(verification.Country), country) {
+		return RegisterResult{}, fmt.Errorf("registration country does not match verification code")
 	}
 	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
 		return RegisterResult{}, err
@@ -141,15 +156,27 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		status = domain.UserPending
 		riskRequired = true
 	}
+	if _, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
+		return RegisterResult{}, fmt.Errorf("email domain is restricted by organization policy")
+	}
 	var user domain.User
 	if upgradingManaged {
 		user = existingUser
 		user.Country = country
+		user.EmailVerified = true
+		user.EmailUnverified = false
+		user.Phone = ""
 		user.Password = passwordHash
 		user.AccountType = domain.AccountTypePersonal
 		user.HomeOrgID = ""
 		user.Status = status
 		user.FreezeReason = ""
+		user.FreezeSource = ""
+		user.MFAEnabled = false
+		user.MFAMethod = ""
+		user.MFASecret = ""
+		user.DeletionRequestedAt = nil
+		user.DeletionScheduledAt = nil
 		if strings.TrimSpace(user.DisplayName) == "" {
 			user.DisplayName = templateutil.DeriveDisplayName(email)
 		}
@@ -159,6 +186,22 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		user.AuthVersion++
 		if err := s.deps.Store.UpdateUserAndInvalidateAuth(user); err != nil {
 			return RegisterResult{}, err
+		}
+		if passkeys, pErr := s.deps.Store.ListPasskeysByUser(user.ID); pErr == nil && len(passkeys) > 0 {
+			pkIDs := make([]string, 0, len(passkeys))
+			for _, pk := range passkeys {
+				pkIDs = append(pkIDs, pk.ID)
+			}
+			_ = s.deps.Store.DeletePasskeys(pkIDs)
+		}
+		_ = s.deps.Store.DeleteConsentsByUser(user.ID)
+		_ = s.deps.Store.DeleteUserSecurityPolicy(user.ID)
+		if previousHomeOrgID != "" && !orgdomain.IsDomainVerifiedByOrg(s.deps.Store, previousHomeOrgID, email) {
+			_ = s.deps.Store.DeleteOrgMember(previousHomeOrgID, user.ID)
+			for _, app := range s.deps.Store.ListAppsByOrg(previousHomeOrgID) {
+				_, _ = s.deps.Store.BumpAppUserAccessVersion(app.ID, user.ID, now)
+				_ = s.deps.Store.RevokeRefreshTokensByUserClient(user.ID, app.ClientID)
+			}
 		}
 	} else {
 		user = domain.User{
@@ -220,21 +263,39 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 
 func (s *AuthService) SendPublicEmailVerificationCode(email, country, purpose string) (int, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	cooldownSeconds, err := s.sendEmailVerificationCode(email, country, purpose, false)
+	purposeKey := strings.ToLower(strings.TrimSpace(purpose))
+	defaultCooldown := s.settings.GetVerificationCodeCooldownSeconds()
+	if rem := authutil.DefaultAttemptLimiter.RemainingCooldownSeconds("email", email, purposeKey); rem > 0 {
+		return defaultCooldown, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
+	}
+	cooldownSeconds, err := s.sendEmailVerificationCode(email, country, purpose, true)
 	if shouldMaskPublicVerificationError(err) {
-		return s.settings.GetVerificationCodeCooldownSeconds(), nil
+		authutil.DefaultAttemptLimiter.MarkCooldown("email", email, purposeKey, defaultCooldown)
+		return defaultCooldown, nil
+	}
+	if err == nil {
+		authutil.DefaultAttemptLimiter.MarkCooldown("email", email, purposeKey, cooldownSeconds)
 	}
 	return cooldownSeconds, err
 }
 
 func (s *AuthService) SendPublicSMSVerificationCode(phone, purpose string) (int, error) {
 	phone = strings.TrimSpace(phone)
-	if strings.EqualFold(strings.TrimSpace(purpose), "login") && !s.settings.IsPhoneVerificationEnabled() {
+	purposeKey := strings.ToLower(strings.TrimSpace(purpose))
+	if strings.EqualFold(purposeKey, "login") && !s.settings.IsPhoneVerificationEnabled() {
 		return 0, fmt.Errorf("phone verification is disabled")
 	}
-	cooldownSeconds, err := s.sendSMSVerificationCode(phone, purpose, false)
+	defaultCooldown := s.settings.GetVerificationCodeCooldownSeconds()
+	if rem := authutil.DefaultAttemptLimiter.RemainingCooldownSeconds("sms", phone, purposeKey); rem > 0 {
+		return defaultCooldown, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
+	}
+	cooldownSeconds, err := s.sendSMSVerificationCode(phone, purpose, true)
 	if shouldMaskPublicVerificationError(err) {
-		return s.settings.GetVerificationCodeCooldownSeconds(), nil
+		authutil.DefaultAttemptLimiter.MarkCooldown("sms", phone, purposeKey, defaultCooldown)
+		return defaultCooldown, nil
+	}
+	if err == nil {
+		authutil.DefaultAttemptLimiter.MarkCooldown("sms", phone, purposeKey, cooldownSeconds)
 	}
 	return cooldownSeconds, err
 }
@@ -250,7 +311,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 	if email == "" {
 		return 0, fmt.Errorf("email is required")
 	}
-	if purpose != "register" && purpose != "login" && purpose != "mfa_login" && purpose != "login_step_up" && purpose != "login_mfa_enrollment" && purpose != "change_email" && purpose != "reset_password" && purpose != "delete_account" {
+	if purpose != "register" && purpose != "login" && purpose != "mfa_login" && purpose != "login_step_up" && purpose != "login_mfa_enrollment" && purpose != "change_email" && purpose != "reset_password" && purpose != "delete_account" && purpose != "verify_email" {
 		return 0, fmt.Errorf("unsupported verification purpose")
 	}
 	if purpose == "register" {
@@ -260,11 +321,21 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		if country == "" {
 			return 0, fmt.Errorf("country is required")
 		}
+		validatedCountry, countryErr := s.settings.ValidateRegistrationCountry(country)
+		if countryErr != nil {
+			return 0, countryErr
+		}
+		country = validatedCountry
 		if _, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
 			return 0, fmt.Errorf("email domain is restricted by organization policy")
 		}
-		if existing, err := s.deps.Store.FindUserByEmail(email); err == nil && existing.AccountType != domain.AccountTypeManaged {
-			return 0, fmt.Errorf("user already exists")
+		if existing, err := s.deps.Store.FindUserByEmail(email); err == nil {
+			if existing.AccountType != domain.AccountTypeManaged {
+				return 0, fmt.Errorf("user already exists")
+			}
+			if existing.Status == domain.UserFrozen && existing.FreezeSource == domain.FreezeSourcePlatform {
+				return 0, fmt.Errorf("account has been suspended by administrator")
+			}
 		}
 	}
 	if purpose == "login" {
@@ -296,7 +367,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 			return 0, fmt.Errorf("managed account password must be reset by organization administrator")
 		}
 	}
-	if purpose == "delete_account" {
+	if purpose == "delete_account" || purpose == "verify_email" {
 		if _, err := s.deps.Store.FindUserByEmail(email); err != nil {
 			return 0, fmt.Errorf("user not found")
 		}
@@ -345,6 +416,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		Consumed:  false,
 		CreatedAt: now,
 	}
+	_ = s.deps.Store.InvalidateEmailVerificationCodes(email, purpose)
 	if dailyLimit.Email > 0 {
 		startAt, endAt := settings.ChinaDayRange(now)
 		saved, err := s.deps.Store.SaveEmailVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.Email)
@@ -387,6 +459,12 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 	if purpose == "risk_phone_binding" {
 		if _, err := s.deps.Store.FindUserByPhone(phone); err == nil {
 			return 0, fmt.Errorf("phone already bound")
+		}
+	}
+	if purpose == "login" {
+		user, err := s.deps.Store.FindUserByPhone(phone)
+		if err != nil || user.AccountType == domain.AccountTypeManaged {
+			return 0, fmt.Errorf("user not found")
 		}
 	}
 	if purpose == "mfa_login" || purpose == "login_step_up" || purpose == "login_mfa_enrollment" || purpose == "delete_account" {
@@ -437,6 +515,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 		Consumed:  false,
 		CreatedAt: now,
 	}
+	_ = s.deps.Store.InvalidateSMSVerificationCodes(phone, purpose)
 	if dailyLimit.SMS > 0 {
 		startAt, endAt := settings.ChinaDayRange(now)
 		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)

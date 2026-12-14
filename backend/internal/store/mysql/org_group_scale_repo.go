@@ -67,8 +67,8 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 	args := []any{groupID, orgID}
 
 	if kw := strings.TrimSpace(filter.Keyword); kw != "" {
-		like := "%" + strings.ToLower(kw) + "%"
-		where = append(where, "(LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ? OR LOWER(om.employee_no) LIKE ?)")
+		like := "%" + escapeLikePattern(strings.ToLower(kw)) + "%"
+		where = append(where, `(LOWER(u.email) LIKE ? ESCAPE '\\' OR LOWER(u.display_name) LIKE ? ESCAPE '\\' OR LOWER(om.employee_no) LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like)
 	}
 	if acct := strings.TrimSpace(filter.AccountType); acct == string(domain.AccountTypeManaged) || acct == string(domain.AccountTypePersonal) {
@@ -80,13 +80,18 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 		args = append(args, st)
 	}
 	if deptID := strings.TrimSpace(filter.DepartmentID); deptID != "" {
-		where = append(where, `EXISTS (
-			SELECT 1 FROM org_member_departments md
-			INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = om.org_id
-			WHERE md.org_id = om.org_id AND md.user_id = om.user_id
-			AND (d.id = ? OR d.path LIKE CONCAT((SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1), '/%'))
-		)`)
-		args = append(args, deptID, deptID, orgID)
+		var deptPath string
+		if err := s.db.QueryRow(`SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1`, deptID, orgID).Scan(&deptPath); err == nil && strings.TrimSpace(deptPath) != "" {
+			where = append(where, `EXISTS (
+				SELECT 1 FROM org_member_departments md
+				INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = om.org_id
+				WHERE md.org_id = om.org_id AND md.user_id = om.user_id
+				AND (d.id = ? OR d.path LIKE ? ESCAPE '\\')
+			)`)
+			args = append(args, deptID, escapeLikePattern(deptPath)+"/%")
+		} else {
+			where = append(where, `1 = 0`)
+		}
 	}
 
 	whereSQL := strings.Join(where, " AND ")
@@ -333,15 +338,19 @@ func (s *MySQLStore) ListOrgMemberUserIDsByDepartment(orgID, departmentID string
 		args  []any
 	)
 	if includeSub {
+		var deptPath string
+		if err := s.db.QueryRow(`SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1`, departmentID, orgID).Scan(&deptPath); err != nil || strings.TrimSpace(deptPath) == "" {
+			return []string{}, nil
+		}
 		query = `
 			SELECT DISTINCT md.user_id
 			FROM org_member_departments md
 			INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = md.org_id
 			INNER JOIN org_members om ON om.org_id = md.org_id AND om.user_id = md.user_id
 			WHERE md.org_id = ?
-			  AND (d.id = ? OR d.path LIKE CONCAT((SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1), '/%'))
+			  AND (d.id = ? OR d.path LIKE ? ESCAPE '\\')
 		`
-		args = []any{orgID, departmentID, departmentID, orgID}
+		args = []any{orgID, departmentID, escapeLikePattern(deptPath) + "/%"}
 	} else {
 		query = `
 			SELECT DISTINCT md.user_id

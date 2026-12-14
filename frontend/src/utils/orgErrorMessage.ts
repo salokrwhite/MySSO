@@ -93,6 +93,7 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "organization is scheduled for deletion": "orgScheduledForDeletion",
   "organization not found": "orgNotFound",
   "domain is required": "domainRequired",
+  "valid email root domain is required": "domainRequired",
   "domain not bound to this organization": "domainNotBound",
 };
 
@@ -127,11 +128,37 @@ export function formatOrgApiError(
     });
   }
   const boundDomainMatch = raw.match(
-    /^email domain\s+(.+?)\s+is already bound to another organization$/i,
+    /^email domain\s+(.+?)\s+is (?:already bound|already verified and bound|currently pending verification)\s+(?:to|by) another organization$/i,
   );
   if (boundDomainMatch?.[1]) {
     return t("orgErrors.emailDomainAlreadyBound", {
       domain: boundDomainMatch[1].trim(),
+      defaultValue: raw,
+    });
+  }
+  const alreadyAddedMatch = raw.match(
+    /^email domain\s+(.+?)\s+is already added to this organization$/i,
+  );
+  if (alreadyAddedMatch?.[1]) {
+    return t("orgErrors.emailDomainAlreadyAdded", {
+      domain: alreadyAddedMatch[1].trim(),
+      defaultValue: raw,
+    });
+  }
+  const dnsLookupFailedMatch = raw.match(/^DNS TXT lookup failed for\s+([^:]+):/i);
+  if (dnsLookupFailedMatch?.[1]) {
+    return t("orgErrors.dnsTxtLookupFailed", {
+      host: dnsLookupFailedMatch[1].trim(),
+      defaultValue: raw,
+    });
+  }
+  const dnsMismatchMatch = raw.match(
+    /^DNS TXT record mismatch on\s+([^:]+):\s*expected\s+(.+)$/i,
+  );
+  if (dnsMismatchMatch?.[1]) {
+    return t("orgErrors.dnsTxtRecordMismatch", {
+      host: dnsMismatchMatch[1].trim(),
+      expected: (dnsMismatchMatch[2] || "").trim(),
       defaultValue: raw,
     });
   }

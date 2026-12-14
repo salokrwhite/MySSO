@@ -97,6 +97,27 @@ func (s *Server) handleDeclineInvitation(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
+func (s *Server) handleAcceptInvitationByID(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	invitationID := strings.TrimSpace(c.Param("id"))
+	orgItem, err := s.services.Org.AcceptInvitationByID(invitationID, user)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"organization": orgItem})
+}
+
+func (s *Server) handleDeclineInvitationByID(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	invitationID := strings.TrimSpace(c.Param("id"))
+	if err := s.services.Org.DeclineInvitationByID(invitationID, user); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
 func (s *Server) handleSubmitOrgCreationApplication(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	var req struct {
@@ -131,6 +152,7 @@ func (s *Server) handleSubmitOrgCreationApplication(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	cleanupUnreferencedUserOrgAttachments(user.ID, app.Attachments)
 	s.services.Audit.Record(user.ID, user.Role, "org.creation_application.submit", user.ID, map[string]any{
 		"org_name":         app.OrgName,
 		"entity_type":      app.EntityType,

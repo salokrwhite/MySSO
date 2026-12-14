@@ -214,9 +214,11 @@ type updateSystemSettingsRequest struct {
 	AllowUserRegistration                bool   `json:"allow_user_registration"`
 	EnablePasswordLogin                  *bool  `json:"enable_password_login"`
 	EnableEmailOTPLogin                  *bool  `json:"enable_email_otp_login"`
-	EnablePasskeyLogin                   *bool  `json:"enable_passkey_login"`
-	EnablePhoneVerification              bool   `json:"enable_phone_verification"`
-	EnableQRLogin                        bool   `json:"enable_qr_login"`
+	EnablePasskeyLogin                   *bool     `json:"enable_passkey_login"`
+	EnablePhoneVerification              bool      `json:"enable_phone_verification"`
+	RequirePhoneCodeForAccountDeletion   *bool     `json:"require_phone_code_for_account_deletion"`
+	OrgBlockedEmailDomains               *[]string `json:"org_blocked_email_domains"`
+	EnableQRLogin                        bool      `json:"enable_qr_login"`
 	APPCurrentVersionCode                int    `json:"app_current_version_code"`
 	APPCurrentVersionName                string `json:"app_current_version_name"`
 	APPDownloadURL                       string `json:"app_download_url"`
@@ -240,9 +242,10 @@ type updateSystemSettingsRequest struct {
 	OIDCFirstPartyClientID               string `json:"oidc_first_party_client_id"`
 	OIDCFirstPartyClientSecret           string `json:"oidc_first_party_client_secret"`
 	OIDCFirstPartyScope                  string `json:"oidc_first_party_scope"`
-	OIDCAutoApproveClientIDs             string `json:"oidc_auto_approve_client_ids"`
-	OIDCAutoApproveRedirectHosts         string `json:"oidc_auto_approve_redirect_hosts"`
-	SMTPHost                             string `json:"smtp_host"`
+	OIDCAutoApproveClientIDs             string    `json:"oidc_auto_approve_client_ids"`
+	OIDCAutoApproveRedirectHosts         string    `json:"oidc_auto_approve_redirect_hosts"`
+	AllowedCountries                     *[]string `json:"allowed_countries"`
+	SMTPHost                             string    `json:"smtp_host"`
 	SMTPPort                             string `json:"smtp_port"`
 	SMTPUsername                         string `json:"smtp_username"`
 	SMTPPassword                         string `json:"smtp_password"`
@@ -344,9 +347,9 @@ type updateSystemSettingsRequest struct {
 	LogRiskRetentionDays                 int    `json:"log_risk_retention_days"`
 	LogSendRetentionDays                 int    `json:"log_send_retention_days"`
 	LogRevokedConsentRetentionDays       int      `json:"log_revoked_consent_retention_days"`
-	LogUserNotificationRetentionDays     int      `json:"log_user_notification_retention_days"`
-	UserNotificationEnabled              bool     `json:"user_notification_enabled"`
-	UserNotificationEnabledTypes         []string `json:"user_notification_enabled_types"`
+	LogUserNotificationRetentionDays     int       `json:"log_user_notification_retention_days"`
+	UserNotificationEnabled              *bool     `json:"user_notification_enabled"`
+	UserNotificationEnabledTypes         *[]string `json:"user_notification_enabled_types"`
 }
 
 type testEmailRequest struct {

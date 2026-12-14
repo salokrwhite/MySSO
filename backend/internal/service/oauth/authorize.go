@@ -10,7 +10,19 @@ import (
 	"time"
 )
 
+func (s *OAuthService) isFirstPartyClient(clientID string) bool {
+	if s.settings == nil {
+		return false
+	}
+	fpID, _, _, err := s.settings.GetFirstPartyClientCredentials()
+	return err == nil && strings.TrimSpace(fpID) != "" && strings.TrimSpace(clientID) == strings.TrimSpace(fpID)
+}
+
 func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues string, consentAccepted bool) (string, error) {
+	return s.GenerateAuthorizationCodeWithPromptContext(session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues, consentAccepted, time.Time{})
+}
+
+func (s *OAuthService) GenerateAuthorizationCodeWithPromptContext(session domain.Session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues string, consentAccepted bool, promptLoginStartedAt time.Time) (string, error) {
 	if strings.TrimSpace(responseType) != "code" {
 		return "", fmt.Errorf("unsupported response_type")
 	}
@@ -41,11 +53,26 @@ func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientI
 	if challenge != "" && strings.TrimSpace(challengeMethod) != "S256" {
 		return "", fmt.Errorf("unsupported code_challenge_method")
 	}
+	if s.isFirstPartyClient(clientID) && (strings.TrimSpace(challenge) == "" || strings.TrimSpace(challengeMethod) != "S256") {
+		return "", fmt.Errorf("pkce S256 code_challenge is required")
+	}
 	promptValues := parsePrompt(prompt)
 	if promptValues["none"] && len(promptValues) > 1 {
 		return "", fmt.Errorf("prompt none must not be combined with other values")
 	}
-	if err := s.accessControl.EnsureAppAccessAllowed(clientID, session.UserID, time.Now().UTC()); err != nil {
+	if promptValues["login"] {
+		if session.AuthenticatedAt.IsZero() {
+			return "", fmt.Errorf("login_required")
+		}
+		if !promptLoginStartedAt.IsZero() {
+			if session.AuthenticatedAt.Before(promptLoginStartedAt) {
+				return "", fmt.Errorf("login_required")
+			}
+		} else if time.Since(session.AuthenticatedAt) > 5*time.Minute {
+			return "", fmt.Errorf("login_required")
+		}
+	}
+	if err := s.accessControl.EnsureSessionAppAccessAllowed(session, clientID, time.Now().UTC()); err != nil {
 		return "", err
 	}
 	hasConsent := hasActiveConsent(s.deps.Store.ListConsentsByUser(session.UserID), clientID, scopes)
@@ -67,10 +94,15 @@ func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientI
 	if !acrValuesSatisfied(session.ACR, acrValues) {
 		return "", fmt.Errorf("acr_values_not_satisfied")
 	}
+	effectiveOrgID := strings.TrimSpace(app.OrgID)
+	if effectiveOrgID == "" {
+		effectiveOrgID = strings.TrimSpace(session.ActiveOrgID)
+	}
 	code := domain.AuthorizationCode{
 		Code:              uuid.NewString(),
 		UserID:            session.UserID,
 		ClientID:          clientID,
+		OrgID:             effectiveOrgID,
 		RedirectURI:       redirectURI,
 		Scopes:            scopes,
 		CodeChallenge:     challenge,
@@ -81,7 +113,9 @@ func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientI
 		ACR:               session.ACR,
 		ExpiresAt:         time.Now().UTC().Add(s.deps.Cfg.OIDC.AuthorizationCodeTTL),
 	}
-	s.deps.Store.SaveAuthorizationCode(code)
+	if err := s.deps.Store.SaveAuthorizationCode(code); err != nil {
+		return "", err
+	}
 
 	if !hasConsent {
 		consent := domain.Consent{
@@ -91,7 +125,9 @@ func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientI
 			Scopes:    scopes,
 			CreatedAt: time.Now().UTC(),
 		}
-		s.deps.Store.SaveConsent(consent)
+		if err := s.deps.Store.SaveConsent(consent); err != nil {
+			return "", err
+		}
 		s.deps.AppendUserOperationLog(session.UserID, "oauth.consent.grant", consent.ID, map[string]any{
 			"client_id": clientID,
 			"app_name":  app.Name,

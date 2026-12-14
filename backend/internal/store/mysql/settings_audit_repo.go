@@ -360,21 +360,37 @@ func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	scopesJSON := marshalStringSliceJSON(policy.Scopes)
 	claimsJSON := marshalStringSliceJSON(policy.Claims)
-	_, err := s.db.Exec(`
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var existingOrgID string
+	qErr := tx.QueryRow(`SELECT org_id FROM gateway_policies WHERE id = ? FOR UPDATE`, policy.ID).Scan(&existingOrgID)
+	if qErr == nil {
+		if existingOrgID != policy.OrgID {
+			return fmt.Errorf("policy does not belong to target scope")
+		}
+		if _, err := tx.Exec(`
+			UPDATE gateway_policies
+			SET name = ?, path = ?, method = ?, scopes = ?, claims = ?, enabled = ?, description = ?, updated_at = ?
+			WHERE id = ? AND org_id = ?
+		`, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt, policy.ID, policy.OrgID); err != nil {
+			return err
+		}
+		return tx.Commit()
+	} else if qErr != sql.ErrNoRows {
+		return qErr
+	}
+
+	if _, err := tx.Exec(`
 		INSERT INTO gateway_policies (id, org_id, name, path, method, scopes, claims, enabled, description, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			org_id = VALUES(org_id),
-			name = VALUES(name),
-			path = VALUES(path),
-			method = VALUES(method),
-			scopes = VALUES(scopes),
-			claims = VALUES(claims),
-			enabled = VALUES(enabled),
-			description = VALUES(description),
-			updated_at = VALUES(updated_at)
-	`, policy.ID, policy.OrgID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt)
-	return err
+	`, policy.ID, policy.OrgID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, policy.Enabled, policy.Description, policy.UpdatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) DeletePolicy(id string) error {

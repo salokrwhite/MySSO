@@ -12,6 +12,8 @@ import (
 	"time"
 )
 
+const timingSafeDummyBcryptHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
+
 func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
 		return PasswordLoginResult{}, err
@@ -29,12 +31,19 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 	}
 	user, err := s.deps.Store.FindUserByEmail(email)
 	if err != nil {
+		_ = security.VerifyPassword(password, timingSafeDummyBcryptHash)
 		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
 		}
 		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
 	}
 	attempt.User = &user
+	if !security.VerifyPassword(password, user.Password) {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
+	}
 	if user.AccountType == domain.AccountTypeManaged {
 		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
 	}
@@ -44,15 +53,9 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 		}
 		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid credentials")
 	}
-	if !security.VerifyPassword(password, user.Password) {
-		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
-			return PasswordLoginResult{}, limitErr
-		}
-		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
-	}
 	s.resetAuthAttempt(attempt)
 	if authutil.EffectiveUserMFAEnabled(user) {
-		challenge, err := s.createMFALoginChallengeWithRisk(user, verifyMFACaptcha, clientRisk)
+		challenge, err := s.createMFALoginChallengeWithRisk(user, "", verifyMFACaptcha, clientRisk)
 		if err != nil {
 			return PasswordLoginResult{}, err
 		}
@@ -86,6 +89,7 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	case "email":
 		verification, err := s.deps.Store.GetEmailVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
 		if err != nil {
+			_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(challenge.Target, "mfa_login", 5)
 			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 				return PasswordLoginResult{}, limitErr
 			}
@@ -97,6 +101,7 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	case "sms":
 		verification, err := s.deps.Store.GetSMSVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
 		if err != nil {
+			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(challenge.Target, "mfa_login", 5)
 			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 				return PasswordLoginResult{}, limitErr
 			}
@@ -113,7 +118,7 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	}
 	_ = s.deps.Store.DeleteMFALoginChallenge(challenge.Token)
 	s.resetAuthAttempt(attempt)
-	return s.continuePostAuthenticationWithRisk(user, ip, "password", "urn:mysso:acr:password+mfa", decodeRiskClient(challenge.RiskClientJSON), binding...)
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, "password", "urn:mysso:acr:password+mfa", decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
 func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
@@ -138,15 +143,16 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
 	attempt.User = &user
-	if user.AccountType == domain.AccountTypeManaged {
-		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
-	}
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "login", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "login", 5)
 		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
 		}
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
+	if user.AccountType == domain.AccountTypeManaged {
+		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
 	}
 	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
 		return PasswordLoginResult{}, err
@@ -186,8 +192,15 @@ func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string,
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
 	attempt.User = &user
+	if user.AccountType == domain.AccountTypeManaged {
+		if limitErr := s.failAuthAttempt(attempt, "managed_account"); limitErr != nil {
+			return PasswordLoginResult{}, limitErr
+		}
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
 	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "login", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "login", 5)
 		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
 		}
@@ -228,10 +241,15 @@ func (s *AuthService) ConfirmDeletionLogin(challengeToken, ip string, binding ..
 			return PasswordLoginResult{}, err
 		}
 	}
-	return s.continuePostAuthenticationWithRisk(user, ip, deriveLoginMethodFromACR(challenge.ACR), challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), binding...)
+	session, updatedUser, err := createLoginSession(s.deps, s.audit, user, ip, challenge.ACR, binding...)
+	if err != nil {
+		return PasswordLoginResult{}, err
+	}
+	session = s.applySessionTargetOrg(session, updatedUser, challenge.TargetOrgID)
+	return PasswordLoginResult{Session: session, User: updatedUser}, nil
 }
 
-func (s *AuthService) createDeletionLoginChallengeWithRisk(user domain.User, acr string, clientRisk riskservice.ClientInfo) (domain.DeletionLoginChallenge, error) {
+func (s *AuthService) createDeletionLoginChallengeWithRisk(user domain.User, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (domain.DeletionLoginChallenge, error) {
 	if user.DeletionScheduledAt == nil {
 		return domain.DeletionLoginChallenge{}, fmt.Errorf("no deletion is pending")
 	}
@@ -240,6 +258,7 @@ func (s *AuthService) createDeletionLoginChallengeWithRisk(user domain.User, acr
 		UserID:              user.ID,
 		ACR:                 strings.TrimSpace(acr),
 		RiskClientJSON:      encodeRiskClient(clientRisk),
+		TargetOrgID:         strings.TrimSpace(targetOrgID),
 		DeletionScheduledAt: *user.DeletionScheduledAt,
 		ExpiresAt:           time.Now().UTC().Add(10 * time.Minute),
 		CreatedAt:           time.Now().UTC(),
@@ -287,12 +306,19 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 	}
 	user, err := s.deps.Store.FindUserByEmail(email)
 	if err != nil {
+		_ = security.VerifyPassword(password, timingSafeDummyBcryptHash)
 		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
 			return 0, "", limitErr
 		}
 		return 0, "", fmt.Errorf("invalid credentials")
 	}
 	attempt.User = &user
+	if !security.VerifyPassword(password, user.Password) {
+		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
+			return 0, "", limitErr
+		}
+		return 0, "", fmt.Errorf("invalid credentials")
+	}
 	if user.AccountType == domain.AccountTypeManaged {
 		return 0, "", fmt.Errorf("managed account must sign in via organization login")
 	}
@@ -301,12 +327,6 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 			return 0, "", limitErr
 		}
 		return 0, "", loginBlockedByUserStatus(user, "invalid credentials")
-	}
-	if !security.VerifyPassword(password, user.Password) {
-		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
-			return 0, "", limitErr
-		}
-		return 0, "", fmt.Errorf("invalid credentials")
 	}
 	s.resetAuthAttempt(attempt)
 	if !authutil.EffectiveUserMFAEnabled(user) {
@@ -325,7 +345,7 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 	}
 }
 
-func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
+func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, targetOrgID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
 	method, target, err := resolveMFAMethodAndTarget(user)
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
@@ -344,6 +364,7 @@ func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, verifyMF
 		Method:         method,
 		Target:         target,
 		RiskClientJSON: encodeRiskClient(clientRisk),
+		TargetOrgID:    strings.TrimSpace(targetOrgID),
 		ExpiresAt:      time.Now().UTC().Add(10 * time.Minute),
 		CreatedAt:      time.Now().UTC(),
 	}

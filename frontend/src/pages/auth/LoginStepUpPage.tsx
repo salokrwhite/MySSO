@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 type StepUpMode = "none" | "email" | "sms" | "email_and_sms";
 
@@ -16,11 +17,23 @@ export function LoginStepUpPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-  const challengeToken = searchParams.get("step_up_challenge_token") || "";
-  const stepUpMode = (searchParams.get("step_up_mode") || "none") as StepUpMode;
-  const maskedEmailTarget = searchParams.get("masked_email_target") || "";
-  const maskedPhoneTarget = searchParams.get("masked_phone_target") || "";
+  const [challengeState] = useState(() =>
+    readAndStripAuthChallenge<{
+      challengeToken: string;
+      stepUpMode: string;
+      maskedEmailTarget: string;
+      maskedPhoneTarget: string;
+    }>("step_up", location.pathname, location.search, {
+      challengeToken: "step_up_challenge_token",
+      stepUpMode: "step_up_mode",
+      maskedEmailTarget: "masked_email_target",
+      maskedPhoneTarget: "masked_phone_target",
+    }),
+  );
+  const challengeToken = challengeState.challengeToken;
+  const stepUpMode = (challengeState.stepUpMode || "none") as StepUpMode;
+  const maskedEmailTarget = challengeState.maskedEmailTarget;
+  const maskedPhoneTarget = challengeState.maskedPhoneTarget;
   const requiresEmail = stepUpMode === "email" || stepUpMode === "email_and_sms";
   const requiresSMS = stepUpMode === "sms" || stepUpMode === "email_and_sms";
   const [emailRemainingSeconds, setEmailRemainingSeconds] = useState(0);
@@ -137,6 +150,7 @@ export function LoginStepUpPage() {
           sms_otp: values.sms_otp,
         }),
       });
+      clearAuthChallenge("step_up");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (error) {
       messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));

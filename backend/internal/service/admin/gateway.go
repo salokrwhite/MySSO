@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -91,7 +92,11 @@ func (s *AdminService) loadGatewaySnapshot(orgID string) ([]domain.GatewayPolicy
 	policies := s.deps.Store.ListPoliciesByOrg(key)
 	denyKey, secretKey := gatewaySettingKeys(key)
 	settings, _ := s.deps.Store.GetSettings(denyKey, secretKey)
-	defaultDeny := strings.EqualFold(strings.TrimSpace(settings[denyKey]), "true")
+	rawDeny, denyExists := settings[denyKey]
+	defaultDeny := true
+	if denyExists && strings.TrimSpace(rawDeny) != "" {
+		defaultDeny = strings.EqualFold(strings.TrimSpace(rawDeny), "true")
+	}
 	sharedSecret := strings.TrimSpace(settings[secretKey])
 
 	s.gateway.mu.Lock()
@@ -170,6 +175,10 @@ func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, e
 	if rawPath == "" || !strings.HasPrefix(rawPath, "/") {
 		return domain.GatewayPolicy{}, fmt.Errorf("policy path must start with /")
 	}
+	if hasMaliciousRawPath(rawPath) || strings.Contains(rawPath, "..") {
+		return domain.GatewayPolicy{}, fmt.Errorf("policy path contains invalid traversal or encoded slash characters")
+	}
+	rawPath = normalizeRequestPath(rawPath)
 	method := strings.ToUpper(strings.TrimSpace(input.Method))
 	if method == "" {
 		method = "ANY"
@@ -283,31 +292,94 @@ func (s *AdminService) VerifyGatewaySecret(provided string) bool {
 }
 
 func (s *AdminService) VerifyGatewaySecretForOrg(orgID, provided string) bool {
+	ok, _ := s.VerifyGatewaySecretWithStatusForOrg(orgID, provided)
+	return ok
+}
+
+func (s *AdminService) VerifyGatewaySecretWithStatus(provided string) (bool, bool) {
+	return s.VerifyGatewaySecretWithStatusForOrg("", provided)
+}
+
+func (s *AdminService) VerifyGatewaySecretWithStatusForOrg(orgID, provided string) (bool, bool) {
 	_, _, expected := s.loadGatewaySnapshot(orgID)
 	if expected == "" {
-		return true
+		return true, false
 	}
 	trimmed := strings.TrimSpace(provided)
 	if len(trimmed) != len(expected) {
-		return false
+		return false, false
 	}
-	return subtle.ConstantTimeCompare([]byte(trimmed), []byte(expected)) == 1
+	if subtle.ConstantTimeCompare([]byte(trimmed), []byte(expected)) == 1 {
+		return true, true
+	}
+	return false, false
 }
 
-func (s *AdminService) IsTokenAuthorizedForOrg(orgID, userID, clientID string) bool {
+func (s *AdminService) IsTokenAuthorizedForOrg(orgID, userID, clientID string, claims map[string]any) bool {
 	trimmedOrg := strings.TrimSpace(orgID)
 	if trimmedOrg == "" {
 		return true
 	}
-	if trimmedUser := strings.TrimSpace(userID); trimmedUser != "" {
-		if member, err := s.deps.Store.GetOrgMember(trimmedOrg, trimmedUser); err == nil && member.Status == domain.OrgMemberActive {
-			return true
+	orgItem, err := s.deps.Store.GetOrganization(trimmedOrg)
+	if err != nil || orgItem.Status != domain.OrgStatusActive {
+		return false
+	}
+	trimmedClient := strings.TrimSpace(clientID)
+	if trimmedClient == "" {
+		return false
+	}
+	app, err := s.deps.Store.FindAppByClientID(trimmedClient)
+	if err != nil || app.OrgID != trimmedOrg || app.Status != domain.AppApproved {
+		return false
+	}
+	if claims != nil {
+		if rawTokenOrg, ok := claims["org_id"]; ok && rawTokenOrg != nil {
+			if tokenOrg := strings.TrimSpace(fmt.Sprint(rawTokenOrg)); tokenOrg != "" && tokenOrg != trimmedOrg {
+				return false
+			}
 		}
 	}
-	if trimmedClient := strings.TrimSpace(clientID); trimmedClient != "" {
-		if app, err := s.deps.Store.FindAppByClientID(trimmedClient); err == nil && app.OrgID == trimmedOrg {
-			return true
+	if trimmedUser := strings.TrimSpace(userID); trimmedUser != "" {
+		member, mErr := s.deps.Store.GetOrgMember(trimmedOrg, trimmedUser)
+		if mErr != nil || member.Status != domain.OrgMemberActive {
+			return false
 		}
+	}
+	return true
+}
+
+func extractRawPathBeforeQuery(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if idx := strings.IndexAny(trimmed, "?#"); idx >= 0 {
+		trimmed = trimmed[:idx]
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		if schemeIdx := strings.Index(trimmed, "://"); schemeIdx >= 0 {
+			rest := trimmed[schemeIdx+3:]
+			if slashIdx := strings.Index(rest, "/"); slashIdx >= 0 {
+				trimmed = rest[slashIdx:]
+			} else {
+				return "/"
+			}
+		}
+	}
+	return trimmed
+}
+
+func hasMaliciousRawPath(rawPath string) bool {
+	pathPart := extractRawPathBeforeQuery(rawPath)
+	if strings.ContainsRune(pathPart, 0) || strings.Contains(pathPart, "\\") {
+		return true
+	}
+	lower := strings.ToLower(pathPart)
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") {
+		return true
+	}
+	if unescaped, err := url.PathUnescape(pathPart); err != nil {
+		return true
+	} else if strings.ContainsRune(unescaped, 0) || strings.Contains(unescaped, "\\") {
+		return true
 	}
 	return false
 }
@@ -317,21 +389,25 @@ func normalizeRequestPath(rawPath string) string {
 	if trimmed == "" {
 		return "/"
 	}
-	if parsed, err := url.Parse(trimmed); err == nil && parsed.Path != "" {
+	pathPart := extractRawPathBeforeQuery(trimmed)
+	if unescaped, err := url.PathUnescape(pathPart); err == nil && unescaped != "" {
+		trimmed = unescaped
+	} else if parsed, err := url.Parse(trimmed); err == nil && parsed.Path != "" {
 		trimmed = parsed.Path
-	} else if idx := strings.IndexAny(trimmed, "?#"); idx >= 0 {
-		trimmed = trimmed[:idx]
+	} else {
+		trimmed = pathPart
 	}
 	if !strings.HasPrefix(trimmed, "/") {
 		trimmed = "/" + trimmed
 	}
-	if len(trimmed) > 1 && strings.HasSuffix(trimmed, "/") {
-		trimmed = strings.TrimRight(trimmed, "/")
-		if trimmed == "" {
-			return "/"
-		}
+	cleaned := path.Clean(trimmed)
+	if cleaned == "." || cleaned == "" {
+		return "/"
 	}
-	return trimmed
+	if !strings.HasPrefix(cleaned, "/") {
+		cleaned = "/" + cleaned
+	}
+	return cleaned
 }
 
 // matchPolicyPath returns (matched, specificityScore).
@@ -416,6 +492,13 @@ func (s *AdminService) EvaluateGatewayRequest(method, rawPath string, claims map
 }
 
 func (s *AdminService) EvaluateGatewayRequestForOrg(orgID, method, rawPath string, claims map[string]any) GatewayDecision {
+	if hasMaliciousRawPath(rawPath) {
+		return GatewayDecision{
+			Allowed: false,
+			Matched: false,
+			Reason:  "malformed request path",
+		}
+	}
 	policies, defaultDeny, _ := s.loadGatewaySnapshot(orgID)
 	policy, matched := matchGatewayPolicyFromList(policies, method, rawPath)
 	if !matched {

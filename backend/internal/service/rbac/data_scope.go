@@ -1,0 +1,253 @@
+package rbac
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"mysso/backend/internal/domain"
+)
+
+type ActorContext struct {
+	UserID         string
+	Perms          []string
+	ScopeMap       map[string]domain.RoleDataScope
+	IsOwnerOrSuper bool
+}
+
+func SystemActor() ActorContext {
+	scopeMap := map[string]domain.RoleDataScope{
+		domain.PermOrgWildcard: domain.RoleDataScopeAll,
+	}
+	for _, code := range AllOrgPermissionCodes() {
+		scopeMap[code] = domain.RoleDataScopeAll
+	}
+	return ActorContext{
+		UserID:         "system",
+		Perms:          []string{"*", domain.PermPlatformWildcard, domain.PermOrgWildcard},
+		ScopeMap:       scopeMap,
+		IsOwnerOrSuper: true,
+	}
+}
+
+func DataScopeRank(scope domain.RoleDataScope) int {
+	switch scope {
+	case domain.RoleDataScopeSelf:
+		return 1
+	case domain.RoleDataScopeDepartmentAndSub:
+		return 2
+	case domain.RoleDataScopeAll:
+		return 3
+	default:
+		return 0
+	}
+}
+
+func NormalizeDataScope(scope domain.RoleDataScope) (domain.RoleDataScope, error) {
+	trimmed := domain.RoleDataScope(strings.TrimSpace(string(scope)))
+	switch trimmed {
+	case "", domain.RoleDataScopeAll:
+		return domain.RoleDataScopeAll, nil
+	case domain.RoleDataScopeDepartmentAndSub:
+		return domain.RoleDataScopeDepartmentAndSub, nil
+	case domain.RoleDataScopeSelf:
+		return domain.RoleDataScopeSelf, nil
+	default:
+		return "", fmt.Errorf("invalid data_scope: %s", scope)
+	}
+}
+
+func EffectiveScopeFor(scopeMap map[string]domain.RoleDataScope, perms ...string) domain.RoleDataScope {
+	if len(scopeMap) == 0 {
+		return ""
+	}
+	best := domain.RoleDataScope("")
+	bestRank := 0
+	check := func(key string) {
+		if sc, ok := scopeMap[key]; ok {
+			if r := DataScopeRank(sc); r > bestRank {
+				bestRank = r
+				best = sc
+			}
+		}
+	}
+	check(domain.PermOrgWildcard)
+	for _, p := range perms {
+		check(strings.TrimSpace(p))
+	}
+	return best
+}
+
+func RequiresFullOrgDataScope(perm string) bool {
+	switch strings.TrimSpace(perm) {
+	case domain.PermOrgSettingsWrite,
+		domain.PermOrgRolesWrite,
+		domain.PermOrgAppsWrite,
+		domain.PermOrgAccessWrite,
+		domain.PermOrgGroupsWrite,
+		domain.PermOrgGatewayWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) BuildPlatformActor(user domain.User) ActorContext {
+	roles, perms := s.ResolvePlatformRolesAndPermissions(user)
+	isSuper := HasPermission(perms, domain.PermPlatformWildcard)
+	for _, r := range roles {
+		if r.Code == domain.RoleCodePlatformSuperAdmin {
+			isSuper = true
+			break
+		}
+	}
+	return ActorContext{
+		UserID:         user.ID,
+		Perms:          perms,
+		IsOwnerOrSuper: isSuper,
+	}
+}
+
+func (s *Service) BuildOrgActor(org domain.Organization, userID string) ActorContext {
+	roles, perms, scopeMap := s.ResolveOrgPermissionsWithScope(org.ID, userID)
+	isOwner := org.OwnerUserID != "" && org.OwnerUserID == userID
+	for _, r := range roles {
+		if r.Code == domain.RoleCodeOrgOwner {
+			isOwner = true
+			break
+		}
+	}
+	if isOwner {
+		if !slices.Contains(perms, domain.PermOrgWildcard) {
+			perms = append(perms, domain.PermOrgWildcard)
+		}
+		if scopeMap == nil {
+			scopeMap = map[string]domain.RoleDataScope{}
+		}
+		scopeMap[domain.PermOrgWildcard] = domain.RoleDataScopeAll
+		for _, code := range AllOrgPermissionCodes() {
+			scopeMap[code] = domain.RoleDataScopeAll
+			if !slices.Contains(perms, code) {
+				perms = append(perms, code)
+			}
+		}
+		slices.Sort(perms)
+	}
+	return ActorContext{
+		UserID:         userID,
+		Perms:          perms,
+		ScopeMap:       scopeMap,
+		IsOwnerOrSuper: isOwner,
+	}
+}
+
+func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain.RBACRole, []string, map[string]domain.RoleDataScope) {
+	roleIDs := map[string]struct{}{}
+
+	if userBindings, err := s.store.ListRoleBindingsBySubjects(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, []string{userID}); err == nil {
+		for _, b := range userBindings {
+			roleIDs[b.RoleID] = struct{}{}
+		}
+	}
+
+	if groups, err := s.store.ListUserGroupsByOrg(orgID, userID); err == nil && len(groups) > 0 {
+		groupIDs := make([]string, 0, len(groups))
+		for _, g := range groups {
+			groupIDs = append(groupIDs, g.ID)
+		}
+		if groupBindings, err := s.store.ListRoleBindingsBySubjects(domain.RoleScopeOrg, orgID, domain.RoleSubjectGroup, groupIDs); err == nil {
+			for _, b := range groupBindings {
+				roleIDs[b.RoleID] = struct{}{}
+			}
+		}
+	}
+
+	if memberDepts, err := s.store.ListOrgMemberDepartments(orgID, userID); err == nil && len(memberDepts) > 0 {
+		deptIDSet := map[string]struct{}{}
+		allDepts, _ := s.store.ListOrgDepartments(orgID)
+		deptByID := map[string]domain.OrgDepartment{}
+		for _, d := range allDepts {
+			deptByID[d.ID] = d
+		}
+		for _, md := range memberDepts {
+			if _, ok := deptByID[md.DepartmentID]; !ok {
+				continue
+			}
+			deptIDSet[md.DepartmentID] = struct{}{}
+			if d := deptByID[md.DepartmentID]; d.Path != "" {
+				for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
+					if seg != "" {
+						if _, exists := deptByID[seg]; exists {
+							deptIDSet[seg] = struct{}{}
+						}
+					}
+				}
+			}
+		}
+		if len(deptIDSet) > 0 {
+			deptIDs := make([]string, 0, len(deptIDSet))
+			for id := range deptIDSet {
+				deptIDs = append(deptIDs, id)
+			}
+			if deptBindings, err := s.store.ListRoleBindingsBySubjects(domain.RoleScopeOrg, orgID, domain.RoleSubjectDepartment, deptIDs); err == nil {
+				for _, b := range deptBindings {
+					roleIDs[b.RoleID] = struct{}{}
+				}
+			}
+		}
+	}
+
+	roles := make([]domain.RBACRole, 0, len(roleIDs))
+	permSet := map[string]struct{}{}
+	scopeMap := map[string]domain.RoleDataScope{}
+	mergeScope := func(perm string, candidate domain.RoleDataScope) {
+		if DataScopeRank(candidate) > DataScopeRank(scopeMap[perm]) {
+			scopeMap[perm] = candidate
+		}
+	}
+
+	for rid := range roleIDs {
+		r, err := s.store.GetRole(rid)
+		if err != nil || r.Scope != domain.RoleScopeOrg || r.OrgID != orgID {
+			continue
+		}
+		roleScope := r.DataScope
+		if DataScopeRank(roleScope) == 0 {
+			roleScope = domain.RoleDataScopeAll
+		}
+		r.DataScope = roleScope
+		roles = append(roles, r)
+		for _, p := range r.Permissions {
+			if p == domain.PermOrgWildcard {
+				permSet[p] = struct{}{}
+				mergeScope(p, roleScope)
+				for _, code := range AllOrgPermissionCodes() {
+					permSet[code] = struct{}{}
+					mergeScope(code, roleScope)
+				}
+			} else {
+				permSet[p] = struct{}{}
+				mergeScope(p, roleScope)
+			}
+		}
+	}
+
+	if org, err := s.store.GetOrganization(orgID); err == nil && org.OwnerUserID != "" && org.OwnerUserID == userID {
+		permSet[domain.PermOrgWildcard] = struct{}{}
+		mergeScope(domain.PermOrgWildcard, domain.RoleDataScopeAll)
+		for _, code := range AllOrgPermissionCodes() {
+			permSet[code] = struct{}{}
+			mergeScope(code, domain.RoleDataScopeAll)
+		}
+	}
+
+	slices.SortFunc(roles, func(a, b domain.RBACRole) int {
+		return strings.Compare(a.Code, b.Code)
+	})
+	perms := make([]string, 0, len(permSet))
+	for p := range permSet {
+		perms = append(perms, p)
+	}
+	slices.Sort(perms)
+	return roles, perms, scopeMap
+}

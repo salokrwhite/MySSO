@@ -1,3 +1,5 @@
+export const MAX_CSV_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
+
 export type ParsedCsvIdentifiers = {
   identifiers: string[];
   rowCount: number;
@@ -33,7 +35,7 @@ const GENERIC_HEADERS = new Set([
   "帳號",
 ]);
 
-function parseCsvRows(raw: string): string[][] {
+function parseCsvRows(raw: string, maxRows = 1200): string[][] {
   const text = raw.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -68,6 +70,9 @@ function parseCsvRows(raw: string): string[][] {
       row.push(cell.trim());
       if (row.some((c) => c !== "")) {
         rows.push(row);
+        if (rows.length >= maxRows) {
+          return rows;
+        }
       }
       row = [];
       cell = "";
@@ -77,14 +82,14 @@ function parseCsvRows(raw: string): string[][] {
   }
 
   row.push(cell.trim());
-  if (row.some((c) => c !== "")) {
+  if (rows.length < maxRows && row.some((c) => c !== "")) {
     rows.push(row);
   }
   return rows;
 }
 
 export function parseGroupMembersCsv(csvText: string): ParsedCsvIdentifiers {
-  const rows = parseCsvRows(csvText);
+  const rows = parseCsvRows(csvText, 1005);
   if (rows.length === 0) {
     return { identifiers: [], rowCount: 0 };
   }
@@ -180,7 +185,7 @@ const TITLE_HEADERS = new Set([
 const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function parseInviteEmailsCsv(csvText: string): string[] {
-  const rows = parseCsvRows(csvText);
+  const rows = parseCsvRows(csvText, 505);
   if (rows.length === 0) return [];
   const firstLower = rows[0].map((c) => c.toLowerCase().trim());
   const emailCol = firstLower.findIndex((c) => EMAIL_HEADERS.has(c));
@@ -199,7 +204,7 @@ export function parseInviteEmailsCsv(csvText: string): string[] {
 }
 
 export function parseManagedMembersCsv(csvText: string): ParsedManagedMemberRow[] {
-  const rows = parseCsvRows(csvText);
+  const rows = parseCsvRows(csvText, 205);
   if (rows.length === 0) return [];
   const firstLower = rows[0].map((c) => c.toLowerCase().trim());
   const emailCol = firstLower.findIndex((c) => EMAIL_HEADERS.has(c));

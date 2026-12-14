@@ -91,7 +91,10 @@ func (s *AppsService) CreateDeveloperApp(
 		CreatedAt:              now,
 		UpdatedAt:              now,
 	}
-	app = s.deps.Store.CreateApp(app)
+	app, err = s.deps.Store.CreateApp(app)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
 	s.audit.Record(ownerID, domain.RoleDeveloper, "developer.app.create", app.ID, appurl.BuildAppCreateAuditDetail(app))
 	return app, nil
 }

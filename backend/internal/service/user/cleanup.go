@@ -1,6 +1,9 @@
 package user
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"mysso/backend/internal/store"
@@ -66,5 +69,44 @@ func (s *UserService) CleanupRuntimeData() error {
 		plan.PhoneSendLogBefore = now.Add(-sendDuration)
 		plan.UserNotificationBefore = now.Add(-time.Duration(userNotificationDays) * 24 * time.Hour)
 	}
-	return s.deps.Store.CleanupRuntimeData(plan)
+	err := s.deps.Store.CleanupRuntimeData(plan)
+	s.cleanupOrphanOrgAttachments(now)
+	return err
+}
+
+func (s *UserService) cleanupOrphanOrgAttachments(now time.Time) {
+	const attachmentDir = "data/org_app_attachments"
+	entries, err := os.ReadDir(attachmentDir)
+	if err != nil || len(entries) == 0 {
+		return
+	}
+	apps, err := s.deps.Store.ListOrgCreationApplications("")
+	if err != nil {
+		return
+	}
+	referenced := map[string]struct{}{}
+	for _, u := range apps {
+		if u.OrgCreationApplication == nil {
+			continue
+		}
+		for _, att := range u.OrgCreationApplication.Attachments {
+			if id := strings.TrimSpace(att.ID); id != "" {
+				referenced[id] = struct{}{}
+			}
+		}
+	}
+	cutoff := now.Add(-24 * time.Hour)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if _, inUse := referenced[entry.Name()]; inUse {
+			continue
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(attachmentDir, entry.Name()))
+	}
 }

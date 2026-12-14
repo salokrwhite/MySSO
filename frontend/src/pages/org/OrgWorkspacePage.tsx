@@ -2,7 +2,11 @@ import { Button, Card, Result, Spin, message } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { hasOrgPermission } from "../../identitySession";
+import {
+  hasOrgPermission,
+  readIdentityContext,
+  switchActiveIdentity,
+} from "../../identitySession";
 import { OrgAppsPanel } from "./OrgAppsPanel";
 import { OrgAuditPanel } from "./OrgAuditPanel";
 import { OrgDepartmentsPanel } from "./OrgDepartmentsPanel";
@@ -62,6 +66,15 @@ export function OrgWorkspacePage() {
   }, [messageApi, orgId, t]);
 
   useEffect(() => {
+    if (!orgId) return;
+    const currentCtx = readIdentityContext();
+    if (
+      currentCtx &&
+      currentCtx.activeOrgId !== orgId &&
+      currentCtx.organizations.some((item) => item.org_id === orgId)
+    ) {
+      void switchActiveIdentity(orgId).catch(() => undefined);
+    }
     setOverview((prev) => (prev?.organization.id === orgId ? prev : null));
     void loadOverview();
   }, [loadOverview, orgId]);

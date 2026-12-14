@@ -1,8 +1,12 @@
 package http
 
 import (
+	nethttp "net/http"
+	"strconv"
 	"sync"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 type inMemoryRateLimiter struct {
@@ -74,4 +78,33 @@ func (l *inMemoryRateLimiter) gc(now time.Time, window time.Duration) {
 		}
 	}
 	l.lastGC = now
+}
+
+func (s *Server) allowRateLimited(c *gin.Context, key string, limit int, window time.Duration) bool {
+	if s == nil || s.rateLimiter == nil {
+		return true
+	}
+	allowed, retryAfter := s.rateLimiter.allow(key, limit, window, time.Now().UTC())
+	if allowed {
+		return true
+	}
+	retrySeconds := int(retryAfter.Seconds())
+	if retrySeconds < 1 {
+		retrySeconds = 1
+	}
+	c.Header("Retry-After", strconv.Itoa(retrySeconds))
+	c.AbortWithStatusJSON(nethttp.StatusTooManyRequests, gin.H{
+		"error":               "too many requests, please try again later",
+		"retry_after_seconds": retrySeconds,
+	})
+	return false
+}
+
+func (s *Server) rateLimitIP(bucket string, limit int, window time.Duration) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !s.allowRateLimited(c, "ip:"+bucket+":"+c.ClientIP(), limit, window) {
+			return
+		}
+		c.Next()
+	}
 }

@@ -1,5 +1,7 @@
 import type { NavigateFunction } from "react-router-dom";
 import { getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
+import { clearAuthChallenge, saveAuthChallenge } from "../../utils/challengeStorage";
+import { sanitizeInternalPath } from "../../utils/safeRedirect";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 import i18n, {
   ACCOUNT_LOCALE_STORAGE_KEY,
@@ -61,6 +63,7 @@ export async function handleLoginSuccessResult(
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const usesAuthorizationFlowSession =
     searchParams.get("auth_flow") === "authorization";
+  clearAuthChallenge();
   const authenticatedAt = new Date().toISOString();
   if (hasAuthorizationContext && usesAuthorizationFlowSession) {
     saveAuthorizationSession(result.user.role, authenticatedAt);
@@ -102,8 +105,11 @@ export async function handleLoginSuccessResult(
   const redirect = getSafeRedirect(locationSearch);
   const identityCtx = await fetchAndSyncIdentityContext().catch(() => null);
   if (result.entry_path) {
-    navigate(result.entry_path, { replace: true });
-    return true;
+    const safeEntry = sanitizeInternalPath(result.entry_path, "");
+    if (safeEntry) {
+      navigate(safeEntry, { replace: true });
+      return true;
+    }
   }
   const requestedOrg = (searchParams.get("org") || "").trim().toLowerCase();
   if (requestedOrg && identityCtx) {
@@ -145,19 +151,23 @@ export async function handleLoginFlowResult(
   context: FlowContext,
 ) {
   const { locationSearch, navigate } = context;
-  const nextSearch = new URLSearchParams(locationSearch);
+  const cleanSearch = pickAllowedSearchParams(locationSearch);
   const orgHint = (result.org_id || result.org_slug || "").trim();
   if (orgHint) {
-    nextSearch.set("org", orgHint);
+    cleanSearch.set("org", orgHint);
   }
+  const nextSearchStr = cleanSearch.toString() ? `?${cleanSearch.toString()}` : "";
+
   if (result.requires_mfa && result.challenge_token) {
-    nextSearch.set("challenge_token", result.challenge_token);
-    nextSearch.set("mfa_method", result.mfa_method || "");
-    nextSearch.set("masked_target", result.masked_target || "");
+    saveAuthChallenge("mfa", {
+      challengeToken: result.challenge_token,
+      mfaMethod: result.mfa_method || "",
+      maskedTarget: result.masked_target || "",
+    });
     navigate(
       {
         pathname: "/login-mfa",
-        search: `?${nextSearch.toString()}`,
+        search: nextSearchStr,
       },
       { replace: true },
     );
@@ -167,46 +177,44 @@ export async function handleLoginFlowResult(
     result.requires_deletion_confirmation &&
     result.deletion_challenge_token
   ) {
-    nextSearch.delete("challenge_token");
-    nextSearch.delete("mfa_method");
-    nextSearch.delete("masked_target");
-    nextSearch.set(
-      "deletion_challenge_token",
-      result.deletion_challenge_token,
-    );
-    nextSearch.set("deletion_scheduled_at", result.deletion_scheduled_at || "");
+    saveAuthChallenge("deletion_confirm", {
+      challengeToken: result.deletion_challenge_token,
+      deletionScheduledAt: result.deletion_scheduled_at || "",
+    });
     navigate(
       {
         pathname: "/login-deletion-confirm",
-        search: `?${nextSearch.toString()}`,
+        search: nextSearchStr,
       },
       { replace: true },
     );
     return true;
   }
   if (result.requires_phone_binding && result.phone_binding_challenge_token) {
-    const params = new URLSearchParams(nextSearch);
-    params.set("challenge_token", result.phone_binding_challenge_token);
-    params.set("reason", result.phone_binding_reason || "delayed_login_threshold");
+    saveAuthChallenge("phone_binding", {
+      challengeToken: result.phone_binding_challenge_token,
+      reason: result.phone_binding_reason || "delayed_login_threshold",
+    });
     navigate(
       {
         pathname: "/phone-binding-required",
-        search: `?${params.toString()}`,
+        search: nextSearchStr,
       },
       { replace: true },
     );
     return true;
   }
   if (result.requires_step_up_verification && result.step_up_challenge_token) {
-    const params = new URLSearchParams(nextSearch);
-    params.set("step_up_challenge_token", result.step_up_challenge_token);
-    params.set("step_up_mode", result.step_up_mode || "none");
-    params.set("masked_email_target", result.masked_email_target || "");
-    params.set("masked_phone_target", result.masked_phone_target || "");
+    saveAuthChallenge("step_up", {
+      challengeToken: result.step_up_challenge_token,
+      stepUpMode: result.step_up_mode || "none",
+      maskedEmailTarget: result.masked_email_target || "",
+      maskedPhoneTarget: result.masked_phone_target || "",
+    });
     navigate(
       {
         pathname: "/login-step-up",
-        search: `?${params.toString()}`,
+        search: nextSearchStr,
       },
       { replace: true },
     );
@@ -216,19 +224,14 @@ export async function handleLoginFlowResult(
     result.requires_mfa_enrollment_setup &&
     result.mfa_enrollment_challenge_token
   ) {
-    const params = new URLSearchParams(nextSearch);
-    params.set(
-      "mfa_enrollment_challenge_token",
-      result.mfa_enrollment_challenge_token,
-    );
-    params.set(
-      "available_mfa_methods",
-      (result.available_mfa_methods || []).join(","),
-    );
+    saveAuthChallenge("mfa_enrollment", {
+      challengeToken: result.mfa_enrollment_challenge_token,
+      availableMethods: (result.available_mfa_methods || []).join(","),
+    });
     navigate(
       {
         pathname: "/forced-mfa-enrollment",
-        search: `?${params.toString()}`,
+        search: nextSearchStr,
       },
       { replace: true },
     );

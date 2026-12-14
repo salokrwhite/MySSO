@@ -7,6 +7,7 @@ import (
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/orgdomain"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"strings"
@@ -83,6 +84,16 @@ func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Sess
 		_ = s.deps.Store.DeleteSession(sessionToken)
 		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
 	}
+	if user.AccountType == domain.AccountTypeManaged {
+		if _, _, err := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); err != nil {
+			_ = s.deps.Store.DeleteSession(sessionToken)
+			return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
+		}
+		if session.ActiveOrgID != user.HomeOrgID {
+			_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, user.HomeOrgID)
+			session.ActiveOrgID = user.HomeOrgID
+		}
+	}
 	return user, session, nil
 }
 
@@ -91,7 +102,12 @@ func shouldMaskPublicVerificationError(err error) bool {
 		return false
 	}
 	switch strings.TrimSpace(err.Error()) {
-	case "user already exists", "user not found", "phone already bound":
+	case "user already exists",
+		"user not found",
+		"phone already bound",
+		"managed account must sign in via organization login",
+		"managed account password must be reset by organization administrator",
+		"account has been suspended by administrator":
 		return true
 	default:
 		return false

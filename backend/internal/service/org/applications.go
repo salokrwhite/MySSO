@@ -29,6 +29,11 @@ func (s *Service) SubmitOrgCreationApplication(
 	orgName, entityType, contactName, contactInfo, purpose, materialNote string,
 	attachments []domain.OrgCreationAttachment,
 ) (domain.OrgCreationApplication, error) {
+	latestUser, err := s.store.GetUser(user.ID)
+	if err != nil {
+		return domain.OrgCreationApplication{}, err
+	}
+	user = latestUser
 	if user.AccountType == domain.AccountTypeManaged {
 		return domain.OrgCreationApplication{}, fmt.Errorf("managed accounts cannot self-create organizations")
 	}
@@ -73,7 +78,7 @@ func (s *Service) SubmitOrgCreationApplication(
 		SubmittedAt:  time.Now().UTC(),
 	}
 	user.OrgCreationApplication = &app
-	if err := s.store.UpdateUser(user); err != nil {
+	if err := s.store.UpdateUserOrgCreationApplication(user.ID, user.CanCreateOrg, &app); err != nil {
 		return domain.OrgCreationApplication{}, err
 	}
 	return app, nil
@@ -115,7 +120,7 @@ func (s *Service) ReviewOrgCreationApplication(reviewerID, targetUserID, decisio
 		return domain.User{}, fmt.Errorf("invalid review decision")
 	}
 	user.OrgCreationApplication = &app
-	if err := s.store.UpdateUser(user); err != nil {
+	if err := s.store.UpdateUserOrgCreationApplication(user.ID, user.CanCreateOrg, &app); err != nil {
 		return domain.User{}, err
 	}
 	return user, nil
@@ -131,7 +136,7 @@ func (s *Service) DeleteOrgCreationApplication(targetUserID string) ([]domain.Or
 	}
 	attachments := append([]domain.OrgCreationAttachment(nil), user.OrgCreationApplication.Attachments...)
 	user.OrgCreationApplication = nil
-	if err := s.store.UpdateUser(user); err != nil {
+	if err := s.store.UpdateUserOrgCreationApplication(user.ID, user.CanCreateOrg, nil); err != nil {
 		return nil, err
 	}
 	return attachments, nil

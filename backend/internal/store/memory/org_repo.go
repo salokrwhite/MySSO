@@ -192,10 +192,28 @@ func (s *MemoryStore) ListOrganizationsByUser(userID string) ([]domain.Organizat
 	defer s.mu.RUnlock()
 	items := []domain.Organization{}
 	for _, m := range s.orgMembers {
-		if m.UserID != userID {
+		if m.UserID != userID || m.Status != domain.OrgMemberActive {
 			continue
 		}
 		if org, ok := s.organizations[m.OrgID]; ok && org.Status == domain.OrgStatusActive {
+			items = append(items, org)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.Before(items[j].CreatedAt)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) ListAllOrganizationsByUser(userID string) ([]domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := []domain.Organization{}
+	for _, m := range s.orgMembers {
+		if m.UserID != userID {
+			continue
+		}
+		if org, ok := s.organizations[m.OrgID]; ok {
 			items = append(items, org)
 		}
 	}
@@ -247,6 +265,51 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 		return ErrNotFound
 	}
 	delete(s.organizations, id)
+	for domKey, dom := range s.orgEmailDomains {
+		if dom.OrgID == id {
+			delete(s.orgEmailDomains, domKey)
+		}
+	}
+	now := time.Now().UTC()
+	for uid, u := range s.users {
+		if u.AccountType == domain.AccountTypeManaged && u.HomeOrgID == id {
+			u.Status = domain.UserFrozen
+			if u.FreezeSource == "" {
+				u.FreezeSource = domain.FreezeSourceOrg
+			}
+			u.AuthVersion++
+			s.users[uid] = u
+			for tok, sess := range s.sessions {
+				if sess.UserID == uid {
+					delete(s.sessions, tok)
+				}
+			}
+			for rtKey, rt := range s.refreshTokens {
+				if rt.UserID == uid && !rt.Revoked {
+					rt.Revoked = true
+					rt.RevokedAt = &now
+					s.refreshTokens[rtKey] = rt
+				}
+			}
+			for chTok, ch := range s.authChallenges {
+				if ch.UserID == uid {
+					delete(s.authChallenges, chTok)
+				}
+			}
+			for pkID, pk := range s.passkeys {
+				if pk.UserID == uid {
+					delete(s.passkeys, pkID)
+				}
+			}
+		}
+	}
+	for rtKey, rt := range s.refreshTokens {
+		if rt.OrgID == id && !rt.Revoked {
+			rt.Revoked = true
+			rt.RevokedAt = &now
+			s.refreshTokens[rtKey] = rt
+		}
+	}
 	for k, g := range s.developerGroups {
 		if g.OrgID == id {
 			delete(s.developerGroups, k)
@@ -517,11 +580,31 @@ func (s *MemoryStore) ListPendingOrgInvitationsByEmail(email string) ([]domain.O
 	return items, nil
 }
 
+func (s *MemoryStore) GetOrgInvitationByID(id string) (domain.OrgInvitation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	target := strings.TrimSpace(id)
+	for _, inv := range s.orgInvitations {
+		if inv.ID == target {
+			if org, exists := s.organizations[inv.OrgID]; exists {
+				inv.OrgName = org.Name
+				inv.OrgSlug = org.Slug
+				inv.OrgLogoURL = org.LogoURL
+			}
+			return inv, nil
+		}
+	}
+	return domain.OrgInvitation{}, ErrNotFound
+}
+
 func (s *MemoryStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for k, inv := range s.orgInvitations {
 		if inv.ID == id {
+			if inv.Status != domain.OrgInvitationPending {
+				return ErrNotFound
+			}
 			inv.Status = status
 			inv.AcceptedAt = acceptedAt
 			s.orgInvitations[k] = inv
@@ -529,6 +612,84 @@ func (s *MemoryStore) UpdateOrgInvitationStatus(id string, status domain.OrgInvi
 		}
 	}
 	return ErrNotFound
+}
+
+func (s *MemoryStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, inv := range s.orgInvitations {
+		if inv.OrgID == orgID && inv.Status == domain.OrgInvitationPending {
+			inv.Status = domain.OrgInvitationRevoked
+			s.orgInvitations[k] = inv
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, expectedEmail string, member domain.OrgMember, binding *domain.RoleBinding, departmentID string, acceptedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var invKey string
+	var inv domain.OrgInvitation
+	found := false
+	for k, item := range s.orgInvitations {
+		if item.ID == invitationID {
+			invKey = k
+			inv = item
+			found = true
+			break
+		}
+	}
+	if !found || inv.Status != domain.OrgInvitationPending || inv.ExpiresAt.Before(acceptedAt) {
+		return ErrNotFound
+	}
+	if expected := strings.ToLower(strings.TrimSpace(expectedEmail)); expected != "" && !strings.EqualFold(inv.Email, expected) {
+		return ErrNotFound
+	}
+	inv.Status = domain.OrgInvitationAccepted
+	inv.AcceptedAt = &acceptedAt
+	s.orgInvitations[invKey] = inv
+
+	if member.Status == "" {
+		member.Status = domain.OrgMemberActive
+	}
+	mKey := orgMemberKey(member.OrgID, member.UserID)
+	if existing, exists := s.orgMembers[mKey]; exists {
+		existing.Status = domain.OrgMemberActive
+		existing.UpdatedAt = acceptedAt
+		s.orgMembers[mKey] = existing
+	} else {
+		s.orgMembers[mKey] = member
+	}
+
+	if binding != nil && strings.TrimSpace(binding.RoleID) != "" {
+		if r, ok := s.roles[binding.RoleID]; ok && r.Scope == domain.RoleScopeOrg && r.OrgID == member.OrgID {
+			dup := false
+			for _, existing := range s.roleBindings {
+				if existing.Scope == binding.Scope && existing.OrgID == binding.OrgID && existing.SubjectType == binding.SubjectType && existing.SubjectID == binding.SubjectID && existing.RoleID == binding.RoleID {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				s.roleBindings[binding.ID] = *binding
+			}
+		}
+	}
+
+	if deptID := strings.TrimSpace(departmentID); deptID != "" {
+		if dept, ok := s.orgDepartments[deptID]; ok && dept.OrgID == member.OrgID {
+			s.orgMemberDepartments[mKey] = []domain.OrgMemberDepartment{{
+				OrgID:        member.OrgID,
+				UserID:       member.UserID,
+				DepartmentID: deptID,
+				IsPrimary:    true,
+				CreatedAt:    acceptedAt,
+			}}
+		}
+	}
+	return nil
 }
 
 func (s *MemoryStore) DeleteOrgInvitation(orgID, id string) error {
@@ -645,6 +806,38 @@ func (s *MemoryStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix strin
 	return nil
 }
 
+func (s *MemoryStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, oldPrefix, newPrefix string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	current, ok := s.orgDepartments[dept.ID]
+	if !ok || current.OrgID != dept.OrgID {
+		return ErrNotFound
+	}
+	if newParentID := strings.TrimSpace(dept.ParentID); newParentID != "" {
+		parent, exists := s.orgDepartments[newParentID]
+		if !exists || parent.OrgID != dept.OrgID {
+			return ErrNotFound
+		}
+		if parent.ID == dept.ID || parent.Path == oldPrefix || strings.HasPrefix(parent.Path, oldPrefix+"/") {
+			return fmt.Errorf("cannot move department into its own subtree")
+		}
+	}
+	s.orgDepartments[dept.ID] = dept
+	if oldPrefix != "" && newPrefix != "" && oldPrefix != newPrefix {
+		for id, d := range s.orgDepartments {
+			if d.OrgID != dept.OrgID || id == dept.ID {
+				continue
+			}
+			if d.Path == oldPrefix || strings.HasPrefix(d.Path, oldPrefix+"/") {
+				d.Path = newPrefix + strings.TrimPrefix(d.Path, oldPrefix)
+				d.UpdatedAt = dept.UpdatedAt
+				s.orgDepartments[id] = d
+			}
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) DeleteOrgDepartment(orgID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -675,7 +868,8 @@ func (s *MemoryStore) ReplaceOrgMemberDepartments(orgID, userID string, departme
 	defer s.mu.Unlock()
 	list := make([]domain.OrgMemberDepartment, 0, len(departmentIDs))
 	seen := map[string]struct{}{}
-	for i, deptID := range departmentIDs {
+	cleanIDs := make([]string, 0, len(departmentIDs))
+	for _, deptID := range departmentIDs {
 		deptID = strings.TrimSpace(deptID)
 		if deptID == "" {
 			continue
@@ -683,7 +877,20 @@ func (s *MemoryStore) ReplaceOrgMemberDepartments(orgID, userID string, departme
 		if _, ok := seen[deptID]; ok {
 			continue
 		}
+		d, exists := s.orgDepartments[deptID]
+		if !exists || d.OrgID != orgID {
+			return fmt.Errorf("department does not belong to organization")
+		}
 		seen[deptID] = struct{}{}
+		cleanIDs = append(cleanIDs, deptID)
+	}
+	primaryDeptID = strings.TrimSpace(primaryDeptID)
+	if primaryDeptID != "" {
+		if _, ok := seen[primaryDeptID]; !ok {
+			primaryDeptID = ""
+		}
+	}
+	for i, deptID := range cleanIDs {
 		list = append(list, domain.OrgMemberDepartment{
 			OrgID:        orgID,
 			UserID:       userID,

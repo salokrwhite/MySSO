@@ -56,6 +56,9 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 	if targetOrg.Status != domain.OrgStatusActive {
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("organization is disabled")
 	}
+	if !targetOrg.Settings.EnablePasswordLogin {
+		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("password login is disabled by organization policy")
+	}
 
 	attempt := authAttemptAuditContext{
 		Kind:       "password_login",
@@ -69,36 +72,49 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 
 	user, err := s.deps.Store.FindUserByEmail(email)
 	if err != nil {
+		_ = security.VerifyPassword(password, timingSafeDummyBcryptHash)
 		if limitErr := s.failAuthAttempt(attempt, "user_not_found"); limitErr != nil {
 			return PasswordLoginResult{}, domain.Organization{}, limitErr
 		}
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("invalid credentials")
 	}
 	attempt.User = &user
-	if user.Status != domain.UserActive && user.Status != domain.UserPending {
-		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
-			return PasswordLoginResult{}, domain.Organization{}, limitErr
-		}
-		return PasswordLoginResult{}, domain.Organization{}, loginBlockedByUserStatus(user, "invalid credentials")
-	}
 	if !security.VerifyPassword(password, user.Password) {
 		if limitErr := s.failAuthAttempt(attempt, "invalid_password"); limitErr != nil {
 			return PasswordLoginResult{}, domain.Organization{}, limitErr
 		}
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("invalid credentials")
 	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
+			return PasswordLoginResult{}, domain.Organization{}, limitErr
+		}
+		return PasswordLoginResult{}, domain.Organization{}, loginBlockedByUserStatus(user, "invalid credentials")
+	}
+	if user.AccountType == domain.AccountTypeManaged && user.HomeOrgID != targetOrg.ID {
+		if limitErr := s.failAuthAttempt(attempt, "managed_org_mismatch"); limitErr != nil {
+			return PasswordLoginResult{}, domain.Organization{}, limitErr
+		}
+		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("account is not a member of this organization")
+	}
 
 	member, memberErr := s.deps.Store.GetOrgMember(targetOrg.ID, user.ID)
 	if memberErr != nil {
+		if limitErr := s.failAuthAttempt(attempt, "not_org_member"); limitErr != nil {
+			return PasswordLoginResult{}, domain.Organization{}, limitErr
+		}
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("account is not a member of this organization")
 	}
 	if member.Status != domain.OrgMemberActive {
+		if limitErr := s.failAuthAttempt(attempt, "org_member_suspended"); limitErr != nil {
+			return PasswordLoginResult{}, domain.Organization{}, limitErr
+		}
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("organization membership is suspended")
 	}
 
 	s.resetAuthAttempt(attempt)
 	if authutil.EffectiveUserMFAEnabled(user) {
-		challenge, err := s.createMFALoginChallengeWithRisk(user, verifyMFACaptcha, clientRisk)
+		challenge, err := s.createMFALoginChallengeWithRisk(user, targetOrg.ID, verifyMFACaptcha, clientRisk)
 		if err != nil {
 			return PasswordLoginResult{}, domain.Organization{}, err
 		}
@@ -117,16 +133,16 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 		"password",
 		"urn:mysso:acr:password",
 		clientRisk,
-		postAuthRiskOptions{RiskCaptchaSatisfied: riskOptions.CaptchaSatisfied, RiskCaptchaAllowed: true},
+		postAuthRiskOptions{
+			RiskCaptchaSatisfied: riskOptions.CaptchaSatisfied,
+			RiskCaptchaAllowed:   true,
+			TargetOrgID:          targetOrg.ID,
+			ForceOrgMFA:          targetOrg.Settings.RequireMFA,
+		},
 		binding...,
 	)
 	if err != nil {
 		return PasswordLoginResult{}, domain.Organization{}, err
-	}
-	if result.Session.Token != "" {
-		if err := s.deps.Store.UpdateSessionActiveOrg(result.Session.Token, targetOrg.ID); err == nil {
-			result.Session.ActiveOrgID = targetOrg.ID
-		}
 	}
 	return result, targetOrg, nil
 }

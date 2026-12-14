@@ -31,12 +31,18 @@ import { api } from "../../../../api/client";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
 import { useAdminI18n } from "../../i18n";
 
+type AdminDomainRecord = {
+  domain: string;
+  status: "pending" | "verified";
+};
+
 type AdminOrgEmailDomainItem = {
   org_id: string;
   org_name: string;
   org_slug: string;
   org_status: string;
   allowed_email_domains: string[];
+  domain_records?: AdminDomainRecord[];
   restrict_email_domain_platform_register: boolean;
   updated_at: string;
 };
@@ -154,8 +160,14 @@ export function OrgEmailDomainsManagement() {
   }
 
   function renderDomainTags(record: AdminOrgEmailDomainItem) {
-    const domains = record.allowed_email_domains || [];
-    if (domains.length === 0) {
+    const domainRecords: AdminDomainRecord[] =
+      record.domain_records && record.domain_records.length > 0
+        ? record.domain_records
+        : (record.allowed_email_domains || []).map((d) => ({
+            domain: d,
+            status: "verified" as const,
+          }));
+    if (domainRecords.length === 0) {
       return (
         <Typography.Text type="secondary">
           {adminT("admin.orgEmailDomainsNone")}
@@ -164,7 +176,9 @@ export function OrgEmailDomainsManagement() {
     }
     return (
       <Space size={[6, 6]} wrap>
-        {domains.map((domainName) => {
+        {domainRecords.map((item) => {
+          const domainName = item.domain;
+          const isPending = item.status === "pending";
           const key = `${record.org_id}:${domainName}`;
           return (
             <Popconfirm
@@ -179,11 +193,15 @@ export function OrgEmailDomainsManagement() {
               onConfirm={() => void handleUnbind(record.org_id, domainName)}
             >
               <Tag
-                color="blue"
+                color={isPending ? "gold" : "blue"}
                 icon={<MailOutlined />}
                 style={{ cursor: "pointer", marginInlineEnd: 0 }}
               >
-                {domainName} ×
+                {domainName}
+                {isPending
+                  ? ` (${adminT("admin.orgEmailDomainPendingTag")})`
+                  : ""}{" "}
+                ×
               </Tag>
             </Popconfirm>
           );

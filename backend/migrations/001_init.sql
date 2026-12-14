@@ -104,7 +104,7 @@ CREATE TABLE `org_groups` (
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_developer_group_owner_name` (`owner_user_id`,`name`),
+  UNIQUE KEY `uniq_org_groups_org_name` (`org_id`,`name`),
   KEY `idx_developer_groups_owner_user_id` (`owner_user_id`),
   KEY `idx_developer_groups_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -186,6 +186,7 @@ CREATE TABLE `verification_codes` (
   `country` varchar(64) NOT NULL DEFAULT '',
   `purpose` varchar(32) NOT NULL,
   `code` varchar(16) NOT NULL,
+  `failed_attempts` int(11) NOT NULL DEFAULT '0',
   `expires_at` datetime NOT NULL,
   `consumed` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` datetime NOT NULL,
@@ -379,6 +380,7 @@ CREATE TABLE `users` (
   `gender` varchar(16) NOT NULL DEFAULT '',
   `preferred_locale` varchar(16) NOT NULL DEFAULT '',
   `email` varchar(255) NOT NULL,
+  `email_verified` tinyint(1) NOT NULL DEFAULT '1',
   `phone` varchar(32) DEFAULT '',
   `display_name` varchar(255) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
@@ -389,6 +391,7 @@ CREATE TABLE `users` (
   `org_creation_application_json` text,
   `status` varchar(32) NOT NULL,
   `freeze_reason` varchar(500) NOT NULL DEFAULT '',
+  `freeze_source` varchar(32) NOT NULL DEFAULT '',
   `mfa_enabled` tinyint(1) NOT NULL DEFAULT '0',
   `mfa_method` varchar(32) NOT NULL DEFAULT '',
   `mfa_secret` varchar(255) DEFAULT '',
@@ -598,4 +601,16 @@ CREATE TABLE IF NOT EXISTS `user_notifications` (
   KEY `idx_user_notif_inbox` (`user_id`,`deleted_at`,`created_at`),
   KEY `idx_user_notif_unread` (`user_id`,`deleted_at`,`read_at`),
   KEY `idx_user_notif_created_at` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `org_email_domains` (
+  `domain` varchar(255) NOT NULL,
+  `org_id` varchar(64) NOT NULL,
+  `verification_token` varchar(128) NOT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'pending',
+  `verified_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`domain`),
+  KEY `idx_org_email_domains_org_status` (`org_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

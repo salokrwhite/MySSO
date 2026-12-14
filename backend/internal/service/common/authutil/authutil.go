@@ -69,13 +69,21 @@ func GenerateNumericCode(length int) (string, error) {
 		return "", nil
 	}
 	var builder strings.Builder
-	digits := []byte("0123456789")
-	random := make([]byte, length)
-	if _, err := rand.Read(random); err != nil {
-		return "", err
-	}
-	for _, value := range random {
-		builder.WriteByte(digits[int(value)%len(digits)])
+	builder.Grow(length)
+	const digits = "0123456789"
+	buf := make([]byte, length*2)
+	for builder.Len() < length {
+		if _, err := rand.Read(buf); err != nil {
+			return "", err
+		}
+		for _, value := range buf {
+			if value < 250 {
+				builder.WriteByte(digits[int(value)%10])
+				if builder.Len() == length {
+					break
+				}
+			}
+		}
 	}
 	return builder.String(), nil
 }

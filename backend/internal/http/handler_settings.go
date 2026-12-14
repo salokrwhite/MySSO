@@ -264,12 +264,34 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.LogAutoCleanupEnabled != nil {
 		logAutoCleanupEnabled = *req.LogAutoCleanupEnabled
 	}
+	requirePhoneCodeForAccountDeletion := currentSettings.RequirePhoneCodeForAccountDeletion
+	if req.RequirePhoneCodeForAccountDeletion != nil {
+		requirePhoneCodeForAccountDeletion = *req.RequirePhoneCodeForAccountDeletion
+	}
+	orgBlockedEmailDomains := currentSettings.OrgBlockedEmailDomains
+	if req.OrgBlockedEmailDomains != nil {
+		orgBlockedEmailDomains = append([]string{}, (*req.OrgBlockedEmailDomains)...)
+	}
+	allowedCountries := currentSettings.AllowedCountries
+	if req.AllowedCountries != nil {
+		allowedCountries = append([]string{}, (*req.AllowedCountries)...)
+	}
+	userNotificationEnabled := currentSettings.UserNotificationEnabled
+	if req.UserNotificationEnabled != nil {
+		userNotificationEnabled = *req.UserNotificationEnabled
+	}
+	userNotificationEnabledTypes := currentSettings.UserNotificationEnabledTypes
+	if req.UserNotificationEnabledTypes != nil {
+		userNotificationEnabledTypes = append([]string{}, (*req.UserNotificationEnabledTypes)...)
+	}
 	if err := s.services.Settings.UpdateSystemSettings(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
 		EnablePasswordLogin:                  enablePasswordLogin,
 		EnableEmailOTPLogin:                  enableEmailOTPLogin,
 		EnablePasskeyLogin:                   enablePasskeyLogin,
 		EnablePhoneVerification:              req.EnablePhoneVerification,
+		RequirePhoneCodeForAccountDeletion:   requirePhoneCodeForAccountDeletion,
+		OrgBlockedEmailDomains:               orgBlockedEmailDomains,
 		EnableQRLogin:                        req.EnableQRLogin,
 		APPCurrentVersionCode:                req.APPCurrentVersionCode,
 		APPCurrentVersionName:                req.APPCurrentVersionName,
@@ -296,6 +318,7 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		OIDCFirstPartyScope:                  req.OIDCFirstPartyScope,
 		OIDCAutoApproveClientIDs:             req.OIDCAutoApproveClientIDs,
 		OIDCAutoApproveRedirectHosts:         req.OIDCAutoApproveRedirectHosts,
+		AllowedCountries:                     allowedCountries,
 		SMTPHost:                             req.SMTPHost,
 		SMTPPort:                             req.SMTPPort,
 		SMTPUsername:                         req.SMTPUsername,
@@ -399,8 +422,8 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		LogSendRetentionDays:                 req.LogSendRetentionDays,
 		LogRevokedConsentRetentionDays:       req.LogRevokedConsentRetentionDays,
 		LogUserNotificationRetentionDays:     req.LogUserNotificationRetentionDays,
-		UserNotificationEnabled:              req.UserNotificationEnabled,
-		UserNotificationEnabledTypes:         req.UserNotificationEnabledTypes,
+		UserNotificationEnabled:              userNotificationEnabled,
+		UserNotificationEnabledTypes:         userNotificationEnabledTypes,
 	}); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

@@ -13,6 +13,14 @@ import (
 	"time"
 )
 
+func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool {
+	if target.Role == domain.RoleAdmin {
+		return true
+	}
+	bindings, err := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{target.ID})
+	return err == nil && len(bindings) > 0
+}
+
 func (s *AdminService) UpdateUserAnnouncement(adminID, userID string, enabled bool, content string) error {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
@@ -50,6 +58,12 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	if input.Role != domain.RoleAdmin && input.Role != domain.RoleDeveloper && input.Role != domain.RoleUser {
 		return domain.User{}, fmt.Errorf("unsupported role")
 	}
+	if input.Role == domain.RoleAdmin && !input.ActorIsSuperAdmin {
+		return domain.User{}, fmt.Errorf("forbidden: only super administrators can create admin accounts")
+	}
+	if len(password) < 8 {
+		return domain.User{}, fmt.Errorf("password must be at least 8 characters")
+	}
 	if input.Status != domain.UserActive && input.Status != domain.UserFrozen {
 		return domain.User{}, fmt.Errorf("unsupported status")
 	}
@@ -67,15 +81,21 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	}
 
 	now := time.Now().UTC()
+	freezeSource := ""
+	if input.Status == domain.UserFrozen {
+		freezeSource = domain.FreezeSourcePlatform
+	}
 	user := domain.User{
 		ID:           uuid.NewString(),
 		Country:      country,
 		Email:        email,
+		EmailVerified: true,
 		DisplayName:  displayName,
 		Password:     passwordHash,
 		Role:         input.Role,
 		Status:       input.Status,
 		FreezeReason: freezeReason,
+		FreezeSource: freezeSource,
 		MFAEnabled:   false,
 		MFAMethod:    "",
 		MFASecret:    "",
@@ -146,6 +166,14 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	if password != "" && len(password) < 8 {
 		return domain.User{}, fmt.Errorf("password must be at least 8 characters")
 	}
+	if !input.ActorIsSuperAdmin {
+		if s.isProtectedPlatformAdminAccount(user) {
+			return domain.User{}, fmt.Errorf("forbidden: only super administrators can modify administrator accounts")
+		}
+		if input.Role == domain.RoleAdmin {
+			return domain.User{}, fmt.Errorf("forbidden: only super administrators can assign admin role")
+		}
+	}
 	if user.Role == domain.RoleAdmin {
 		if input.Role != domain.RoleAdmin {
 			return domain.User{}, fmt.Errorf("admin accounts cannot be reassigned here")
@@ -164,8 +192,11 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	user.FreezeReason = freezeReason
 	user.Country = country
 	user.Gender = gender
-	if user.Status != domain.UserFrozen {
+	if user.Status == domain.UserFrozen {
+		user.FreezeSource = domain.FreezeSourcePlatform
+	} else {
 		user.FreezeReason = ""
+		user.FreezeSource = ""
 	}
 	passwordUpdated := false
 	if password != "" {
@@ -181,7 +212,7 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		user.CanCreateOrg = *input.CanCreateOrg
 	}
 
-	requiresAuthInvalidation := passwordUpdated || (before.Status == domain.UserActive && user.Status != domain.UserActive)
+	requiresAuthInvalidation := passwordUpdated || before.Role != user.Role || (before.Status == domain.UserActive && user.Status != domain.UserActive)
 	if requiresAuthInvalidation {
 		user.AuthVersion++
 		err = s.deps.Store.UpdateUserAndInvalidateAuth(user)
@@ -209,6 +240,10 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 }
 
 func (s *AdminService) FreezeUser(adminID, userID string, frozen bool, reason string) (domain.User, error) {
+	return s.FreezeUserWithActor(adminID, true, userID, frozen, reason)
+}
+
+func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin bool, userID string, frozen bool, reason string) (domain.User, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.User{}, err
@@ -216,13 +251,18 @@ func (s *AdminService) FreezeUser(adminID, userID string, frozen bool, reason st
 	if user.Role == domain.RoleAdmin {
 		return domain.User{}, fmt.Errorf("admin accounts cannot be modified here")
 	}
+	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
+		return domain.User{}, fmt.Errorf("forbidden: only super administrators can modify administrator accounts")
+	}
 	beforeStatus := user.Status
 	beforeReason := user.FreezeReason
 	if frozen {
 		user.Status = domain.UserFrozen
+		user.FreezeSource = domain.FreezeSourcePlatform
 		user.FreezeReason = normalizeFreezeReason(reason)
 	} else {
 		user.Status = domain.UserActive
+		user.FreezeSource = ""
 		user.FreezeReason = ""
 	}
 	requiresAuthInvalidation := beforeStatus == domain.UserActive && user.Status != domain.UserActive
@@ -249,11 +289,15 @@ func (s *AdminService) FreezeUser(adminID, userID string, frozen bool, reason st
 }
 
 func (s *AdminService) BatchFreezeUsers(adminID string, userIDs []string, frozen bool, reason string) error {
+	return s.BatchFreezeUsersWithActor(adminID, true, userIDs, frozen, reason)
+}
+
+func (s *AdminService) BatchFreezeUsersWithActor(adminID string, actorIsSuperAdmin bool, userIDs []string, frozen bool, reason string) error {
 	if len(userIDs) == 0 {
 		return fmt.Errorf("no users selected")
 	}
 	for _, userID := range userIDs {
-		if _, err := s.FreezeUser(adminID, userID, frozen, reason); err != nil {
+		if _, err := s.FreezeUserWithActor(adminID, actorIsSuperAdmin, userID, frozen, reason); err != nil {
 			return err
 		}
 	}
@@ -269,6 +313,10 @@ func normalizeFreezeReason(value string) string {
 }
 
 func (s *AdminService) DeleteUsers(adminID string, userIDs []string) error {
+	return s.DeleteUsersWithActor(adminID, true, userIDs)
+}
+
+func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bool, userIDs []string) error {
 	if len(userIDs) == 0 {
 		return fmt.Errorf("no users selected")
 	}
@@ -279,6 +327,16 @@ func (s *AdminService) DeleteUsers(adminID string, userIDs []string) error {
 		}
 		if user.Role == domain.RoleAdmin {
 			return fmt.Errorf("admin accounts cannot be deleted here")
+		}
+		if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
+			return fmt.Errorf("forbidden: only super administrators can delete administrator accounts")
+		}
+		if orgs, orgErr := s.deps.Store.ListAllOrganizationsByUser(userID); orgErr == nil {
+			for _, o := range orgs {
+				if o.OwnerUserID == userID {
+					return fmt.Errorf("cannot delete user %s while they still own organization %s", user.Email, o.Name)
+				}
+			}
 		}
 		if err := s.deps.Store.DeleteUser(userID); err != nil {
 			return err
@@ -397,6 +455,9 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return UserSecurityPolicyView{}, err
+	}
+	if !input.ActorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
+		return UserSecurityPolicyView{}, fmt.Errorf("forbidden: only super administrators can modify administrator security policy")
 	}
 	if user.Role == domain.RoleAdmin && input.ForceMFAEnrollmentNextLogin {
 		return UserSecurityPolicyView{}, fmt.Errorf("mfa is disabled for admin accounts")

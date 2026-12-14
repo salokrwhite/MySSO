@@ -327,37 +327,41 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 }
 
 func (s *MySQLStore) SoftDeleteDeveloperAccessLogs(ownerUserID string, ids []string, deletedAt time.Time) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+2)
+		args = append(args, deletedAt, ownerUserID)
+		for index, id := range chunk {
+			placeholders[index] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(fmt.Sprintf(`
+			UPDATE org_audit_logs
+			SET deleted_at = ?
+			WHERE owner_user_id = ? AND id IN (%s) AND deleted_at IS NULL
+		`, strings.Join(placeholders, ",")), args...); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+2)
-	args = append(args, deletedAt, ownerUserID)
-	for index, id := range ids {
-		placeholders[index] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(fmt.Sprintf(`
-		UPDATE org_audit_logs
-		SET deleted_at = ?
-		WHERE owner_user_id = ? AND id IN (%s) AND deleted_at IS NULL
-	`, strings.Join(placeholders, ",")), args...)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) HardDeleteDeveloperAccessLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for index, id := range chunk {
+			placeholders[index] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(fmt.Sprintf(
+			`DELETE FROM org_audit_logs WHERE id IN (%s)`,
+			strings.Join(placeholders, ","),
+		), args...); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for index, id := range ids {
-		placeholders[index] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(fmt.Sprintf(
-		`DELETE FROM org_audit_logs WHERE id IN (%s)`,
-		strings.Join(placeholders, ","),
-	), args...)
-	return err
+	return nil
 }

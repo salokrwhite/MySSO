@@ -1197,6 +1197,10 @@ const enUS = {
   "admin.whenTheAndroidVersioncodeIs": "When the Android versionCode is lower than this value, QR sign-in confirmation shows that the version has expired and guides the user to download the latest app.",
   "admin.youCanFinishDeliveryProvider": "You can finish delivery provider setup first and add template settings later.",
   "admin.youCanSaveTemplateAnd": "You can save template and provider parameters first, then switch providers later without re-entering everything.",
+  "admin.orgEmailDomainPendingTag": "Pending",
+  "admin.platformSuperAdministrator": "Platform Super Administrator",
+  "admin.developerLegacy": "Developer (Legacy)",
+  "admin.userBaseRoleSemanticsHint": "Distinguishes standard users from Platform Super Administrators (full platform access). Assign fine-grained console permissions in Roles & Permissions, and manage app integration in Enterprise Organizations.",
 } as const;
 
 export type AdminTranslationKey = keyof typeof enUS;

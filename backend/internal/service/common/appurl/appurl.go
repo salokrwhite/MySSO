@@ -18,8 +18,19 @@ var (
 	ErrInvalidClientCredentials  = errors.New("invalid client credentials")
 )
 
+func isSafeHTTPRedirectTarget(u *url.URL) bool {
+	if u == nil || u.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(strings.TrimSpace(u.Scheme))
+	return scheme == "http" || scheme == "https"
+}
+
 func BuildAuthorizeRedirect(baseRedirect, code, state string) string {
-	u, _ := url.Parse(baseRedirect)
+	u, err := url.Parse(strings.TrimSpace(baseRedirect))
+	if err != nil || !isSafeHTTPRedirectTarget(u) {
+		return "/login"
+	}
 	query := u.Query()
 	query.Set("code", code)
 	if state != "" {
@@ -30,7 +41,10 @@ func BuildAuthorizeRedirect(baseRedirect, code, state string) string {
 }
 
 func BuildAuthorizeErrorRedirect(baseRedirect, errorCode, description, state string) string {
-	u, _ := url.Parse(baseRedirect)
+	u, err := url.Parse(strings.TrimSpace(baseRedirect))
+	if err != nil || !isSafeHTTPRedirectTarget(u) {
+		return "/login"
+	}
 	query := u.Query()
 	if strings.TrimSpace(errorCode) != "" {
 		query.Set("error", strings.TrimSpace(errorCode))

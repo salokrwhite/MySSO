@@ -51,6 +51,7 @@ func (s *MemoryStore) consumeAuthChallengeLocked(token, challengeType string, co
 	if err != nil {
 		return err
 	}
+	item.Status = "consumed"
 	item.ConsumedAt = &consumedAt
 	s.authChallenges[strings.TrimSpace(token)] = item
 	return nil

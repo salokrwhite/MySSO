@@ -3,6 +3,7 @@ package http
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
@@ -12,7 +13,8 @@ import (
 func (s *Server) handleOrgListMembers(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	page, pageSize := parsePageParams(c, 20)
-	items, total, err := s.services.Org.ListMembers(
+	items, total, err := s.services.Org.ListMembersForActor(
+		s.currentOrgActor(c),
 		orgItem.ID,
 		page,
 		pageSize,
@@ -30,6 +32,9 @@ func (s *Server) handleOrgListMembers(c *gin.Context) {
 func (s *Server) handleOrgInviteMember(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_invite:"+user.ID+":"+c.ClientIP(), 60, time.Minute) {
+		return
+	}
 	var req struct {
 		Email        string `json:"email"`
 		RoleID       string `json:"role_id"`
@@ -39,7 +44,7 @@ func (s *Server) handleOrgInviteMember(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	inv, err := s.services.Org.InviteMember(orgItem.ID, user.ID, req.Email, req.RoleID, req.DepartmentID)
+	inv, err := s.services.Org.InviteMemberForActor(s.currentOrgActor(c), orgItem.ID, user.ID, req.Email, req.RoleID, req.DepartmentID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -52,12 +57,16 @@ func (s *Server) handleOrgInviteMember(c *gin.Context) {
 			OrgName: orgItem.Name,
 		})
 	}
+	inv.Token = ""
 	c.JSON(http.StatusCreated, gin.H{"invitation": inv})
 }
 
 func (s *Server) handleOrgBatchInviteMembers(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_batch_invite:"+user.ID+":"+c.ClientIP(), 10, time.Minute) {
+		return
+	}
 	var req struct {
 		Emails       []string `json:"emails"`
 		RoleID       string   `json:"role_id"`
@@ -67,7 +76,7 @@ func (s *Server) handleOrgBatchInviteMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	res, err := s.services.Org.BatchInviteMembers(orgItem.ID, user.ID, req.Emails, req.RoleID, req.DepartmentID)
+	res, err := s.services.Org.BatchInviteMembersForActor(s.currentOrgActor(c), orgItem.ID, user.ID, req.Emails, req.RoleID, req.DepartmentID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -91,7 +100,7 @@ func (s *Server) handleOrgBatchInviteMembers(c *gin.Context) {
 func (s *Server) handleOrgListInvitations(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	page, pageSize := parsePageParams(c, 20)
-	items, total, err := s.services.Org.ListInvitationsByOrgPaged(orgItem.ID, page, pageSize)
+	items, total, err := s.services.Org.ListInvitationsByOrgPagedForActor(s.currentOrgActor(c), orgItem.ID, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -108,7 +117,7 @@ func (s *Server) handleOrgRevokeInvitation(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	invID := c.Param("invId")
-	if err := s.services.Org.RevokeInvitation(orgItem.ID, invID); err != nil {
+	if err := s.services.Org.RevokeInvitationForActor(s.currentOrgActor(c), orgItem.ID, invID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -120,7 +129,7 @@ func (s *Server) handleOrgDeleteInvitation(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	invID := c.Param("invId")
-	if err := s.services.Org.DeleteInvitation(orgItem.ID, invID); err != nil {
+	if err := s.services.Org.DeleteInvitationForActor(s.currentOrgActor(c), orgItem.ID, invID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -138,7 +147,7 @@ func (s *Server) handleOrgBatchDeleteInvitations(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	deleted, err := s.services.Org.BatchDeleteInvitations(orgItem.ID, req.IDs)
+	deleted, err := s.services.Org.BatchDeleteInvitationsForActor(s.currentOrgActor(c), orgItem.ID, req.IDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -149,6 +158,10 @@ func (s *Server) handleOrgBatchDeleteInvitations(c *gin.Context) {
 
 func (s *Server) handleOrgCheckManagedMemberEmail(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_check_email:"+user.ID+":"+c.ClientIP(), 30, time.Minute) {
+		return
+	}
 	email := strings.TrimSpace(c.Query("email"))
 	res, err := s.services.Org.CheckManagedMemberEmail(orgItem.ID, email)
 	if err != nil {
@@ -174,7 +187,7 @@ func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	member, err := s.services.Org.CreateManagedMember(orgItem.ID, req.Email, req.DisplayName, req.Password, req.EmployeeNo, req.Title, req.RoleID, req.DepartmentIDs)
+	member, err := s.services.Org.CreateManagedMemberForActor(s.currentOrgActor(c), orgItem.ID, req.Email, req.DisplayName, req.Password, req.EmployeeNo, req.Title, req.RoleID, req.DepartmentIDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -189,6 +202,9 @@ func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {
 func (s *Server) handleOrgBatchCreateManagedMembers(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_batch_managed:"+user.ID+":"+c.ClientIP(), 10, time.Minute) {
+		return
+	}
 	var req struct {
 		Items                []orgsvc.BatchManagedMemberInput `json:"items"`
 		DefaultRoleID        string                           `json:"default_role_id"`
@@ -198,7 +214,7 @@ func (s *Server) handleOrgBatchCreateManagedMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	res, err := s.services.Org.BatchCreateManagedMembers(orgItem.ID, req.Items, req.DefaultRoleID, req.DefaultDepartmentIDs)
+	res, err := s.services.Org.BatchCreateManagedMembersForActor(s.currentOrgActor(c), orgItem.ID, req.Items, req.DefaultRoleID, req.DefaultDepartmentIDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -226,7 +242,7 @@ func (s *Server) handleOrgUpdateMember(c *gin.Context) {
 		return
 	}
 	prevMember, prevErr := s.services.Org.GetMember(orgItem.ID, targetUserID)
-	updated, err := s.services.Org.UpdateMember(orgItem.ID, targetUserID, req.Status, req.EmployeeNo, req.Title, req.DepartmentIDs, req.RoleIDs)
+	updated, err := s.services.Org.UpdateMemberForActor(s.currentOrgActor(c), orgItem.ID, targetUserID, req.Status, req.EmployeeNo, req.Title, req.DepartmentIDs, req.RoleIDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -263,7 +279,7 @@ func (s *Server) handleOrgResetManagedMemberPassword(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ResetManagedMemberPassword(orgItem.ID, targetUserID, req.Password); err != nil {
+	if err := s.services.Org.ResetManagedMemberPasswordForActor(s.currentOrgActor(c), orgItem.ID, targetUserID, req.Password); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -275,7 +291,7 @@ func (s *Server) handleOrgRemoveMember(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	targetUserID := c.Param("userId")
-	if err := s.services.Org.RemoveMember(orgItem.ID, targetUserID); err != nil {
+	if err := s.services.Org.RemoveMemberForActor(s.currentOrgActor(c), orgItem.ID, targetUserID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -288,7 +304,7 @@ func (s *Server) handleOrgRemoveMember(c *gin.Context) {
 
 func (s *Server) handleOrgListDepartments(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.Org.ListDepartments(orgItem.ID)
+	items, err := s.services.Org.ListDepartmentsForActor(s.currentOrgActor(c), orgItem.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -308,7 +324,7 @@ func (s *Server) handleOrgCreateDepartment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	dept, err := s.services.Org.CreateDepartment(orgItem.ID, req.ParentID, req.Name, req.SortOrder)
+	dept, err := s.services.Org.CreateDepartmentForActor(s.currentOrgActor(c), orgItem.ID, req.ParentID, req.Name, req.SortOrder)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -329,7 +345,7 @@ func (s *Server) handleOrgUpdateDepartment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	dept, err := s.services.Org.UpdateDepartment(orgItem.ID, c.Param("deptId"), req.ParentID, req.Name, req.SortOrder)
+	dept, err := s.services.Org.UpdateDepartmentForActor(s.currentOrgActor(c), orgItem.ID, c.Param("deptId"), req.ParentID, req.Name, req.SortOrder)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -342,7 +358,7 @@ func (s *Server) handleOrgDeleteDepartment(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	deptID := c.Param("deptId")
-	if err := s.services.Org.DeleteDepartment(orgItem.ID, deptID); err != nil {
+	if err := s.services.Org.DeleteDepartmentForActor(s.currentOrgActor(c), orgItem.ID, deptID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

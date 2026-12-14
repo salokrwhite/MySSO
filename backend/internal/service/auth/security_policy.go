@@ -25,6 +25,15 @@ type postAuthRiskOptions struct {
 	RiskStepUpSatisfied  bool
 	RiskCaptchaSatisfied bool
 	RiskCaptchaAllowed   bool
+	TargetOrgID          string
+	ForceOrgMFA          bool
+}
+
+func (s *AuthService) ContinuePostAuthenticationWithOrgAndRisk(user domain.User, ip, loginMethod, acr, targetOrgID string, forceOrgMFA bool, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, loginMethod, acr, clientRisk, postAuthRiskOptions{
+		TargetOrgID: strings.TrimSpace(targetOrgID),
+		ForceOrgMFA: forceOrgMFA,
+	}, binding...)
 }
 
 type PasswordLoginRiskOptions struct {
@@ -112,20 +121,38 @@ func (s *AuthService) continuePostAuthenticationWithRisk(user domain.User, ip, l
 	return s.continuePostAuthenticationWithRiskOptions(user, ip, loginMethod, acr, clientRisk, postAuthRiskOptions{}, binding...)
 }
 
-func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	if user.DeletionScheduledAt != nil {
-		challenge, err := s.createDeletionLoginChallengeWithRisk(user, acr, clientRisk)
-		if err != nil {
-			return PasswordLoginResult{}, err
-		}
-		return PasswordLoginResult{
-			RequiresDeletionConfirmation: true,
-			DeletionChallengeToken:       challenge.Token,
-			DeletionScheduledAt:          &challenge.DeletionScheduledAt,
-			User:                         user,
-		}, nil
+func (s *AuthService) applySessionTargetOrg(session domain.Session, user domain.User, requestedOrgID string) domain.Session {
+	targetOrgID := strings.TrimSpace(requestedOrgID)
+	if user.AccountType == domain.AccountTypeManaged && strings.TrimSpace(user.HomeOrgID) != "" {
+		targetOrgID = strings.TrimSpace(user.HomeOrgID)
 	}
-	if result, enforced, err := s.maybeRequirePhoneBindingBeforeLogin(user, acr, clientRisk); err != nil {
+	if targetOrgID == "" || session.Token == "" {
+		return session
+	}
+	orgItem, err := s.deps.Store.GetOrganization(targetOrgID)
+	if err != nil || orgItem.Status != domain.OrgStatusActive {
+		return session
+	}
+	member, mErr := s.deps.Store.GetOrgMember(targetOrgID, user.ID)
+	if mErr != nil || member.Status != domain.OrgMemberActive {
+		return session
+	}
+	if orgItem.Settings.RequireMFA && !user.MFAEnabled && user.Role != domain.RoleAdmin {
+		return session
+	}
+	if err := s.deps.Store.UpdateSessionActiveOrg(session.Token, targetOrgID); err == nil {
+		session.ActiveOrgID = targetOrgID
+	}
+	return session
+}
+
+func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	if !opts.ForceOrgMFA && strings.TrimSpace(opts.TargetOrgID) != "" {
+		if targetOrg, orgErr := s.deps.Store.GetOrganization(strings.TrimSpace(opts.TargetOrgID)); orgErr == nil && targetOrg.Status == domain.OrgStatusActive && targetOrg.Settings.RequireMFA {
+			opts.ForceOrgMFA = true
+		}
+	}
+	if result, enforced, err := s.maybeRequirePhoneBindingBeforeLogin(user, acr, opts.TargetOrgID, clientRisk); err != nil {
 		return PasswordLoginResult{}, err
 	} else if enforced {
 		return result, nil
@@ -134,7 +161,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}
-	if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, clientRisk); err != nil {
+	if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, opts.TargetOrgID, clientRisk); err != nil {
 		return PasswordLoginResult{}, err
 	} else if enforced {
 		return result, nil
@@ -204,7 +231,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 			policy.LoginStepUpMode = bestRiskStepUpMode(user)
 		}
 		if assessment.Action != riskservice.ActionAllow && !opts.RiskStepUpSatisfied {
-			if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, clientRisk); err != nil {
+			if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, opts.TargetOrgID, clientRisk); err != nil {
 				return PasswordLoginResult{}, err
 			} else if enforced {
 				result.RiskLevel = assessment.Level
@@ -239,10 +266,23 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 	} else if enforced {
 		return result, nil
 	}
+	if user.DeletionScheduledAt != nil {
+		challenge, err := s.createDeletionLoginChallengeWithRisk(user, acr, opts.TargetOrgID, clientRisk)
+		if err != nil {
+			return PasswordLoginResult{}, err
+		}
+		return PasswordLoginResult{
+			RequiresDeletionConfirmation: true,
+			DeletionChallengeToken:       challenge.Token,
+			DeletionScheduledAt:          &challenge.DeletionScheduledAt,
+			User:                         user,
+		}, nil
+	}
 	session, updatedUser, err := createLoginSession(s.deps, s.audit, user, ip, acr, binding...)
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}
+	session = s.applySessionTargetOrg(session, updatedUser, opts.TargetOrgID)
 	return PasswordLoginResult{Session: session, User: updatedUser}, nil
 }
 
@@ -271,7 +311,7 @@ func riskBlockCanUseStepUp(assessment riskservice.Assessment) bool {
 	return true
 }
 
-func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr string, clientRisk ...riskservice.ClientInfo) (PasswordLoginResult, bool, error) {
+func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr, targetOrgID string, clientRisk ...riskservice.ClientInfo) (PasswordLoginResult, bool, error) {
 	effectiveMode, err := resolveStepUpModeForUser(user, policy.LoginStepUpMode)
 	if err != nil {
 		return PasswordLoginResult{}, false, err
@@ -283,7 +323,7 @@ func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.Us
 	if len(clientRisk) > 0 {
 		riskSnapshot = clientRisk[0]
 	}
-	challenge, err := s.createLoginStepUpChallengeWithRisk(user, loginMethod, acr, effectiveMode, riskSnapshot)
+	challenge, err := s.createLoginStepUpChallengeWithRisk(user, loginMethod, acr, targetOrgID, effectiveMode, riskSnapshot)
 	if err != nil {
 		return PasswordLoginResult{}, false, err
 	}
@@ -298,7 +338,7 @@ func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.Us
 }
 
 func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions) (PasswordLoginResult, bool, error) {
-	if !policy.ForceMFAEnrollmentNextLogin {
+	if !policy.ForceMFAEnrollmentNextLogin && !opts.ForceOrgMFA {
 		return PasswordLoginResult{}, false, nil
 	}
 	if !authutil.SupportsUserMFA(user) {
@@ -324,6 +364,7 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 		ACR:                 acr,
 		RiskClientJSON:      encodeRiskClient(clientRisk),
 		RiskStepUpSatisfied: opts.RiskStepUpSatisfied,
+		TargetOrgID:         strings.TrimSpace(opts.TargetOrgID),
 		ExpiresAt:           time.Now().UTC().Add(mfaEnrollmentChallengeTTL),
 		CreatedAt:           time.Now().UTC(),
 	}
@@ -384,7 +425,7 @@ func AvailableMFAEnrollmentMethods(user domain.User) []string {
 	return items
 }
 
-func (s *AuthService) createLoginStepUpChallengeWithRisk(user domain.User, loginMethod, acr string, effectiveMode domain.LoginStepUpMode, clientRisk riskservice.ClientInfo) (domain.LoginStepUpChallenge, error) {
+func (s *AuthService) createLoginStepUpChallengeWithRisk(user domain.User, loginMethod, acr, targetOrgID string, effectiveMode domain.LoginStepUpMode, clientRisk riskservice.ClientInfo) (domain.LoginStepUpChallenge, error) {
 	challenge := domain.LoginStepUpChallenge{
 		Token:          uuid.NewString(),
 		UserID:         user.ID,
@@ -394,6 +435,7 @@ func (s *AuthService) createLoginStepUpChallengeWithRisk(user domain.User, login
 		EmailTarget:    strings.TrimSpace(user.Email),
 		PhoneTarget:    strings.TrimSpace(user.Phone),
 		RiskClientJSON: encodeRiskClient(clientRisk),
+		TargetOrgID:    strings.TrimSpace(targetOrgID),
 		ExpiresAt:      time.Now().UTC().Add(loginStepUpChallengeTTL),
 		CreatedAt:      time.Now().UTC(),
 	}
@@ -530,7 +572,7 @@ func (s *AuthService) CompleteLoginStepUp(challengeToken, emailOTP, smsOTP, ip, 
 		return PasswordLoginResult{}, err
 	}
 	s.resetAuthAttempt(attempt)
-	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: true}, binding...)
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: true, TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
 func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
@@ -598,36 +640,44 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 		"method": method,
 	})
 	s.resetAuthAttempt(attempt)
-	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied}, binding...)
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentEmail(email, otp string) error {
-	verification, err := s.deps.Store.GetEmailVerificationCode(strings.TrimSpace(email), "login_mfa_enrollment", strings.TrimSpace(otp))
+	target := strings.TrimSpace(email)
+	verification, err := s.deps.Store.GetEmailVerificationCode(target, "login_mfa_enrollment", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "login_mfa_enrollment", 5)
 		return fmt.Errorf("invalid mfa enrollment verification code")
 	}
 	return s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentSMS(phone, otp string) error {
-	verification, err := s.deps.Store.GetSMSVerificationCode(strings.TrimSpace(phone), "login_mfa_enrollment", strings.TrimSpace(otp))
+	target := strings.TrimSpace(phone)
+	verification, err := s.deps.Store.GetSMSVerificationCode(target, "login_mfa_enrollment", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "login_mfa_enrollment", 5)
 		return fmt.Errorf("invalid mfa enrollment verification code")
 	}
 	return s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
 }
 
 func (s *AuthService) verifyLoginStepUpEmail(email, otp string) error {
-	verification, err := s.deps.Store.GetEmailVerificationCode(strings.TrimSpace(email), "login_step_up", strings.TrimSpace(otp))
+	target := strings.TrimSpace(email)
+	verification, err := s.deps.Store.GetEmailVerificationCode(target, "login_step_up", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "login_step_up", 5)
 		return fmt.Errorf("invalid login step-up verification code")
 	}
 	return s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
 }
 
 func (s *AuthService) verifyLoginStepUpSMS(phone, otp string) error {
-	verification, err := s.deps.Store.GetSMSVerificationCode(strings.TrimSpace(phone), "login_step_up", strings.TrimSpace(otp))
+	target := strings.TrimSpace(phone)
+	verification, err := s.deps.Store.GetSMSVerificationCode(target, "login_step_up", strings.TrimSpace(otp))
 	if err != nil {
+		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "login_step_up", 5)
 		return fmt.Errorf("invalid login step-up verification code")
 	}
 	return s.deps.Store.ConsumeSMSVerificationCode(verification.ID)

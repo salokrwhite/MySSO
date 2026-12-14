@@ -1,6 +1,7 @@
 package org
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"regexp"
@@ -12,9 +13,12 @@ import (
 
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`)
 
+type LookupTXTFunc func(ctx context.Context, host string) ([]string, error)
+
 type Service struct {
-	store store.Store
-	rbac  *rbac.Service
+	store     store.Store
+	rbac      *rbac.Service
+	lookupTXT LookupTXTFunc
 }
 
 func NewService(st store.Store, rbacSvc *rbac.Service) *Service {
@@ -22,6 +26,10 @@ func NewService(st store.Store, rbacSvc *rbac.Service) *Service {
 		store: st,
 		rbac:  rbacSvc,
 	}
+}
+
+func (s *Service) SetLookupTXTFunc(fn LookupTXTFunc) {
+	s.lookupTXT = fn
 }
 
 func generateSecureToken(bytes int) string {

@@ -1,3 +1,5 @@
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
+
 export type PublicSettings = {
   data?: {
     site_name?: string;
@@ -30,6 +32,13 @@ export type CurrentUserResponse = {
     role?: string;
     avatar_url?: string;
   };
+  active_org_id?: string;
+  organizations?: Array<{
+    org_id: string;
+    name: string;
+    slug: string;
+    org_type?: string;
+  }>;
 };
 
 export type CurrentUser = {
@@ -120,11 +129,7 @@ export function getFallbackAppDisplayName(clientID: string, redirectURI: string)
 }
 
 export function resolveAssetURL(asset: string, backendOrigin: string) {
-  const value = asset.trim();
-  if (!value) {
-    return "";
-  }
-  return value.startsWith("http") || value.startsWith("data:") ? value : `${backendOrigin}${value}`;
+  return resolveSafeImageURL(asset, backendOrigin);
 }
 
 export function getFaviconURL(redirectURI: string) {

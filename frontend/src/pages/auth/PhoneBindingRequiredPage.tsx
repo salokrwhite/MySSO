@@ -7,6 +7,7 @@ import { withUpdatedSearch } from "../../utils/urlState";
 import { useTranslation } from "react-i18next";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 export function PhoneBindingRequiredPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -17,8 +18,19 @@ export function PhoneBindingRequiredPage() {
   const [form] = Form.useForm<{ phone: string; code: string }>();
   const [sendingCode, setSendingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const challengeToken = new URLSearchParams(location.search).get("challenge_token") || "";
-  const reason = new URLSearchParams(location.search).get("reason") || "";
+  const [challengeState] = useState(() =>
+    readAndStripAuthChallenge<{ challengeToken: string; reason: string }>(
+      "phone_binding",
+      location.pathname,
+      location.search,
+      {
+        challengeToken: "challenge_token",
+        reason: "reason",
+      },
+    ),
+  );
+  const challengeToken = challengeState.challengeToken;
+  const reason = challengeState.reason;
   const phone = Form.useWatch("phone", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(phone, "risk_phone_binding");
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
@@ -77,6 +89,7 @@ export function PhoneBindingRequiredPage() {
           code: values.code
         })
       });
+      clearAuthChallenge("phone_binding");
       messageApi.success(t("auth.phoneBindingSuccess"));
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {

@@ -85,14 +85,18 @@ func (s *MemoryStore) CountApps(status string) (int, error) {
 	return total, nil
 }
 
-func (s *MemoryStore) CreateApp(app domain.ClientApp) domain.ClientApp {
+func (s *MemoryStore) CreateApp(app domain.ClientApp) (domain.ClientApp, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
+	normalizedSecret, err := normalizeAppClientSecret(app.ClientSecret)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	s.apps[app.ID] = app
 	s.appsByClientID[app.ClientID] = app.ID
-	return app
+	return app, nil
 }
 
 func (s *MemoryStore) UpdateApp(app domain.ClientApp) error {
@@ -101,23 +105,27 @@ func (s *MemoryStore) UpdateApp(app domain.ClientApp) error {
 	if _, ok := s.apps[app.ID]; !ok {
 		return ErrNotFound
 	}
-	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
+	normalizedSecret, err := normalizeAppClientSecret(app.ClientSecret)
+	if err != nil {
+		return err
+	}
+	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	s.apps[app.ID] = app
 	s.appsByClientID[app.ClientID] = app.ID
 	return nil
 }
 
-func normalizeAppClientSecret(secret string) string {
+func normalizeAppClientSecret(secret string) (string, error) {
 	secret = strings.TrimSpace(secret)
 	if secret == "" || security.LooksLikeBcryptHash(secret) {
-		return secret
+		return secret, nil
 	}
 	hashedSecret, err := security.HashPassword(secret)
 	if err != nil {
-		return secret
+		return "", err
 	}
-	return hashedSecret
+	return hashedSecret, nil
 }
 
 func (s *MemoryStore) DeleteApp(id string) error {
@@ -131,6 +139,7 @@ func (s *MemoryStore) DeleteApp(id string) error {
 
 	delete(s.appsByClientID, app.ClientID)
 	delete(s.apps, id)
+	delete(s.appGroupBindings, id)
 
 	for codeValue, code := range s.authCodes {
 		if code.ClientID == app.ClientID {

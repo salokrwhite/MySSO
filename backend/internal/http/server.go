@@ -201,35 +201,35 @@ func (s *Server) registerRoutes() {
 	api.GET("/install/status", s.handleInstallStatus)
 	api.POST("/install/validate-db", s.handleInstallValidateDB)
 	api.POST("/install/complete", s.handleInstallComplete)
-	api.POST("/auth/login", s.handleLogin)
-	api.POST("/auth/org-login", s.handleOrgLogin)
-	api.POST("/auth/passkey/login/options", s.handlePreparePasskeyLogin)
-	api.POST("/auth/passkey/login/verify", s.handleCompletePasskeyLogin)
-	api.POST("/auth/login-mfa", s.handleCompleteMFALogin)
-	api.POST("/auth/login-mfa/resend", s.handleResendMFALogin)
-	api.POST("/auth/login-step-up/code", s.handleSendLoginStepUpCode)
-	api.POST("/auth/login-step-up/complete", s.handleCompleteLoginStepUp)
-	api.POST("/auth/login-mfa-enrollment/code", s.handleSendLoginMFAEnrollmentCode)
-	api.POST("/auth/login-mfa-enrollment/complete", s.handleCompleteLoginMFAEnrollment)
-	api.POST("/auth/deletion-login/confirm", s.handleConfirmDeletionLogin)
-	api.POST("/auth/login-otp", s.handleOTPLogin)
-	api.POST("/auth/login-sms", s.handleSMSLogin)
+	api.POST("/auth/login", s.rateLimitIP("auth_login", 30, time.Minute), s.handleLogin)
+	api.POST("/auth/org-login", s.rateLimitIP("auth_org_login", 30, time.Minute), s.handleOrgLogin)
+	api.POST("/auth/passkey/login/options", s.rateLimitIP("auth_passkey_opt", 30, time.Minute), s.handlePreparePasskeyLogin)
+	api.POST("/auth/passkey/login/verify", s.rateLimitIP("auth_passkey_verify", 30, time.Minute), s.handleCompletePasskeyLogin)
+	api.POST("/auth/login-mfa", s.rateLimitIP("auth_mfa", 30, time.Minute), s.handleCompleteMFALogin)
+	api.POST("/auth/login-mfa/resend", s.rateLimitIP("auth_mfa_resend", 15, time.Minute), s.handleResendMFALogin)
+	api.POST("/auth/login-step-up/code", s.rateLimitIP("auth_stepup_code", 15, time.Minute), s.handleSendLoginStepUpCode)
+	api.POST("/auth/login-step-up/complete", s.rateLimitIP("auth_stepup_complete", 30, time.Minute), s.handleCompleteLoginStepUp)
+	api.POST("/auth/login-mfa-enrollment/code", s.rateLimitIP("auth_mfa_enroll_code", 15, time.Minute), s.handleSendLoginMFAEnrollmentCode)
+	api.POST("/auth/login-mfa-enrollment/complete", s.rateLimitIP("auth_mfa_enroll_complete", 30, time.Minute), s.handleCompleteLoginMFAEnrollment)
+	api.POST("/auth/deletion-login/confirm", s.rateLimitIP("auth_deletion_confirm", 20, time.Minute), s.handleConfirmDeletionLogin)
+	api.POST("/auth/login-otp", s.rateLimitIP("auth_login_otp", 30, time.Minute), s.handleOTPLogin)
+	api.POST("/auth/login-sms", s.rateLimitIP("auth_login_sms", 30, time.Minute), s.handleSMSLogin)
 	api.POST("/auth/qr-login/challenges", s.handleCreateQRLoginChallenge)
-	api.GET("/auth/qr-login/challenges/:challenge_token", s.handleGetQRLoginStatus)
+	api.GET("/auth/qr-login/challenges/:challenge_token", s.rateLimitIP("auth_qr_poll", 120, time.Minute), s.handleGetQRLoginStatus)
 	api.POST("/auth/qr-login/scan", s.requireSession(), s.handleScanQRLogin)
 	api.POST("/auth/qr-login/confirm", s.requireSession(), s.handleConfirmQRLogin)
-	api.POST("/auth/mfa-code", s.handleSendMFAChallenge)
-	api.POST("/auth/email-code", s.handleSendEmailCode)
-	api.POST("/auth/sms-code", s.handleSendSMSCode)
-	api.POST("/auth/phone-binding/code", s.handleSendPhoneBindingCode)
-	api.POST("/auth/phone-binding/complete", s.handleCompletePhoneBinding)
-	api.POST("/auth/reset-password", s.handleResetPassword)
+	api.POST("/auth/mfa-code", s.rateLimitIP("auth_mfa_code", 15, time.Minute), s.handleSendMFAChallenge)
+	api.POST("/auth/email-code", s.rateLimitIP("auth_email_code", 20, time.Minute), s.handleSendEmailCode)
+	api.POST("/auth/sms-code", s.rateLimitIP("auth_sms_code", 20, time.Minute), s.handleSendSMSCode)
+	api.POST("/auth/phone-binding/code", s.rateLimitIP("auth_phone_bind_code", 15, time.Minute), s.handleSendPhoneBindingCode)
+	api.POST("/auth/phone-binding/complete", s.rateLimitIP("auth_phone_bind_complete", 30, time.Minute), s.handleCompletePhoneBinding)
+	api.POST("/auth/reset-password", s.rateLimitIP("auth_reset_pwd", 20, time.Minute), s.handleResetPassword)
 	api.POST("/auth/logout", s.handleLogout)
 	api.GET("/auth/logout-frontchannel", s.handleGetLogoutFrontChannel)
-	api.POST("/auth/oidc-exchange", s.handleFirstPartyTokenExchange)
-	api.POST("/auth/oidc-refresh", s.handleFirstPartyRefresh)
+	api.POST("/auth/oidc-exchange", s.rateLimitIP("auth_oidc_exchange", 60, time.Minute), s.handleFirstPartyTokenExchange)
+	api.POST("/auth/oidc-refresh", s.rateLimitIP("auth_oidc_refresh", 60, time.Minute), s.handleFirstPartyRefresh)
 	api.POST("/auth/authorize", s.requireSession(), s.handleSessionAuthorize)
-	api.POST("/auth/register", s.handleRegister)
+	api.POST("/auth/register", s.rateLimitIP("auth_register", 20, time.Minute), s.handleRegister)
 	api.GET("/me", s.requireSession(), s.handleMe)
 	api.GET("/me/notifications", s.requireSession(), s.handleListNotifications)
 	api.GET("/me/notifications/stream", s.requireSession(), s.handleNotificationStream)
@@ -241,6 +241,8 @@ func (s *Server) registerRoutes() {
 	api.POST("/me/passkeys/register/verify", s.requireSession(), s.handleCompletePasskeyRegistration)
 	api.DELETE("/me/passkeys/:id", s.requireSession(), s.handleDeletePasskey)
 	api.POST("/me/phone-code", s.requireSession(), s.handleSendProfileSMSCode)
+	api.POST("/me/email-verification/send", s.requireSession(), s.handleSendCurrentEmailVerificationCode)
+	api.POST("/me/email-verification/confirm", s.requireSession(), s.handleConfirmCurrentEmailVerification)
 	api.POST("/me/mfa/code", s.requireSession(), s.handleSendCurrentMFACode)
 	api.PUT("/me/profile", s.requireSession(), s.handleUpdateProfile)
 	api.PUT("/me/mfa", s.requireSession(), s.handleUpdateMFA)
@@ -260,6 +262,8 @@ func (s *Server) registerRoutes() {
 	api.POST("/orgs", s.requireSession(), s.handleSelfCreateOrganization)
 	api.POST("/invitations/:token/accept", s.requireSession(), s.handleAcceptInvitation)
 	api.POST("/invitations/:token/decline", s.requireSession(), s.handleDeclineInvitation)
+	api.POST("/me/invitations/:id/accept", s.requireSession(), s.handleAcceptInvitationByID)
+	api.POST("/me/invitations/:id/decline", s.requireSession(), s.handleDeclineInvitationByID)
 	api.POST("/gateway/introspect", s.handleIntrospect)
 	api.GET("/gateway/verify", s.handleGatewayVerify)
 	api.POST("/gateway/verify", s.handleGatewayVerify)
@@ -272,6 +276,10 @@ func (s *Server) registerRoutes() {
 	orgGroup := api.Group("/orgs/:orgId", s.requireSession())
 	orgGroup.GET("/overview", s.requireOrgPermission(domain.PermOrgOverviewRead), s.handleOrgOverview)
 	orgGroup.PUT("/settings", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgUpdateSettings)
+	orgGroup.GET("/email-domains", s.requireOrgPermission(domain.PermOrgSettingsRead), s.handleOrgListEmailDomains)
+	orgGroup.POST("/email-domains", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgAddEmailDomain)
+	orgGroup.POST("/email-domains/:domain/verify", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgVerifyEmailDomain)
+	orgGroup.DELETE("/email-domains/:domain", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgDeleteEmailDomain)
 	orgGroup.GET("/deletion-check", s.requireOrgPermission(domain.PermOrgSettingsRead), s.handleOrgDeletionCheck)
 	orgGroup.POST("/deletion-request", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgRequestDeletion)
 	orgGroup.POST("/deletion-cancel", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgCancelDeletion)
@@ -381,20 +389,20 @@ func (s *Server) registerRoutes() {
 	admin.GET("/notification-logs", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleAdminListNotificationLogs)
 	admin.GET("/send-logs/emails", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handleEmailSendLogs)
 	admin.GET("/send-logs/phones", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handlePhoneSendLogs)
-	admin.POST("/send-logs/emails/batch-delete", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handleBatchDeleteEmailSendLogs)
-	admin.POST("/send-logs/emails/delete-all", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handleDeleteAllEmailSendLogs)
-	admin.POST("/send-logs/phones/batch-delete", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handleBatchDeletePhoneSendLogs)
-	admin.POST("/send-logs/phones/delete-all", s.requirePlatformPermission(domain.PermPlatformSendLogsRead), s.handleDeleteAllPhoneSendLogs)
-	admin.POST("/audit-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleBatchDeleteAuditLogs)
-	admin.POST("/audit-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleDeleteAllAuditLogs)
-	admin.POST("/developer-access-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleAdminHardDeleteDeveloperAccessLogs)
-	admin.POST("/developer-access-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleDeleteAllDeveloperAccessLogs)
-	admin.POST("/user-operation-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleBatchDeleteUserOperationLogs)
-	admin.POST("/user-operation-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleDeleteAllUserOperationLogs)
-	admin.POST("/login-history/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleBatchDeleteLoginHistory)
-	admin.POST("/login-history/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleDeleteAllLoginHistory)
-	admin.POST("/notification-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleBatchDeleteNotificationLogs)
-	admin.POST("/notification-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleDeleteAllNotificationLogs)
+	admin.POST("/send-logs/emails/batch-delete", s.requirePlatformPermission(domain.PermPlatformSendLogsWrite), s.handleBatchDeleteEmailSendLogs)
+	admin.POST("/send-logs/emails/delete-all", s.requirePlatformPermission(domain.PermPlatformSendLogsWrite), s.handleDeleteAllEmailSendLogs)
+	admin.POST("/send-logs/phones/batch-delete", s.requirePlatformPermission(domain.PermPlatformSendLogsWrite), s.handleBatchDeletePhoneSendLogs)
+	admin.POST("/send-logs/phones/delete-all", s.requirePlatformPermission(domain.PermPlatformSendLogsWrite), s.handleDeleteAllPhoneSendLogs)
+	admin.POST("/audit-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleBatchDeleteAuditLogs)
+	admin.POST("/audit-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAllAuditLogs)
+	admin.POST("/developer-access-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleAdminHardDeleteDeveloperAccessLogs)
+	admin.POST("/developer-access-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAllDeveloperAccessLogs)
+	admin.POST("/user-operation-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleBatchDeleteUserOperationLogs)
+	admin.POST("/user-operation-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAllUserOperationLogs)
+	admin.POST("/login-history/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleBatchDeleteLoginHistory)
+	admin.POST("/login-history/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAllLoginHistory)
+	admin.POST("/notification-logs/batch-delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleBatchDeleteNotificationLogs)
+	admin.POST("/notification-logs/delete-all", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAllNotificationLogs)
 	admin.GET("/gateway-policies", s.requirePlatformPermission(domain.PermPlatformSettingsRead), s.handleGatewayPolicies)
 	admin.POST("/gateway-policies", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleAdminUpsertGatewayPolicy)
 	admin.PUT("/gateway-policies/:id", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleAdminUpsertGatewayPolicy)
@@ -453,26 +461,47 @@ func (s *Server) requireInstalled(c *gin.Context) bool {
 	return false
 }
 
+func isLocalDevHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+func (s *Server) allowsLocalhostOrigins() bool {
+	allowed := s.allowedOrigins()
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, candidate := range allowed {
+		if parsed, err := url.Parse(candidate); err == nil && isLocalDevHost(parsed.Hostname()) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) isAllowedOrigin(origin string) bool {
 	if strings.TrimSpace(origin) == "" {
 		return false
 	}
 
 	parsedOrigin, err := url.Parse(origin)
-	if err != nil {
+	if err != nil || parsedOrigin.Host == "" {
+		return false
+	}
+	scheme := strings.ToLower(parsedOrigin.Scheme)
+	if scheme != "http" && scheme != "https" {
 		return false
 	}
 
-	host := parsedOrigin.Hostname()
-	if host == "localhost" || host == "127.0.0.1" {
-		return true
-	}
-
-	normalizedOrigin := strings.TrimRight(origin, "/")
+	normalizedOrigin := scheme + "://" + strings.ToLower(parsedOrigin.Host)
 	for _, allowed := range s.allowedOrigins() {
-		if normalizedOrigin == allowed {
+		if strings.EqualFold(normalizedOrigin, allowed) {
 			return true
 		}
+	}
+
+	if isLocalDevHost(parsedOrigin.Hostname()) && s.allowsLocalhostOrigins() {
+		return true
 	}
 
 	return false
@@ -517,14 +546,21 @@ func (s *Server) isAllowedRequestSource(raw string) bool {
 		return false
 	}
 	parsed, err := url.Parse(raw)
-	if err != nil {
+	if err != nil || parsed.Host == "" {
 		return false
 	}
-	origin := parsed.Scheme + "://" + parsed.Host
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	origin := scheme + "://" + strings.ToLower(parsed.Host)
 	for _, allowed := range s.allowedOrigins() {
 		if strings.EqualFold(origin, allowed) {
 			return true
 		}
+	}
+	if isLocalDevHost(parsed.Hostname()) && s.allowsLocalhostOrigins() {
+		return true
 	}
 	return false
 }
@@ -534,19 +570,6 @@ func (s *Server) rejectCrossSiteUnsafeRequest(c *gin.Context) bool {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
 	default:
 		return false
-	}
-
-	if hasDeviceSessionSignatureHeaders(c) {
-		return false
-	}
-
-	fetchSite := strings.ToLower(strings.TrimSpace(c.GetHeader("Sec-Fetch-Site")))
-	switch fetchSite {
-	case "same-origin", "same-site", "none":
-		return false
-	case "cross-site":
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cross-site request forbidden"})
-		return true
 	}
 
 	origin := strings.TrimSpace(c.GetHeader("Origin"))
@@ -567,32 +590,18 @@ func (s *Server) rejectCrossSiteUnsafeRequest(c *gin.Context) bool {
 		return false
 	}
 
-	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cross-site request forbidden"})
-	return true
-}
+	fetchSite := strings.ToLower(strings.TrimSpace(c.GetHeader("Sec-Fetch-Site")))
+	if fetchSite == "same-origin" {
+		return false
+	}
 
-func hasDeviceSessionSignatureHeaders(c *gin.Context) bool {
-	requiredHeaders := []string{
-		"X-Device-Key-ID",
-		"X-Device-Timestamp",
-		"X-Device-Nonce",
-		"X-Device-Body-SHA256",
-		"X-Device-Signature",
-	}
-	for _, header := range requiredHeaders {
-		if strings.TrimSpace(c.GetHeader(header)) == "" {
-			return false
-		}
-	}
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "cross-site request forbidden"})
 	return true
 }
 
 func (s *Server) requireSession() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !s.requireInstalled(c) {
-			return
-		}
-		if s.rejectCrossSiteUnsafeRequest(c) {
 			return
 		}
 		sessionToken := s.extractSessionToken(c)
@@ -607,6 +616,11 @@ func (s *Server) requireSession() gin.HandlerFunc {
 		}
 		if !s.requireDeviceSessionSignature(c, session) {
 			return
+		}
+		if strings.TrimSpace(session.DevicePublicKey) == "" {
+			if s.rejectCrossSiteUnsafeRequest(c) {
+				return
+			}
 		}
 		c.Set("user", user)
 		c.Set("session", session)

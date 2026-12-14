@@ -70,16 +70,17 @@ func (s *AuthService) selectPhoneBindingRiskMode(country string) (string, error)
 }
 
 func (s *AuthService) createPhoneBindingChallenge(user domain.User, reason, acr string) (domain.PhoneBindingChallenge, error) {
-	return s.createPhoneBindingChallengeWithRisk(user, reason, acr, riskservice.ClientInfo{})
+	return s.createPhoneBindingChallengeWithRisk(user, reason, acr, "", riskservice.ClientInfo{})
 }
 
-func (s *AuthService) createPhoneBindingChallengeWithRisk(user domain.User, reason, acr string, clientRisk riskservice.ClientInfo) (domain.PhoneBindingChallenge, error) {
+func (s *AuthService) createPhoneBindingChallengeWithRisk(user domain.User, reason, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (domain.PhoneBindingChallenge, error) {
 	challenge := domain.PhoneBindingChallenge{
 		Token:          uuid.NewString(),
 		UserID:         user.ID,
 		Reason:         strings.TrimSpace(reason),
 		ACR:            strings.TrimSpace(acr),
 		RiskClientJSON: encodeRiskClient(clientRisk),
+		TargetOrgID:    strings.TrimSpace(targetOrgID),
 		ExpiresAt:      time.Now().UTC().Add(30 * time.Minute),
 		CreatedAt:      time.Now().UTC(),
 	}
@@ -105,7 +106,7 @@ func (s *AuthService) loadPhoneBindingChallenge(challengeToken string) (domain.P
 	return challenge, user, nil
 }
 
-func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reason, acr string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, error) {
+func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reason, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, error) {
 	state, err := s.getPhoneBindingRiskState(user.ID)
 	if err != nil {
 		return PasswordLoginResult{}, err
@@ -123,7 +124,7 @@ func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reaso
 			return PasswordLoginResult{}, err
 		}
 	}
-	challenge, err := s.createPhoneBindingChallengeWithRisk(user, reason, acr, clientRisk)
+	challenge, err := s.createPhoneBindingChallengeWithRisk(user, reason, acr, targetOrgID, clientRisk)
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}
@@ -138,7 +139,7 @@ func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reaso
 	}, nil
 }
 
-func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, bool, error) {
+func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, bool, error) {
 	if !s.settings.IsPhoneVerificationEnabled() {
 		return PasswordLoginResult{}, false, nil
 	}
@@ -155,7 +156,7 @@ func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr 
 		return PasswordLoginResult{}, false, nil
 	}
 	if policy.ForcePhoneBindingNextLogin {
-		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, adminForcedPhoneBindingReason, acr, clientRisk)
+		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, adminForcedPhoneBindingReason, acr, targetOrgID, clientRisk)
 		return result, true, resultErr
 	}
 	state, err := s.getPhoneBindingRiskState(user.ID)
@@ -163,7 +164,7 @@ func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr 
 		return PasswordLoginResult{}, false, err
 	}
 	if user.Status == domain.UserPending {
-		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "pending_activation", acr, clientRisk)
+		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "pending_activation", acr, targetOrgID, clientRisk)
 		return result, true, resultErr
 	}
 	if user.Status != domain.UserActive || state.Mode != phoneBindingModeDelayed {
@@ -181,7 +182,7 @@ func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr 
 		}
 		return PasswordLoginResult{}, false, nil
 	}
-	result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "delayed_login_threshold", acr, clientRisk)
+	result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "delayed_login_threshold", acr, targetOrgID, clientRisk)
 	return result, true, resultErr
 }
 
@@ -246,6 +247,7 @@ func (s *AuthService) CompletePhoneBinding(challengeToken, phone, code, ip, devi
 	}
 	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "risk_phone_binding", code)
 	if err != nil {
+		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "risk_phone_binding", 5)
 		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
 		}
@@ -275,5 +277,5 @@ func (s *AuthService) CompletePhoneBinding(challengeToken, phone, code, ip, devi
 	s.audit.Record(user.ID, user.Role, "user.risk.phone_bound", user.ID, map[string]any{
 		"reason": challenge.Reason,
 	})
-	return s.continuePostAuthenticationWithRisk(user, ip, deriveLoginMethodFromACR(challenge.ACR), challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), binding...)
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, deriveLoginMethodFromACR(challenge.ACR), challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{TargetOrgID: challenge.TargetOrgID}, binding...)
 }

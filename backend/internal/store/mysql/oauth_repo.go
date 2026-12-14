@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -11,11 +12,12 @@ type sqlRowQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-func (s *MySQLStore) SaveAuthorizationCode(code domain.AuthorizationCode) {
-	_, _ = s.db.Exec(`
+func (s *MySQLStore) SaveAuthorizationCode(code domain.AuthorizationCode) error {
+	_, err := s.db.Exec(`
 		INSERT INTO authorization_codes (code, user_id, org_id, client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, code.Code, code.UserID, code.OrgID, code.ClientID, code.RedirectURI, mustJSON(code.Scopes), code.CodeChallenge, code.CodeChallengeMeth, code.Nonce, code.State, nullableTime(&code.AuthTime), code.ACR, code.ExpiresAt, code.Used)
+	return err
 }
 
 func scanAuthorizationCode(scanner interface{ Scan(dest ...any) error }) (domain.AuthorizationCode, error) {
@@ -95,11 +97,12 @@ func (s *MySQLStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expe
 	return code, nil
 }
 
-func (s *MySQLStore) SaveConsent(consent domain.Consent) {
-	_, _ = s.db.Exec(`
+func (s *MySQLStore) SaveConsent(consent domain.Consent) error {
+	_, err := s.db.Exec(`
 		INSERT INTO consents (id, user_id, client_id, scopes, created_at, revoked_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`, consent.ID, consent.UserID, consent.ClientID, mustJSON(consent.Scopes), consent.CreatedAt, nullableTime(&consent.RevokedAt))
+	return err
 }
 
 func (s *MySQLStore) ListConsentsByUser(userID string) []domain.Consent {
@@ -169,11 +172,17 @@ func (s *MySQLStore) RevokeConsent(id string) error {
 	return err
 }
 
-func (s *MySQLStore) SaveRefreshToken(token domain.RefreshToken) {
-	_, _ = s.db.Exec(`
+func (s *MySQLStore) DeleteConsentsByUser(userID string) error {
+	_, err := s.db.Exec(`DELETE FROM consents WHERE user_id = ?`, strings.TrimSpace(userID))
+	return err
+}
+
+func (s *MySQLStore) SaveRefreshToken(token domain.RefreshToken) error {
+	_, err := s.db.Exec(`
 		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, token.Token, token.UserID, token.OrgID, token.ClientID, mustJSON(token.Scopes), token.RotatedFrom, token.ReplacedByToken, token.CreatedAt, token.ExpiresAt, token.Revoked, nullableTime(token.RevokedAt))
+	return err
 }
 
 func scanRefreshToken(scanner interface{ Scan(dest ...any) error }) (domain.RefreshToken, error) {
@@ -302,5 +311,26 @@ func (s *MySQLStore) RevokeRefreshTokensByUserClient(userID, clientID string) er
 		SET revoked = 1, revoked_at = UTC_TIMESTAMP()
 		WHERE user_id = ? AND client_id = ? AND revoked = 0
 	`, userID, clientID)
+	return err
+}
+
+func (s *MySQLStore) RevokeRefreshTokensByOrg(orgID string) error {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		return nil
+	}
+	if _, err := s.db.Exec(`
+		UPDATE refresh_tokens
+		SET revoked = 1, revoked_at = UTC_TIMESTAMP()
+		WHERE org_id = ? AND revoked = 0
+	`, orgID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`
+		UPDATE refresh_tokens rt
+		INNER JOIN client_apps a ON a.client_id = rt.client_id
+		SET rt.revoked = 1, rt.revoked_at = UTC_TIMESTAMP()
+		WHERE a.org_id = ? AND rt.revoked = 0
+	`, orgID)
 	return err
 }

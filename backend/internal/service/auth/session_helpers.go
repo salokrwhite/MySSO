@@ -35,7 +35,9 @@ func createLoginSession(dependencies *deps.Deps, auditService *audit.Service, us
 		session.DeviceKeyID = strings.TrimSpace(binding[0].KeyID)
 		session.DevicePublicKey = strings.TrimSpace(binding[0].PublicKey)
 	}
-	dependencies.Store.CreateSession(session)
+	if err := dependencies.Store.CreateSession(session); err != nil {
+		return domain.Session{}, domain.User{}, err
+	}
 	auditService.Record(userData.ID, userData.Role, "user.login", userData.ID, map[string]any{"ip": ip, "acr": acr})
 	settings, _ := dependencies.Store.GetSettings("site_name", "frontend_base_url", "public_base_url")
 	siteName := strings.TrimSpace(settings["site_name"])

@@ -5,7 +5,43 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
+
+type OrgEmailDomainStatus string
+
+const (
+	OrgEmailDomainPending  OrgEmailDomainStatus = "pending"
+	OrgEmailDomainVerified OrgEmailDomainStatus = "verified"
+)
+
+type OrgEmailDomain struct {
+	Domain            string               `json:"domain"`
+	OrgID             string               `json:"org_id"`
+	VerificationToken string               `json:"verification_token,omitempty"`
+	Status            OrgEmailDomainStatus `json:"status"`
+	DNSTXTHost        string               `json:"dns_txt_host"`
+	DNSTXTValue       string               `json:"dns_txt_value,omitempty"`
+	VerifiedAt        *time.Time           `json:"verified_at,omitempty"`
+	CreatedAt         time.Time            `json:"created_at"`
+	UpdatedAt         time.Time            `json:"updated_at"`
+}
+
+func FormatOrgEmailDomainTXTHost(domainName string) string {
+	d := strings.ToLower(strings.TrimSpace(domainName))
+	if d == "" {
+		return ""
+	}
+	return "_mysso-verify." + d
+}
+
+func FormatOrgEmailDomainTXTValue(token string) string {
+	t := strings.TrimSpace(token)
+	if t == "" {
+		return ""
+	}
+	return "mysso-site-verification=" + t
+}
 
 var orgEmailDomainPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 

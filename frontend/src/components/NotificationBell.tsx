@@ -26,16 +26,23 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, getPreferredApiBase } from "../api/client";
 import {
+  ApiError,
+  api,
+  getPreferredApiBase,
+  getPreferredBackendOrigin,
+} from "../api/client";
+import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   readIdentityContext,
   type OrgInvitationItem,
   type StoredIdentityContext,
 } from "../identitySession";
 import { formatOrgApiError } from "../utils/orgErrorMessage";
+import { resolveSafeImageURL } from "../utils/safeRedirect";
 
-export const IDENTITY_CONTEXT_UPDATED_EVENT = "mysso:identity-context-updated";
+export { IDENTITY_CONTEXT_UPDATED_EVENT };
 const SSE_HIDDEN_CLOSE_DELAY_MS = 60_000;
 
 export type SystemNotificationItem = {
@@ -61,7 +68,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<NotificationTabKey>("all");
   const [loading, setLoading] = useState(false);
-  const [actingToken, setActingToken] = useState("");
+  const [actingInvitationKey, setActingInvitationKey] = useState("");
+  const backendOrigin = getPreferredBackendOrigin();
   const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
     readIdentityContext(),
   );
@@ -103,6 +111,8 @@ export function NotificationBell() {
     let es: EventSource | null = null;
     let hideTimer: number | null = null;
     let closedDueToHidden = false;
+    let unauthorizedClosed = false;
+    let probingAuth = false;
     let disposed = false;
 
     const closeStream = () => {
@@ -121,13 +131,30 @@ export function NotificationBell() {
     };
 
     const connectStream = () => {
-      if (disposed || es) return;
+      if (disposed || unauthorizedClosed || es) return;
       const streamUrl = `${getPreferredApiBase()}/me/notifications/stream`;
       const nextEs = new EventSource(streamUrl, { withCredentials: true });
       nextEs.addEventListener("notification", () => {
         if (disposed) return;
         handlePushEvent();
       });
+      nextEs.onerror = () => {
+        if (disposed || probingAuth || unauthorizedClosed) return;
+        probingAuth = true;
+        void api("/me")
+          .catch((err) => {
+            if (
+              err instanceof ApiError &&
+              (err.status === 401 || err.status === 403)
+            ) {
+              unauthorizedClosed = true;
+              closeStream();
+            }
+          })
+          .finally(() => {
+            probingAuth = false;
+          });
+      };
       es = nextEs;
     };
 
@@ -360,12 +387,17 @@ export function NotificationBell() {
     invitations.length + (ctx?.unreadNotificationCount ?? unreadServerIds.length);
 
   async function handleInvitationAction(
-    token: string,
+    inv: OrgInvitationItem,
     action: "accept" | "decline",
   ) {
-    setActingToken(token);
+    const key = inv.id || inv.token;
+    if (!key) return;
+    setActingInvitationKey(key);
     try {
-      await api(`/invitations/${encodeURIComponent(token)}/${action}`, {
+      const endpoint = inv.id
+        ? `/me/invitations/${encodeURIComponent(inv.id)}/${action}`
+        : `/invitations/${encodeURIComponent(inv.token)}/${action}`;
+      await api(endpoint, {
         method: "POST",
       });
       messageApi.success(
@@ -378,7 +410,7 @@ export function NotificationBell() {
     } catch (err) {
       messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
-      setActingToken("");
+      setActingInvitationKey("");
     }
   }
 
@@ -391,12 +423,14 @@ export function NotificationBell() {
 
   function renderInvitationItem(inv: OrgInvitationItem) {
     const orgName = inv.org_name || inv.org_slug || inv.org_id;
-    const isActing = actingToken === inv.token;
+    const invKey = inv.id || inv.token;
+    const isActing = Boolean(invKey) && actingInvitationKey === invKey;
+    const safeLogo = resolveSafeImageURL(inv.org_logo_url, backendOrigin);
     return (
       <div key={inv.id} className="notification-popover-item">
         <Avatar
           size={36}
-          src={inv.org_logo_url || undefined}
+          src={safeLogo || undefined}
           icon={<ApartmentOutlined />}
           style={{ flexShrink: 0, backgroundColor: "#e6f4ff", color: "#1677ff" }}
         />
@@ -426,16 +460,16 @@ export function NotificationBell() {
               size="small"
               icon={<CheckOutlined />}
               loading={isActing}
-              disabled={Boolean(actingToken) && !isActing}
-              onClick={() => void handleInvitationAction(inv.token, "accept")}
+              disabled={Boolean(actingInvitationKey) && !isActing}
+              onClick={() => void handleInvitationAction(inv, "accept")}
             >
               {t("orgSection.accept")}
             </Button>
             <Button
               size="small"
               icon={<CloseOutlined />}
-              disabled={Boolean(actingToken)}
-              onClick={() => void handleInvitationAction(inv.token, "decline")}
+              disabled={Boolean(actingInvitationKey)}
+              onClick={() => void handleInvitationAction(inv, "decline")}
             >
               {t("orgSection.decline")}
             </Button>

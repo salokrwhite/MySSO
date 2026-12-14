@@ -7,18 +7,88 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/rbac"
 )
 
 func (s *Service) ListDepartments(orgID string) ([]domain.OrgDepartment, error) {
 	return s.store.ListOrgDepartments(orgID)
 }
 
+func (s *Service) ListDepartmentsForActor(actor rbac.ActorContext, orgID string) ([]domain.OrgDepartment, error) {
+	all, err := s.store.ListOrgDepartments(orgID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.IsOwnerOrSuper {
+		return all, nil
+	}
+	eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgDepartmentsRead, domain.PermOrgDepartmentsWrite)
+	switch eff {
+	case domain.RoleDataScopeAll:
+		return all, nil
+	case domain.RoleDataScopeDepartmentAndSub:
+		_, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		filtered := make([]domain.OrgDepartment, 0, len(allowedDepts))
+		for _, d := range all {
+			if _, ok := allowedDepts[d.ID]; ok {
+				filtered = append(filtered, d)
+			}
+		}
+		return filtered, nil
+	case domain.RoleDataScopeSelf:
+		directDepts, _, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if err != nil {
+			return nil, err
+		}
+		filtered := make([]domain.OrgDepartment, 0, len(directDepts))
+		for _, d := range all {
+			if _, ok := directDepts[d.ID]; ok {
+				filtered = append(filtered, d)
+			}
+		}
+		return filtered, nil
+	default:
+		return []domain.OrgDepartment{}, nil
+	}
+}
+
 func (s *Service) CreateDepartment(orgID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
+	return s.CreateDepartmentForActor(rbac.SystemActor(), orgID, parentID, name, sortOrder)
+}
+
+func (s *Service) CreateDepartmentForActor(actor rbac.ActorContext, orgID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.OrgDepartment{}, err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return domain.OrgDepartment{}, fmt.Errorf("department name is required")
 	}
 	parentID = strings.TrimSpace(parentID)
+
+	if !actor.IsOwnerOrSuper {
+		eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgDepartmentsWrite)
+		switch eff {
+		case domain.RoleDataScopeAll:
+		case domain.RoleDataScopeDepartmentAndSub:
+			_, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+			if err != nil {
+				return domain.OrgDepartment{}, err
+			}
+			if parentID == "" {
+				return domain.OrgDepartment{}, fmt.Errorf("forbidden: cannot create root department with department_and_sub scope")
+			}
+			if _, ok := allowedDepts[parentID]; !ok {
+				return domain.OrgDepartment{}, fmt.Errorf("forbidden: parent department is outside operator department scope")
+			}
+		default:
+			return domain.OrgDepartment{}, fmt.Errorf("forbidden: insufficient data scope for department management")
+		}
+	}
+
 	deptID := "dept_" + uuid.NewString()
 	path := "/" + deptID
 	if parentID != "" {
@@ -46,15 +116,51 @@ func (s *Service) CreateDepartment(orgID, parentID, name string, sortOrder int) 
 }
 
 func (s *Service) UpdateDepartment(orgID, deptID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
+	return s.UpdateDepartmentForActor(rbac.SystemActor(), orgID, deptID, parentID, name, sortOrder)
+}
+
+func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.OrgDepartment{}, err
+	}
 	existing, err := s.store.GetOrgDepartment(deptID)
 	if err != nil || existing.OrgID != orgID {
 		return domain.OrgDepartment{}, fmt.Errorf("department not found")
 	}
+	parentID = strings.TrimSpace(parentID)
+
+	if !actor.IsOwnerOrSuper {
+		eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgDepartmentsWrite)
+		switch eff {
+		case domain.RoleDataScopeAll:
+		case domain.RoleDataScopeDepartmentAndSub:
+			directDepts, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+			if err != nil {
+				return domain.OrgDepartment{}, err
+			}
+			if _, ok := allowedDepts[existing.ID]; !ok {
+				return domain.OrgDepartment{}, fmt.Errorf("forbidden: department is outside operator department scope")
+			}
+			if parentID != existing.ParentID {
+				if _, isRoot := directDepts[existing.ID]; isRoot {
+					return domain.OrgDepartment{}, fmt.Errorf("forbidden: cannot move operator root department")
+				}
+				if parentID == "" {
+					return domain.OrgDepartment{}, fmt.Errorf("forbidden: cannot move department to root with department_and_sub scope")
+				}
+				if _, ok := allowedDepts[parentID]; !ok {
+					return domain.OrgDepartment{}, fmt.Errorf("forbidden: target parent department is outside operator department scope")
+				}
+			}
+		default:
+			return domain.OrgDepartment{}, fmt.Errorf("forbidden: insufficient data scope for department management")
+		}
+	}
+
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		existing.Name = trimmed
 	}
 	existing.SortOrder = sortOrder
-	parentID = strings.TrimSpace(parentID)
 	oldPath := existing.Path
 	newPath := "/" + existing.ID
 	if parentID != "" {
@@ -73,18 +179,40 @@ func (s *Service) UpdateDepartment(orgID, deptID, parentID, name string, sortOrd
 	existing.ParentID = parentID
 	existing.Path = newPath
 	existing.UpdatedAt = time.Now().UTC()
-	if err := s.store.UpdateOrgDepartment(existing); err != nil {
+	if err := s.store.MoveOrgDepartmentAtomic(existing, oldPath, newPath); err != nil {
 		return domain.OrgDepartment{}, err
-	}
-	if oldPath != newPath {
-		if err := s.store.UpdateOrgDepartmentPaths(orgID, oldPath, newPath); err != nil {
-			return domain.OrgDepartment{}, err
-		}
 	}
 	return existing, nil
 }
 
 func (s *Service) DeleteDepartment(orgID, deptID string) error {
+	return s.DeleteDepartmentForActor(rbac.SystemActor(), orgID, deptID)
+}
+
+func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptID string) error {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return err
+	}
+	if !actor.IsOwnerOrSuper {
+		eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgDepartmentsWrite)
+		switch eff {
+		case domain.RoleDataScopeAll:
+		case domain.RoleDataScopeDepartmentAndSub:
+			directDepts, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+			if err != nil {
+				return err
+			}
+			if _, ok := allowedDepts[deptID]; !ok {
+				return fmt.Errorf("forbidden: department is outside operator department scope")
+			}
+			if _, isRoot := directDepts[deptID]; isRoot {
+				return fmt.Errorf("forbidden: cannot delete operator root department")
+			}
+		default:
+			return fmt.Errorf("forbidden: insufficient data scope for department management")
+		}
+	}
+
 	all, err := s.store.ListOrgDepartments(orgID)
 	if err != nil {
 		return err

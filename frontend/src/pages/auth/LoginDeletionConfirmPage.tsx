@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { pickAllowedSearchParams } from "../../utils/urlState";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 function formatDateTime(value: string) {
   if (!value) {
@@ -30,9 +31,17 @@ export function LoginDeletionConfirmPage() {
   const location = useLocation();
   const { t } = useTranslation();
   const searchParams = pickAllowedSearchParams(location.search);
-  const rawSearchParams = new URLSearchParams(location.search);
-  const challengeToken = rawSearchParams.get("deletion_challenge_token") || "";
-  const deletionScheduledAt = rawSearchParams.get("deletion_scheduled_at") || "";
+  const [challengeState] = useState(() =>
+    readAndStripAuthChallenge<{
+      challengeToken: string;
+      deletionScheduledAt: string;
+    }>("deletion_confirm", location.pathname, location.search, {
+      challengeToken: "deletion_challenge_token",
+      deletionScheduledAt: "deletion_scheduled_at",
+    }),
+  );
+  const challengeToken = challengeState.challengeToken;
+  const deletionScheduledAt = challengeState.deletionScheduledAt;
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
 
@@ -51,6 +60,7 @@ export function LoginDeletionConfirmPage() {
           challenge_token: challengeToken
         })
       });
+      clearAuthChallenge("deletion_confirm");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {
       messageApi.error(err instanceof Error ? err.message : t("auth.deletionConfirmFailed"));

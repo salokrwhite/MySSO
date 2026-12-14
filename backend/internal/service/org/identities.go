@@ -135,6 +135,9 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 	if _, err := s.GetActiveMember(orgItem.ID, user.ID); err != nil {
 		return domain.IdentityOption{}, fmt.Errorf("not an active member of this organization")
 	}
+	if orgItem.Settings.RequireMFA && !user.MFAEnabled && user.Role != domain.RoleAdmin {
+		return domain.IdentityOption{}, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
+	}
 	if err := s.store.UpdateSessionActiveOrg(sessionToken, orgItem.ID); err != nil {
 		return domain.IdentityOption{}, err
 	}

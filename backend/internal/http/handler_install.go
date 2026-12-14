@@ -7,7 +7,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"mysso/backend/internal/config"
 	installsvc "mysso/backend/internal/install"
 	"mysso/backend/internal/service"
 	storemysql "mysso/backend/internal/store/mysql"
@@ -52,7 +51,8 @@ func (s *Server) handleInstallComplete(c *gin.Context) {
 		AdminDisplayName: req.AdminDisplayName,
 		AdminPassword:    req.AdminPassword,
 	}
-	if err := s.installer.Complete(payload); err != nil {
+	runtimeCfg, err := s.installer.Complete(payload)
+	if err != nil {
 		status := http.StatusBadRequest
 		if err == installsvc.ErrAlreadyInstalled {
 			status = http.StatusConflict
@@ -65,7 +65,6 @@ func (s *Server) handleInstallComplete(c *gin.Context) {
 		c.JSON(http.StatusCreated, gin.H{"installed": true, "reload_required": true})
 		return
 	}
-	runtimeCfg := config.Default()
 	if err := installsvc.ApplyRuntimeSettings(db, &runtimeCfg); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

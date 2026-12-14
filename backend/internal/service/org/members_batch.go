@@ -3,6 +3,8 @@ package org
 import (
 	"fmt"
 	"strings"
+
+	"mysso/backend/internal/service/rbac"
 )
 
 const (
@@ -37,6 +39,10 @@ type BatchManagedMemberInput struct {
 }
 
 func (s *Service) BatchInviteMembers(orgID, inviterUserID string, emails []string, roleID, departmentID string) (BatchOperationResult, error) {
+	return s.BatchInviteMembersForActor(rbac.SystemActor(), orgID, inviterUserID, emails, roleID, departmentID)
+}
+
+func (s *Service) BatchInviteMembersForActor(actor rbac.ActorContext, orgID, inviterUserID string, emails []string, roleID, departmentID string) (BatchOperationResult, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return BatchOperationResult{}, err
 	}
@@ -65,7 +71,7 @@ func (s *Service) BatchInviteMembers(orgID, inviterUserID string, emails []strin
 		Failed:    make([]BatchOperationFailure, 0),
 	}
 	for idx, email := range cleaned {
-		inv, err := s.InviteMember(orgID, inviterUserID, email, roleID, departmentID)
+		inv, err := s.InviteMemberForActor(actor, orgID, inviterUserID, email, roleID, departmentID)
 		if err != nil {
 			res.Failed = append(res.Failed, BatchOperationFailure{
 				Row:    idx + 1,
@@ -83,6 +89,10 @@ func (s *Service) BatchInviteMembers(orgID, inviterUserID string, emails []strin
 }
 
 func (s *Service) BatchCreateManagedMembers(orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string) (BatchOperationResult, error) {
+	return s.BatchCreateManagedMembersForActor(rbac.SystemActor(), orgID, items, defaultRoleID, defaultDepartmentIDs)
+}
+
+func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string) (BatchOperationResult, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return BatchOperationResult{}, err
 	}
@@ -107,7 +117,8 @@ func (s *Service) BatchCreateManagedMembers(orgID string, items []BatchManagedMe
 		if len(deptIDs) == 0 && len(defaultDepartmentIDs) > 0 {
 			deptIDs = defaultDepartmentIDs
 		}
-		member, err := s.CreateManagedMember(
+		member, err := s.CreateManagedMemberForActor(
+			actor,
 			orgID,
 			email,
 			item.DisplayName,

@@ -9,13 +9,14 @@ import (
 )
 
 type adminOrgEmailDomainItem struct {
-	OrgID                               string   `json:"org_id"`
-	OrgName                             string   `json:"org_name"`
-	OrgSlug                             string   `json:"org_slug"`
-	OrgStatus                           string   `json:"org_status"`
-	AllowedEmailDomains                 []string `json:"allowed_email_domains"`
-	RestrictEmailDomainPlatformRegister bool     `json:"restrict_email_domain_platform_register"`
-	UpdatedAt                           string   `json:"updated_at"`
+	OrgID                               string                  `json:"org_id"`
+	OrgName                             string                  `json:"org_name"`
+	OrgSlug                             string                  `json:"org_slug"`
+	OrgStatus                           string                  `json:"org_status"`
+	AllowedEmailDomains                 []string                `json:"allowed_email_domains"`
+	DomainRecords                       []domain.OrgEmailDomain `json:"domain_records"`
+	RestrictEmailDomainPlatformRegister bool                    `json:"restrict_email_domain_platform_register"`
+	UpdatedAt                           string                  `json:"updated_at"`
 }
 
 func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
@@ -30,11 +31,17 @@ func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 
 	items := make([]adminOrgEmailDomainItem, 0, len(orgs))
 	for _, o := range orgs {
-		domains := o.Settings.AllowedEmailDomains
-		if domains == nil {
-			domains = []string{}
+		records, _ := s.services.Org.ListOrgEmailDomains(o.ID)
+		if records == nil {
+			records = []domain.OrgEmailDomain{}
 		}
-		if onlyBound && len(domains) == 0 {
+		domains := make([]string, 0, len(records))
+		for _, rec := range records {
+			if rec.Status == domain.OrgEmailDomainVerified {
+				domains = append(domains, rec.Domain)
+			}
+		}
+		if onlyBound && len(domains) == 0 && len(records) == 0 {
 			continue
 		}
 		if keyword != "" {
@@ -42,8 +49,8 @@ func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 				strings.Contains(strings.ToLower(o.Slug), keyword) ||
 				strings.Contains(strings.ToLower(o.ID), keyword)
 			if !matched {
-				for _, d := range domains {
-					if strings.Contains(strings.ToLower(d), keyword) {
+				for _, rec := range records {
+					if strings.Contains(strings.ToLower(rec.Domain), keyword) {
 						matched = true
 						break
 					}
@@ -59,7 +66,8 @@ func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 			OrgSlug:                             o.Slug,
 			OrgStatus:                           string(o.Status),
 			AllowedEmailDomains:                 domains,
-			RestrictEmailDomainPlatformRegister: o.Settings.RestrictEmailDomainPlatformRegister,
+			DomainRecords:                       records,
+			RestrictEmailDomainPlatformRegister: o.Settings.RestrictEmailDomainPlatformRegister && len(domains) > 0,
 			UpdatedAt:                           o.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		})
 	}
@@ -83,24 +91,15 @@ func (s *Server) handleAdminUpdateOrgEmailDomains(c *gin.Context) {
 		return
 	}
 
-	existing, err := s.services.Org.GetOrganization(orgID)
-	if err != nil {
+	if _, err := s.services.Org.GetOrganization(orgID); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
 		return
 	}
 
-	nextSettings := existing.Settings
-	nextSettings.AllowedEmailDomains = req.AllowedEmailDomains
-	nextSettings.RestrictEmailDomainPlatformRegister = req.RestrictEmailDomainPlatformRegister
-
-	updated, err := s.services.Org.UpdateOrganization(
-		existing.ID,
-		existing.Name,
-		existing.Slug,
-		existing.Description,
-		existing.LogoURL,
-		&nextSettings,
-		"",
+	updated, err := s.services.Org.AdminReplaceOrgEmailDomains(
+		orgID,
+		req.AllowedEmailDomains,
+		req.RestrictEmailDomainPlatformRegister,
 	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -127,43 +126,14 @@ func (s *Server) handleAdminUnbindOrgEmailDomain(c *gin.Context) {
 		return
 	}
 
-	existing, err := s.services.Org.GetOrganization(orgID)
-	if err != nil {
+	if _, err := s.services.Org.GetOrganization(orgID); err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
 		return
 	}
 
-	remaining := make([]string, 0, len(existing.Settings.AllowedEmailDomains))
-	removed := false
-	for _, d := range existing.Settings.AllowedEmailDomains {
-		if strings.EqualFold(strings.TrimSpace(d), targetDomain) {
-			removed = true
-			continue
-		}
-		remaining = append(remaining, d)
-	}
-	if !removed {
-		c.JSON(http.StatusNotFound, gin.H{"error": "domain not bound to this organization"})
-		return
-	}
-
-	nextSettings := existing.Settings
-	nextSettings.AllowedEmailDomains = remaining
-	if len(remaining) == 0 {
-		nextSettings.RestrictEmailDomainPlatformRegister = false
-	}
-
-	updated, err := s.services.Org.UpdateOrganization(
-		existing.ID,
-		existing.Name,
-		existing.Slug,
-		existing.Description,
-		existing.LogoURL,
-		&nextSettings,
-		"",
-	)
+	updated, err := s.services.Org.DeleteOrgEmailDomain(orgID, targetDomain)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}
 

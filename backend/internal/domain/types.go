@@ -18,6 +18,11 @@ const (
 	UserPending UserStatus = "pending"
 )
 
+const (
+	FreezeSourcePlatform = "platform"
+	FreezeSourceOrg      = "org"
+)
+
 type OrgCreationAttachment struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -76,6 +81,8 @@ type User struct {
 	Gender                 string                  `json:"gender,omitempty"`
 	PreferredLocale        string                  `json:"preferred_locale,omitempty"`
 	Email                  string                  `json:"email"`
+	EmailVerified          bool                    `json:"email_verified"`
+	EmailUnverified        bool                    `json:"-"`
 	Phone                  string                  `json:"phone"`
 	DisplayName            string                  `json:"display_name"`
 	Password               string                  `json:"-"`
@@ -85,7 +92,8 @@ type User struct {
 	CanCreateOrg           bool                    `json:"can_create_org"`
 	OrgCreationApplication *OrgCreationApplication `json:"org_creation_application,omitempty"`
 	Status                 UserStatus              `json:"status"`
-	FreezeReason        string     `json:"freeze_reason,omitempty"`
+	FreezeReason           string                  `json:"freeze_reason,omitempty"`
+	FreezeSource           string                  `json:"freeze_source,omitempty"`
 	MFAEnabled          bool       `json:"mfa_enabled"`
 	MFAMethod           string     `json:"mfa_method,omitempty"`
 	MFASecret           string     `json:"-"`
@@ -144,6 +152,7 @@ type PasskeyUsageLog struct {
 type PhoneBindingChallenge struct {
 	Token          string
 	UserID         string
+	TargetOrgID    string
 	Reason         string
 	ACR            string
 	RiskClientJSON string
@@ -175,6 +184,7 @@ type UserSecurityPolicy struct {
 type LoginStepUpChallenge struct {
 	Token          string
 	UserID         string
+	TargetOrgID    string
 	LoginMethod    string
 	ACR            string
 	EffectiveMode  LoginStepUpMode
@@ -188,6 +198,7 @@ type LoginStepUpChallenge struct {
 type LoginMFAEnrollmentChallenge struct {
 	Token               string
 	UserID              string
+	TargetOrgID         string
 	LoginMethod         string
 	ACR                 string
 	RiskClientJSON      string
@@ -277,24 +288,26 @@ type AuthorizationCode struct {
 }
 
 type EmailVerificationCode struct {
-	ID        string
-	Email     string
-	Country   string
-	Purpose   string
-	Code      string
-	ExpiresAt time.Time
-	Consumed  bool
-	CreatedAt time.Time
+	ID             string
+	Email          string
+	Country        string
+	Purpose        string
+	Code           string
+	FailedAttempts int
+	ExpiresAt      time.Time
+	Consumed       bool
+	CreatedAt      time.Time
 }
 
 type SMSVerificationCode struct {
-	ID        string
-	Phone     string
-	Purpose   string
-	Code      string
-	ExpiresAt time.Time
-	Consumed  bool
-	CreatedAt time.Time
+	ID             string
+	Phone          string
+	Purpose        string
+	Code           string
+	FailedAttempts int
+	ExpiresAt      time.Time
+	Consumed       bool
+	CreatedAt      time.Time
 }
 
 type EmailSendLog struct {
@@ -359,6 +372,7 @@ type QRLoginChallenge struct {
 type MFALoginChallenge struct {
 	Token          string
 	UserID         string
+	TargetOrgID    string
 	Method         string
 	Target         string
 	RiskClientJSON string
@@ -369,6 +383,7 @@ type MFALoginChallenge struct {
 type DeletionLoginChallenge struct {
 	Token               string
 	UserID              string
+	TargetOrgID         string
 	ACR                 string
 	RiskClientJSON      string
 	DeletionScheduledAt time.Time

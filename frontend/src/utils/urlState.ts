@@ -1,3 +1,5 @@
+import { sanitizeInternalPath } from "./safeRedirect";
+
 export const AUTHORIZED_QUERY_KEYS = [
   "locale",
   "redirect",
@@ -41,10 +43,7 @@ export function buildSearchString(search: string) {
 
 export function getSafeRedirect(search: string) {
   const redirect = pickAllowedSearchParams(search).get("redirect")?.trim() || "";
-  if (!redirect.startsWith("/") || redirect.startsWith("//")) {
-    return "";
-  }
-  return redirect;
+  return sanitizeInternalPath(redirect, "");
 }
 
 export function withUpdatedSearch(search: string, updates: Partial<Record<AuthorizedQueryKey, string | null>>) {

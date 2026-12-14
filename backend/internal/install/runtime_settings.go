@@ -55,6 +55,8 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		seedBuiltinPlatformRoles,
 		migrateLegacyAdminsAndDevelopers,
 		normalizeLegacyDeveloperRoles,
+		ensureOrgGroupsTenantUniqueIndex,
+		ensureOrgEmailDomainsTable,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

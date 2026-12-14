@@ -37,7 +37,7 @@ func (s *Server) handleAdminCreateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	role, err := s.services.RBAC.CreateRole(domain.RoleScopePlatform, "", req.Code, req.Name, req.Description, req.DataScope, req.Permissions)
+	role, err := s.services.RBAC.CreateRole(s.currentPlatformActor(c), domain.RoleScopePlatform, "", req.Code, req.Name, req.Description, req.DataScope, req.Permissions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -58,7 +58,7 @@ func (s *Server) handleAdminUpdateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	role, err := s.services.RBAC.UpdateRole(domain.RoleScopePlatform, "", c.Param("roleId"), req.Name, req.Description, req.DataScope, req.Permissions)
+	role, err := s.services.RBAC.UpdateRole(s.currentPlatformActor(c), domain.RoleScopePlatform, "", c.Param("roleId"), req.Name, req.Description, req.DataScope, req.Permissions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -70,7 +70,7 @@ func (s *Server) handleAdminUpdateRole(c *gin.Context) {
 func (s *Server) handleAdminDeleteRole(c *gin.Context) {
 	actor := c.MustGet("user").(domain.User)
 	roleID := c.Param("roleId")
-	if err := s.services.RBAC.DeleteRole(domain.RoleScopePlatform, "", roleID); err != nil {
+	if err := s.services.RBAC.DeleteRole(s.currentPlatformActor(c), domain.RoleScopePlatform, "", roleID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -97,7 +97,7 @@ func (s *Server) handleAdminCreateRoleBinding(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	binding, err := s.services.RBAC.BindRole(domain.RoleScopePlatform, "", domain.RoleSubjectUser, req.UserID, req.RoleID)
+	binding, err := s.services.RBAC.BindRole(s.currentPlatformActor(c), domain.RoleScopePlatform, "", domain.RoleSubjectUser, req.UserID, req.RoleID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -109,7 +109,7 @@ func (s *Server) handleAdminCreateRoleBinding(c *gin.Context) {
 func (s *Server) handleAdminDeleteRoleBinding(c *gin.Context) {
 	actor := c.MustGet("user").(domain.User)
 	bindingID := c.Param("bindingId")
-	if err := s.services.RBAC.UnbindRole(domain.RoleScopePlatform, "", bindingID); err != nil {
+	if err := s.services.RBAC.UnbindRole(s.currentPlatformActor(c), domain.RoleScopePlatform, "", bindingID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -127,7 +127,7 @@ func (s *Server) handleAdminReplaceUserRoles(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.RBAC.ReplaceSubjectRoles(domain.RoleScopePlatform, "", domain.RoleSubjectUser, targetUserID, req.RoleIDs); err != nil {
+	if err := s.services.RBAC.ReplaceSubjectRoles(s.currentPlatformActor(c), domain.RoleScopePlatform, "", domain.RoleSubjectUser, targetUserID, req.RoleIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -234,7 +234,7 @@ func (s *Server) handleOrgCreateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	role, err := s.services.RBAC.CreateRole(domain.RoleScopeOrg, orgItem.ID, req.Code, req.Name, req.Description, req.DataScope, req.Permissions)
+	role, err := s.services.RBAC.CreateRole(s.currentOrgActor(c), domain.RoleScopeOrg, orgItem.ID, req.Code, req.Name, req.Description, req.DataScope, req.Permissions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -256,7 +256,7 @@ func (s *Server) handleOrgUpdateRole(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	role, err := s.services.RBAC.UpdateRole(domain.RoleScopeOrg, orgItem.ID, c.Param("roleId"), req.Name, req.Description, req.DataScope, req.Permissions)
+	role, err := s.services.RBAC.UpdateRole(s.currentOrgActor(c), domain.RoleScopeOrg, orgItem.ID, c.Param("roleId"), req.Name, req.Description, req.DataScope, req.Permissions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -269,7 +269,7 @@ func (s *Server) handleOrgDeleteRole(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	roleID := c.Param("roleId")
-	if err := s.services.RBAC.DeleteRole(domain.RoleScopeOrg, orgItem.ID, roleID); err != nil {
+	if err := s.services.RBAC.DeleteRole(s.currentOrgActor(c), domain.RoleScopeOrg, orgItem.ID, roleID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -303,7 +303,7 @@ func (s *Server) handleOrgCreateRoleBinding(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "subject_type must be user, group, or department"})
 		return
 	}
-	binding, err := s.services.RBAC.BindRole(domain.RoleScopeOrg, orgItem.ID, req.SubjectType, req.SubjectID, req.RoleID)
+	binding, err := s.services.RBAC.BindRole(s.currentOrgActor(c), domain.RoleScopeOrg, orgItem.ID, req.SubjectType, req.SubjectID, req.RoleID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -320,7 +320,7 @@ func (s *Server) handleOrgDeleteRoleBinding(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	bindingID := c.Param("bindingId")
-	if err := s.services.RBAC.UnbindRole(domain.RoleScopeOrg, orgItem.ID, bindingID); err != nil {
+	if err := s.services.RBAC.UnbindRole(s.currentOrgActor(c), domain.RoleScopeOrg, orgItem.ID, bindingID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

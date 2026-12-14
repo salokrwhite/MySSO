@@ -2,6 +2,13 @@ package install
 
 import (
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"mysso/backend/internal/domain"
 )
 
 func orgIndexExists(db *sql.DB, tableName, indexName string) (bool, error) {
@@ -139,6 +146,9 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 		{"users", "home_org_id", "ALTER TABLE users ADD COLUMN home_org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER account_type"},
 		{"users", "can_create_org", "ALTER TABLE users ADD COLUMN can_create_org TINYINT(1) NOT NULL DEFAULT 0 AFTER home_org_id"},
 		{"users", "org_creation_application_json", "ALTER TABLE users ADD COLUMN org_creation_application_json TEXT NULL AFTER can_create_org"},
+		{"users", "email_verified", "ALTER TABLE users ADD COLUMN email_verified TINYINT(1) NOT NULL DEFAULT 1 AFTER email"},
+		{"users", "freeze_source", "ALTER TABLE users ADD COLUMN freeze_source VARCHAR(32) NOT NULL DEFAULT '' AFTER freeze_reason"},
+		{"verification_codes", "failed_attempts", "ALTER TABLE verification_codes ADD COLUMN failed_attempts INT NOT NULL DEFAULT 0 AFTER code"},
 		{"client_apps", "org_id", "ALTER TABLE client_apps ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
 		{"org_groups", "org_id", "ALTER TABLE org_groups ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
 		{"org_audit_logs", "org_id", "ALTER TABLE org_audit_logs ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER owner_user_id"},
@@ -179,6 +189,147 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 				return err
 			}
 		}
+	}
+
+	// Backfill freeze_source for legacy frozen accounts idempotently.
+	_, _ = db.Exec(`
+		UPDATE users
+		SET freeze_source = CASE
+			WHEN freeze_reason IN ('Suspended by organization administrator', 'Offboarded from organization', 'Organization deleted') THEN 'org'
+			ELSE 'platform'
+		END
+		WHERE status = 'frozen' AND freeze_source = ''
+	`)
+	return nil
+}
+
+func ensureOrgEmailDomainsTable(db *sql.DB) error {
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS org_email_domains (
+			domain VARCHAR(255) NOT NULL,
+			org_id VARCHAR(64) NOT NULL,
+			verification_token VARCHAR(128) NOT NULL,
+			status VARCHAR(32) NOT NULL DEFAULT 'pending',
+			verified_at DATETIME NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (domain),
+			KEY idx_org_email_domains_org_status (org_id, status)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+
+	var sysCount int
+	if err := db.QueryRow(`
+		SELECT COUNT(*) FROM information_schema.tables
+		WHERE table_schema = DATABASE() AND table_name = 'system_settings'
+	`).Scan(&sysCount); err != nil || sysCount == 0 {
+		return err
+	}
+
+	var migrated string
+	_ = db.QueryRow(`SELECT setting_value FROM system_settings WHERE setting_key = 'migration_org_email_domains_backfilled_v1' LIMIT 1`).Scan(&migrated)
+	if strings.EqualFold(strings.TrimSpace(migrated), "true") {
+		return nil
+	}
+
+	rows, err := db.Query(`SELECT id, settings_json FROM organizations WHERE settings_json IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	type orgDomainRow struct {
+		orgID   string
+		domains []string
+	}
+	var toBackfill []orgDomainRow
+	for rows.Next() {
+		var orgID string
+		var raw sql.NullString
+		if scanErr := rows.Scan(&orgID, &raw); scanErr != nil || !raw.Valid || strings.TrimSpace(raw.String) == "" {
+			continue
+		}
+		var settings domain.OrgSettings
+		if jsonErr := json.Unmarshal([]byte(raw.String), &settings); jsonErr != nil || len(settings.AllowedEmailDomains) == 0 {
+			continue
+		}
+		toBackfill = append(toBackfill, orgDomainRow{orgID: orgID, domains: settings.AllowedEmailDomains})
+	}
+	rows.Close()
+
+	now := time.Now().UTC()
+	for _, item := range toBackfill {
+		for _, rawDomain := range item.domains {
+			d := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(rawDomain), "@")))
+			if d == "" {
+				continue
+			}
+			tok := strings.ReplaceAll(uuid.NewString(), "-", "") + strings.ReplaceAll(uuid.NewString(), "-", "")
+			_, _ = db.Exec(`
+				INSERT IGNORE INTO org_email_domains (domain, org_id, verification_token, status, verified_at, created_at, updated_at)
+				VALUES (?, ?, ?, 'verified', ?, ?, ?)
+			`, d, item.orgID, tok, now, now, now)
+		}
+	}
+
+	_, _ = db.Exec(`
+		INSERT INTO system_settings (setting_key, setting_value, updated_at)
+		VALUES ('migration_org_email_domains_backfilled_v1', 'true', ?)
+		ON DUPLICATE KEY UPDATE setting_value = 'true', updated_at = VALUES(updated_at)
+	`, now)
+	return nil
+}
+
+func ensureOrgGroupsTenantUniqueIndex(db *sql.DB) error {
+	hasNew, err := orgIndexExists(db, "org_groups", "uniq_org_groups_org_name")
+	if err != nil {
+		return err
+	}
+	if !hasNew {
+		// Deduplicate any pre-existing same-org duplicate group names before adding unique index.
+		rows, qErr := db.Query(`
+			SELECT id, org_id, name
+			FROM org_groups
+			ORDER BY created_at ASC, id ASC
+		`)
+		if qErr == nil {
+			seen := map[string]struct{}{}
+			type renameItem struct {
+				id      string
+				newName string
+			}
+			var renames []renameItem
+			for rows.Next() {
+				var id, orgID, name string
+				if err := rows.Scan(&id, &orgID, &name); err != nil {
+					continue
+				}
+				key := strings.ToLower(strings.TrimSpace(orgID)) + "::" + strings.ToLower(strings.TrimSpace(name))
+				if _, dup := seen[key]; dup {
+					suffix := id
+					if len(suffix) > 6 {
+						suffix = suffix[len(suffix)-6:]
+					}
+					renames = append(renames, renameItem{id: id, newName: fmt.Sprintf("%s (%s)", name, suffix)})
+				} else {
+					seen[key] = struct{}{}
+				}
+			}
+			rows.Close()
+			for _, r := range renames {
+				_, _ = db.Exec(`UPDATE org_groups SET name = ? WHERE id = ?`, r.newName, r.id)
+			}
+		}
+		if _, err := db.Exec(`ALTER TABLE org_groups ADD UNIQUE INDEX uniq_org_groups_org_name (org_id, name)`); err != nil {
+			return err
+		}
+	}
+	hasOld, err := orgIndexExists(db, "org_groups", "uniq_developer_group_owner_name")
+	if err != nil {
+		return err
+	}
+	if hasOld {
+		_, _ = db.Exec(`ALTER TABLE org_groups DROP INDEX uniq_developer_group_owner_name`)
 	}
 	return nil
 }

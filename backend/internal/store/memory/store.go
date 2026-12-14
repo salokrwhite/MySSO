@@ -66,6 +66,7 @@ type MemoryStore struct {
 	orgInvitations        map[string]domain.OrgInvitation
 	orgDepartments        map[string]domain.OrgDepartment
 	orgMemberDepartments  map[string][]domain.OrgMemberDepartment
+	orgEmailDomains       map[string]domain.OrgEmailDomain
 	roles                 map[string]domain.RBACRole
 	roleBindings          map[string]domain.RoleBinding
 }
@@ -95,6 +96,7 @@ func NewStore() *MemoryStore {
 			Gender:          "male",
 			PreferredLocale: "zh-CN",
 			Email:           "admin@example.com",
+			EmailVerified:   true,
 			DisplayName:     "Platform Admin",
 			Password:        adminPassword,
 			Role:            domain.RoleAdmin,
@@ -110,6 +112,7 @@ func NewStore() *MemoryStore {
 			Gender:          "male",
 			PreferredLocale: "zh-CN",
 			Email:           "dev@example.com",
+			EmailVerified:   true,
 			DisplayName:     "Demo Developer",
 			Password:        devPassword,
 			Role:            domain.RoleDeveloper,
@@ -125,6 +128,7 @@ func NewStore() *MemoryStore {
 			Gender:          "female",
 			PreferredLocale: "zh-CN",
 			Email:           "user@example.com",
+			EmailVerified:   true,
 			DisplayName:     "Demo User",
 			Password:        userPassword,
 			Role:            domain.RoleUser,
@@ -210,6 +214,7 @@ func NewStore() *MemoryStore {
 		orgInvitations:       map[string]domain.OrgInvitation{},
 		orgDepartments:       map[string]domain.OrgDepartment{},
 		orgMemberDepartments: map[string][]domain.OrgMemberDepartment{},
+		orgEmailDomains:      map[string]domain.OrgEmailDomain{},
 		roles:                map[string]domain.RBACRole{},
 		roleBindings:         map[string]domain.RoleBinding{},
 	}

@@ -12,8 +12,7 @@ const (
 type OrganizationType string
 
 const (
-	OrgTypeEnterprise        OrganizationType = "enterprise"
-	OrgTypePersonalWorkspace OrganizationType = "personal_workspace"
+	OrgTypeEnterprise OrganizationType = "enterprise"
 )
 
 type OrganizationStatus string
@@ -94,7 +93,9 @@ const (
 	PermPlatformRiskRead      = "platform.risk:read"
 	PermPlatformRiskWrite     = "platform.risk:write"
 	PermPlatformAuditRead     = "platform.audit:read"
+	PermPlatformAuditWrite    = "platform.audit:write"
 	PermPlatformSendLogsRead  = "platform.send_logs:read"
+	PermPlatformSendLogsWrite = "platform.send_logs:write"
 	PermPlatformSettingsRead  = "platform.settings:read"
 	PermPlatformSettingsWrite = "platform.settings:write"
 )

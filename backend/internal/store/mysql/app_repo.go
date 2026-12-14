@@ -115,20 +115,30 @@ func (s *MySQLStore) CountApps(status string) (int, error) {
 	return total, nil
 }
 
-func (s *MySQLStore) CreateApp(app domain.ClientApp) domain.ClientApp {
-	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
+func (s *MySQLStore) CreateApp(app domain.ClientApp) (domain.ClientApp, error) {
+	normalizedSecret, err := normalizeAppClientSecret(app.ClientSecret)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
-	_, _ = s.db.Exec(`
+	if _, err := s.db.Exec(`
 		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, access_scope, review_comment, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, domain.NormalizeAppAccessScope(string(app.AccessScope)), app.ReviewComment, app.CreatedAt, app.UpdatedAt)
-	return app
+	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, domain.NormalizeAppAccessScope(string(app.AccessScope)), app.ReviewComment, app.CreatedAt, app.UpdatedAt); err != nil {
+		return domain.ClientApp{}, err
+	}
+	return app, nil
 }
 
 func (s *MySQLStore) UpdateApp(app domain.ClientApp) error {
-	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
+	normalizedSecret, err := normalizeAppClientSecret(app.ClientSecret)
+	if err != nil {
+		return err
+	}
+	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
-	_, err := s.db.Exec(`
+	_, err = s.db.Exec(`
 		UPDATE client_apps
 		SET owner_user_id = ?, org_id = ?, name = ?, icon_url = ?, client_id = ?, client_secret = ?, description = ?, frontchannel_logout_uri = ?, allow_get_session_logout = ?, redirect_uris_json = ?, post_logout_redirect_uris_json = ?, scopes_json = ?, status = ?, access_scope = ?, review_comment = ?, updated_at = ?
 		WHERE id = ?
@@ -136,16 +146,16 @@ func (s *MySQLStore) UpdateApp(app domain.ClientApp) error {
 	return err
 }
 
-func normalizeAppClientSecret(secret string) string {
+func normalizeAppClientSecret(secret string) (string, error) {
 	secret = strings.TrimSpace(secret)
 	if secret == "" || security.LooksLikeBcryptHash(secret) {
-		return secret
+		return secret, nil
 	}
 	hashedSecret, err := security.HashPassword(secret)
 	if err != nil {
-		return secret
+		return "", err
 	}
-	return hashedSecret
+	return hashedSecret, nil
 }
 
 func (s *MySQLStore) DeleteApp(id string) error {
@@ -167,6 +177,7 @@ func (s *MySQLStore) DeleteApp(id string) error {
 		query string
 		args  []any
 	}{
+		{query: `DELETE FROM app_group_bindings WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM refresh_tokens WHERE client_id = ?`, args: []any{clientID}},

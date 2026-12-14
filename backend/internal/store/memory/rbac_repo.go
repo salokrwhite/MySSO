@@ -74,13 +74,23 @@ func (s *MemoryStore) UpdateRole(role domain.RBACRole) error {
 func (s *MemoryStore) DeleteRole(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.roles[id]; !ok {
+	role, ok := s.roles[id]
+	if !ok {
 		return ErrNotFound
+	}
+	if role.IsBuiltin {
+		return fmt.Errorf("cannot delete builtin role")
 	}
 	delete(s.roles, id)
 	for bk, b := range s.roleBindings {
 		if b.RoleID == id {
 			delete(s.roleBindings, bk)
+		}
+	}
+	for ik, inv := range s.orgInvitations {
+		if inv.RoleID == id && inv.Status == domain.OrgInvitationPending {
+			inv.RoleID = ""
+			s.orgInvitations[ik] = inv
 		}
 	}
 	return nil
@@ -115,6 +125,29 @@ func (s *MemoryStore) DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID 
 		if b.Scope == scope && b.OrgID == orgID && b.SubjectType == subjectType && b.SubjectID == subjectID {
 			delete(s.roleBindings, bk)
 		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for bk, b := range s.roleBindings {
+		if b.Scope == scope && b.OrgID == orgID && b.SubjectType == subjectType && b.SubjectID == subjectID {
+			delete(s.roleBindings, bk)
+		}
+	}
+	seenRoles := make(map[string]struct{}, len(bindings))
+	for _, binding := range bindings {
+		if _, dup := seenRoles[binding.RoleID]; dup {
+			continue
+		}
+		seenRoles[binding.RoleID] = struct{}{}
+		binding.Scope = scope
+		binding.OrgID = orgID
+		binding.SubjectType = subjectType
+		binding.SubjectID = subjectID
+		s.roleBindings[binding.ID] = binding
 	}
 	return nil
 }

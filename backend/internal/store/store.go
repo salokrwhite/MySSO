@@ -42,6 +42,7 @@ type UserStore interface {
 	ListOrgCreationApplications(statusFilter string) ([]domain.User, error)
 	CountUsers(statusFilter string) (int, error)
 	UpdateUser(user domain.User) error
+	UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error
 	UpdateUserAndInvalidateAuth(user domain.User) error
 	DeleteUser(id string) error
 	ListUsersPendingDeletion(before time.Time) ([]domain.User, error)
@@ -59,12 +60,16 @@ type VerificationStore interface {
 	GetEmailVerificationCode(email, purpose, code string) (domain.EmailVerificationCode, error)
 	GetLatestEmailVerificationCode(email, purpose string) (domain.EmailVerificationCode, error)
 	ConsumeEmailVerificationCode(id string) error
+	InvalidateEmailVerificationCodes(email, purpose string) error
+	IncrementEmailVerificationCodeAttempt(email, purpose string, maxAttempts int) error
 	SaveSMSVerificationCode(code domain.SMSVerificationCode) error
 	SaveSMSVerificationCodeWithinDailyLimit(code domain.SMSVerificationCode, startAt, endAt time.Time, limit int) (bool, error)
 	CountSMSVerificationCodes(phone string, startAt, endAt time.Time) (int, error)
 	GetSMSVerificationCode(phone, purpose, code string) (domain.SMSVerificationCode, error)
 	GetLatestSMSVerificationCode(phone, purpose string) (domain.SMSVerificationCode, error)
 	ConsumeSMSVerificationCode(id string) error
+	InvalidateSMSVerificationCodes(phone, purpose string) error
+	IncrementSMSVerificationCodeAttempt(phone, purpose string, maxAttempts int) error
 	SaveMFALoginChallenge(challenge domain.MFALoginChallenge) error
 	GetMFALoginChallenge(token string) (domain.MFALoginChallenge, error)
 	ConsumeMFALoginChallenge(token string, consumedAt time.Time) error
@@ -125,9 +130,11 @@ type SecurityPolicyStore interface {
 }
 
 type SessionStore interface {
-	CreateSession(session domain.Session)
+	CreateSession(session domain.Session) error
 	GetSession(token string) (domain.Session, error)
 	UpdateSessionActiveOrg(token, activeOrgID string) error
+	ClearSessionsActiveOrgByUser(userID, orgID string) error
+	ClearSessionsActiveOrgByOrg(orgID string) error
 	DeleteSession(token string) error
 	DeleteSessionsByUser(userID string) error
 }
@@ -147,7 +154,7 @@ type AppStore interface {
 	ListApps() []domain.ClientApp
 	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) ([]domain.ClientApp, int, error)
 	CountApps(status string) (int, error)
-	CreateApp(app domain.ClientApp) domain.ClientApp
+	CreateApp(app domain.ClientApp) (domain.ClientApp, error)
 	UpdateApp(app domain.ClientApp) error
 	DeleteApp(id string) error
 	FindAppByClientID(clientID string) (domain.ClientApp, error)
@@ -155,18 +162,20 @@ type AppStore interface {
 }
 
 type OAuthStore interface {
-	SaveAuthorizationCode(code domain.AuthorizationCode)
+	SaveAuthorizationCode(code domain.AuthorizationCode) error
 	ConsumeAuthorizationCode(value, clientID, redirectURI, expectedCodeChallenge string) (domain.AuthorizationCode, error)
-	SaveConsent(consent domain.Consent)
+	SaveConsent(consent domain.Consent) error
 	ListConsentsByUser(userID string) []domain.Consent
 	ListConsentsByClientID(clientID string, includeRevoked bool) ([]domain.Consent, error)
 	RevokeConsent(id string) error
-	SaveRefreshToken(token domain.RefreshToken)
+	DeleteConsentsByUser(userID string) error
+	SaveRefreshToken(token domain.RefreshToken) error
 	GetRefreshToken(value string) (domain.RefreshToken, error)
 	RotateRefreshToken(oldToken, expectedClientID string, next domain.RefreshToken) (domain.RefreshToken, error)
 	RevokeRefreshToken(value string) error
 	RevokeRefreshTokensByUser(userID string) error
 	RevokeRefreshTokensByUserClient(userID, clientID string) error
+	RevokeRefreshTokensByOrg(orgID string) error
 }
 
 type DeveloperAccessStore interface {
@@ -295,6 +304,7 @@ type OrganizationStore interface {
 	FindOrganizationBySlug(slug string) (domain.Organization, error)
 	ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error)
 	ListOrganizationsByUser(userID string) ([]domain.Organization, error)
+	ListAllOrganizationsByUser(userID string) ([]domain.Organization, error)
 	UpdateOrganization(org domain.Organization) error
 	ListOrganizationsScheduledForDeletion(before time.Time) ([]domain.Organization, error)
 	DeleteOrganization(id string) error
@@ -304,11 +314,14 @@ type OrganizationStore interface {
 	ListOrgMembersByUser(userID string) ([]domain.OrgMember, error)
 	DeleteOrgMember(orgID, userID string) error
 	CreateOrgInvitation(inv domain.OrgInvitation) error
+	GetOrgInvitationByID(id string) (domain.OrgInvitation, error)
 	GetOrgInvitationByToken(token string) (domain.OrgInvitation, error)
 	ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error)
 	ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error)
 	ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error)
 	UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error
+	RevokePendingOrgInvitationsByOrg(orgID string) error
+	AcceptOrgInvitationAtomic(invID, orgID string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error
 	DeleteOrgInvitation(orgID, id string) error
 	BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error)
 	CreateOrgDepartment(dept domain.OrgDepartment) error
@@ -316,9 +329,18 @@ type OrganizationStore interface {
 	ListOrgDepartments(orgID string) ([]domain.OrgDepartment, error)
 	UpdateOrgDepartment(dept domain.OrgDepartment) error
 	UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error
+	MoveOrgDepartmentAtomic(dept domain.OrgDepartment, oldPrefix, newPrefix string) error
 	DeleteOrgDepartment(orgID, id string) error
 	ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error
 	ListOrgMemberDepartments(orgID, userID string) ([]domain.OrgMemberDepartment, error)
+	ListOrgEmailDomains(orgID string) ([]domain.OrgEmailDomain, error)
+	ListAllOrgEmailDomains() ([]domain.OrgEmailDomain, error)
+	GetOrgEmailDomain(domainName string) (domain.OrgEmailDomain, error)
+	CreateOrgEmailDomain(item domain.OrgEmailDomain) error
+	MarkOrgEmailDomainVerified(orgID, domainName string, verifiedAt time.Time) error
+	DeleteOrgEmailDomain(orgID, domainName string) error
+	ReplaceOrgVerifiedEmailDomains(orgID string, domains []string, now time.Time) error
+	FindActiveOrgByVerifiedEmailDomain(domainName string) (domain.Organization, error)
 }
 
 type RBACStore interface {
@@ -331,6 +353,7 @@ type RBACStore interface {
 	CreateRoleBinding(binding domain.RoleBinding) error
 	DeleteRoleBinding(id string) error
 	DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error
+	ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error
 	ListRoleBindings(scope domain.RoleScope, orgID string) ([]domain.RoleBinding, error)
 	ListRoleBindingsBySubjects(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectIDs []string) ([]domain.RoleBinding, error)
 	ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error)

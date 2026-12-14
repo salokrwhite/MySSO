@@ -1,10 +1,11 @@
-import { Button, Card, Form, Input, Select, Spin, Switch, Tabs, Typography, message } from "antd";
+import { Button, Card, Form, Input, Spin, Switch, Tabs, Typography, message } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { OrgDeletionSection } from "./OrgDeletionSection";
+import { OrgEmailDomainsSection } from "./OrgEmailDomainsSection";
 import type { OrganizationItem } from "./types";
 
 type OrgSettingsTabKey = "basic" | "security" | "email" | "danger";
@@ -28,7 +29,6 @@ export function OrgSettingsPanel({
   const [saving, setSaving] = useState(false);
   const [basicForm] = Form.useForm();
   const [securityForm] = Form.useForm();
-  const [emailForm] = Form.useForm();
   const scrollBodyRef = useRef<HTMLDivElement>(null);
 
   const tabs = useMemo<
@@ -98,16 +98,8 @@ export function OrgSettingsPanel({
         restrict_app_login_to_org:
           organization.settings?.restrict_app_login_to_org ?? false,
       });
-    } else if (activeTab === "email") {
-      emailForm.setFieldsValue({
-        allowed_email_domains:
-          organization.settings?.allowed_email_domains ?? [],
-        restrict_email_domain_platform_register:
-          organization.settings?.restrict_email_domain_platform_register ??
-          false,
-      });
     }
-  }, [activeTab, basicForm, securityForm, emailForm, organization]);
+  }, [activeTab, basicForm, securityForm, organization]);
 
   function handleTabChange(key: string) {
     const next = new URLSearchParams(searchParams);
@@ -179,47 +171,6 @@ export function OrgSettingsPanel({
           restrict_email_domain_platform_register:
             organization.settings?.restrict_email_domain_platform_register ??
             false,
-        },
-      });
-      messageApi.success(t("orgWorkspace.saved"));
-      await onUpdated();
-    } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveEmailDomains(values: {
-    allowed_email_domains?: string[];
-    restrict_email_domain_platform_register?: boolean;
-  }) {
-    if (!organization) return;
-    setSaving(true);
-    try {
-      const cleanedDomains = (values.allowed_email_domains || [])
-        .map((d) => String(d).trim().toLowerCase().replace(/^@+/, ""))
-        .filter(Boolean);
-      await orgApi.updateSettings(orgId, {
-        name: organization.name,
-        slug: organization.slug,
-        description: organization.description || "",
-        settings: {
-          require_mfa: organization.settings?.require_mfa ?? false,
-          enable_password_login:
-            organization.settings?.enable_password_login ?? true,
-          enable_email_otp_login:
-            organization.settings?.enable_email_otp_login ?? true,
-          enable_passkey_login:
-            organization.settings?.enable_passkey_login ?? true,
-          restrict_app_login_to_org:
-            organization.settings?.restrict_app_login_to_org ?? false,
-          allowed_email_domains: cleanedDomains,
-          restrict_email_domain_platform_register:
-            cleanedDomains.length > 0 &&
-            Boolean(values.restrict_email_domain_platform_register),
         },
       });
       messageApi.success(t("orgWorkspace.saved"));
@@ -378,86 +329,14 @@ export function OrgSettingsPanel({
         ) : activeTab === "email" ? (
           <Card
             className="settings-panel-card"
-            title={t("orgWorkspace.settingsEmailTab", {
-              defaultValue: "企业邮箱",
-            })}
+            title={t("orgWorkspace.settingsEmailTab")}
           >
-            <Form
-              key={`email-${organization.id}`}
-              form={emailForm}
-              layout="vertical"
-              style={{ maxWidth: 560 }}
-              disabled={!canWrite}
-              initialValues={{
-                allowed_email_domains:
-                  organization.settings?.allowed_email_domains ?? [],
-                restrict_email_domain_platform_register:
-                  organization.settings
-                    ?.restrict_email_domain_platform_register ?? false,
-              }}
-              onFinish={saveEmailDomains}
-            >
-              <Form.Item
-                name="allowed_email_domains"
-                label={t("orgWorkspace.enterpriseEmailDomainsLabel", {
-                  defaultValue: "企业邮箱根域名",
-                })}
-                extra={t("orgWorkspace.enterpriseEmailDomainsHint", {
-                  defaultValue:
-                    "可选配置多个企业邮箱根域名（例如 acme.com），回车确认。配置后成员可直接使用企业邮箱走「组织登录」；不支持常见公共邮箱域名。",
-                })}
-              >
-                <Select
-                  mode="tags"
-                  tokenSeparators={[",", " ", ";"]}
-                  placeholder={t(
-                    "orgWorkspace.enterpriseEmailDomainsPlaceholder",
-                    {
-                      defaultValue: "输入域名后按回车，如 acme.com",
-                    },
-                  )}
-                  open={false}
-                />
-              </Form.Item>
-              <Form.Item
-                noStyle
-                shouldUpdate={(prev, cur) =>
-                  prev.allowed_email_domains !== cur.allowed_email_domains
-                }
-              >
-                {({ getFieldValue }) => {
-                  const domains: string[] =
-                    getFieldValue("allowed_email_domains") || [];
-                  const hasDomains = domains.length > 0;
-                  return (
-                    <Form.Item
-                      name="restrict_email_domain_platform_register"
-                      label={t(
-                        "orgWorkspace.restrictEmailDomainPlatformRegisterLabel",
-                        {
-                          defaultValue: "禁止企业邮箱域名走平台注册",
-                        },
-                      )}
-                      valuePropName="checked"
-                      extra={t(
-                        "orgWorkspace.restrictEmailDomainPlatformRegisterTooltip",
-                        {
-                          defaultValue:
-                            "开启后，上述企业邮箱根域名的邮箱将无法通过平台注册页自助注册；未配置域名或关闭此开关时不限制。",
-                        },
-                      )}
-                    >
-                      <Switch disabled={!hasDomains} />
-                    </Form.Item>
-                  );
-                }}
-              </Form.Item>
-              {canWrite ? (
-                <Button type="primary" htmlType="submit" loading={saving}>
-                  {t("common.save")}
-                </Button>
-              ) : null}
-            </Form>
+            <OrgEmailDomainsSection
+              orgId={orgId}
+              organization={organization}
+              canWrite={canWrite}
+              onUpdated={onUpdated}
+            />
           </Card>
         ) : (
           <Card
