@@ -130,3 +130,132 @@ export function parseGroupMembersCsv(csvText: string): ParsedCsvIdentifiers {
 
 export const CSV_TEMPLATE_URL = "/templates/org-group-members-template.csv";
 export const CSV_TEMPLATE_FILENAME = "org-group-members-template.csv";
+
+export const INVITE_CSV_TEMPLATE_URL = "/templates/org-invitations-template.csv";
+export const INVITE_CSV_TEMPLATE_FILENAME = "org-invitations-template.csv";
+
+export const MANAGED_CSV_TEMPLATE_URL =
+  "/templates/org-managed-members-template.csv";
+export const MANAGED_CSV_TEMPLATE_FILENAME = "org-managed-members-template.csv";
+
+export type ParsedManagedMemberRow = {
+  rowNumber: number;
+  email: string;
+  display_name: string;
+  password: string;
+  employee_no: string;
+  title: string;
+  error?: string;
+};
+
+const DISPLAY_NAME_HEADERS = new Set([
+  "display_name",
+  "displayname",
+  "name",
+  "nickname",
+  "姓名",
+  "昵称",
+  "暱稱",
+]);
+
+const PASSWORD_HEADERS = new Set([
+  "password",
+  "initial_password",
+  "pwd",
+  "密码",
+  "密碼",
+  "初始密码",
+  "初始密碼",
+]);
+
+const TITLE_HEADERS = new Set([
+  "title",
+  "job_title",
+  "position",
+  "职位",
+  "職位",
+  "岗位",
+]);
+
+const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function parseInviteEmailsCsv(csvText: string): string[] {
+  const rows = parseCsvRows(csvText);
+  if (rows.length === 0) return [];
+  const firstLower = rows[0].map((c) => c.toLowerCase().trim());
+  const emailCol = firstLower.findIndex((c) => EMAIL_HEADERS.has(c));
+  const hasHeader = emailCol >= 0;
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const row of dataRows) {
+    const raw = (hasHeader ? row[emailCol] : row[0]) || "";
+    const email = raw.trim().toLowerCase();
+    if (!email || seen.has(email)) continue;
+    seen.add(email);
+    out.push(email);
+  }
+  return out;
+}
+
+export function parseManagedMembersCsv(csvText: string): ParsedManagedMemberRow[] {
+  const rows = parseCsvRows(csvText);
+  if (rows.length === 0) return [];
+  const firstLower = rows[0].map((c) => c.toLowerCase().trim());
+  const emailCol = firstLower.findIndex((c) => EMAIL_HEADERS.has(c));
+  const nameCol = firstLower.findIndex((c) => DISPLAY_NAME_HEADERS.has(c));
+  const pwdCol = firstLower.findIndex((c) => PASSWORD_HEADERS.has(c));
+  const empCol = firstLower.findIndex((c) => EMP_NO_HEADERS.has(c));
+  const titleCol = firstLower.findIndex((c) => TITLE_HEADERS.has(c));
+  const hasHeader = emailCol >= 0 || nameCol >= 0 || pwdCol >= 0;
+
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const seenEmails = new Set<string>();
+  const out: ParsedManagedMemberRow[] = [];
+
+  for (let i = 0; i < dataRows.length; i++) {
+    const row = dataRows[i];
+    const email = (
+      (hasHeader ? (emailCol >= 0 ? row[emailCol] : "") : row[0]) || ""
+    )
+      .trim()
+      .toLowerCase();
+    const display_name = (
+      (hasHeader ? (nameCol >= 0 ? row[nameCol] : "") : row[1]) || ""
+    ).trim();
+    const password = (
+      (hasHeader ? (pwdCol >= 0 ? row[pwdCol] : "") : row[2]) || ""
+    ).trim();
+    const employee_no = (
+      (hasHeader ? (empCol >= 0 ? row[empCol] : "") : row[3]) || ""
+    ).trim();
+    const title = (
+      (hasHeader ? (titleCol >= 0 ? row[titleCol] : "") : row[4]) || ""
+    ).trim();
+
+    let error: string | undefined;
+    if (!BASIC_EMAIL_RE.test(email)) {
+      error = "invalid_email";
+    } else if (seenEmails.has(email)) {
+      error = "duplicate_email";
+    } else if (!display_name) {
+      error = "missing_name";
+    } else if (password.length < 8) {
+      error = "password_too_short";
+    }
+    if (email) {
+      seenEmails.add(email);
+    }
+
+    out.push({
+      rowNumber: i + 1,
+      email,
+      display_name,
+      password,
+      employee_no,
+      title,
+      error,
+    });
+  }
+  return out;
+}

@@ -2,9 +2,11 @@ package http
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	orgsvc "mysso/backend/internal/service/org"
 )
 
 func (s *Server) handleOrgListMembers(c *gin.Context) {
@@ -43,7 +45,47 @@ func (s *Server) handleOrgInviteMember(c *gin.Context) {
 		return
 	}
 	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.invitation.create", "invitation", inv.ID, map[string]any{"email": inv.Email})
+	if s.isNotificationTypeEnabled("org_invitation_received") {
+		s.notifyUserByEmail(inv.Email, NotificationEvent{
+			Type:    "org_invitation_received",
+			OrgID:   orgItem.ID,
+			OrgName: orgItem.Name,
+		})
+	}
 	c.JSON(http.StatusCreated, gin.H{"invitation": inv})
+}
+
+func (s *Server) handleOrgBatchInviteMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	var req struct {
+		Emails       []string `json:"emails"`
+		RoleID       string   `json:"role_id"`
+		DepartmentID string   `json:"department_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	res, err := s.services.Org.BatchInviteMembers(orgItem.ID, user.ID, req.Emails, req.RoleID, req.DepartmentID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.invitation.batch_create", "invitation", orgItem.ID, map[string]any{
+		"succeeded": len(res.Succeeded),
+		"failed":    len(res.Failed),
+	})
+	if s.isNotificationTypeEnabled("org_invitation_received") {
+		for _, item := range res.Succeeded {
+			s.notifyUserByEmail(item.Email, NotificationEvent{
+				Type:    "org_invitation_received",
+				OrgID:   orgItem.ID,
+				OrgName: orgItem.Name,
+			})
+		}
+	}
+	c.JSON(http.StatusOK, res)
 }
 
 func (s *Server) handleOrgListInvitations(c *gin.Context) {
@@ -105,6 +147,17 @@ func (s *Server) handleOrgBatchDeleteInvitations(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
 }
 
+func (s *Server) handleOrgCheckManagedMemberEmail(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	email := strings.TrimSpace(c.Query("email"))
+	res, err := s.services.Org.CheckManagedMemberEmail(orgItem.ID, email)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
 func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
@@ -133,6 +186,30 @@ func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"member": member})
 }
 
+func (s *Server) handleOrgBatchCreateManagedMembers(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	var req struct {
+		Items                []orgsvc.BatchManagedMemberInput `json:"items"`
+		DefaultRoleID        string                           `json:"default_role_id"`
+		DefaultDepartmentIDs []string                         `json:"default_department_ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	res, err := s.services.Org.BatchCreateManagedMembers(orgItem.ID, req.Items, req.DefaultRoleID, req.DefaultDepartmentIDs)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.member.managed.batch_create", "member", orgItem.ID, map[string]any{
+		"succeeded": len(res.Succeeded),
+		"failed":    len(res.Failed),
+	})
+	c.JSON(http.StatusOK, res)
+}
+
 func (s *Server) handleOrgUpdateMember(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
@@ -148,15 +225,30 @@ func (s *Server) handleOrgUpdateMember(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	prevMember, prevErr := s.services.Org.GetMember(orgItem.ID, targetUserID)
 	updated, err := s.services.Org.UpdateMember(orgItem.ID, targetUserID, req.Status, req.EmployeeNo, req.Title, req.DepartmentIDs, req.RoleIDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.member.update", "member", targetUserID, map[string]any{
-		"email":  updated.Email,
-		"status": string(updated.Status),
+	action := "org.member.update"
+	if prevErr == nil && prevMember.Status != updated.Status {
+		if updated.Status == domain.OrgMemberSuspended {
+			action = "org.member.suspend"
+		} else if updated.Status == domain.OrgMemberActive {
+			action = "org.member.enable"
+		}
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, action, "member", targetUserID, map[string]any{
+		"email":    updated.Email,
+		"status":   string(updated.Status),
+		"org_name": orgItem.Name,
 	})
+	if action == "org.member.suspend" {
+		s.emitUserNotification(targetUserID, "org", "org_member_suspended", orgItem.ID, orgItem.Name, "", "", "")
+	} else if action == "org.member.enable" {
+		s.emitUserNotification(targetUserID, "org", "org_member_enabled", orgItem.ID, orgItem.Name, "", "", "")
+	}
 	c.JSON(http.StatusOK, gin.H{"member": updated})
 }
 
@@ -187,7 +279,10 @@ func (s *Server) handleOrgRemoveMember(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.member.remove", "member", targetUserID, nil)
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.member.remove", "member", targetUserID, map[string]any{
+		"org_name": orgItem.Name,
+	})
+	s.emitUserNotification(targetUserID, "org", "org_member_removed", orgItem.ID, orgItem.Name, "", "", "")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 

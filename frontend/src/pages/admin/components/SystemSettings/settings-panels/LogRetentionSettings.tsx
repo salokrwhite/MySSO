@@ -122,6 +122,22 @@ export function LogRetentionSettings({
               />
             </Form.Item>
           </Col>
+          <Col xs={24} md={8}>
+            <Form.Item
+              label={t("admin.userNotificationRetentionDays")}
+              name="log_user_notification_retention_days"
+              rules={[{ required: true, message: t("admin.enterDays") }]}
+              extra={t("admin.appliesToUserNotifications")}
+            >
+              <InputNumber
+                min={7}
+                max={3650}
+                precision={0}
+                disabled={!autoEnabled}
+                style={{ width: "100%" }}
+              />
+            </Form.Item>
+          </Col>
         </Row>
 
         <Button type="primary" onClick={onSave} loading={saving}>

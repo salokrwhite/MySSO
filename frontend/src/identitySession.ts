@@ -9,6 +9,7 @@ export type UserOrgSummary = {
   name: string;
   logo_url: string;
   org_type: "enterprise" | "personal_workspace";
+  member_status?: "active" | "suspended";
   member_title?: string;
   roles: string[];
   role_names: string[];
@@ -65,6 +66,20 @@ export type OrgCreationApplication = {
   review_comment?: string;
 };
 
+export type UserNotification = {
+  id: string;
+  user_id: string;
+  category: string;
+  type: string;
+  org_id?: string;
+  org_name?: string;
+  title?: string;
+  body?: string;
+  payload_json?: string;
+  read_at?: string | null;
+  created_at: string;
+};
+
 export type StoredIdentityContext = {
   userId: string;
   accountType: AccountType;
@@ -76,6 +91,8 @@ export type StoredIdentityContext = {
   organizations: UserOrgSummary[];
   identities: IdentityOption[];
   pendingInvitations: OrgInvitationItem[];
+  notifications?: UserNotification[];
+  unreadNotificationCount?: number;
 };
 
 const IDENTITY_CONTEXT_KEY = "mysso_identity_context";
@@ -152,6 +169,8 @@ export type MeIdentityResponse = {
   organizations?: UserOrgSummary[];
   identities?: IdentityOption[];
   pending_invitations?: OrgInvitationItem[];
+  notifications?: UserNotification[];
+  unread_notification_count?: number;
 };
 
 export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityContext> {
@@ -168,6 +187,8 @@ export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityConte
     organizations: res.organizations || [],
     identities: res.identities || [],
     pendingInvitations: res.pending_invitations || [],
+    notifications: res.notifications || [],
+    unreadNotificationCount: res.unread_notification_count ?? 0,
   };
   persistIdentityContext(ctx);
   return ctx;

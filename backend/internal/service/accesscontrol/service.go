@@ -76,6 +76,13 @@ func (s *Service) GetCurrentAppAccessVersion(appID, userID string) int {
 }
 
 func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now time.Time) (string, string, *time.Time, *time.Time, error) {
+	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
+		if member, err := s.deps.Store.GetOrgMember(orgID, userID); err == nil && member.Status == domain.OrgMemberSuspended {
+			restrictedAt := member.UpdatedAt
+			return ConsentAccessStatusBanned, "organization membership is suspended", &restrictedAt, nil, nil
+		}
+	}
+
 	if ban, err := s.deps.Store.GetActiveAppUserBan(app.ID, userID, now); err == nil {
 		restrictedAt := ban.UpdatedAt
 		return ConsentAccessStatusBanned, strings.TrimSpace(ban.Reason), &restrictedAt, ban.ExpiresAt, nil

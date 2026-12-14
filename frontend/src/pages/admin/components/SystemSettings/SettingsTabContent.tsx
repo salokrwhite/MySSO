@@ -5,6 +5,7 @@ import { AppVersionSettings } from "./settings-panels/AppVersionSettings";
 import { EmailSettings } from "./settings-panels/EmailSettings";
 import { InternationalizationSettings } from "./settings-panels/InternationalizationSettings";
 import { LogRetentionSettings } from "./settings-panels/LogRetentionSettings";
+import { NotificationSettings } from "./settings-panels/NotificationSettings";
 import { RateLimitSettings } from "./settings-panels/RateLimitSettings";
 import { RiskControlSettings } from "./settings-panels/RiskControlSettings";
 import { ScopeSettings } from "./settings-panels/ScopeSettings";
@@ -27,6 +28,7 @@ type SettingsTabContentProps = {
   riskForm: FormInstance<SystemSettings>;
   rateLimitForm: FormInstance<SystemSettings>;
   logRetentionForm: FormInstance<SystemSettings>;
+  notificationForm: FormInstance<SystemSettings>;
   scopes: ScopeDefinition[];
   savingSettings: boolean;
   savingScopeKey?: string;
@@ -56,6 +58,7 @@ type SettingsTabContentProps = {
   onSaveRisk: () => void;
   onSaveRateLimit: () => void;
   onSaveLogRetention: () => void;
+  onSaveNotifications: () => void;
   onSaveScope: (scope: ScopeDefinition) => void;
   onDeleteScope: (key: string) => void;
   onUploadSiteLogo: (file: File) => void;
@@ -200,6 +203,17 @@ export function SettingsTabContent(props: SettingsTabContentProps) {
         initialValues={props.settings}
         saving={props.savingSettings}
         onSave={props.onSaveLogRetention}
+      />
+    );
+  }
+
+  if (props.tabKey === "notifications") {
+    return (
+      <NotificationSettings
+        form={props.notificationForm}
+        initialValues={props.settings}
+        saving={props.savingSettings}
+        onSave={props.onSaveNotifications}
       />
     );
   }

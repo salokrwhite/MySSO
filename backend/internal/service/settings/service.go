@@ -176,6 +176,9 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"log_risk_retention_days",
 		"log_send_retention_days",
 		"log_revoked_consent_retention_days",
+		"log_user_notification_retention_days",
+		"user_notification_enabled",
+		"user_notification_enabled_types",
 	)
 	if err != nil {
 		return SystemSettings{}, err
@@ -397,6 +400,9 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		LogRiskRetentionDays:                 clampInt(parseIntSetting(values["log_risk_retention_days"], 90), 7, 3650),
 		LogSendRetentionDays:                 clampInt(parseIntSetting(values["log_send_retention_days"], 90), 7, 3650),
 		LogRevokedConsentRetentionDays:       clampInt(parseIntSetting(values["log_revoked_consent_retention_days"], 365), 7, 3650),
+		LogUserNotificationRetentionDays:     clampInt(parseIntSetting(values["log_user_notification_retention_days"], 90), 7, 3650),
+		UserNotificationEnabled:              authutil.FallbackBoolSetting(values["user_notification_enabled"], true),
+		UserNotificationEnabledTypes:         parseUserNotificationEnabledTypes(values["user_notification_enabled_types"]),
 	}, nil
 }
 
@@ -788,6 +794,9 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"log_risk_retention_days":                       strconv.Itoa(clampInt(input.LogRiskRetentionDays, 7, 3650)),
 		"log_send_retention_days":                       strconv.Itoa(clampInt(input.LogSendRetentionDays, 7, 3650)),
 		"log_revoked_consent_retention_days":            strconv.Itoa(clampInt(input.LogRevokedConsentRetentionDays, 7, 3650)),
+		"log_user_notification_retention_days":          strconv.Itoa(clampInt(input.LogUserNotificationRetentionDays, 7, 3650)),
+		"user_notification_enabled":                     strconv.FormatBool(input.UserNotificationEnabled),
+		"user_notification_enabled_types":               marshalUserNotificationEnabledTypes(input.UserNotificationEnabledTypes, currentSettings.UserNotificationEnabledTypes),
 	}); err != nil {
 		return err
 	}
@@ -976,6 +985,82 @@ func parseAllowedCountriesSetting(raw string) []string {
 		return []string{}
 	}
 	return normalizeAllowedCountries(parseRiskListSetting(raw))
+}
+
+var DefaultUserNotificationTypes = []string{
+	"org_invitation_received",
+	"org_member_removed",
+	"org_member_suspended",
+	"org_member_enabled",
+	"org_creation_approved",
+	"org_creation_rejected",
+}
+
+func parseUserNotificationEnabledTypes(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		out := make([]string, len(DefaultUserNotificationTypes))
+		copy(out, DefaultUserNotificationTypes)
+		return out
+	}
+	var items []string
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		out := make([]string, len(DefaultUserNotificationTypes))
+		copy(out, DefaultUserNotificationTypes)
+		return out
+	}
+	return normalizeUserNotificationTypes(items)
+}
+
+func normalizeUserNotificationTypes(items []string) []string {
+	allowed := make(map[string]struct{}, len(DefaultUserNotificationTypes))
+	for _, t := range DefaultUserNotificationTypes {
+		allowed[t] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(items))
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		k := strings.TrimSpace(item)
+		if _, ok := allowed[k]; !ok {
+			continue
+		}
+		if _, exists := seen[k]; exists {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	return out
+}
+
+func marshalUserNotificationEnabledTypes(input []string, fallback []string) string {
+	types := input
+	if types == nil {
+		types = fallback
+	}
+	normalized := normalizeUserNotificationTypes(types)
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func (s *Service) IsUserNotificationEnabled(notifType string) bool {
+	sys, err := s.GetSystemSettings()
+	if err != nil {
+		return true
+	}
+	if !sys.UserNotificationEnabled {
+		return false
+	}
+	target := strings.TrimSpace(notifType)
+	for _, item := range sys.UserNotificationEnabledTypes {
+		if item == target {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeAllowedCountries(items []string) []string {

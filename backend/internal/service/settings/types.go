@@ -148,6 +148,9 @@ type SystemSettings struct {
 	LogRiskRetentionDays                 int      `json:"log_risk_retention_days"`
 	LogSendRetentionDays                 int      `json:"log_send_retention_days"`
 	LogRevokedConsentRetentionDays       int      `json:"log_revoked_consent_retention_days"`
+	LogUserNotificationRetentionDays     int      `json:"log_user_notification_retention_days"`
+	UserNotificationEnabled              bool     `json:"user_notification_enabled"`
+	UserNotificationEnabledTypes         []string `json:"user_notification_enabled_types"`
 }
 
 type VerificationCooldownError struct {

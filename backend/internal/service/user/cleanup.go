@@ -15,6 +15,7 @@ func (s *UserService) CleanupRuntimeData() error {
 	riskDays := 90
 	sendDays := 90
 	revokedConsentDays := 365
+	userNotificationDays := 90
 	if s.settings != nil {
 		if sys, err := s.settings.GetSystemSettings(); err == nil {
 			autoCleanupEnabled = sys.LogAutoCleanupEnabled
@@ -32,6 +33,9 @@ func (s *UserService) CleanupRuntimeData() error {
 			}
 			if sys.LogRevokedConsentRetentionDays >= 7 {
 				revokedConsentDays = sys.LogRevokedConsentRetentionDays
+			}
+			if sys.LogUserNotificationRetentionDays >= 7 {
+				userNotificationDays = sys.LogUserNotificationRetentionDays
 			}
 		}
 	}
@@ -60,6 +64,7 @@ func (s *UserService) CleanupRuntimeData() error {
 		plan.RiskEventBefore = now.Add(-time.Duration(effectiveRiskDays) * 24 * time.Hour)
 		plan.EmailSendLogBefore = now.Add(-sendDuration)
 		plan.PhoneSendLogBefore = now.Add(-sendDuration)
+		plan.UserNotificationBefore = now.Add(-time.Duration(userNotificationDays) * 24 * time.Hour)
 	}
 	return s.deps.Store.CleanupRuntimeData(plan)
 }

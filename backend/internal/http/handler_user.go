@@ -71,16 +71,88 @@ func (s *Server) handleMe(c *gin.Context) {
 	if pendingInvitations == nil {
 		pendingInvitations = []domain.OrgInvitation{}
 	}
+	notifications, _, unreadCount, _ := s.services.User.ListNotifications(user.ID, 1, 50)
+	if notifications == nil {
+		notifications = []domain.UserNotification{}
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"user":                     buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
-		"can_create_org":           s.services.Org.CanUserCreateOrganization(user),
-		"org_creation_application": user.OrgCreationApplication,
-		"active_org_id":            activeOrgID,
-		"platform_permissions":     platformPerms,
-		"organizations":            orgSummaries,
-		"identities":               identities,
-		"pending_invitations":      pendingInvitations,
+		"user":                      buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
+		"can_create_org":            s.services.Org.CanUserCreateOrganization(user),
+		"org_creation_application":  user.OrgCreationApplication,
+		"active_org_id":             activeOrgID,
+		"platform_permissions":      platformPerms,
+		"organizations":             orgSummaries,
+		"identities":                identities,
+		"pending_invitations":       pendingInvitations,
+		"notifications":             notifications,
+		"unread_notification_count": unreadCount,
 	})
+}
+
+func (s *Server) handleListNotifications(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	page, pageSize := parsePageParams(c, 20)
+	items, total, unread, err := s.services.User.ListNotifications(user.ID, page, pageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	if items == nil {
+		items = []domain.UserNotification{}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"items":        items,
+		"total":        total,
+		"unread_count": unread,
+		"page":         page,
+		"page_size":    pageSize,
+	})
+}
+
+func (s *Server) handleMarkNotificationsRead(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	if err := s.services.User.MarkNotificationsRead(user.ID, req.IDs); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	s.notifyUser(user.ID, NotificationEvent{
+		Type: "notification_state_updated",
+	})
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleDeleteNotification(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "notification id is required"})
+		return
+	}
+	if err := s.services.User.DeleteNotification(user.ID, id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	s.notifyUser(user.ID, NotificationEvent{
+		Type: "notification_state_updated",
+	})
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+func (s *Server) handleClearReadNotifications(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	deleted, err := s.services.User.ClearReadNotifications(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	s.notifyUser(user.ID, NotificationEvent{
+		Type: "notification_state_updated",
+	})
+	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
 }
 
 func (s *Server) handleListPasskeys(c *gin.Context) {

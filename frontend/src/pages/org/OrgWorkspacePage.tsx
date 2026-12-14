@@ -126,6 +126,7 @@ export function OrgWorkspacePage() {
       ) : section === "members" ? (
         <OrgMembersPanel
           orgId={orgId}
+          ownerUserId={overview?.organization.owner_user_id || ""}
           canWrite={hasOrgPermission(perms, "org.members:write")}
         />
       ) : section === "departments" ? (

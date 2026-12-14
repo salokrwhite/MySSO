@@ -782,6 +782,7 @@ export function AdminPage() {
           riskForm={systemSettings.riskForm}
           rateLimitForm={systemSettings.rateLimitForm}
           logRetentionForm={systemSettings.logRetentionForm}
+          notificationForm={systemSettings.notificationForm}
           scopes={scopes}
           savingSettings={systemSettings.savingSettings}
           savingScopeKey={savingScopeKey}
@@ -820,6 +821,7 @@ export function AdminPage() {
           onSaveRisk={() => void systemSettings.saveRiskSettings()}
           onSaveRateLimit={() => void systemSettings.saveRateLimitSettings()}
           onSaveLogRetention={() => void systemSettings.saveLogRetentionSettings()}
+          onSaveNotifications={() => void systemSettings.saveNotificationSettings()}
           onSaveScope={(scope) => void saveScope(scope)}
           onDeleteScope={(key) => void deleteScope(key)}
           onUploadSiteLogo={(file) =>

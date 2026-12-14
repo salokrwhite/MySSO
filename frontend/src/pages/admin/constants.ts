@@ -148,7 +148,17 @@ export const defaultSettings: SystemSettings = {
   log_org_audit_retention_days: 180,
   log_risk_retention_days: 90,
   log_send_retention_days: 90,
-  log_revoked_consent_retention_days: 365
+  log_revoked_consent_retention_days: 365,
+  log_user_notification_retention_days: 90,
+  user_notification_enabled: true,
+  user_notification_enabled_types: [
+    "org_invitation_received",
+    "org_member_removed",
+    "org_member_suspended",
+    "org_member_enabled",
+    "org_creation_approved",
+    "org_creation_rejected"
+  ]
 };
 
 export function getSettingsTabs(t: (key: AdminTranslationKey) => string): SettingsTab[] {
@@ -160,6 +170,7 @@ export function getSettingsTabs(t: (key: AdminTranslationKey) => string): Settin
     { key: "intl", label: t("admin.internationalization") },
     { key: "sms", label: t("admin.messagingSettings") },
     { key: "media", label: t("admin.announcements") },
+    { key: "notifications", label: t("admin.notificationSettings") },
     { key: "addons", label: t("admin.riskControl") },
     { key: "rateLimit", label: t("admin.rateLimiting") },
     { key: "logRetention", label: t("admin.logRetention") },
@@ -177,6 +188,7 @@ export function getSettingsTabMeta(t: (key: AdminTranslationKey) => string): Rec
     intl: { title: t("admin.internationalization"), description: t("admin.configureBilingualEmailVerificationTemplates") },
     sms: { title: t("admin.messagingSettings"), description: t("admin.manageSmsProviderAndTemplate") },
     media: { title: t("admin.announcements"), description: t("admin.configureTopAnnouncementsForThe") },
+    notifications: { title: t("admin.notificationSettings"), description: t("admin.configureInAppNotificationSwitches") },
     addons: { title: t("admin.riskControl"), description: t("admin.configureLoginRiskScoringThresholds") },
     rateLimit: { title: t("admin.rateLimiting"), description: t("admin.limitShortTermRepeatedCalls") },
     logRetention: { title: t("admin.logRetention"), description: t("admin.configureAutomaticCleanupRetentionDays") },

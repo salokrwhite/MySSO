@@ -155,7 +155,7 @@ func (s *MySQLStore) ListOrganizationsByUser(userID string) ([]domain.Organizati
 		SELECT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
 		FROM organizations o
 		INNER JOIN org_members m ON m.org_id = o.id
-		WHERE m.user_id = ? AND m.status = 'active' AND o.status = 'active'
+		WHERE m.user_id = ? AND o.status = 'active'
 		ORDER BY o.created_at ASC
 	`, userID)
 	if err != nil {

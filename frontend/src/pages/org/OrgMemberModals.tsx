@@ -1,16 +1,24 @@
-import { Button, Drawer, Form, Input, Modal, Select, Space, TreeSelect } from "antd";
+import { Alert, Button, Drawer, Form, Input, Modal, Select, Space, Tabs, TreeSelect, Typography } from "antd";
 import type { FormInstance } from "antd";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
+import {
+  BatchInviteTab,
+  BatchManagedImportTab,
+} from "./OrgMemberBatchTabs";
+import { orgApi } from "./services/orgApi";
 import type {
   OrgDepartmentItem,
   OrgMemberItem,
   RBACRoleItem,
 } from "./types";
 
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 type OrgMemberModalsProps = {
+  orgId: string;
   roles: RBACRoleItem[];
   departments: OrgDepartmentItem[];
   submitting: boolean;
@@ -24,6 +32,9 @@ type OrgMemberModalsProps = {
   pwdForm: FormInstance;
   onCloseInvite: () => void;
   onCloseManaged: () => void;
+  onSwitchToInvite?: (email: string) => void;
+  onBatchInviteDone?: () => Promise<void>;
+  onBatchManagedDone?: () => Promise<void>;
   onCloseEdit: () => void;
   onCloseResetPwd: () => void;
   onSubmitInvite: (values: {
@@ -51,6 +62,7 @@ type OrgMemberModalsProps = {
 };
 
 export function OrgMemberModals({
+  orgId,
   roles,
   departments,
   submitting,
@@ -64,6 +76,9 @@ export function OrgMemberModals({
   pwdForm,
   onCloseInvite,
   onCloseManaged,
+  onSwitchToInvite,
+  onBatchInviteDone,
+  onBatchManagedDone,
   onCloseEdit,
   onCloseResetPwd,
   onSubmitInvite,
@@ -72,6 +87,100 @@ export function OrgMemberModals({
   onSubmitResetPwd,
 }: OrgMemberModalsProps) {
   const { t } = useTranslation();
+  const [inviteTab, setInviteTab] = useState<"single" | "batch">("single");
+  const [managedTab, setManagedTab] = useState<"single" | "batch">("single");
+
+  useEffect(() => {
+    if (inviteOpen) {
+      setInviteTab("single");
+    }
+  }, [inviteOpen]);
+
+  useEffect(() => {
+    if (managedOpen) {
+      setManagedTab("single");
+    }
+  }, [managedOpen]);
+  const [emailCheckState, setEmailCheckState] = useState<{
+    email: string;
+    checking: boolean;
+    exists: boolean;
+    isMember: boolean;
+    checked: boolean;
+  }>({
+    email: "",
+    checking: false,
+    exists: false,
+    isMember: false,
+    checked: false,
+  });
+  const emailCheckSeqRef = useRef(0);
+  const emailTimerRef = useRef<number | null>(null);
+  const watchedManagedEmail = Form.useWatch("email", managedForm) as
+    | string
+    | undefined;
+
+  useEffect(() => {
+    if (!managedOpen) {
+      setEmailCheckState({
+        email: "",
+        checking: false,
+        exists: false,
+        isMember: false,
+        checked: false,
+      });
+      return;
+    }
+    const normalized = (watchedManagedEmail || "").trim().toLowerCase();
+    if (!SIMPLE_EMAIL_RE.test(normalized)) {
+      setEmailCheckState({
+        email: normalized,
+        checking: false,
+        exists: false,
+        isMember: false,
+        checked: false,
+      });
+      return;
+    }
+    if (emailTimerRef.current) {
+      window.clearTimeout(emailTimerRef.current);
+    }
+    emailTimerRef.current = window.setTimeout(() => {
+      const seq = ++emailCheckSeqRef.current;
+      setEmailCheckState((prev) => ({
+        ...prev,
+        email: normalized,
+        checking: true,
+      }));
+      void orgApi
+        .checkManagedEmail(orgId, normalized)
+        .then((res) => {
+          if (seq !== emailCheckSeqRef.current) return;
+          setEmailCheckState({
+            email: normalized,
+            checking: false,
+            exists: Boolean(res.exists),
+            isMember: Boolean(res.is_member),
+            checked: true,
+          });
+        })
+        .catch(() => {
+          if (seq !== emailCheckSeqRef.current) return;
+          setEmailCheckState((prev) => ({
+            ...prev,
+            checking: false,
+            checked: false,
+          }));
+        });
+    }, 320);
+    return () => {
+      if (emailTimerRef.current) {
+        window.clearTimeout(emailTimerRef.current);
+      }
+    };
+  }, [managedOpen, orgId, watchedManagedEmail]);
+
+  const managedEmailBlocked = emailCheckState.checked && emailCheckState.exists;
   const roleOptions = useMemo(
     () =>
       roles.map((r) => ({
@@ -90,75 +199,173 @@ export function OrgMemberModals({
       <Modal
         open={inviteOpen}
         title={t("orgWorkspace.inviteMember")}
+        width={680}
         destroyOnHidden
         confirmLoading={submitting}
         onCancel={onCloseInvite}
-        onOk={() => inviteForm.submit()}
+        onOk={inviteTab === "single" ? () => inviteForm.submit() : undefined}
+        footer={inviteTab === "single" ? undefined : null}
       >
-        <Form form={inviteForm} layout="vertical" onFinish={onSubmitInvite}>
-          <Form.Item
-            name="email"
-            label={t("profile.email")}
-            rules={[{ required: true, type: "email" }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="role_id" label={t("orgWorkspace.rolesColumn")}>
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              options={roleOptions}
-            />
-          </Form.Item>
-          <Form.Item
-            name="department_id"
-            label={t("orgWorkspace.departmentsColumn")}
-          >
-            <TreeSelect
-              allowClear
-              showSearch
-              treeNodeFilterProp="title"
-              treeDefaultExpandAll
-              treeData={deptTreeData}
-            />
-          </Form.Item>
-        </Form>
+        <Tabs
+          activeKey={inviteTab}
+          onChange={(k) => setInviteTab(k as "single" | "batch")}
+          items={[
+            {
+              key: "single",
+              label: t("orgWorkspace.singleInviteTab"),
+              children: (
+                <Form
+                  form={inviteForm}
+                  layout="vertical"
+                  onFinish={onSubmitInvite}
+                >
+                  <Form.Item
+                    name="email"
+                    label={t("profile.email")}
+                    rules={[{ required: true, type: "email" }]}
+                  >
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name="role_id" label={t("orgWorkspace.rolesColumn")}>
+                    <Select
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      options={roleOptions}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="department_id"
+                    label={t("orgWorkspace.departmentsColumn")}
+                  >
+                    <TreeSelect
+                      allowClear
+                      showSearch
+                      treeNodeFilterProp="title"
+                      treeDefaultExpandAll
+                      treeData={deptTreeData}
+                    />
+                  </Form.Item>
+                </Form>
+              ),
+            },
+            {
+              key: "batch",
+              label: t("orgWorkspace.batchInviteTab"),
+              children: (
+                <BatchInviteTab
+                  orgId={orgId}
+                  roleOptions={roleOptions}
+                  deptTreeData={deptTreeData}
+                  onCancel={onCloseInvite}
+                  onDone={async () => {
+                    if (onBatchInviteDone) {
+                      await onBatchInviteDone();
+                    }
+                  }}
+                />
+              ),
+            },
+          ]}
+        />
       </Modal>
 
       <Drawer
         open={managedOpen}
         title={t("orgWorkspace.createManagedMember")}
         placement="right"
-        width={520}
+        width={720}
         styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
         onClose={onCloseManaged}
         footer={
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <Space>
-              <Button disabled={submitting} onClick={onCloseManaged}>
-                {t("common.cancel")}
-              </Button>
-              <Button
-                type="primary"
-                loading={submitting}
-                onClick={() => managedForm.submit()}
-              >
-                {t("common.save")}
-              </Button>
-            </Space>
-          </div>
+          managedTab === "single" ? (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Space>
+                <Button disabled={submitting} onClick={onCloseManaged}>
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  type="primary"
+                  loading={submitting}
+                  disabled={managedEmailBlocked || emailCheckState.checking}
+                  onClick={() => managedForm.submit()}
+                >
+                  {t("common.save")}
+                </Button>
+              </Space>
+            </div>
+          ) : (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button onClick={onCloseManaged}>{t("common.cancel")}</Button>
+            </div>
+          )
         }
       >
-        <Form form={managedForm} layout="vertical" onFinish={onSubmitManaged}>
+        <Tabs
+          activeKey={managedTab}
+          onChange={(k) => setManagedTab(k as "single" | "batch")}
+          items={[
+            {
+              key: "single",
+              label: t("orgWorkspace.singleManagedTab"),
+              children: (
+                <Form
+                  form={managedForm}
+                  layout="vertical"
+                  onFinish={onSubmitManaged}
+                >
           <Form.Item
             name="email"
             label={t("profile.email")}
             rules={[{ required: true, type: "email" }]}
+            validateStatus={
+              emailCheckState.checking
+                ? "validating"
+                : managedEmailBlocked
+                  ? "error"
+                  : emailCheckState.checked && !emailCheckState.exists
+                    ? "success"
+                    : undefined
+            }
+            hasFeedback
           >
             <Input />
           </Form.Item>
+          {emailCheckState.checked && emailCheckState.isMember ? (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={t("orgWorkspace.managedEmailAlreadyMember")}
+            />
+          ) : emailCheckState.checked && emailCheckState.exists ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={t("orgWorkspace.managedEmailRegisteredTitle")}
+              description={t("orgWorkspace.managedEmailRegisteredDesc")}
+              action={
+                onSwitchToInvite ? (
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => onSwitchToInvite(emailCheckState.email)}
+                  >
+                    {t("orgWorkspace.switchToInviteBtn")}
+                  </Button>
+                ) : null
+              }
+            />
+          ) : emailCheckState.checked && !emailCheckState.exists ? (
+            <Typography.Text
+              type="success"
+              style={{ display: "block", marginTop: -12, marginBottom: 16, fontSize: 12 }}
+            >
+              {t("orgWorkspace.managedEmailAvailable")}
+            </Typography.Text>
+          ) : null}
           <Form.Item
             name="display_name"
             label={t("profile.nickname")}
@@ -201,6 +408,26 @@ export function OrgMemberModals({
             />
           </Form.Item>
         </Form>
+              ),
+            },
+            {
+              key: "batch",
+              label: t("orgWorkspace.batchManagedTab"),
+              children: (
+                <BatchManagedImportTab
+                  orgId={orgId}
+                  roleOptions={roleOptions}
+                  deptTreeData={deptTreeData}
+                  onDone={async () => {
+                    if (onBatchManagedDone) {
+                      await onBatchManagedDone();
+                    }
+                  }}
+                />
+              ),
+            },
+          ]}
+        />
       </Drawer>
 
       <Modal

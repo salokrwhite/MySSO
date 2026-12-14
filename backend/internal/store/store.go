@@ -29,6 +29,7 @@ type CleanupPlan struct {
 	UserOperationLogBefore   time.Time
 	LoginHistoryBefore       time.Time
 	RiskEventBefore          time.Time
+	UserNotificationBefore   time.Time
 }
 
 type UserStore interface {
@@ -44,6 +45,11 @@ type UserStore interface {
 	UpdateUserAndInvalidateAuth(user domain.User) error
 	DeleteUser(id string) error
 	ListUsersPendingDeletion(before time.Time) ([]domain.User, error)
+	CreateUserNotification(item domain.UserNotification) error
+	ListUserNotifications(userID string, limit, offset int) ([]domain.UserNotification, int, int, error)
+	MarkUserNotificationsRead(userID string, ids []string) error
+	SoftDeleteUserNotification(userID, id string) error
+	SoftDeleteReadUserNotifications(userID string) (int64, error)
 }
 
 type VerificationStore interface {

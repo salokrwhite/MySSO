@@ -183,6 +183,24 @@ func (s *Server) handleAdminReviewOrgCreationApplication(c *gin.Context) {
 		"comment":        req.Comment,
 		"can_create_org": updated.CanCreateOrg,
 	})
+	orgName := ""
+	reviewComment := strings.TrimSpace(req.Comment)
+	if updated.OrgCreationApplication != nil {
+		orgName = updated.OrgCreationApplication.OrgName
+		if strings.TrimSpace(updated.OrgCreationApplication.ReviewComment) != "" {
+			reviewComment = strings.TrimSpace(updated.OrgCreationApplication.ReviewComment)
+		}
+	}
+	notifType := ""
+	switch strings.ToLower(strings.TrimSpace(req.Decision)) {
+	case "approve", "approved":
+		notifType = "org_creation_approved"
+	case "reject", "rejected":
+		notifType = "org_creation_rejected"
+	}
+	if notifType != "" {
+		s.emitUserNotification(targetUserID, "system", notifType, "", orgName, "", reviewComment, "")
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"user_id":        updated.ID,
 		"can_create_org": updated.CanCreateOrg,

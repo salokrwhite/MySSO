@@ -398,6 +398,9 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		LogRiskRetentionDays:                 req.LogRiskRetentionDays,
 		LogSendRetentionDays:                 req.LogSendRetentionDays,
 		LogRevokedConsentRetentionDays:       req.LogRevokedConsentRetentionDays,
+		LogUserNotificationRetentionDays:     req.LogUserNotificationRetentionDays,
+		UserNotificationEnabled:              req.UserNotificationEnabled,
+		UserNotificationEnabledTypes:         req.UserNotificationEnabledTypes,
 	}); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

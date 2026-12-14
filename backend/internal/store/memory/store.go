@@ -39,7 +39,8 @@ type MemoryStore struct {
 	authChallenges        map[string]domain.AuthChallenge
 	passkeys              map[string]domain.Passkey
 	passkeyUsageLogs      []domain.PasskeyUsageLog
-	userSecurityPolicies  map[string]domain.UserSecurityPolicy
+	userSecurityPolicies map[string]domain.UserSecurityPolicy
+	userNotifications    []domain.UserNotification
 	authCodes             map[string]domain.AuthorizationCode
 	consents              map[string]domain.Consent
 	refreshTokens         map[string]domain.RefreshToken

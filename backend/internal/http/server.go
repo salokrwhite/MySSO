@@ -32,6 +32,7 @@ type Server struct {
 	rateLimiter          *inMemoryRateLimiter
 	deviceReplayCache    *replayCache
 	captchaService       *captcha.Service
+	notifHub             *NotificationHub
 	logoutFrontChannelMu sync.Mutex
 	logoutFrontChannel   map[string]logoutFrontChannelEntry
 }
@@ -96,6 +97,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 		rateLimiter:       newInMemoryRateLimiter(),
 		deviceReplayCache: newReplayCache(50000),
 		captchaService:    captcha.NewService(cfg.HTTP.DeviceCookieSecret),
+		notifHub:          newNotificationHub(),
 	}
 	_ = os.MkdirAll("uploads", 0750)
 	engine.Use(func(c *gin.Context) {
@@ -228,6 +230,11 @@ func (s *Server) registerRoutes() {
 	api.POST("/auth/authorize", s.requireSession(), s.handleSessionAuthorize)
 	api.POST("/auth/register", s.handleRegister)
 	api.GET("/me", s.requireSession(), s.handleMe)
+	api.GET("/me/notifications", s.requireSession(), s.handleListNotifications)
+	api.GET("/me/notifications/stream", s.requireSession(), s.handleNotificationStream)
+	api.POST("/me/notifications/read", s.requireSession(), s.handleMarkNotificationsRead)
+	api.DELETE("/me/notifications/:id", s.requireSession(), s.handleDeleteNotification)
+	api.POST("/me/notifications/clear-read", s.requireSession(), s.handleClearReadNotifications)
 	api.GET("/me/passkeys", s.requireSession(), s.handleListPasskeys)
 	api.POST("/me/passkeys/register/options", s.requireSession(), s.handlePreparePasskeyRegistration)
 	api.POST("/me/passkeys/register/verify", s.requireSession(), s.handleCompletePasskeyRegistration)
@@ -276,12 +283,15 @@ func (s *Server) registerRoutes() {
 	orgGroup.GET("/apps/:appId/access-groups", s.requireOrgPermission(domain.PermOrgAccessRead), s.handleOrgListAppAccessGroups)
 	orgGroup.PUT("/apps/:appId/access-groups", s.requireOrgPermission(domain.PermOrgAccessWrite), s.handleOrgUpdateAppAccessGroups)
 	orgGroup.GET("/members", s.requireOrgPermission(domain.PermOrgMembersRead), s.handleOrgListMembers)
+	orgGroup.GET("/members/check-email", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgCheckManagedMemberEmail)
 	orgGroup.POST("/members/managed", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgCreateManagedMember)
+	orgGroup.POST("/members/managed/batch", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgBatchCreateManagedMembers)
 	orgGroup.PUT("/members/:userId", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgUpdateMember)
 	orgGroup.POST("/members/:userId/reset-password", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgResetManagedMemberPassword)
 	orgGroup.DELETE("/members/:userId", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgRemoveMember)
 	orgGroup.GET("/invitations", s.requireOrgPermission(domain.PermOrgMembersRead), s.handleOrgListInvitations)
 	orgGroup.POST("/invitations", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgInviteMember)
+	orgGroup.POST("/invitations/batch", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgBatchInviteMembers)
 	orgGroup.POST("/invitations/batch-delete", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgBatchDeleteInvitations)
 	orgGroup.POST("/invitations/:invId/revoke", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgRevokeInvitation)
 	orgGroup.DELETE("/invitations/:invId", s.requireOrgPermission(domain.PermOrgMembersWrite), s.handleOrgDeleteInvitation)

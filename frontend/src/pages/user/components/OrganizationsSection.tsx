@@ -263,55 +263,104 @@ export function OrganizationsSection() {
               gap: 16,
             }}
           >
-            {orgs.map((item) => (
-              <Card
-                key={item.org_id}
-                hoverable
-                style={{ borderRadius: 14 }}
-                onClick={() => void handleEnterOrg(item.org_id)}
-              >
-                <div
+            {orgs.map((item) => {
+              const isSuspended = item.member_status === "suspended";
+              return (
+                <Card
+                  key={item.org_id}
+                  hoverable={!isSuspended}
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
+                    borderRadius: 14,
+                    ...(isSuspended
+                      ? {
+                          background: "#fafafa",
+                          opacity: 0.85,
+                          cursor: "not-allowed",
+                        }
+                      : {}),
                   }}
+                  onClick={
+                    isSuspended
+                      ? undefined
+                      : () => void handleEnterOrg(item.org_id)
+                  }
                 >
                   <div
                     style={{
                       display: "flex",
                       alignItems: "center",
+                      justifyContent: "space-between",
                       gap: 12,
-                      minWidth: 0,
                     }}
                   >
-                    <Avatar
-                      size={42}
-                      src={item.logo_url || undefined}
-                      icon={<ApartmentOutlined />}
-                      style={{ backgroundColor: "#0f766e", flexShrink: 0 }}
-                    />
-                    <div style={{ minWidth: 0 }}>
-                      <Typography.Text strong ellipsis style={{ display: "block" }}>
-                        {item.name}
-                      </Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        @{item.slug}
-                      </Typography.Text>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                        minWidth: 0,
+                      }}
+                    >
+                      <Avatar
+                        size={42}
+                        src={item.logo_url || undefined}
+                        icon={<ApartmentOutlined />}
+                        style={{
+                          backgroundColor: isSuspended ? "#8c8c8c" : "#0f766e",
+                          flexShrink: 0,
+                        }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <Space size={6} wrap align="center">
+                          <Typography.Text strong ellipsis>
+                            {item.name}
+                          </Typography.Text>
+                          {isSuspended ? (
+                            <Tag color="error" style={{ marginInlineEnd: 0 }}>
+                              {t("orgWorkspace.statusSuspended")}
+                            </Tag>
+                          ) : null}
+                        </Space>
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12, display: "block" }}
+                        >
+                          @{item.slug}
+                        </Typography.Text>
+                      </div>
                     </div>
+                    {!isSuspended ? (
+                      <RightOutlined style={{ color: "#9ca3af" }} />
+                    ) : null}
                   </div>
-                  <RightOutlined style={{ color: "#9ca3af" }} />
-                </div>
-                <div style={{ marginTop: 12, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {item.role_names?.map((rn, idx) => (
-                    <Tag key={`${item.roles?.[idx] || rn}-${idx}`} style={{ margin: 0 }}>
-                      {formatBuiltinRoleLabel(t, item.roles?.[idx], rn)}
-                    </Tag>
-                  ))}
-                </div>
-              </Card>
-            ))}
+                  {isSuspended ? (
+                    <Typography.Paragraph
+                      type="danger"
+                      style={{ marginTop: 10, marginBottom: 0, fontSize: 12 }}
+                    >
+                      {t("orgWorkspace.myOrgSuspendedHint")}
+                    </Typography.Paragraph>
+                  ) : null}
+                  <div
+                    style={{
+                      marginTop: 12,
+                      display: "flex",
+                      gap: 6,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    {item.role_names?.map((rn, idx) => (
+                      <Tag
+                        key={`${item.roles?.[idx] || rn}-${idx}`}
+                        style={{ margin: 0 }}
+                      >
+                        {formatBuiltinRoleLabel(t, item.roles?.[idx], rn)}
+                      </Tag>
+                    ))}
+                  </div>
+                </Card>
+              );
+            })}
           </div>
         )}
 

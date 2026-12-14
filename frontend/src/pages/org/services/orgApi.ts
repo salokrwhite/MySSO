@@ -64,6 +64,18 @@ export const orgApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  batchInviteMembers: (
+    orgId: string,
+    payload: { emails: string[]; role_id?: string; department_id?: string },
+  ) =>
+    api<{
+      succeeded: Array<{ email: string; id: string }>;
+      failed: Array<{ row?: number; email: string; reason: string }>;
+    }>(`/orgs/${orgId}/invitations/batch`, {
+      method: "POST",
+      timeout_ms: 60000,
+      body: JSON.stringify(payload),
+    }),
   listInvitations: (orgId: string, page = 1, pageSize = 20) =>
     api<{
       items: OrgInvitationRecord[];
@@ -80,6 +92,10 @@ export const orgApi = {
       method: "POST",
       body: JSON.stringify({ ids }),
     }),
+  checkManagedEmail: (orgId: string, email: string) =>
+    api<{ exists: boolean; is_member: boolean; account_type?: string }>(
+      `/orgs/${orgId}/members/check-email?email=${encodeURIComponent(email)}`,
+    ),
   createManagedMember: (
     orgId: string,
     payload: {
@@ -94,6 +110,30 @@ export const orgApi = {
   ) =>
     api<{ member: OrgMemberItem }>(`/orgs/${orgId}/members/managed`, {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  batchCreateManagedMembers: (
+    orgId: string,
+    payload: {
+      items: Array<{
+        email: string;
+        display_name: string;
+        password: string;
+        employee_no?: string;
+        title?: string;
+        role_id?: string;
+        department_ids?: string[];
+      }>;
+      default_role_id?: string;
+      default_department_ids?: string[];
+    },
+  ) =>
+    api<{
+      succeeded: Array<{ email: string; id: string }>;
+      failed: Array<{ row?: number; email: string; reason: string }>;
+    }>(`/orgs/${orgId}/members/managed/batch`, {
+      method: "POST",
+      timeout_ms: 60000,
       body: JSON.stringify(payload),
     }),
   updateMember: (

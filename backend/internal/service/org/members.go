@@ -10,6 +10,22 @@ import (
 	"mysso/backend/internal/security"
 )
 
+func (s *Service) GetMember(orgID, userID string) (domain.OrgMember, error) {
+	return s.store.GetOrgMember(orgID, userID)
+}
+
+func (s *Service) FindUserIDByEmail(email string) string {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return ""
+	}
+	u, err := s.store.FindUserByEmail(email)
+	if err != nil {
+		return ""
+	}
+	return u.ID
+}
+
 func (s *Service) GetActiveMember(orgID, userID string) (domain.OrgMember, error) {
 	member, err := s.store.GetOrgMember(orgID, userID)
 	if err != nil {
@@ -115,19 +131,45 @@ func (s *Service) CreateManagedMember(orgID, email, displayName, password, emplo
 	return member, nil
 }
 
+func (s *Service) isOrgOwner(orgID, userID string) bool {
+	if orgItem, err := s.store.GetOrganization(orgID); err == nil && orgItem.OwnerUserID == userID {
+		return true
+	}
+	if ownerRole, err := s.store.FindRoleByCode(domain.RoleScopeOrg, orgID, domain.RoleCodeOrgOwner); err == nil {
+		bindings, _ := s.store.ListRoleBindingsByRole(ownerRole.ID)
+		for _, b := range bindings {
+			if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *Service) UpdateMember(orgID, userID string, status domain.OrgMemberStatus, employeeNo, title string, departmentIDs []string, roleIDs []string) (domain.OrgMember, error) {
 	member, err := s.store.GetOrgMember(orgID, userID)
 	if err != nil {
 		return domain.OrgMember{}, err
+	}
+	if status == domain.OrgMemberSuspended && s.isOrgOwner(orgID, userID) {
+		return domain.OrgMember{}, fmt.Errorf("organization owner cannot be suspended")
 	}
 	if status == domain.OrgMemberActive || status == domain.OrgMemberSuspended {
 		member.Status = status
 	}
 	member.EmployeeNo = strings.TrimSpace(employeeNo)
 	member.Title = strings.TrimSpace(title)
-	member.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	member.UpdatedAt = now
 	if err := s.store.UpsertOrgMember(member); err != nil {
 		return domain.OrgMember{}, err
+	}
+
+	if member.Status == domain.OrgMemberSuspended {
+		for _, app := range s.store.ListAppsByOrg(orgID) {
+			_, _ = s.store.BumpAppUserAccessVersion(app.ID, userID, now)
+			_ = s.store.RevokeRefreshTokensByUserClient(userID, app.ClientID)
+		}
 	}
 
 	if user, uErr := s.store.GetUser(userID); uErr == nil && user.AccountType == domain.AccountTypeManaged && user.HomeOrgID == orgID {
@@ -181,19 +223,15 @@ func (s *Service) ResetManagedMemberPassword(orgID, userID, newPassword string) 
 }
 
 func (s *Service) RemoveMember(orgID, userID string) error {
+	if orgItem, err := s.store.GetOrganization(orgID); err == nil && orgItem.OwnerUserID == userID {
+		return fmt.Errorf("organization owner cannot be removed")
+	}
 	if ownerRole, err := s.store.FindRoleByCode(domain.RoleScopeOrg, orgID, domain.RoleCodeOrgOwner); err == nil {
 		bindings, _ := s.store.ListRoleBindingsByRole(ownerRole.ID)
-		isOwner := false
-		otherOwners := 0
 		for _, b := range bindings {
 			if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
-				isOwner = true
-			} else {
-				otherOwners++
+				return fmt.Errorf("organization owner cannot be removed")
 			}
-		}
-		if isOwner && otherOwners == 0 {
-			return fmt.Errorf("cannot remove the last organization owner")
 		}
 	}
 
@@ -207,4 +245,30 @@ func (s *Service) RemoveMember(orgID, userID string) error {
 		_ = s.store.UpdateUserAndInvalidateAuth(user)
 	}
 	return nil
+}
+
+type ManagedEmailCheckResult struct {
+	Exists      bool   `json:"exists"`
+	IsMember    bool   `json:"is_member"`
+	AccountType string `json:"account_type,omitempty"`
+}
+
+func (s *Service) CheckManagedMemberEmail(orgID, email string) (ManagedEmailCheckResult, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return ManagedEmailCheckResult{}, fmt.Errorf("valid email is required")
+	}
+	user, err := s.store.FindUserByEmail(email)
+	if err != nil {
+		return ManagedEmailCheckResult{Exists: false, IsMember: false}, nil
+	}
+	isMember := false
+	if _, mErr := s.store.GetOrgMember(orgID, user.ID); mErr == nil {
+		isMember = true
+	}
+	return ManagedEmailCheckResult{
+		Exists:      true,
+		IsMember:    isMember,
+		AccountType: string(user.AccountType),
+	}, nil
 }

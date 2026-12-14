@@ -62,6 +62,12 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 			args  []any
 		}{query: `DELETE FROM risk_events WHERE created_at < ? LIMIT 1000`, args: []any{plan.RiskEventBefore}})
 	}
+	if !plan.UserNotificationBefore.IsZero() {
+		statements = append(statements, struct {
+			query string
+			args  []any
+		}{query: `DELETE FROM user_notifications WHERE created_at < ? LIMIT 1000`, args: []any{plan.UserNotificationBefore}})
+	}
 
 	for _, stmt := range statements {
 		if _, err := s.db.Exec(stmt.query, stmt.args...); err != nil {

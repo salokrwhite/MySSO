@@ -39,6 +39,7 @@ export function useSystemSettings(
   const [riskForm] = Form.useForm<SystemSettings>();
   const [rateLimitForm] = Form.useForm<SystemSettings>();
   const [logRetentionForm] = Form.useForm<SystemSettings>();
+  const [notificationForm] = Form.useForm<SystemSettings>();
 
   const siteLogoFieldValue = Form.useWatch("site_logo_data_url", siteForm);
   const smsProviderFieldValue = Form.useWatch("sms_provider", smsForm);
@@ -103,6 +104,10 @@ export function useSystemSettings(
       logRetentionForm.setFieldsValue(settings);
       return;
     }
+    if (activeSettingsTab === "notifications") {
+      notificationForm.setFieldsValue(settings);
+      return;
+    }
     if (activeSettingsTab === "verification") {
       verificationForm.setFieldsValue(settings);
       return;
@@ -117,7 +122,7 @@ export function useSystemSettings(
       });
       return;
     }
-  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
+  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, notificationForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
 
   const saveSystemSettings = useCallback(
     async (values: Partial<SystemSettings>, successKey: AdminTranslationKey) => {
@@ -370,10 +375,19 @@ export function useSystemSettings(
       "log_org_audit_retention_days",
       "log_risk_retention_days",
       "log_send_retention_days",
-      "log_revoked_consent_retention_days"
+      "log_revoked_consent_retention_days",
+      "log_user_notification_retention_days"
     ]);
     await saveSystemSettings(values, "admin.logRetentionPolicySaved");
   }, [logRetentionForm, saveSystemSettings]);
+
+  const saveNotificationSettings = useCallback(async () => {
+    const values = await notificationForm.validateFields([
+      "user_notification_enabled",
+      "user_notification_enabled_types"
+    ]);
+    await saveSystemSettings(values, "admin.notificationSettingsSaved");
+  }, [notificationForm, saveSystemSettings]);
 
   const handleSiteLogoUpload = useCallback(
     async (file: File) => {
@@ -448,6 +462,7 @@ export function useSystemSettings(
     riskForm,
     rateLimitForm,
     logRetentionForm,
+    notificationForm,
     siteLogoFieldValue,
     smsProviderFieldValue,
     smsTemplateProviderFieldValue,
@@ -462,6 +477,7 @@ export function useSystemSettings(
     saveRiskSettings,
     saveRateLimitSettings,
     saveLogRetentionSettings,
+    saveNotificationSettings,
     handleSiteLogoUpload,
     clearSiteLogo,
     sendTestEmail,

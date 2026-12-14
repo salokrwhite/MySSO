@@ -744,14 +744,6 @@ body {
   border-bottom: none;
 }
 
-.notification-popover-item--clickable {
-  cursor: pointer;
-}
-
-.notification-popover-item--clickable:hover {
-  background: rgba(22, 119, 255, 0.04);
-}
-
 .notification-popover-item-body {
   flex: 1;
   min-width: 0;

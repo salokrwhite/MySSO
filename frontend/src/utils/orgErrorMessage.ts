@@ -62,6 +62,8 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "email already registered; use invitation instead": "emailAlreadyRegisteredUseInvite",
   "only enterprise-managed accounts belonging to this organization can have their password reset": "onlyManagedResetPassword",
   "cannot remove the last organization owner": "cannotRemoveLastOrgOwner",
+  "organization owner cannot be removed": "cannotRemoveOrgOwner",
+  "organization owner cannot be suspended": "cannotSuspendOrgOwner",
   "department name is required": "departmentNameRequired",
   "parent department not found": "parentDepartmentNotFound",
   "department not found": "departmentNotFound",

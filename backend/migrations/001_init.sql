@@ -578,3 +578,22 @@ CREATE TABLE IF NOT EXISTS `role_bindings` (
   KEY `idx_role_bindings_subject` (`scope`,`org_id`,`subject_type`,`subject_id`),
   KEY `idx_role_bindings_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `user_notifications` (
+  `id` varchar(64) NOT NULL,
+  `user_id` varchar(64) NOT NULL,
+  `category` varchar(32) NOT NULL DEFAULT 'system',
+  `type` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
+  `org_name` varchar(255) NOT NULL DEFAULT '',
+  `title` varchar(255) NOT NULL DEFAULT '',
+  `body` text,
+  `payload_json` text,
+  `read_at` datetime DEFAULT NULL,
+  `deleted_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_user_notif_inbox` (`user_id`,`deleted_at`,`created_at`),
+  KEY `idx_user_notif_unread` (`user_id`,`deleted_at`,`read_at`),
+  KEY `idx_user_notif_created_at` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

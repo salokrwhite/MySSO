@@ -283,15 +283,16 @@ type RoleBinding struct {
 }
 
 type UserOrgSummary struct {
-	OrgID       string           `json:"org_id"`
-	Slug        string           `json:"slug"`
-	Name        string           `json:"name"`
-	LogoURL     string           `json:"logo_url"`
-	OrgType     OrganizationType `json:"org_type"`
-	MemberTitle string           `json:"member_title,omitempty"`
-	Roles       []string         `json:"roles"`
-	RoleNames   []string         `json:"role_names"`
-	Permissions []string         `json:"permissions"`
+	OrgID        string           `json:"org_id"`
+	Slug         string           `json:"slug"`
+	Name         string           `json:"name"`
+	LogoURL      string           `json:"logo_url"`
+	OrgType      OrganizationType `json:"org_type"`
+	MemberStatus OrgMemberStatus  `json:"member_status,omitempty"`
+	MemberTitle  string           `json:"member_title,omitempty"`
+	Roles        []string         `json:"roles"`
+	RoleNames    []string         `json:"role_names"`
+	Permissions  []string         `json:"permissions"`
 }
 
 type IdentityOption struct {

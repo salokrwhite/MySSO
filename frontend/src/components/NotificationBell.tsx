@@ -5,6 +5,7 @@ import {
   ClockCircleOutlined,
   CloseCircleOutlined,
   CloseOutlined,
+  DeleteOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
 import {
@@ -19,13 +20,13 @@ import {
   Spin,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api } from "../api/client";
+import { api, getPreferredApiBase } from "../api/client";
 import {
   fetchAndSyncIdentityContext,
   readIdentityContext,
@@ -35,6 +36,7 @@ import {
 import { formatOrgApiError } from "../utils/orgErrorMessage";
 
 export const IDENTITY_CONTEXT_UPDATED_EVENT = "mysso:identity-context-updated";
+const SSE_HIDDEN_CLOSE_DELAY_MS = 60_000;
 
 export type SystemNotificationItem = {
   id: string;
@@ -42,14 +44,14 @@ export type SystemNotificationItem = {
   description: string;
   createdAt?: string;
   status?: "info" | "success" | "warning" | "error";
-  targetPath?: string;
+  isRead: boolean;
+  deletable: boolean;
 };
 
 type NotificationTabKey = "all" | "invitations" | "system";
 
 export function NotificationBell() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
   const hasMeasuredScreens = Object.keys(screens).length > 0;
   const isMobile = hasMeasuredScreens
@@ -91,6 +93,88 @@ export function NotificationBell() {
     };
   }, [refresh]);
 
+  const userId = ctx?.userId || "";
+
+  useEffect(() => {
+    if (!userId || typeof window === "undefined" || typeof EventSource === "undefined") {
+      return;
+    }
+
+    let es: EventSource | null = null;
+    let hideTimer: number | null = null;
+    let closedDueToHidden = false;
+    let disposed = false;
+
+    const closeStream = () => {
+      if (es) {
+        es.close();
+        es = null;
+      }
+    };
+
+    const handlePushEvent = () => {
+      void refresh(true).then(() => {
+        if (!disposed) {
+          window.dispatchEvent(new Event(IDENTITY_CONTEXT_UPDATED_EVENT));
+        }
+      });
+    };
+
+    const connectStream = () => {
+      if (disposed || es) return;
+      const streamUrl = `${getPreferredApiBase()}/me/notifications/stream`;
+      const nextEs = new EventSource(streamUrl, { withCredentials: true });
+      nextEs.addEventListener("notification", () => {
+        if (disposed) return;
+        handlePushEvent();
+      });
+      es = nextEs;
+    };
+
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (document.visibilityState === "hidden") {
+        if (hideTimer !== null) {
+          window.clearTimeout(hideTimer);
+        }
+        hideTimer = window.setTimeout(() => {
+          hideTimer = null;
+          if (!disposed && document.visibilityState === "hidden") {
+            closedDueToHidden = true;
+            closeStream();
+          }
+        }, SSE_HIDDEN_CLOSE_DELAY_MS);
+      } else if (document.visibilityState === "visible") {
+        if (hideTimer !== null) {
+          window.clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+        if (closedDueToHidden || !es) {
+          closedDueToHidden = false;
+          connectStream();
+          void refresh(true);
+        }
+      }
+    };
+
+    if (document.visibilityState !== "hidden") {
+      connectStream();
+    } else {
+      closedDueToHidden = true;
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
+      closeStream();
+    };
+  }, [refresh, userId]);
+
   const invitations: OrgInvitationItem[] = useMemo(
     () => ctx?.pendingInvitations || [],
     [ctx],
@@ -99,59 +183,181 @@ export function NotificationBell() {
   const systemMessages: SystemNotificationItem[] = useMemo(() => {
     const list: SystemNotificationItem[] = [];
     const app = ctx?.orgCreationApplication;
-    if (app) {
-      if (app.status === "approved") {
+    if (app?.status === "pending") {
+      list.push({
+        id: `org-app-pending-${app.submitted_at}`,
+        title: t("notifications.orgAppPendingTitle", {
+          defaultValue: "组织创建权限审核中",
+        }),
+        description: t("notifications.orgAppPendingDesc", {
+          orgName: app.org_name,
+          defaultValue: `您提交的「${app.org_name}」创建权限申请正在等待管理员审核。`,
+        }),
+        createdAt: app.submitted_at,
+        status: "warning",
+        isRead: true,
+        deletable: false,
+      });
+    }
+    for (const notif of ctx?.notifications || []) {
+      const orgName = notif.org_name || notif.org_id || "";
+      const isRead = Boolean(notif.read_at);
+      if (notif.type === "org_member_removed") {
         list.push({
-          id: `org-app-approved-${app.reviewed_at || app.submitted_at}`,
+          id: notif.id,
+          title: t("notifications.orgMemberRemovedTitle", {
+            defaultValue: "您已被移出组织",
+          }),
+          description: t("notifications.orgMemberRemovedDesc", {
+            orgName,
+            defaultValue: `您已被管理员移出「${orgName}」，相关组织访问权限已同步回收。`,
+          }),
+          createdAt: notif.created_at,
+          status: "error",
+          isRead,
+          deletable: isRead,
+        });
+      } else if (notif.type === "org_member_suspended") {
+        list.push({
+          id: notif.id,
+          title: t("notifications.orgMemberSuspendedTitle", {
+            defaultValue: "组织成员身份已被禁用",
+          }),
+          description: t("notifications.orgMemberSuspendedDesc", {
+            orgName,
+            defaultValue: `您在「${orgName}」的成员身份已被管理员禁用，暂时无法进入组织工作台或访问本组织应用。`,
+          }),
+          createdAt: notif.created_at,
+          status: "warning",
+          isRead,
+          deletable: isRead,
+        });
+      } else if (notif.type === "org_member_enabled") {
+        list.push({
+          id: notif.id,
+          title: t("notifications.orgMemberEnabledTitle", {
+            defaultValue: "组织成员身份已恢复启用",
+          }),
+          description: t("notifications.orgMemberEnabledDesc", {
+            orgName,
+            defaultValue: `您在「${orgName}」的成员身份已被管理员重新启用，相关组织与应用访问权限已恢复。`,
+          }),
+          createdAt: notif.created_at,
+          status: "success",
+          isRead,
+          deletable: isRead,
+        });
+      } else if (notif.type === "org_creation_approved") {
+        list.push({
+          id: notif.id,
           title: t("notifications.orgAppApprovedTitle", {
             defaultValue: "组织创建权限已通过",
           }),
           description:
-            app.review_comment ||
+            notif.body ||
             t("notifications.orgAppApprovedDesc", {
-              orgName: app.org_name,
-              defaultValue: `您提交的「${app.org_name}」创建权限申请已审核通过，现在可以创建企业组织。`,
+              orgName,
+              defaultValue: `您提交的「${orgName}」创建权限申请已审核通过，现在可以创建企业组织。`,
             }),
-          createdAt: app.reviewed_at || app.submitted_at,
+          createdAt: notif.created_at,
           status: "success",
-          targetPath: "/me/organizations",
+          isRead,
+          deletable: isRead,
         });
-      } else if (app.status === "rejected") {
+      } else if (notif.type === "org_creation_rejected") {
         list.push({
-          id: `org-app-rejected-${app.reviewed_at || app.submitted_at}`,
+          id: notif.id,
           title: t("notifications.orgAppRejectedTitle", {
             defaultValue: "组织创建权限申请未通过",
           }),
           description:
-            app.review_comment ||
+            notif.body ||
             t("notifications.orgAppRejectedDesc", {
-              orgName: app.org_name,
-              defaultValue: `您提交的「${app.org_name}」创建权限申请未通过审核，可修改材料后重新提交。`,
+              orgName,
+              defaultValue: `您提交的「${orgName}」创建权限申请未通过审核，可修改材料后重新提交。`,
             }),
-          createdAt: app.reviewed_at || app.submitted_at,
+          createdAt: notif.created_at,
           status: "error",
-          targetPath: "/me/organizations",
+          isRead,
+          deletable: isRead,
         });
-      } else if (app.status === "pending") {
+      } else {
         list.push({
-          id: `org-app-pending-${app.submitted_at}`,
-          title: t("notifications.orgAppPendingTitle", {
-            defaultValue: "组织创建权限审核中",
-          }),
-          description: t("notifications.orgAppPendingDesc", {
-            orgName: app.org_name,
-            defaultValue: `您提交的「${app.org_name}」创建权限申请正在等待管理员审核。`,
-          }),
-          createdAt: app.submitted_at,
-          status: "warning",
-          targetPath: "/me/organizations",
+          id: notif.id,
+          title: notif.title || notif.type,
+          description: notif.body || "",
+          createdAt: notif.created_at,
+          status: "info",
+          isRead,
+          deletable: isRead,
         });
       }
     }
     return list;
   }, [ctx, t]);
 
-  const badgeCount = invitations.length;
+  const unreadServerIds = useMemo(
+    () => (ctx?.notifications || []).filter((n) => !n.read_at).map((n) => n.id),
+    [ctx?.notifications],
+  );
+
+  const readSystemIds = useMemo(
+    () => systemMessages.filter((m) => m.deletable).map((m) => m.id),
+    [systemMessages],
+  );
+
+  useEffect(() => {
+    if (!open || unreadServerIds.length === 0) return;
+    void api("/me/notifications/read", {
+      method: "POST",
+      body: JSON.stringify({ ids: unreadServerIds }),
+    })
+      .then(() => refresh(true))
+      .catch(() => {
+        // ignore transient read-sync failure
+      });
+  }, [open, refresh, unreadServerIds]);
+
+  async function handleDismissNotification(id: string) {
+    try {
+      await api(`/me/notifications/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      await refresh(true);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(
+          t,
+          err,
+          t("notifications.actionFailed", { defaultValue: "操作失败，请重试" }),
+        ),
+      );
+    }
+  }
+
+  async function handleClearReadNotifications() {
+    if (readSystemIds.length === 0) return;
+    try {
+      await api("/me/notifications/clear-read", {
+        method: "POST",
+      });
+      await refresh(true);
+      messageApi.success(
+        t("notifications.clearedRead", { defaultValue: "已清空已读消息" }),
+      );
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(
+          t,
+          err,
+          t("notifications.actionFailed", { defaultValue: "操作失败，请重试" }),
+        ),
+      );
+    }
+  }
+
+  const badgeCount =
+    invitations.length + (ctx?.unreadNotificationCount ?? unreadServerIds.length);
 
   async function handleInvitationAction(
     token: string,
@@ -249,20 +455,29 @@ export function NotificationBell() {
         <ClockCircleOutlined style={{ color: "#faad14", fontSize: 18 }} />
       );
     return (
-      <div
-        key={item.id}
-        className="notification-popover-item notification-popover-item--clickable"
-        onClick={() => {
-          if (item.targetPath) {
-            setOpen(false);
-            navigate(item.targetPath);
-          }
-        }}
-      >
+      <div key={item.id} className="notification-popover-item">
         <div className="notification-popover-status-icon">{icon}</div>
         <div className="notification-popover-item-body">
           <div className="notification-popover-item-top">
             <Typography.Text strong>{item.title}</Typography.Text>
+            {item.deletable ? (
+              <Tooltip
+                title={t("notifications.deleteMessage", {
+                  defaultValue: "删除消息",
+                })}
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<DeleteOutlined />}
+                  style={{ color: "#8c8c8c", flexShrink: 0 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleDismissNotification(item.id);
+                  }}
+                />
+              </Tooltip>
+            ) : null}
           </div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {item.description}
@@ -338,6 +553,15 @@ export function NotificationBell() {
           ) : null}
         </Space>
         <Space size={4}>
+          {readSystemIds.length > 0 ? (
+            <Button
+              type="text"
+              size="small"
+              onClick={handleClearReadNotifications}
+            >
+              {t("notifications.clearRead", { defaultValue: "清空已读" })}
+            </Button>
+          ) : null}
           <Button
             type="text"
             size="small"

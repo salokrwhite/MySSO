@@ -16,6 +16,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   TreeSelect,
   Typography,
   message,
@@ -36,10 +37,15 @@ import type {
 
 type OrgMembersPanelProps = {
   orgId: string;
+  ownerUserId?: string;
   canWrite: boolean;
 };
 
-export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
+export function OrgMembersPanel({
+  orgId,
+  ownerUserId = "",
+  canWrite,
+}: OrgMembersPanelProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : typeof window !== "undefined" && window.innerWidth < 768;
@@ -254,18 +260,36 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                 columns={[
                   {
                     title: t("orgWorkspace.memberColumn"),
-                    render: (_, r) => (
-                      <div>
-                        <Typography.Text strong>
-                          {r.display_name || r.email}
-                        </Typography.Text>
+                    render: (_, r) => {
+                      const isOwner = Boolean(
+                        (ownerUserId && r.user_id === ownerUserId) ||
+                          (r.role_names || []).some(
+                            (n) => n === "org_owner" || n === "组织所有者",
+                          ),
+                      );
+                      return (
                         <div>
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            {r.email}
-                          </Typography.Text>
+                          <Space size={6} wrap align="center">
+                            <Typography.Text strong>
+                              {r.display_name || r.email}
+                            </Typography.Text>
+                            {isOwner ? (
+                              <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+                                {t("orgWorkspace.ownerBadge")}
+                              </Tag>
+                            ) : null}
+                          </Space>
+                          <div>
+                            <Typography.Text
+                              type="secondary"
+                              style={{ fontSize: 12 }}
+                            >
+                              {r.email}
+                            </Typography.Text>
+                          </div>
                         </div>
-                      </div>
-                    ),
+                      );
+                    },
                   },
                   {
                     title: t("orgWorkspace.accountTypeColumn"),
@@ -322,55 +346,133 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
                         {
                           title: t("orgWorkspace.actionsColumn"),
                           fixed: isMobile ? undefined : ("right" as const),
-                          width: 280,
-                          render: (_: unknown, r: OrgMemberItem) => (
-                            <Space size={8} wrap>
-                              <Button
-                                onClick={() => {
-                                  setEditingMember(r);
-                                  editForm.setFieldsValue({
-                                    status: r.status,
-                                    employee_no: r.employee_no,
-                                    title: r.title,
-                                    department_ids: r.department_ids || [],
-                                    role_ids: r.role_ids || [],
-                                  });
-                                }}
-                              >
-                                {t("common.edit")}
-                              </Button>
-                              {r.account_type === "managed" ? (
+                          width: 340,
+                          render: (_: unknown, r: OrgMemberItem) => {
+                            const isOwner = Boolean(
+                              (ownerUserId && r.user_id === ownerUserId) ||
+                                (r.role_names || []).some(
+                                  (n) => n === "org_owner" || n === "组织所有者",
+                                ),
+                            );
+                            const isSuspended = r.status === "suspended";
+                            return (
+                              <Space size={8} wrap>
                                 <Button
-                                  icon={<KeyOutlined />}
-                                  onClick={() => setResetPwdMember(r)}
+                                  onClick={() => {
+                                    setEditingMember(r);
+                                    editForm.setFieldsValue({
+                                      status: r.status,
+                                      employee_no: r.employee_no,
+                                      title: r.title,
+                                      department_ids: r.department_ids || [],
+                                      role_ids: r.role_ids || [],
+                                    });
+                                  }}
                                 >
-                                  {t("orgWorkspace.resetPassword")}
+                                  {t("common.edit")}
                                 </Button>
-                              ) : null}
-                              <Popconfirm
-                                title={t("orgWorkspace.removeMemberConfirm")}
-                                onConfirm={() =>
-                                  void orgApi
-                                    .removeMember(orgId, r.user_id)
-                                    .then(() => {
-                                      messageApi.success(
-                                        t("orgWorkspace.memberRemoved"),
-                                      );
-                                      return loadMembers();
-                                    })
-                                    .catch((e) =>
-                                      messageApi.error(
-                                        formatOrgApiError(t, e, t("common.loadingFailed")),
-                                      ),
-                                    )
-                                }
-                              >
-                                <Button danger>
-                                  {t("orgWorkspace.remove")}
-                                </Button>
-                              </Popconfirm>
-                            </Space>
-                          ),
+                                {isOwner ? (
+                                  <Tooltip title={t("orgWorkspace.ownerCannotBeSuspended")}>
+                                    <Button disabled>
+                                      {t("orgWorkspace.disable")}
+                                    </Button>
+                                  </Tooltip>
+                                ) : isSuspended ? (
+                                  <Popconfirm
+                                    title={t("orgWorkspace.enableMemberConfirm")}
+                                    onConfirm={() =>
+                                      orgApi
+                                        .updateMember(orgId, r.user_id, {
+                                          status: "active",
+                                          employee_no: r.employee_no,
+                                          title: r.title,
+                                        })
+                                        .then(() => {
+                                          messageApi.success(
+                                            t("orgWorkspace.memberEnabled"),
+                                          );
+                                          return loadMembers();
+                                        })
+                                        .catch((e) => {
+                                          messageApi.error(
+                                            formatOrgApiError(t, e, t("common.loadingFailed")),
+                                          );
+                                        })
+                                    }
+                                  >
+                                    <Button type="primary" ghost>
+                                      {t("orgWorkspace.enable")}
+                                    </Button>
+                                  </Popconfirm>
+                                ) : (
+                                  <Popconfirm
+                                    title={t("orgWorkspace.suspendMemberConfirm")}
+                                    onConfirm={() =>
+                                      orgApi
+                                        .updateMember(orgId, r.user_id, {
+                                          status: "suspended",
+                                          employee_no: r.employee_no,
+                                          title: r.title,
+                                        })
+                                        .then(() => {
+                                          messageApi.success(
+                                            t("orgWorkspace.memberSuspended"),
+                                          );
+                                          return loadMembers();
+                                        })
+                                        .catch((e) => {
+                                          messageApi.error(
+                                            formatOrgApiError(t, e, t("common.loadingFailed")),
+                                          );
+                                        })
+                                    }
+                                  >
+                                    <Button>
+                                      {t("orgWorkspace.disable")}
+                                    </Button>
+                                  </Popconfirm>
+                                )}
+                                {r.account_type === "managed" ? (
+                                  <Button
+                                    icon={<KeyOutlined />}
+                                    onClick={() => setResetPwdMember(r)}
+                                  >
+                                    {t("orgWorkspace.resetPassword")}
+                                  </Button>
+                                ) : null}
+                                {isOwner ? (
+                                  <Tooltip title={t("orgWorkspace.ownerCannotBeRemoved")}>
+                                    <Button danger disabled>
+                                      {t("orgWorkspace.remove")}
+                                    </Button>
+                                  </Tooltip>
+                                ) : (
+                                  <Popconfirm
+                                    title={t("orgWorkspace.removeMemberConfirm")}
+                                    onConfirm={() =>
+                                      orgApi
+                                        .removeMember(orgId, r.user_id)
+                                        .then(() => {
+                                          messageApi.success(
+                                            t("orgWorkspace.memberRemoved"),
+                                          );
+                                          return loadMembers();
+                                        })
+                                        .catch((e) => {
+                                          messageApi.error(
+                                            formatOrgApiError(t, e, t("common.loadingFailed")),
+                                          );
+                                        })
+                                    }
+                                  >
+                                    <Button danger>
+                                      {t("orgWorkspace.remove")}
+                                    </Button>
+                                  </Popconfirm>
+                                )}
+                              </Space>
+                            );
+                          },
                         },
                       ]
                     : []),
@@ -611,6 +713,7 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
       />
 
       <OrgMemberModals
+        orgId={orgId}
         roles={roles}
         departments={departments}
         submitting={submitting}
@@ -624,6 +727,26 @@ export function OrgMembersPanel({ orgId, canWrite }: OrgMembersPanelProps) {
         pwdForm={pwdForm}
         onCloseInvite={() => setInviteOpen(false)}
         onCloseManaged={() => setManagedOpen(false)}
+        onSwitchToInvite={(email) => {
+          setManagedOpen(false);
+          managedForm.resetFields();
+          inviteForm.setFieldsValue({ email });
+          setInviteOpen(true);
+        }}
+        onBatchInviteDone={async () => {
+          if (invPage !== 1) {
+            setInvPage(1);
+          } else {
+            await loadInvitations();
+          }
+        }}
+        onBatchManagedDone={async () => {
+          if (page !== 1) {
+            setPage(1);
+          } else {
+            await loadMembers();
+          }
+        }}
         onCloseEdit={() => setEditingMember(null)}
         onCloseResetPwd={() => setResetPwdMember(null)}
         onSubmitInvite={async (values) => {

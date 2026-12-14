@@ -503,6 +503,9 @@ export type SystemSettings = {
   log_risk_retention_days: number;
   log_send_retention_days: number;
   log_revoked_consent_retention_days: number;
+  log_user_notification_retention_days: number;
+  user_notification_enabled: boolean;
+  user_notification_enabled_types: string[];
 };
 
 export type SettingsTabKey =
@@ -516,6 +519,7 @@ export type SettingsTabKey =
   | "addons"
   | "rateLimit"
   | "logRetention"
+  | "notifications"
   | "email"
   | "scope";
 

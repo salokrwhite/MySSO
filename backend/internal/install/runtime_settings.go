@@ -47,6 +47,8 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrgGroupScaleIndexes,
 		ensureGatewayPolicyOrgIDColumn,
 		ensureOrganizationDeletionColumns,
+		ensureUserNotificationsTable,
+		migrateLegacyUserNotifications,
 		consolidateAuxiliaryTables,
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,

@@ -85,6 +85,15 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 		}
 		s.riskEvents = filtered
 	}
+	if !plan.UserNotificationBefore.IsZero() {
+		filtered := s.userNotifications[:0]
+		for _, item := range s.userNotifications {
+			if !item.CreatedAt.Before(plan.UserNotificationBefore) {
+				filtered = append(filtered, item)
+			}
+		}
+		s.userNotifications = filtered
+	}
 	for ip, entry := range s.ipBlacklist {
 		if entry.ExpiresAt != nil && entry.ExpiresAt.Before(plan.ExpiredBefore) {
 			delete(s.ipBlacklist, ip)

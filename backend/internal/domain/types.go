@@ -40,6 +40,21 @@ type OrgCreationApplication struct {
 	ReviewComment string                  `json:"review_comment,omitempty"`
 }
 
+type UserNotification struct {
+	ID        string     `json:"id"`
+	UserID    string     `json:"user_id"`
+	Category  string     `json:"category"`
+	Type      string     `json:"type"`
+	OrgID     string     `json:"org_id,omitempty"`
+	OrgName   string     `json:"org_name,omitempty"`
+	Title     string     `json:"title,omitempty"`
+	Body      string     `json:"body,omitempty"`
+	Payload   string     `json:"payload_json,omitempty"`
+	ReadAt    *time.Time `json:"read_at,omitempty"`
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
 type User struct {
 	ID                     string                  `json:"id"`
 	Country                string                  `json:"country,omitempty"`

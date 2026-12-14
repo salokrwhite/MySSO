@@ -50,7 +50,7 @@ func (s *OAuthService) attachOrgClaims(claims map[string]any, scopes []string, u
 	if !wantOrg && !wantGroups && !wantRoles {
 		return
 	}
-	if _, err := s.deps.Store.GetOrgMember(orgID, userID); err != nil {
+	if member, err := s.deps.Store.GetOrgMember(orgID, userID); err != nil || member.Status != domain.OrgMemberActive {
 		return
 	}
 	if wantOrg {

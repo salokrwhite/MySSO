@@ -192,7 +192,7 @@ func (s *MemoryStore) ListOrganizationsByUser(userID string) ([]domain.Organizat
 	defer s.mu.RUnlock()
 	items := []domain.Organization{}
 	for _, m := range s.orgMembers {
-		if m.UserID != userID || m.Status != domain.OrgMemberActive {
+		if m.UserID != userID {
 			continue
 		}
 		if org, ok := s.organizations[m.OrgID]; ok && org.Status == domain.OrgStatusActive {

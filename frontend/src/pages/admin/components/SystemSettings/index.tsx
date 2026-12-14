@@ -22,6 +22,7 @@ type SystemSettingsPanelProps = {
   riskForm: FormInstance<SystemSettings>;
   rateLimitForm: FormInstance<SystemSettings>;
   logRetentionForm: FormInstance<SystemSettings>;
+  notificationForm: FormInstance<SystemSettings>;
   scopes: ScopeDefinition[];
   savingSettings: boolean;
   savingScopeKey?: string;
@@ -51,6 +52,7 @@ type SystemSettingsPanelProps = {
   onSaveRisk: () => void;
   onSaveRateLimit: () => void;
   onSaveLogRetention: () => void;
+  onSaveNotifications: () => void;
   onSaveScope: (scope: ScopeDefinition) => void;
   onDeleteScope: (key: string) => void;
   onUploadSiteLogo: (file: File) => void;
@@ -106,6 +108,7 @@ export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
         riskForm={props.riskForm}
         rateLimitForm={props.rateLimitForm}
         logRetentionForm={props.logRetentionForm}
+        notificationForm={props.notificationForm}
         scopes={props.scopes}
         savingSettings={props.savingSettings}
         savingScopeKey={props.savingScopeKey}
@@ -135,6 +138,7 @@ export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
         onSaveRisk={props.onSaveRisk}
         onSaveRateLimit={props.onSaveRateLimit}
         onSaveLogRetention={props.onSaveLogRetention}
+        onSaveNotifications={props.onSaveNotifications}
         onSaveScope={props.onSaveScope}
         onDeleteScope={props.onDeleteScope}
         onUploadSiteLogo={props.onUploadSiteLogo}

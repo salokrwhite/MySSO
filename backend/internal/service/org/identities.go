@@ -22,16 +22,25 @@ func (s *Service) ListUserOrgSummaries(userID string) ([]domain.UserOrgSummary, 
 			roleNames = append(roleNames, r.Name)
 		}
 		member, _ := s.store.GetOrgMember(o.ID, userID)
+		memberStatus := member.Status
+		if memberStatus == "" {
+			memberStatus = domain.OrgMemberActive
+		}
+		effectivePerms := perms
+		if memberStatus != domain.OrgMemberActive {
+			effectivePerms = []string{}
+		}
 		out = append(out, domain.UserOrgSummary{
-			OrgID:       o.ID,
-			Slug:        o.Slug,
-			Name:        o.Name,
-			LogoURL:     o.LogoURL,
-			OrgType:     o.OrgType,
-			MemberTitle: member.Title,
-			Roles:       roleCodes,
-			RoleNames:   roleNames,
-			Permissions: perms,
+			OrgID:        o.ID,
+			Slug:         o.Slug,
+			Name:         o.Name,
+			LogoURL:      o.LogoURL,
+			OrgType:      o.OrgType,
+			MemberStatus: memberStatus,
+			MemberTitle:  member.Title,
+			Roles:        roleCodes,
+			RoleNames:    roleNames,
+			Permissions:  effectivePerms,
 		})
 	}
 	return out, nil
@@ -69,6 +78,9 @@ func (s *Service) BuildUserIdentities(user domain.User) ([]domain.IdentityOption
 	}
 
 	for _, orgSummary := range orgSummaries {
+		if orgSummary.MemberStatus != domain.OrgMemberActive {
+			continue
+		}
 		identities = append(identities, domain.IdentityOption{
 			Type:        "org",
 			OrgID:       orgSummary.OrgID,
