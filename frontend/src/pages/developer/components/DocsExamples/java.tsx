@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesJava() {
-  const { t } = useDeveloperTranslation();
+export function getJavaExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -205,22 +205,25 @@ public class OIDCRevokeExample {
     t(`docsExamples.notes.${item}`),
   );
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.java.title")}
-      description={t("docsExamples.pages.java.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="java"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.java.title"),
+    description: t("docsExamples.pages.java.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "java",
+  };
+}
+
+export function DeveloperDocsExamplesJava() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getJavaExampleProps(t)} />;
 }
 

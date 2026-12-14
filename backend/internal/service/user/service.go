@@ -30,16 +30,6 @@ func (s *UserService) SetRiskService(risk *riskservice.Service) {
 	s.risk = risk
 }
 
-func (s *UserService) invalidateUserSessionsAndRefreshTokens(userID string) error {
-	if err := s.deps.Store.DeleteSessionsByUser(userID); err != nil {
-		return err
-	}
-	if err := s.deps.Store.RevokeRefreshTokensByUser(userID); err != nil {
-		return err
-	}
-	return nil
-}
-
 func (s *UserService) GetUserAnnouncement(userID string) (bool, string, error) {
 	values, err := s.deps.Store.GetSettings(domain.UserAnnouncementEnabledKey(userID), domain.UserAnnouncementContentKey(userID))
 	if err != nil {

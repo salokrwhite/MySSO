@@ -40,10 +40,6 @@ func ContainsAll(source []string, target []string) bool {
 	return true
 }
 
-func VerifyPKCE(challenge, verifier string) bool {
-	return DerivePKCEChallenge(verifier) == challenge
-}
-
 func DerivePKCEChallenge(verifier string) string {
 	hash := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(hash[:])
@@ -82,14 +78,6 @@ func GenerateNumericCode(length int) (string, error) {
 		builder.WriteByte(digits[int(value)%len(digits)])
 	}
 	return builder.String(), nil
-}
-
-func GenerateOpaqueToken(byteLength int) (string, error) {
-	buf := make([]byte, byteLength)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
 func HashValue(value string) string {

@@ -8,6 +8,12 @@ const enUS = {
     analytics: "User Analytics",
     integration: "Integration Docs",
     docsManual: "Developer Manual",
+    docsQuickstart: "Quick Start & Endpoints",
+    docsAuthTokens: "Authorization & Tokens",
+    docsScopesClaims: "Scopes & Claims",
+    docsLogoutSession: "Logout & Sessions",
+    docsAccessControl: "Access Control",
+    docsTroubleshooting: "Errors & Checklist",
     docsExamples: "Language Examples",
   },
   appLayout: {

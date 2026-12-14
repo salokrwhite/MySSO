@@ -973,7 +973,13 @@ const locale = {
       "deleteOrgConfirmInputLabel": "請輸入組織名稱「{{name}}」或識別碼「{{slug}}」以確認",
       "deleteOrgConfirmPlaceholder": "輸入組織名稱或識別碼",
       "deleteOrgRequestSuccess": "已提交註銷申請，組織已進入 7 天冷靜期",
-      "deleteOrgCancelSuccess": "已撤銷組織註銷申請"
+      "deleteOrgCancelSuccess": "已撤銷組織註銷申請",
+      "settingsBasicTab": "基本資料",
+      "settingsBasicDesc": "管理組織的名稱、唯一識別碼和簡介資訊。",
+      "settingsSecurityTab": "登入與安全",
+      "settingsSecurityDesc": "設定組織成員的登入方式、MFA 安全要求及組織應用存取範圍。",
+      "settingsDangerTab": "危險操作",
+      "settingsDangerDesc": "執行註銷組織等不可逆的高風險操作，請謹慎確認。"
     },
     orgAudit: {
       "detailColumn": "操作詳情",

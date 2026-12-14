@@ -115,6 +115,10 @@ export function ConsoleAppLayout() {
     if (location.pathname === "/admin/risk-logs") {
       return "/admin/risk-logs";
     }
+    if (/^\/org\/[^/]+\/docs(\/manual)?\/?$/.test(location.pathname)) {
+      const orgId = location.pathname.split("/").filter(Boolean)[1] || "";
+      return `/org/${orgId}/docs/quickstart`;
+    }
     return location.pathname;
   }, [location.pathname]);
   const openMenuKeys = useMemo(() => {
@@ -128,12 +132,17 @@ export function ConsoleAppLayout() {
       return ["/admin/logs"];
     }
     if (location.pathname.includes("/docs")) {
-      const base = location.pathname.startsWith("/org/")
+      const isOrg = location.pathname.startsWith("/org/");
+      const base = isOrg
         ? `/org/${location.pathname.split("/").filter(Boolean)[1] || ""}`
         : "/developer";
-      return location.pathname.includes("/docs/examples")
-        ? [`${base}/integration`, `${base}/docs/examples-menu`]
-        : [`${base}/integration`];
+      if (location.pathname.includes("/docs/examples")) {
+        return [`${base}/integration`, `${base}/docs/examples-menu`];
+      }
+      if (isOrg) {
+        return [`${base}/integration`, `${base}/docs/manual-menu`];
+      }
+      return [`${base}/integration`];
     }
     return [];
   }, [location.pathname]);
@@ -243,10 +252,48 @@ export function ConsoleAppLayout() {
           visible: true,
           children: [
             {
-              key: `${base}/docs/manual`,
+              key: `${base}/docs/manual-menu`,
               label: developerTranslationsReady
                 ? t("menu.docsManual", { ns: "developer" })
                 : developerFallback.menu.docsManual,
+              children: [
+                {
+                  key: `${base}/docs/quickstart`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsQuickstart", { ns: "developer" })
+                    : developerFallback.menu.docsQuickstart,
+                },
+                {
+                  key: `${base}/docs/auth-tokens`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsAuthTokens", { ns: "developer" })
+                    : developerFallback.menu.docsAuthTokens,
+                },
+                {
+                  key: `${base}/docs/scopes-claims`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsScopesClaims", { ns: "developer" })
+                    : developerFallback.menu.docsScopesClaims,
+                },
+                {
+                  key: `${base}/docs/logout-session`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsLogoutSession", { ns: "developer" })
+                    : developerFallback.menu.docsLogoutSession,
+                },
+                {
+                  key: `${base}/docs/access-control`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsAccessControl", { ns: "developer" })
+                    : developerFallback.menu.docsAccessControl,
+                },
+                {
+                  key: `${base}/docs/troubleshooting`,
+                  label: developerTranslationsReady
+                    ? t("menu.docsTroubleshooting", { ns: "developer" })
+                    : developerFallback.menu.docsTroubleshooting,
+                },
+              ],
             },
             {
               key: `${base}/docs/examples-menu`,

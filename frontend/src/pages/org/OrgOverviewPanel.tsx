@@ -35,7 +35,7 @@ export function OrgOverviewPanel({ orgId, overview }: OrgOverviewPanelProps) {
             <Button
               size="small"
               danger
-              onClick={() => navigate(`/org/${orgId}/settings`)}
+              onClick={() => navigate(`/org/${orgId}/settings?tab=danger`)}
             >
               {t("orgWorkspace.deleteOrgOverviewAction")}
             </Button>

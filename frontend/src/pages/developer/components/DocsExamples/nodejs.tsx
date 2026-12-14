@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesNodejs() {
-  const { t } = useDeveloperTranslation();
+export function getNodejsExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `const params = new URLSearchParams({
   client_id: "your-client-id",
@@ -146,22 +146,25 @@ async function verifyIdToken(idToken, expectedNonce) {
     t(`docsExamples.notes.${item}`),
   );
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.nodejs.title")}
-      description={t("docsExamples.pages.nodejs.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="javascript"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.nodejs.title"),
+    description: t("docsExamples.pages.nodejs.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "javascript",
+  };
+}
+
+export function DeveloperDocsExamplesNodejs() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getNodejsExampleProps(t)} />;
 }
 

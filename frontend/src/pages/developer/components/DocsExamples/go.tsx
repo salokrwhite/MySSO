@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesGo() {
-  const { t } = useDeveloperTranslation();
+export function getGoExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `package main
 
@@ -268,22 +268,25 @@ func browserLogout(idTokenHint string) string {
     t(`docsExamples.notes.${item}`),
   );
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.go.title")}
-      description={t("docsExamples.pages.go.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="go"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.go.title"),
+    description: t("docsExamples.pages.go.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "go",
+  };
+}
+
+export function DeveloperDocsExamplesGo() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getGoExampleProps(t)} />;
 }
 

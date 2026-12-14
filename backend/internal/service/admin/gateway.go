@@ -373,11 +373,6 @@ func matchPolicyPath(pattern, reqPath string) (bool, int) {
 	return true, 100 + exactSegs*10 + len(p)
 }
 
-func (s *AdminService) MatchGatewayPolicy(method, rawPath string) (*domain.GatewayPolicy, bool) {
-	policies, _, _ := s.loadGatewaySnapshot("")
-	return matchGatewayPolicyFromList(policies, method, rawPath)
-}
-
 func matchGatewayPolicyFromList(policies []domain.GatewayPolicy, method, rawPath string) (*domain.GatewayPolicy, bool) {
 	reqMethod := strings.ToUpper(strings.TrimSpace(method))
 	if reqMethod == "" {

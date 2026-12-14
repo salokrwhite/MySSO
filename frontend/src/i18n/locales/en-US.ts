@@ -1109,7 +1109,13 @@ const locale = {
       "deleteOrgConfirmInputLabel": "Type organization name \"{{name}}\" or slug \"{{slug}}\" to confirm",
       "deleteOrgConfirmPlaceholder": "Enter organization name or slug",
       "deleteOrgRequestSuccess": "Deletion scheduled. 7-day cooling-off period has started.",
-      "deleteOrgCancelSuccess": "Scheduled organization deletion has been cancelled."
+      "deleteOrgCancelSuccess": "Scheduled organization deletion has been cancelled.",
+      "settingsBasicTab": "Basic Info",
+      "settingsBasicDesc": "Manage the organization's name, unique slug, and description.",
+      "settingsSecurityTab": "Login & Security",
+      "settingsSecurityDesc": "Configure member login methods, MFA requirements, and organization app access.",
+      "settingsDangerTab": "Danger Zone",
+      "settingsDangerDesc": "Perform irreversible high-risk actions such as deleting the organization."
     },
     orgAudit: {
       "detailColumn": "Details",

@@ -58,10 +58,6 @@ func (s *Service) InviteMember(orgID, inviterUserID, email, roleID, departmentID
 	return inv, nil
 }
 
-func (s *Service) ListInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error) {
-	return s.store.ListOrgInvitationsByOrg(orgID)
-}
-
 func (s *Service) ListInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
 	return s.store.ListOrgInvitationsByOrgPaged(orgID, page, pageSize)
 }

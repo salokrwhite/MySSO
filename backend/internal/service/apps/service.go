@@ -256,10 +256,6 @@ func (s *AppsService) ListDeveloperApps(ownerID string) []domain.ClientApp {
 	return s.deps.Store.ListAppsByOwner(ownerID)
 }
 
-func (s *AppsService) ListApps() []domain.ClientApp {
-	return s.deps.Store.ListApps()
-}
-
 func (s *AppsService) GetAppByClientID(clientID string) (domain.ClientApp, error) {
 	return s.deps.Store.FindAppByClientID(strings.TrimSpace(clientID))
 }

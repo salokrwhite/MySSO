@@ -12,14 +12,6 @@ import (
 	"time"
 )
 
-func (s *AuthService) StartPasswordLogin(email, password, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.StartPasswordLoginWithMFACaptcha(email, password, ip, deviceID, nil, PasswordLoginRiskOptions{}, binding...)
-}
-
-func (s *AuthService) StartPasswordLoginWithMFACaptcha(email, password, ip, deviceID string, verifyMFACaptcha func() error, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.StartPasswordLoginWithRisk(email, password, ip, deviceID, verifyMFACaptcha, riskservice.ClientInfo{}, riskOptions, binding...)
-}
-
 func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
 		return PasswordLoginResult{}, err
@@ -121,10 +113,6 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	return s.continuePostAuthenticationWithRisk(user, ip, "password", "urn:mysso:acr:password+mfa", decodeRiskClient(challenge.RiskClientJSON), binding...)
 }
 
-func (s *AuthService) LoginWithOTP(email, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.LoginWithOTPWithRisk(email, otp, ip, deviceID, riskservice.ClientInfo{}, binding...)
-}
-
 func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
 		return PasswordLoginResult{}, err
@@ -165,10 +153,6 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 	}
 	s.resetAuthAttempt(attempt)
 	return s.continuePostAuthenticationWithRisk(user, ip, "email_otp", "urn:mysso:acr:email-otp", clientRisk, binding...)
-}
-
-func (s *AuthService) LoginWithPhoneOTP(phone, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID, riskservice.ClientInfo{}, binding...)
 }
 
 func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
@@ -239,10 +223,6 @@ func (s *AuthService) ConfirmDeletionLogin(challengeToken, ip string, binding ..
 		}
 	}
 	return s.continuePostAuthenticationWithRisk(user, ip, deriveLoginMethodFromACR(challenge.ACR), challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), binding...)
-}
-
-func (s *AuthService) createDeletionLoginChallenge(user domain.User, acr string) (domain.DeletionLoginChallenge, error) {
-	return s.createDeletionLoginChallengeWithRisk(user, acr, riskservice.ClientInfo{})
 }
 
 func (s *AuthService) createDeletionLoginChallengeWithRisk(user domain.User, acr string, clientRisk riskservice.ClientInfo) (domain.DeletionLoginChallenge, error) {
@@ -334,14 +314,6 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 	default:
 		return 0, "", fmt.Errorf("current account uses a manual mfa code")
 	}
-}
-
-func (s *AuthService) createMFALoginChallenge(user domain.User) (domain.MFALoginChallenge, error) {
-	return s.createMFALoginChallengeWithCaptcha(user, nil)
-}
-
-func (s *AuthService) createMFALoginChallengeWithCaptcha(user domain.User, verifyMFACaptcha func() error) (domain.MFALoginChallenge, error) {
-	return s.createMFALoginChallengeWithRisk(user, verifyMFACaptcha, riskservice.ClientInfo{})
 }
 
 func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {

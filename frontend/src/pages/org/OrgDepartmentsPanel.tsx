@@ -10,6 +10,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Spin,
   Tree,
   Typography,
   message,
@@ -32,7 +33,7 @@ export function OrgDepartmentsPanel({
   const { t } = useTranslation();
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgDepartmentItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<OrgDepartmentItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -169,7 +170,7 @@ export function OrgDepartmentsPanel({
   }
 
   return (
-    <Card variant="borderless" style={{ borderRadius: 16 }} loading={loading}>
+    <Card variant="borderless" style={{ borderRadius: 16 }}>
       {contextHolder}
       <div
         style={{
@@ -197,11 +198,17 @@ export function OrgDepartmentsPanel({
         ) : null}
       </div>
 
-      {treeData.length === 0 ? (
-        <Empty description={t("orgWorkspace.emptyDepartments")} />
-      ) : (
-        <Tree defaultExpandAll blockNode selectable={false} treeData={treeData} />
-      )}
+      <Spin spinning={loading}>
+        {treeData.length === 0 ? (
+          loading ? (
+            <div style={{ minHeight: 160 }} />
+          ) : (
+            <Empty description={t("orgWorkspace.emptyDepartments")} />
+          )
+        ) : (
+          <Tree defaultExpandAll blockNode selectable={false} treeData={treeData} />
+        )}
+      </Spin>
 
       <Modal
         open={modalOpen}

@@ -74,10 +74,6 @@ func (s *Service) GetOrganization(id string) (domain.Organization, error) {
 	return s.store.GetOrganization(id)
 }
 
-func (s *Service) FindBySlug(slug string) (domain.Organization, error) {
-	return s.store.FindOrganizationBySlug(slug)
-}
-
 func (s *Service) ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error) {
 	return s.store.ListOrganizations(page, pageSize, keyword, statusFilter)
 }

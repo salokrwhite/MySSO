@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
@@ -106,10 +105,6 @@ func (s *AuthService) loadPhoneBindingChallenge(challengeToken string) (domain.P
 	return challenge, user, nil
 }
 
-func (s *AuthService) enforcePendingPhoneBinding(user domain.User, reason, acr string) (PasswordLoginResult, error) {
-	return s.enforcePendingPhoneBindingWithRisk(user, reason, acr, riskservice.ClientInfo{})
-}
-
 func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reason, acr string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, error) {
 	state, err := s.getPhoneBindingRiskState(user.ID)
 	if err != nil {
@@ -188,14 +183,6 @@ func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr 
 	}
 	result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "delayed_login_threshold", acr, clientRisk)
 	return result, true, resultErr
-}
-
-func GetRiskDelayedBindLoginCount(settingsService *settings.Service) int {
-	settings, err := settingsService.GetSystemSettings()
-	if err != nil || settings.RiskDelayedBindLoginCount <= 0 {
-		return appdefaults.DefaultRiskDelayedBindLoginCount
-	}
-	return settings.RiskDelayedBindLoginCount
 }
 
 func max(value, minValue int) int {

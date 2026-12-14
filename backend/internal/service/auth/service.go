@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"mysso/backend/internal/domain"
@@ -24,40 +23,7 @@ type AuthService struct {
 
 type Service = AuthService
 
-type deviceBindingContextKey struct{}
-type clientRiskContextKey struct{}
-
 var ErrCaptchaRequired = errors.New("captcha is invalid or expired")
-
-func WithDeviceBinding(ctx context.Context, binding settings.DeviceBindingInput) context.Context {
-	return context.WithValue(ctx, deviceBindingContextKey{}, binding)
-}
-
-func deviceBindingFromContext(ctx context.Context) settings.DeviceBindingInput {
-	if ctx == nil {
-		return settings.DeviceBindingInput{}
-	}
-	binding, _ := ctx.Value(deviceBindingContextKey{}).(settings.DeviceBindingInput)
-	return settings.DeviceBindingInput{
-		KeyID:     strings.TrimSpace(binding.KeyID),
-		PublicKey: strings.TrimSpace(binding.PublicKey),
-	}
-}
-
-func WithClientRisk(ctx context.Context, client riskservice.ClientInfo) context.Context {
-	return context.WithValue(ctx, clientRiskContextKey{}, client)
-}
-
-func clientRiskFromContext(ctx context.Context) riskservice.ClientInfo {
-	if ctx == nil {
-		return riskservice.ClientInfo{}
-	}
-	client, _ := ctx.Value(clientRiskContextKey{}).(riskservice.ClientInfo)
-	client.ClientType = strings.TrimSpace(client.ClientType)
-	client.UserAgent = strings.TrimSpace(client.UserAgent)
-	client.Fingerprint = strings.TrimSpace(client.Fingerprint)
-	return client
-}
 
 func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, userService interface{ CleanupExpiredDeletionRequests() error }, riskService ...*riskservice.Service) *Service {
 	var riskSvc *riskservice.Service

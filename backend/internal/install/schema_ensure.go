@@ -580,37 +580,6 @@ func ensurePasskeysTable(db *sql.DB) error {
 	return err
 }
 
-func ensurePasskeyUsageLogsTable(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = 'passkey_usage_logs'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`
-		CREATE TABLE passkey_usage_logs (
-			id VARCHAR(64) PRIMARY KEY,
-			user_id VARCHAR(64) NOT NULL,
-			passkey_id VARCHAR(64) NOT NULL,
-			credential_id VARCHAR(512) NOT NULL,
-			event_type VARCHAR(32) NOT NULL,
-			source_ip VARCHAR(64) NOT NULL DEFAULT '',
-			user_agent TEXT NOT NULL,
-			result VARCHAR(32) NOT NULL,
-			failure_reason VARCHAR(255) NOT NULL DEFAULT '',
-			created_at DATETIME NOT NULL,
-			INDEX idx_passkey_usage_logs_user_id (user_id),
-			INDEX idx_passkey_usage_logs_passkey_id (passkey_id),
-			INDEX idx_passkey_usage_logs_created_at (created_at)
-		)
-	`)
-	return err
-}
-
 func ensureClientAppIconColumn(db *sql.DB) error {
 	var count int
 	if err := db.QueryRow(`
@@ -654,62 +623,6 @@ func ensureClientAppAllowGetSessionLogoutColumn(db *sql.DB) error {
 	}
 	_, err := db.Exec(`ALTER TABLE client_apps ADD COLUMN allow_get_session_logout TINYINT(1) NOT NULL DEFAULT 0 AFTER frontchannel_logout_uri`)
 	return err
-}
-
-func ensureClientRedirectURIsShape(db *sql.DB) error {
-	exists, err := tableExists(db, "client_redirect_uris")
-	if err != nil {
-		return err
-	}
-	if !exists {
-		if _, err := db.Exec(`
-			CREATE TABLE client_redirect_uris (
-				id BIGINT PRIMARY KEY AUTO_INCREMENT,
-				app_id VARCHAR(64) NOT NULL,
-				uri_type VARCHAR(32) NOT NULL DEFAULT 'login',
-				uri VARCHAR(512) NOT NULL,
-				UNIQUE KEY uniq_app_redirect_uri (app_id, uri_type, uri),
-				INDEX idx_client_redirect_uris_app_type (app_id, uri_type)
-			)
-		`); err != nil {
-			return err
-		}
-	}
-	hasURI, err := columnExists(db, "client_redirect_uris", "uri")
-	if err != nil {
-		return err
-	}
-	if !hasURI {
-		if err := ensureColumn(db, "client_redirect_uris", "uri_type", `ALTER TABLE client_redirect_uris ADD COLUMN uri_type VARCHAR(32) NOT NULL DEFAULT 'login' AFTER app_id`); err != nil {
-			return err
-		}
-		if err := ensureColumn(db, "client_redirect_uris", "uri", `ALTER TABLE client_redirect_uris ADD COLUMN uri VARCHAR(512) NOT NULL DEFAULT '' AFTER uri_type`); err != nil {
-			return err
-		}
-		if legacyRedirectURI, err := columnExists(db, "client_redirect_uris", "redirect_uri"); err != nil {
-			return err
-		} else if legacyRedirectURI {
-			if _, err := db.Exec(`UPDATE client_redirect_uris SET uri = redirect_uri, uri_type = 'login' WHERE uri = ''`); err != nil {
-				return err
-			}
-			if _, err := db.Exec(`ALTER TABLE client_redirect_uris MODIFY redirect_uri VARCHAR(512) NULL`); err != nil {
-				return err
-			}
-		}
-	}
-	indexes := []struct {
-		name  string
-		query string
-	}{
-		{name: "uniq_app_redirect_uri", query: `ALTER TABLE client_redirect_uris ADD UNIQUE KEY uniq_app_redirect_uri (app_id, uri_type, uri)`},
-		{name: "idx_client_redirect_uris_app_type", query: `ALTER TABLE client_redirect_uris ADD INDEX idx_client_redirect_uris_app_type (app_id, uri_type)`},
-	}
-	for _, index := range indexes {
-		if err := ensureIndex(db, "client_redirect_uris", index.name, index.query); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func ensureSendLogsTable(db *sql.DB) error {

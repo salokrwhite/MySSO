@@ -18,11 +18,9 @@ type SystemSettings = settings.SystemSettings
 type LogoutResult = oauth.LogoutResult
 type CreateUserInput = admin.CreateUserInput
 type UpdateUserInput = admin.UpdateUserInput
-type UserSecurityPolicyView = admin.UserSecurityPolicyView
 type UpdateUserSecurityPolicyInput = admin.UpdateUserSecurityPolicyInput
 
 var ErrForbidden = appurl.ErrForbidden
-var ErrAppSecretRequiresApproval = appurl.ErrAppSecretRequiresApproval
 var ErrInvalidClientCredentials = appurl.ErrInvalidClientCredentials
 var ErrCaptchaRequired = auth.ErrCaptchaRequired
 

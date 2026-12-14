@@ -1,74 +1,34 @@
-import { Button, Card, Grid, Space, Spin, Typography, message } from "antd";
-import { useEffect, useState } from "react";
+import { Grid, Spin, message } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
-import {
-  DeveloperDocsExamples,
-  DeveloperDocsExamplesCsharp,
-  DeveloperDocsExamplesGo,
-  DeveloperDocsExamplesJava,
-  DeveloperDocsExamplesNodejs,
-  DeveloperDocsExamplesPHP,
-  DeveloperDocsExamplesPython,
-  DeveloperDocsExamplesRuby,
-  DeveloperDocsExamplesRust,
-} from "../developer/components/DocsExamples";
-import {
-  buildDeveloperManualMarkdown,
-  DeveloperDocsManual,
-} from "../developer/components/DocsManual";
 import { useDeveloperTranslation } from "../developer/i18n";
 import type { ScopeDefinition } from "../developer/types";
+import { helpDocToMarkdown } from "../user/help/docToMarkdown";
+import { OrgDocLayout } from "./docs/OrgDocLayout";
+import { buildOrgExampleDocs } from "./docs/exampleDocs";
+import { buildOrgManualDocs } from "./docs/manualDocs";
 
 type OrgDocsPanelProps = {
+  orgId: string;
   docPath: string;
 };
 
-type DocKey =
-  | "docsManual"
-  | "docsExamples"
-  | "docsExamplesGo"
-  | "docsExamplesCsharp"
-  | "docsExamplesPHP"
-  | "docsExamplesJava"
-  | "docsExamplesNodejs"
-  | "docsExamplesPython"
-  | "docsExamplesRuby"
-  | "docsExamplesRust";
-
-function resolveDocKey(docPath: string): DocKey {
+function normalizeDocId(docPath: string): string {
   const normalized = docPath.replace(/^\/+|\/+$/g, "").toLowerCase();
-  switch (normalized) {
-    case "examples":
-      return "docsExamples";
-    case "examples/go":
-      return "docsExamplesGo";
-    case "examples/csharp":
-      return "docsExamplesCsharp";
-    case "examples/php":
-      return "docsExamplesPHP";
-    case "examples/java":
-      return "docsExamplesJava";
-    case "examples/nodejs":
-      return "docsExamplesNodejs";
-    case "examples/python":
-      return "docsExamplesPython";
-    case "examples/ruby":
-      return "docsExamplesRuby";
-    case "examples/rust":
-      return "docsExamplesRust";
-    case "manual":
-    default:
-      return "docsManual";
+  if (!normalized || normalized === "manual") {
+    return "quickstart";
   }
+  return normalized;
 }
 
-export function OrgDocsPanel({ docPath }: OrgDocsPanelProps) {
+export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
   const { t, ready } = useDeveloperTranslation();
+  const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
-  const isCompact = !screens.md;
+  const isMobile = !screens.lg;
   const [messageApi, contextHolder] = message.useMessage();
   const [scopes, setScopes] = useState<ScopeDefinition[]>([]);
-  const docKey = resolveDocKey(docPath);
 
   useEffect(() => {
     let active = true;
@@ -84,7 +44,24 @@ export function OrgDocsPanel({ docPath }: OrgDocsPanelProps) {
     };
   }, []);
 
-  if (!ready) {
+  const handleSelectDoc = useCallback(
+    (id: string) => {
+      navigate(`/org/${orgId}/docs/${id}`);
+    },
+    [navigate, orgId],
+  );
+
+  const docs = useMemo(() => {
+    if (!ready) {
+      return [];
+    }
+    return [
+      ...buildOrgManualDocs(scopes, t),
+      ...buildOrgExampleDocs(t, handleSelectDoc),
+    ];
+  }, [handleSelectDoc, ready, scopes, t]);
+
+  if (!ready || docs.length === 0) {
     return (
       <div style={{ textAlign: "center", padding: 64 }}>
         <Spin />
@@ -92,11 +69,12 @@ export function OrgDocsPanel({ docPath }: OrgDocsPanelProps) {
     );
   }
 
+  const activeDocId = normalizeDocId(docPath);
+  const currentDoc = docs.find((d) => d.id === activeDocId) ?? docs[0];
+
   async function handleCopyMarkdown() {
     try {
-      await navigator.clipboard.writeText(
-        buildDeveloperManualMarkdown(scopes, t),
-      );
+      await navigator.clipboard.writeText(helpDocToMarkdown(currentDoc));
       messageApi.success(t("docsManual.copyMarkdownSuccess"));
     } catch {
       messageApi.error(t("docsManual.copyMarkdownFailed"));
@@ -104,47 +82,16 @@ export function OrgDocsPanel({ docPath }: OrgDocsPanelProps) {
   }
 
   return (
-    <Space direction="vertical" size={20} style={{ width: "100%" }}>
+    <>
       {contextHolder}
-      <Card variant="borderless" style={{ borderRadius: 16 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: isCompact ? "stretch" : "flex-start",
-            flexDirection: isCompact ? "column" : "row",
-            gap: 16,
-          }}
-        >
-          <Space direction="vertical" size={8} style={{ flex: 1, minWidth: 0 }}>
-            <Typography.Title level={4} style={{ margin: 0 }}>
-              {t(`pageMeta.${docKey}.title`)}
-            </Typography.Title>
-            <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              {t(`pageMeta.${docKey}.description`)}
-            </Typography.Paragraph>
-          </Space>
-          {docKey === "docsManual" ? (
-            <Button
-              onClick={() => void handleCopyMarkdown()}
-              style={isCompact ? { width: "100%" } : undefined}
-            >
-              {t("docsManual.copyMarkdown")}
-            </Button>
-          ) : null}
-        </div>
-      </Card>
-
-      {docKey === "docsManual" ? <DeveloperDocsManual scopes={scopes} /> : null}
-      {docKey === "docsExamples" ? <DeveloperDocsExamples /> : null}
-      {docKey === "docsExamplesGo" ? <DeveloperDocsExamplesGo /> : null}
-      {docKey === "docsExamplesCsharp" ? <DeveloperDocsExamplesCsharp /> : null}
-      {docKey === "docsExamplesPHP" ? <DeveloperDocsExamplesPHP /> : null}
-      {docKey === "docsExamplesJava" ? <DeveloperDocsExamplesJava /> : null}
-      {docKey === "docsExamplesNodejs" ? <DeveloperDocsExamplesNodejs /> : null}
-      {docKey === "docsExamplesPython" ? <DeveloperDocsExamplesPython /> : null}
-      {docKey === "docsExamplesRuby" ? <DeveloperDocsExamplesRuby /> : null}
-      {docKey === "docsExamplesRust" ? <DeveloperDocsExamplesRust /> : null}
-    </Space>
+      <OrgDocLayout
+        docs={docs}
+        doc={currentDoc}
+        activeDocId={currentDoc.id}
+        isMobile={isMobile}
+        onSelectDoc={handleSelectDoc}
+        onCopyMarkdown={() => void handleCopyMarkdown()}
+      />
+    </>
   );
 }

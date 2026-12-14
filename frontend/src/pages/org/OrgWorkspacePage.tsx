@@ -69,7 +69,7 @@ export function OrgWorkspacePage() {
     return (
       <>
         {contextHolder}
-        <OrgDocsPanel docPath={docSplat || "manual"} />
+        <OrgDocsPanel orgId={orgId} docPath={docSplat || "quickstart"} />
       </>
     );
   }

@@ -1019,7 +1019,13 @@ const locale = {
       "deleteOrgConfirmInputLabel": "请输入组织名称「{{name}}」或标识「{{slug}}」以确认",
       "deleteOrgConfirmPlaceholder": "输入组织名称或标识",
       "deleteOrgRequestSuccess": "已提交注销申请，组织已进入 7 天冷静期",
-      "deleteOrgCancelSuccess": "已撤销组织注销申请"
+      "deleteOrgCancelSuccess": "已撤销组织注销申请",
+      "settingsBasicTab": "基本资料",
+      "settingsBasicDesc": "管理组织的名称、唯一标识和简介信息。",
+      "settingsSecurityTab": "登录与安全",
+      "settingsSecurityDesc": "配置组织成员的登录方式、MFA 安全要求及组织应用访问范围。",
+      "settingsDangerTab": "危险操作",
+      "settingsDangerDesc": "执行注销组织等不可逆的高风险操作，请谨慎确认。"
     },
     orgAudit: {
       "detailColumn": "操作详情",

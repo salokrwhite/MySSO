@@ -104,10 +104,6 @@ func deriveLoginMethodFromACR(acr string) string {
 	}
 }
 
-func (s *AuthService) ContinuePostAuthentication(user domain.User, ip, loginMethod, acr string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.continuePostAuthenticationWithRisk(user, ip, loginMethod, acr, riskservice.ClientInfo{}, binding...)
-}
-
 func (s *AuthService) ContinuePostAuthenticationWithRisk(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	return s.continuePostAuthenticationWithRisk(user, ip, loginMethod, acr, clientRisk, binding...)
 }
@@ -386,10 +382,6 @@ func AvailableMFAEnrollmentMethods(user domain.User) []string {
 		items = append(items, "sms")
 	}
 	return items
-}
-
-func (s *AuthService) createLoginStepUpChallenge(user domain.User, loginMethod, acr string, effectiveMode domain.LoginStepUpMode) (domain.LoginStepUpChallenge, error) {
-	return s.createLoginStepUpChallengeWithRisk(user, loginMethod, acr, effectiveMode, riskservice.ClientInfo{})
 }
 
 func (s *AuthService) createLoginStepUpChallengeWithRisk(user domain.User, loginMethod, acr string, effectiveMode domain.LoginStepUpMode, clientRisk riskservice.ClientInfo) (domain.LoginStepUpChallenge, error) {

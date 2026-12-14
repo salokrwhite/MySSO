@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesPython() {
-  const { t } = useDeveloperTranslation();
+export function getPythonExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `from urllib.parse import urlencode
 
@@ -123,22 +123,25 @@ logout_url = "${issuer}/oauth2/logout?" + urlencode({
     t(`docsExamples.notes.${item}`),
   );
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.python.title")}
-      description={t("docsExamples.pages.python.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="python"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.python.title"),
+    description: t("docsExamples.pages.python.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "python",
+  };
+}
+
+export function DeveloperDocsExamplesPython() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getPythonExampleProps(t)} />;
 }
 

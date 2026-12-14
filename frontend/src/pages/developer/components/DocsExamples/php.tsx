@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesPHP() {
-  const { t } = useDeveloperTranslation();
+export function getPHPExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `<?php
 $params = http_build_query([
@@ -166,22 +166,25 @@ $logoutUrl = '${issuer}/oauth2/logout?' . http_build_query([
     t(`docsExamples.notes.${item}`),
   );
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.php.title")}
-      description={t("docsExamples.pages.php.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="php"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.php.title"),
+    description: t("docsExamples.pages.php.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "php",
+  };
+}
+
+export function DeveloperDocsExamplesPHP() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getPHPExampleProps(t)} />;
 }
 

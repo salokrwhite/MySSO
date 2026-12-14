@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesCsharp() {
-  const { t } = useDeveloperTranslation();
+export function getCsharpExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `using Microsoft.AspNetCore.WebUtilities;
 using System.Collections.Generic;
@@ -165,22 +165,25 @@ var logoutUrl = QueryHelpers.AddQueryString("${issuer}/oauth2/logout", new Dicti
     ["backendOnly", "verifyIdToken", "useSub", "handleAccessDenied", "planForRevocation"] as const
   ).map((item) => t(`docsExamples.notes.${item}`));
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.csharp.title")}
-      description={t("docsExamples.pages.csharp.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="csharp"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.csharp.title"),
+    description: t("docsExamples.pages.csharp.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "csharp",
+  };
+}
+
+export function DeveloperDocsExamplesCsharp() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getCsharpExampleProps(t)} />;
 }
 

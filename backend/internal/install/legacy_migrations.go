@@ -170,22 +170,6 @@ func migrateLegacyDeletionLoginChallenges(db *sql.DB) error {
 	return err
 }
 
-func migrateLegacyClientPostLogoutRedirectURIs(db *sql.DB) error {
-	exists, err := tableExists(db, "client_post_logout_redirect_uris")
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return nil
-	}
-	_, err = db.Exec(`
-		INSERT IGNORE INTO client_redirect_uris (app_id, uri_type, uri)
-		SELECT app_id, 'post_logout', post_logout_redirect_uri
-		FROM client_post_logout_redirect_uris
-	`)
-	return err
-}
-
 func migrateLegacySendLogs(db *sql.DB) error {
 	if exists, err := tableExists(db, "email_send_logs"); err != nil {
 		return err

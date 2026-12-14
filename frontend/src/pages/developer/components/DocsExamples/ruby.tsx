@@ -1,9 +1,9 @@
 import { API_BASE } from "../../../../api/client";
 import { useDeveloperTranslation } from "../../i18n";
-import { ExamplePage } from "./ExamplePage";
+import type { TFunction } from "i18next";
+import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
 
-export function DeveloperDocsExamplesRuby() {
-  const { t } = useDeveloperTranslation();
+export function getRubyExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
   const authorizeCode = `require "uri"
 
@@ -143,22 +143,25 @@ logout_url = "${issuer}/oauth2/logout?" + URI.encode_www_form(
     ["backendOnly", "verifyIdToken", "useSub", "handleAccessDenied", "planForRevocation"] as const
   ).map((item) => t(`docsExamples.notes.${item}`));
 
-  return (
-    <ExamplePage
-      title={t("docsExamples.pages.ruby.title")}
-      description={t("docsExamples.pages.ruby.desc")}
-      authorizeCode={authorizeCode}
-      callbackErrorCode={callbackErrorCode}
-      tokenCode={tokenCode}
-      verifyIdTokenCode={verifyIdTokenCode}
-      userInfoCode={userInfoCode}
-      refreshCode={refreshCode}
-      introspectCode={introspectCode}
-      revokeCode={revokeCode}
-      logoutCode={logoutCode}
-      notes={notes}
-      language="ruby"
-    />
-  );
+  return {
+    title: t("docsExamples.pages.ruby.title"),
+    description: t("docsExamples.pages.ruby.desc"),
+    authorizeCode,
+    callbackErrorCode,
+    tokenCode,
+    verifyIdTokenCode,
+    userInfoCode,
+    refreshCode,
+    introspectCode,
+    revokeCode,
+    logoutCode,
+    notes,
+    language: "ruby",
+  };
+}
+
+export function DeveloperDocsExamplesRuby() {
+  const { t } = useDeveloperTranslation();
+  return <ExamplePage {...getRubyExampleProps(t)} />;
 }
 

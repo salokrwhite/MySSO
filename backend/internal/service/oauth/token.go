@@ -25,10 +25,6 @@ func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectUR
 	)
 }
 
-func (s *OAuthService) ExchangeFirstPartyRefreshToken(refreshToken string) (map[string]any, error) {
-	return s.ExchangeFirstPartyRefreshTokenWithContext(refreshToken, "", "")
-}
-
 func (s *OAuthService) ExchangeFirstPartyRefreshTokenWithContext(refreshToken, ip, userAgent string) (map[string]any, error) {
 	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
 	if err != nil {
@@ -155,10 +151,6 @@ func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeVal
 	}, nil
 }
 
-func (s *OAuthService) ExchangeRefreshToken(clientID, clientSecret, refreshTokenValue string) (map[string]any, error) {
-	return s.ExchangeRefreshTokenWithContext(clientID, clientSecret, refreshTokenValue, "", "")
-}
-
 func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, refreshTokenValue, ip, userAgent string) (map[string]any, error) {
 	app, err := s.deps.Store.FindAppByClientID(clientID)
 	if err != nil {
@@ -275,10 +267,6 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 		"refresh_token": nextRefreshToken.Token,
 		"scope":         strings.Join(token.Scopes, " "),
 	}, nil
-}
-
-func (s *OAuthService) RevokeToken(token string) error {
-	return s.deps.Store.RevokeRefreshToken(token)
 }
 
 func (s *OAuthService) RevokeTokenByClient(clientID, clientSecret, token string) error {

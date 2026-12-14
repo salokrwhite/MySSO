@@ -284,10 +284,6 @@ func (s *Service) RecordLogin(userID, ip, deviceKeyID string, client ClientInfo,
 	}
 }
 
-func (s *Service) RecordFailedAttempt(identifier, ip, deviceID, kind, reason string) {
-	s.RecordFailedAttemptForUser("", identifier, ip, deviceID, kind, reason)
-}
-
 func (s *Service) RecordFailedAttemptForUser(userID, identifier, ip, deviceID, kind, reason string) {
 	hash := authutil.HashValue(identifier)
 	location := s.lookupIPLocation(ip)

@@ -8,6 +8,12 @@ const zhCN = {
     analytics: "用户分析",
     integration: "对接文档",
     docsManual: "开发手册",
+    docsQuickstart: "快速开始与端点",
+    docsAuthTokens: "授权与令牌",
+    docsScopesClaims: "Scope 与用户信息",
+    docsLogoutSession: "单点登出与会话",
+    docsAccessControl: "访问控制与权限",
+    docsTroubleshooting: "错误码与上线检查",
     docsExamples: "语言示例",
   },
   appLayout: {

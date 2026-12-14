@@ -29,12 +29,14 @@ type OrgDeletionSectionProps = {
   orgId: string;
   organization: OrganizationItem | null;
   onUpdated: () => Promise<void>;
+  hideDivider?: boolean;
 };
 
 export function OrgDeletionSection({
   orgId,
   organization,
   onUpdated,
+  hideDivider = false,
 }: OrgDeletionSectionProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -194,7 +196,7 @@ export function OrgDeletionSection({
   return (
     <div>
       {contextHolder}
-      <Divider style={{ margin: "24px 0 20px" }} />
+      {!hideDivider ? <Divider style={{ margin: "24px 0 20px" }} /> : null}
       <Typography.Title level={5} type="danger" style={{ marginTop: 0, marginBottom: 8 }}>
         {t("orgWorkspace.dangerZoneTitle")}
       </Typography.Title>
