@@ -15,6 +15,8 @@ type SystemSettings struct {
 	EnableEmailOTPLogin                  bool     `json:"enable_email_otp_login"`
 	EnablePasskeyLogin                   bool     `json:"enable_passkey_login"`
 	EnablePhoneVerification              bool     `json:"enable_phone_verification"`
+	RequirePhoneCodeForAccountDeletion   bool     `json:"require_phone_code_for_account_deletion"`
+	OrgBlockedEmailDomains               []string `json:"org_blocked_email_domains"`
 	EnableQRLogin                        bool     `json:"enable_qr_login"`
 	APPCurrentVersionCode                int      `json:"app_current_version_code"`
 	APPCurrentVersionName                string   `json:"app_current_version_name"`

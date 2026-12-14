@@ -6,8 +6,12 @@ import { AppReview } from "./components/AppReview";
 import { AuditLogsPanel } from "./components/AuditLogs";
 import { Dashboard } from "./components/Dashboard";
 import { DeveloperAccessLogsPanel } from "./components/DeveloperAccessLogs";
+import { UserOperationLogsPanel } from "./components/UserOperationLogs";
+import { LoginHistoryPanel } from "./components/LoginHistory";
+import { NotificationLogsPanel } from "./components/NotificationLogs";
 import { GatewayPoliciesManagement } from "./components/GatewayPolicies";
 import { OrganizationsManagement } from "./components/OrganizationsManagement";
+import { OrgEmailDomainsManagement } from "./components/OrgEmailDomainsManagement";
 import { RiskLogsPanel } from "./components/RiskLogs";
 import { RolesManagement } from "./components/RolesManagement";
 import { EmailSendLogsPanel, PhoneSendLogsPanel } from "./components/SendLogs";
@@ -93,6 +97,9 @@ export function AdminPage() {
     if (location.pathname === "/admin/organizations") {
       return "organizations";
     }
+    if (location.pathname === "/admin/org-email-domains") {
+      return "orgEmailDomains";
+    }
     if (location.pathname === "/admin/roles") {
       return "roles";
     }
@@ -107,6 +114,15 @@ export function AdminPage() {
     }
     if (location.pathname === "/admin/developer-access-logs") {
       return "developerAccessLogs";
+    }
+    if (location.pathname === "/admin/user-operation-logs") {
+      return "userOperationLogs";
+    }
+    if (location.pathname === "/admin/login-history") {
+      return "loginHistory";
+    }
+    if (location.pathname === "/admin/notification-logs") {
+      return "notificationLogs";
     }
     if (location.pathname === "/admin/risk-logs") {
       return "riskLogs";
@@ -285,7 +301,12 @@ export function AdminPage() {
     setError,
     systemSettings.messageApi,
   );
-  const { deletingAuditLogs, confirmBatchDeleteAuditLogs } = useAuditLogActions(
+  const {
+    deletingAuditLogs,
+    confirmBatchDeleteAuditLogs,
+    deletingAllAuditLogs,
+    confirmDeleteAllAuditLogs,
+  } = useAuditLogActions(
     sessionToken,
     selectedAuditLogIds,
     setSelectedAuditLogIds,
@@ -296,6 +317,8 @@ export function AdminPage() {
   const {
     deletingDeveloperAccessLogs,
     confirmBatchDeleteDeveloperAccessLogs,
+    deletingAllDeveloperAccessLogs,
+    confirmDeleteAllDeveloperAccessLogs,
   } = useDeveloperAccessLogActions(
     sessionToken,
     selectedDeveloperAccessLogIds,
@@ -304,7 +327,12 @@ export function AdminPage() {
     setError,
     systemSettings.messageApi,
   );
-  const { deletingEmailSendLogs, confirmBatchDeleteEmailSendLogs } =
+  const {
+    deletingEmailSendLogs,
+    confirmBatchDeleteEmailSendLogs,
+    deletingAllEmailSendLogs,
+    confirmDeleteAllEmailSendLogs,
+  } =
     useEmailSendLogActions(
       sessionToken,
       selectedEmailSendLogIds,
@@ -313,7 +341,12 @@ export function AdminPage() {
       setError,
       systemSettings.messageApi,
     );
-  const { deletingPhoneSendLogs, confirmBatchDeletePhoneSendLogs } =
+  const {
+    deletingPhoneSendLogs,
+    confirmBatchDeletePhoneSendLogs,
+    deletingAllPhoneSendLogs,
+    confirmDeleteAllPhoneSendLogs,
+  } =
     usePhoneSendLogActions(
       sessionToken,
       selectedPhoneSendLogIds,
@@ -663,12 +696,14 @@ export function AdminPage() {
           selectedAuditLogIds={selectedAuditLogIds}
           setSelectedAuditLogIds={setSelectedAuditLogIds}
           deletingAuditLogs={deletingAuditLogs}
+          deletingAllAuditLogs={deletingAllAuditLogs}
           refreshing={loading}
           onPageChange={(page, pageSize) => {
             setAuditLogPage(page);
             setAuditLogPageSize(pageSize);
           }}
           onBatchDelete={confirmBatchDeleteAuditLogs}
+          onDeleteAll={confirmDeleteAllAuditLogs}
         />
       ) : null}
 
@@ -681,12 +716,38 @@ export function AdminPage() {
           selectedLogIds={selectedDeveloperAccessLogIds}
           setSelectedLogIds={setSelectedDeveloperAccessLogIds}
           deletingLogs={deletingDeveloperAccessLogs}
+          deletingAllLogs={deletingAllDeveloperAccessLogs}
           refreshing={loading}
           onPageChange={(page, pageSize) => {
             setDeveloperAccessLogPage(page);
             setDeveloperAccessLogPageSize(pageSize);
           }}
           onBatchDelete={confirmBatchDeleteDeveloperAccessLogs}
+          onDeleteAll={confirmDeleteAllDeveloperAccessLogs}
+        />
+      ) : null}
+
+      {pageType === "userOperationLogs" ? (
+        <UserOperationLogsPanel
+          sessionToken={sessionToken}
+          messageApi={systemSettings.messageApi}
+          setError={setError}
+        />
+      ) : null}
+
+      {pageType === "loginHistory" ? (
+        <LoginHistoryPanel
+          sessionToken={sessionToken}
+          messageApi={systemSettings.messageApi}
+          setError={setError}
+        />
+      ) : null}
+
+      {pageType === "notificationLogs" ? (
+        <NotificationLogsPanel
+          sessionToken={sessionToken}
+          messageApi={systemSettings.messageApi}
+          setError={setError}
         />
       ) : null}
 
@@ -747,9 +808,11 @@ export function AdminPage() {
           selectedLogIds={selectedEmailSendLogIds}
           setSelectedLogIds={setSelectedEmailSendLogIds}
           deletingLogs={deletingEmailSendLogs}
+          deletingAllLogs={deletingAllEmailSendLogs}
           refreshing={loading}
           onRefresh={() => void reloadCurrentPage()}
           onBatchDelete={confirmBatchDeleteEmailSendLogs}
+          onDeleteAll={confirmDeleteAllEmailSendLogs}
         />
       ) : null}
 
@@ -759,9 +822,11 @@ export function AdminPage() {
           selectedLogIds={selectedPhoneSendLogIds}
           setSelectedLogIds={setSelectedPhoneSendLogIds}
           deletingLogs={deletingPhoneSendLogs}
+          deletingAllLogs={deletingAllPhoneSendLogs}
           refreshing={loading}
           onRefresh={() => void reloadCurrentPage()}
           onBatchDelete={confirmBatchDeletePhoneSendLogs}
+          onDeleteAll={confirmDeleteAllPhoneSendLogs}
         />
       ) : null}
 
@@ -833,6 +898,7 @@ export function AdminPage() {
         />
       ) : null}
       {pageType === "organizations" ? <OrganizationsManagement /> : null}
+      {pageType === "orgEmailDomains" ? <OrgEmailDomainsManagement /> : null}
       {pageType === "roles" ? <RolesManagement /> : null}
       {pageType === "gatewayPolicies" ? (
         <GatewayPoliciesManagement scopes={scopes} />

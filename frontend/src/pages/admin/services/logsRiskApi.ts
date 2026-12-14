@@ -1,6 +1,5 @@
 import { api } from "../../../api/client";
 import type {
-  AdminPasskeyLogs,
   AdminRiskStats,
   AuditLogListResponse,
   DeveloperAccessLogListResponse,
@@ -13,7 +12,6 @@ import type {
 import {
   emailSendLogsCache,
   loadCachedResource,
-  passkeyLogsCache,
   phoneSendLogsCache,
 } from "./cache";
 
@@ -58,18 +56,6 @@ export async function fetchAdminDeveloperAccessLogs(
     `/admin/developer-access-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
     sessionToken,
-  );
-}
-
-export async function fetchAdminPasskeyLogs(
-  sessionToken: string,
-  options?: { force?: boolean },
-) {
-  return loadCachedResource(
-    passkeyLogsCache,
-    sessionToken,
-    () => api<AdminPasskeyLogs>("/admin/passkey-logs", undefined, sessionToken),
-    options,
   );
 }
 
@@ -286,21 +272,6 @@ export async function batchDeleteDeveloperAccessLogs(
   );
 }
 
-export async function batchDeletePasskeyLogs(
-  sessionToken: string,
-  table: string,
-  recordIds: string[],
-) {
-  return api(
-    "/admin/passkey-logs/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ table, record_ids: recordIds }),
-    },
-    sessionToken,
-  );
-}
-
 export async function batchDeleteEmailSendLogs(
   sessionToken: string,
   logIds: string[],
@@ -325,6 +296,135 @@ export async function batchDeletePhoneSendLogs(
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
     },
+    sessionToken,
+  );
+}
+
+export async function deleteAllAuditLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/audit-logs/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function deleteAllDeveloperAccessLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/developer-access-logs/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function deleteAllEmailSendLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/send-logs/emails/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function deleteAllPhoneSendLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/send-logs/phones/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function fetchAdminUserOperationLogs(
+  sessionToken: string,
+  query: { page: number; pageSize: number; keyword?: string; action?: string },
+) {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page));
+  params.set("page_size", String(query.pageSize));
+  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
+  if (query.action?.trim()) params.set("action", query.action.trim());
+  return api<{ items: import("../types").AdminUserOperationLogItem[]; total: number }>(
+    `/admin/user-operation-logs?${params.toString()}`,
+    undefined,
+    sessionToken,
+  );
+}
+
+export async function batchDeleteUserOperationLogs(sessionToken: string, logIds: string[]) {
+  return api(
+    "/admin/user-operation-logs/batch-delete",
+    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
+    sessionToken,
+  );
+}
+
+export async function deleteAllUserOperationLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/user-operation-logs/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function fetchAdminLoginHistory(
+  sessionToken: string,
+  query: { page: number; pageSize: number; keyword?: string; result?: string },
+) {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page));
+  params.set("page_size", String(query.pageSize));
+  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
+  if (query.result?.trim()) params.set("result", query.result.trim());
+  return api<{ items: import("../types").AdminLoginHistoryItem[]; total: number }>(
+    `/admin/login-history?${params.toString()}`,
+    undefined,
+    sessionToken,
+  );
+}
+
+export async function batchDeleteLoginHistory(sessionToken: string, logIds: string[]) {
+  return api(
+    "/admin/login-history/batch-delete",
+    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
+    sessionToken,
+  );
+}
+
+export async function deleteAllLoginHistory(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/login-history/delete-all",
+    { method: "POST" },
+    sessionToken,
+  );
+}
+
+export async function fetchAdminNotificationLogs(
+  sessionToken: string,
+  query: { page: number; pageSize: number; keyword?: string; type?: string; status?: string },
+) {
+  const params = new URLSearchParams();
+  params.set("page", String(query.page));
+  params.set("page_size", String(query.pageSize));
+  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
+  if (query.type?.trim()) params.set("type", query.type.trim());
+  if (query.status?.trim()) params.set("status", query.status.trim());
+  return api<{ items: import("../types").AdminUserNotificationLogItem[]; total: number }>(
+    `/admin/notification-logs?${params.toString()}`,
+    undefined,
+    sessionToken,
+  );
+}
+
+export async function batchDeleteNotificationLogs(sessionToken: string, logIds: string[]) {
+  return api(
+    "/admin/notification-logs/batch-delete",
+    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
+    sessionToken,
+  );
+}
+
+export async function deleteAllNotificationLogs(sessionToken: string) {
+  return api<{ deleted: number }>(
+    "/admin/notification-logs/delete-all",
+    { method: "POST" },
     sessionToken,
   );
 }

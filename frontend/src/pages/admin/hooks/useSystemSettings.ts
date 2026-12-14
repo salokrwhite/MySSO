@@ -278,6 +278,8 @@ export function useSystemSettings(
       "enable_email_otp_login",
       "enable_passkey_login",
       "enable_phone_verification",
+      "require_phone_code_for_account_deletion",
+      "org_blocked_email_domains",
       "enable_qr_login",
     ]);
     if (

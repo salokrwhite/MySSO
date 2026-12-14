@@ -45,13 +45,6 @@ type UpdateUserInput struct {
 	CanCreateOrg *bool
 }
 
-type AdminPasskeyLogs struct {
-	Passkeys               []domain.Passkey
-	RegistrationChallenges []domain.PasskeyRegistrationChallenge
-	LoginChallenges        []domain.PasskeyLoginChallenge
-	UsageLogs              []domain.PasskeyUsageLog
-}
-
 type AdminAuthorizedApp struct {
 	ID        string
 	ClientID  string

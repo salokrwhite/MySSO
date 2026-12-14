@@ -50,6 +50,10 @@ export function ForgotPasswordPage() {
         return t("errors.newPasswordMustBeDifferentFromCurrentPassword");
       case "cooldown_active":
         return t("errors.cooldownActive");
+      case "managed account password must be reset by organization administrator":
+        return t("errors.managedAccountResetByOrgAdmin", {
+          defaultValue: "该账号为企业托管账号，请联系所属组织管理员重置密码",
+        });
       default:
         return rawMessage;
     }

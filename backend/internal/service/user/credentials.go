@@ -8,6 +8,7 @@ import (
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/settings"
 	"mysso/backend/internal/store"
 	"strings"
@@ -133,8 +134,16 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 	if err != nil {
 		return domain.User{}, err
 	}
+	if user.AccountType == domain.AccountTypeManaged {
+		return domain.User{}, fmt.Errorf("managed account email cannot be changed")
+	}
 	if strings.EqualFold(user.Email, email) {
 		return domain.User{}, fmt.Errorf("new email must be different from current email")
+	}
+	if restrictedOrg, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
+		if m, mErr := s.deps.Store.GetOrgMember(restrictedOrg.ID, user.ID); mErr != nil || m.Status != domain.OrgMemberActive {
+			return domain.User{}, fmt.Errorf("email domain is restricted by organization policy")
+		}
 	}
 	if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
 		return domain.User{}, fmt.Errorf("user already exists")
@@ -446,6 +455,9 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 			return limitErr
 		}
 		return fmt.Errorf("invalid or expired verification code")
+	}
+	if user.AccountType == domain.AccountTypeManaged {
+		return fmt.Errorf("managed account password must be reset by organization administrator")
 	}
 	attempt.User = &user
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "reset_password", code)

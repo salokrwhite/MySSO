@@ -61,6 +61,18 @@ export function translateAccountError(rawMessage: string, t: TranslateFn) {
       return t("errors.passkeyBrowserUnsupported");
     case "passkey user handle invalid":
       return t("errors.passkeyUserHandleInvalid");
+    case "managed account email cannot be changed":
+      return t("errors.managedAccountEmailImmutable");
+    case "email domain is restricted by organization policy":
+      return t("errors.emailDomainRestrictedByOrg");
+    case "cannot delete account while owning organizations":
+    case "must delete owned organizations before deleting account":
+      return t("errors.cannotDeleteOwningOrgs");
+    case "cannot delete account while belonging to organizations":
+    case "must leave all joined organizations before deleting account":
+      return t("errors.cannotDeleteJoinedOrgs");
+    case "organization owner cannot leave organization; transfer ownership or delete the organization instead":
+      return t("errors.orgOwnerCannotLeave");
     default:
       return rawMessage;
   }

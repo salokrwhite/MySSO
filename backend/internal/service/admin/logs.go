@@ -3,7 +3,6 @@ package admin
 import (
 	"fmt"
 	"mysso/backend/internal/domain"
-	"strings"
 	"time"
 )
 
@@ -35,49 +34,6 @@ func (s *AdminService) ListEmailSendLogs() []domain.EmailSendLog {
 
 func (s *AdminService) ListPhoneSendLogs() []domain.PhoneSendLog {
 	return s.deps.Store.ListPhoneSendLogs()
-}
-
-func (s *AdminService) ListPasskeyLogs() AdminPasskeyLogs {
-	return AdminPasskeyLogs{
-		Passkeys:               s.deps.Store.ListAllPasskeys(),
-		RegistrationChallenges: s.deps.Store.ListPasskeyRegistrationChallenges(),
-		LoginChallenges:        s.deps.Store.ListPasskeyLoginChallenges(),
-		UsageLogs:              s.deps.Store.ListPasskeyUsageLogs(),
-	}
-}
-
-func (s *AdminService) DeletePasskeyLogs(adminID, table string, recordIDs []string) error {
-	if len(recordIDs) == 0 {
-		return fmt.Errorf("no passkey records selected")
-	}
-	targetTable := strings.TrimSpace(table)
-	var err error
-	var action string
-	switch targetTable {
-	case "passkeys":
-		err = s.deps.Store.DeletePasskeys(recordIDs)
-		action = "admin.passkey.passkeys.batch_delete"
-	case "passkey_registration_challenges":
-		err = s.deps.Store.DeletePasskeyRegistrationChallenges(recordIDs)
-		action = "admin.passkey.registration_challenge.batch_delete"
-	case "passkey_login_challenges":
-		err = s.deps.Store.DeletePasskeyLoginChallenges(recordIDs)
-		action = "admin.passkey.login_challenge.batch_delete"
-	case "passkey_usage_logs":
-		err = s.deps.Store.DeletePasskeyUsageLogs(recordIDs)
-		action = "admin.passkey.usage_log.batch_delete"
-	default:
-		return fmt.Errorf("unsupported passkey table")
-	}
-	if err != nil {
-		return err
-	}
-	s.audit.Record(adminID, domain.RoleAdmin, action, "", map[string]any{
-		"table":      targetTable,
-		"count":      len(recordIDs),
-		"record_ids": recordIDs,
-	})
-	return nil
 }
 
 func (s *AdminService) DeleteEmailSendLogs(adminID string, logIDs []string) error {

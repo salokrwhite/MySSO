@@ -191,56 +191,46 @@ export type PhoneSendLog = {
   created_at: string;
 };
 
-export type AdminPasskeyLog = {
+export type AdminUserOperationLogItem = {
   id: string;
   user_id: string;
-  user_email: string;
-  name: string;
-  credential_id: string;
-  credential_json: string;
-  sign_count: number;
-  aaguid: string;
-  transports: string[];
-  last_used_at?: string;
-  created_at: string;
-  updated_at: string;
-};
-
-export type AdminPasskeyRegistrationChallenge = {
-  token: string;
-  user_id: string;
-  user_email: string;
-  session_data_json: string;
-  expires_at: string;
+  user_email?: string;
+  action: string;
+  target_id: string;
+  detail?: Record<string, unknown>;
   created_at: string;
 };
 
-export type AdminPasskeyLoginChallenge = {
-  token: string;
-  session_data_json: string;
-  expires_at: string;
-  created_at: string;
-};
-
-export type AdminPasskeyUsageLog = {
+export type AdminLoginHistoryItem = {
   id: string;
   user_id: string;
-  user_email: string;
-  passkey_id: string;
-  credential_id: string;
-  event_type: string;
-  source_ip: string;
-  user_agent: string;
-  result: string;
-  failure_reason: string;
+  user_email?: string;
+  ip_address: string;
+  ip_country?: string;
+  ip_region?: string;
+  ip_city?: string;
+  device_fingerprint?: string;
+  device_key_id?: string;
+  client_type: string;
+  risk_score: number;
+  risk_level: string;
+  success: boolean;
   created_at: string;
 };
 
-export type AdminPasskeyLogs = {
-  passkeys: AdminPasskeyLog[];
-  registration_challenges: AdminPasskeyRegistrationChallenge[];
-  login_challenges: AdminPasskeyLoginChallenge[];
-  usage_logs: AdminPasskeyUsageLog[];
+export type AdminUserNotificationLogItem = {
+  id: string;
+  user_id: string;
+  user_email?: string;
+  category: string;
+  type: string;
+  org_id?: string;
+  org_name?: string;
+  title?: string;
+  body?: string;
+  read_at?: string | null;
+  deleted_at?: string | null;
+  created_at: string;
 };
 
 export type RiskSignal = {
@@ -370,6 +360,8 @@ export type SystemSettings = {
   enable_email_otp_login: boolean;
   enable_passkey_login: boolean;
   enable_phone_verification: boolean;
+  require_phone_code_for_account_deletion: boolean;
+  org_blocked_email_domains: string[];
   enable_qr_login: boolean;
   app_current_version_code: number;
   app_current_version_name: string;
@@ -529,11 +521,15 @@ export type AdminPageType =
   | "apps"
   | "gatewayPolicies"
   | "organizations"
+  | "orgEmailDomains"
   | "roles"
   | "emailSendLogs"
   | "phoneSendLogs"
   | "auditLogs"
   | "developerAccessLogs"
+  | "userOperationLogs"
+  | "loginHistory"
+  | "notificationLogs"
   | "riskLogs"
   | "settings";
 
@@ -552,7 +548,6 @@ export type AdminDataResponse = {
   users: User[];
   apps: AppItem[];
   logs: AuditLog[];
-  passkeyLogs: AdminPasskeyLogs;
   emailSendLogs: EmailSendLog[];
   phoneSendLogs: PhoneSendLog[];
   policies: Policy[];

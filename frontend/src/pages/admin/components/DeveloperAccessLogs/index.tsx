@@ -21,9 +21,11 @@ type DeveloperAccessLogsPanelProps = {
   selectedLogIds: string[];
   setSelectedLogIds: (value: string[]) => void;
   deletingLogs: boolean;
+  deletingAllLogs: boolean;
   refreshing: boolean;
   onPageChange: (page: number, pageSize: number) => void;
   onBatchDelete: () => void;
+  onDeleteAll: () => void;
 };
 
 export function DeveloperAccessLogsPanel({
@@ -34,19 +36,24 @@ export function DeveloperAccessLogsPanel({
   selectedLogIds,
   setSelectedLogIds,
   deletingLogs,
+  deletingAllLogs,
   refreshing,
   onPageChange,
-  onBatchDelete
+  onBatchDelete,
+  onDeleteAll
 }: DeveloperAccessLogsPanelProps) {
   const { t, tDynamic } = useAdminI18n();
   const [selectedLog, setSelectedLog] = useState<DeveloperAccessLog | null>(null);
 
   return (
-    <Card title={t("admin.developerAccessLogList")}>
+    <Card title={t("admin.developerAccessLogs")}>
       <BatchActions
         selectedCount={selectedLogIds.length}
         loading={deletingLogs}
         onDelete={onBatchDelete}
+        totalCount={logsTotal}
+        deletingAll={deletingAllLogs}
+        onDeleteAll={onDeleteAll}
       />
       <Table<DeveloperAccessLog>
         rowKey="id"

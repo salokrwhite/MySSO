@@ -583,12 +583,19 @@ function getZhCNDocs(siteName: string, t: TFunction): HelpDocItem[] {
         },
         {
           id: "privacy-deletion",
-          heading: "账号注销与 7 天冷静期",
+          heading: "账号注销向导与 7 天冷静期",
           content: (
             <Space orientation="vertical" size={14} style={{ width: "100%" }}>
               <P>
-                如果您决定不再使用当前账号，可在「隐私中心」→「注销账号」中提交申请。提交前需要依次验证当前密码、邮箱验证码（及已绑定的手机号验证码）。
+                如果您决定不再使用当前账号，可在「隐私中心」→「注销账号」中通过三步注销向导完成申请：
               </P>
+              <UL
+                items={[
+                  <>第一步（风险确认）：确认账号资料、会话、MFA、通行密钥与站内通知将被永久删除，且所有已授权第三方应用将在注销后自动解绑并清理令牌数据。</>,
+                  <>第二步（前置条件检测）：系统自动检查您是否仍拥有组织或加入了其他组织。若仍拥有组织，需先前往对应组织设置完成注销；若仍加入了其他组织，可在向导中一键退出并重新检测。</>,
+                  <>第三步（安全验证）：依次验证当前密码与邮箱验证码；若系统管理员开启了注销短信校验且您的账号已绑定手机号，还需完成手机号验证码校验（未绑定手机号或管理员关闭该开关时自动跳过）。</>,
+                ]}
+              />
               <Alert
                 type="warning"
                 showIcon
@@ -597,7 +604,7 @@ function getZhCNDocs(siteName: string, t: TFunction): HelpDocItem[] {
               />
             </Space>
           ),
-          markdown: `在「隐私中心」→「注销账号」完成密码与验证码校验后可提交注销申请。申请后有 7 天冷静期：7 天内重新登录可取消注销；期满后将永久删除账号及授权数据且无法恢复。`,
+          markdown: `在「隐私中心」→「注销账号」通过三步向导提交申请：1. 风险确认（自动解绑全部第三方应用）；2. 前置条件检测（须先注销拥有的组织并退出全部已加入组织）；3. 密码与邮箱验证码校验（如开启且已绑定手机号则同时校验短信验证码）。申请后有 7 天冷静期，期满永久删除。`,
         },
       ],
     },
@@ -1117,7 +1124,7 @@ function getEnDocs(siteName: string, t: TFunction): HelpDocItem[] {
           content: (
             <Space orientation="vertical" size={14} style={{ width: "100%" }}>
               <P>
-                Under <Text strong>Privacy Center</Text>, you can verify your password to download your profile and active authorization records as a <IC>CSV</IC> file.
+                Under <Text strong>Privacy Center</Text>, you can verify your password to download your profile and active authorization records as a <IC>CSV</IC> file, or start the 3-step <Text strong>Account Deletion Wizard</Text> (1. Risk notice & automatic revocation of all authorized third-party apps → 2. Pre-flight check requiring all owned organizations to be deleted and joined organizations left → 3. Password & email verification, plus SMS verification only when enabled by platform settings and a phone is bound).
               </P>
               <Alert
                 type="warning"

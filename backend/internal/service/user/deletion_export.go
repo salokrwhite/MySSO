@@ -11,7 +11,86 @@ import (
 	"unicode"
 )
 
+type UserDeletionOrgRef struct {
+	OrgID   string `json:"org_id"`
+	Name    string `json:"name"`
+	Slug    string `json:"slug"`
+	IsOwner bool   `json:"is_owner"`
+}
+
+type UserDeletionCheckResult struct {
+	CanDelete           bool                 `json:"can_delete"`
+	OwnedOrganizations  []UserDeletionOrgRef `json:"owned_organizations"`
+	JoinedOrganizations []UserDeletionOrgRef `json:"joined_organizations"`
+	AuthorizedAppCount  int                  `json:"authorized_app_count"`
+	RequirePhoneCode    bool                 `json:"require_phone_code"`
+}
+
+func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult, error) {
+	orgs, err := s.deps.Store.ListOrganizationsByUser(userID)
+	if err != nil {
+		return UserDeletionCheckResult{}, err
+	}
+	owned := make([]UserDeletionOrgRef, 0)
+	joined := make([]UserDeletionOrgRef, 0)
+	for _, o := range orgs {
+		isOwner := o.OwnerUserID == userID
+		if !isOwner {
+			if ownerRole, rErr := s.deps.Store.FindRoleByCode(domain.RoleScopeOrg, o.ID, domain.RoleCodeOrgOwner); rErr == nil {
+				bindings, _ := s.deps.Store.ListRoleBindingsByRole(ownerRole.ID)
+				for _, b := range bindings {
+					if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
+						isOwner = true
+						break
+					}
+				}
+			}
+		}
+		ref := UserDeletionOrgRef{
+			OrgID:   o.ID,
+			Name:    o.Name,
+			Slug:    o.Slug,
+			IsOwner: isOwner,
+		}
+		if isOwner {
+			owned = append(owned, ref)
+		} else {
+			joined = append(joined, ref)
+		}
+	}
+	consents := s.deps.Store.ListConsentsByUser(userID)
+	activeConsents := 0
+	for _, c := range consents {
+		if c.RevokedAt.IsZero() {
+			activeConsents++
+		}
+	}
+	requirePhoneCode := false
+	if s.settings.IsAccountDeletionPhoneCodeRequired() {
+		if user, uErr := s.deps.Store.GetUser(userID); uErr == nil && strings.TrimSpace(user.Phone) != "" {
+			requirePhoneCode = true
+		}
+	}
+	return UserDeletionCheckResult{
+		CanDelete:           len(owned) == 0 && len(joined) == 0,
+		OwnedOrganizations:  owned,
+		JoinedOrganizations: joined,
+		AuthorizedAppCount:  activeConsents,
+		RequirePhoneCode:    requirePhoneCode,
+	}, nil
+}
+
 func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, phoneCode, ip, deviceID string) (domain.User, error) {
+	check, err := s.CheckUserDeletion(userID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if len(check.OwnedOrganizations) > 0 {
+		return domain.User{}, fmt.Errorf("must delete owned organizations before deleting account")
+	}
+	if len(check.JoinedOrganizations) > 0 {
+		return domain.User{}, fmt.Errorf("must leave all joined organizations before deleting account")
+	}
 	currentPassword = strings.TrimSpace(currentPassword)
 	emailCode = strings.TrimSpace(emailCode)
 	phoneCode = strings.TrimSpace(phoneCode)
@@ -54,7 +133,7 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	}
 	s.resetUserAttempt(emailAttempt)
 	phone := strings.TrimSpace(user.Phone)
-	if phone != "" {
+	if phone != "" && s.settings.IsAccountDeletionPhoneCodeRequired() {
 		if phoneCode == "" {
 			return domain.User{}, fmt.Errorf("phone verification code is required")
 		}

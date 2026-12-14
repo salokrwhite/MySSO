@@ -482,11 +482,6 @@ type batchSendLogsRequest struct {
 	LogIDs []string `json:"log_ids"`
 }
 
-type batchPasskeyLogsRequest struct {
-	Table     string   `json:"table"`
-	RecordIDs []string `json:"record_ids"`
-}
-
 type batchAppsRequest struct {
 	AppIDs []string `json:"app_ids"`
 }

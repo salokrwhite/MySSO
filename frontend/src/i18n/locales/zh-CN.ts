@@ -126,6 +126,8 @@ const locale = {
       sendResetCodeFailed: "找回验证码发送失败",
       resetPassword: "重置密码",
       resetPasswordSuccess: "密码已重置，请使用新密码登录。",
+      managedAccountUnavailableTitle: "企业托管账号当前不可访问",
+      managedAccountUnavailableDesc: "您在所属组织的成员身份已被禁用或暂停，请联系组织管理员处理。",
       resetPasswordFailed: "重置密码失败",
       newPassword: "新密码",
       confirmNewPassword: "确认新密码",
@@ -298,6 +300,17 @@ const locale = {
         useThisWindowAccount: "切换为当前窗口原账号",
         relogin: "退出后重新登录",
       },
+      orgLoginButton: "组织登录",
+      orgLoginTitle: "组织登录",
+      backToPlatformLogin: "返回平台登录",
+      orgLoginBySlug: "组织代码登录",
+      orgLoginByEmail: "企业邮箱登录",
+      orgSlugLabel: "组织代码（Slug）",
+      orgSlugRequired: "请输入组织代码",
+      orgSlugPlaceholder: "例如 acme-corp",
+      enterpriseEmail: "企业邮箱",
+      enterpriseEmailPlaceholder: "name@company.com",
+      orgLoginSubmit: "登录组织",
     },
     nav: {
       security: "登录与安全",
@@ -363,6 +376,7 @@ const locale = {
       phoneVerificationCodeRequired: "请输入手机号验证码",
       invalidPhoneVerificationCode: "手机号验证码错误或已过期",
       newPasswordMustBeDifferentFromCurrentPassword: "新密码不能与当前密码相同",
+      managedAccountResetByOrgAdmin: "该账号为企业托管账号，请联系所属组织管理员重置密码",
       phoneBindingChallengeExpired:
         "绑定手机号会话已失效，请重新登录或重新注册后再试",
       manualMfaCodeNotSendable: "当前账号使用手动 MFA 验证码，暂不支持发送",
@@ -381,6 +395,20 @@ const locale = {
       noAvailableMfaMethodForCurrentAccount: "当前账号没有可用的二级验证方式",
       noAvailableLoginVerificationTargetForCurrentAccount:
         "当前账号没有可用的附加验证目标",
+      managedAccountMustUseOrgLogin:
+        "该账号为企业托管账号，请点击下方「组织登录」进行登录",
+      orgNotFoundForEmailDomain:
+        "未找到与该企业邮箱域名匹配的组织，请改用组织代码登录或联系组织管理员",
+      orgNotFound: "组织不存在，请检查组织代码是否正确",
+      orgDisabled: "该组织已被禁用，请联系管理员",
+      notOrgMember: "该账号不属于此组织，或成员身份已被移除",
+      orgMembershipSuspended: "您在该组织的成员身份已被禁用，请联系组织管理员",
+      emailDomainRestrictedByOrg:
+        "该企业邮箱域名受所属组织策略限制，不允许在平台注册，请联系组织管理员或使用组织登录",
+      managedAccountEmailImmutable: "企业托管账号邮箱由所属组织统一管理，不支持自行修改",
+      cannotDeleteOwningOrgs: "您仍拥有未注销的组织，请先注销或移交全部组织后再注销账号",
+      cannotDeleteJoinedOrgs: "您仍加入了其他组织，请先退出全部组织后再注销账号",
+      orgOwnerCannotLeave: "组织所有者不能直接退出组织，请先注销组织或移交所有权",
     },
     security: {
       loginMethods: "登录方式",
@@ -407,6 +435,9 @@ const locale = {
       emailCode: "邮箱验证码",
       emailCodePlaceholder: "请输入 6 位验证码",
       changeEmailHint: "修改前需要先验证新邮箱，验证码会发送到新邮箱。",
+      changeEmailOrgImpactTitle: "修改邮箱将同步影响您所属的所有组织",
+      changeEmailOrgImpactDesc:
+        "您当前归属于 {{count}} 个组织（{{names}}）。修改平台账号邮箱后，您在这些组织中的账号邮箱与登录凭证也将同步更新为新邮箱。",
       changePassword: "修改密码",
       changePasswordDesc: "定期更新登录密码，提升账号安全性",
       editPasswordTitle: "修改登录密码",
@@ -502,6 +533,8 @@ const locale = {
       passwordVerifyTitle: "验证当前密码",
       passwordVerifyDesc:
         "请输入当前登录密码，并完成邮箱验证码校验；如果已绑定手机号，还需要完成手机号验证码校验。",
+      passwordVerifyEmailOnlyDesc:
+        "请输入当前登录密码，并完成邮箱验证码校验以确认注销账号。",
       emailVerifyCode: "邮箱验证码",
       emailVerifyCodePlaceholder: "请输入邮箱收到的 6 位验证码",
       sendDeleteEmailCode: "发送邮箱验证码",
@@ -516,6 +549,37 @@ const locale = {
       deleteSuccess: "注销申请已提交，7 天内登录可取消注销",
       deleteFailed: "提交注销申请失败",
       deletePendingAt: "当前账号已提交注销申请，预计删除时间：{{date}}",
+      deleteWizardTitle: "注销账号向导",
+      deleteWizardStep1Title: "风险确认",
+      deleteWizardStep2Title: "前置条件检测",
+      deleteWizardStep3Title: "安全验证",
+      deleteWizardRiskTitle: "注销账号为永久不可逆操作，请仔细阅读以下影响",
+      deleteWizardRiskItem1:
+        "您的账号资料、登录会话、MFA、通行密钥与站内通知将被永久删除且无法恢复。",
+      deleteWizardRiskItem2:
+        "您已授权的所有第三方应用将在注销后自动解绑，并清理对应授权记录与刷新令牌。",
+      deleteWizardRiskItem3:
+        "若您仍拥有组织或加入了其他组织，需先完成组织注销或退出后方可继续。",
+      deleteWizardAcknowledge:
+        "我已知晓上述风险，并同意在注销账号时自动解绑全部第三方应用授权",
+      deleteWizardNextCheck: "下一步：前置检查",
+      deleteWizardPrev: "上一步",
+      deleteWizardRecheck: "重新检测",
+      deleteWizardNextVerify: "下一步：安全验证",
+      deleteWizardCheckFailed: "前置条件检测失败，请重试",
+      deleteWizardOwnedOrgsTitle: "拥有的组织检测",
+      deleteWizardOwnedOrgsPass: "您当前未拥有任何组织，检测通过。",
+      deleteWizardOwnedOrgsBlock:
+        "您仍是以下 {{count}} 个组织的所有者，请先前往对应组织设置注销组织后再继续：",
+      deleteWizardGoDeleteOrg: "前往注销组织",
+      deleteWizardJoinedOrgsTitle: "加入的组织检测",
+      deleteWizardJoinedOrgsPass: "您当前未加入其他组织，检测通过。",
+      deleteWizardJoinedOrgsBlock:
+        "您仍加入了以下 {{count}} 个组织，请先退出全部组织后再继续：",
+      deleteWizardAppsTitle: "第三方应用授权清理",
+      deleteWizardAppsWillRevoke:
+        "检测到 {{count}} 个已授权第三方应用，注销账号时将自动解绑并删除全部关联授权与令牌数据。",
+      deleteWizardAppsNone: "当前无已授权第三方应用。",
     },
     bindings: {
       title: "绑定授权",
@@ -699,7 +763,13 @@ const locale = {
       "orgDeleteHasApps": "当前组织下仍存在未删除的应用，请先删除全部应用后再试",
       "orgDeleteHasMembers": "当前组织下仍有其他成员，请先移出除所有者外的全部成员后再试",
       "orgDeletionNotScheduled": "当前组织未处于注销冷静期",
-      "orgScheduledForDeletion": "该组织已进入 7 天注销冷静期，暂不支持新增应用或成员"
+      "orgScheduledForDeletion": "该组织已进入 7 天注销冷静期，暂不支持新增应用或成员",
+      "orgNotFound": "组织不存在",
+      "domainRequired": "请输入邮箱域名",
+      "domainNotBound": "该域名未绑定到此组织",
+      "publicEmailDomainBlocked": "公共或受限邮箱域名不允许绑定到组织：{{domain}}",
+      "invalidEmailRootDomain": "无效的邮箱根域名格式：{{domain}}",
+      "emailDomainAlreadyBound": "邮箱域名 {{domain}} 已被其他组织绑定"
     },
     orgMeta: {
       "typeEnterprise": "企业组织",
@@ -822,10 +892,23 @@ const locale = {
       "orgNamePlaceholder": "例如：星辰科技有限公司",
       "orgSlug": "组织标识（Slug）",
       "orgSlugPlaceholder": "例如：acme-corp（留空自动生成）",
-      "orgDescription": "组织简介"
+      "orgDescription": "组织简介",
+      "leaveAction": "退出组织",
+      "leaveConfirmTitle": "确认退出该组织？",
+      "leaveConfirmDesc": "退出后您将失去该组织及其关联应用的访问权限。",
+      "leaveConfirmOk": "确认退出",
+      "leaveSuccess": "已退出该组织",
+      "leaveFailed": "退出组织失败"
     },
     orgWorkspace: {
       "workspaceTitle": "组织工作台",
+      "enterpriseEmailDomainsTitle": "企业邮箱与登录域",
+      "enterpriseEmailDomainsLabel": "企业邮箱根域名",
+      "enterpriseEmailDomainsTooltip": "配置后，成员可在登录页通过「组织登录 → 企业邮箱登录」直接输入该域名下的邮箱与密码进入本组织工作台。支持多个域名，不支持常见公共邮箱域名。",
+      "enterpriseEmailDomainsPlaceholder": "输入根域名后按回车，如 acme.com",
+      "enterpriseEmailDomainsHint": "可留空；若填写多个域名请逐个回车添加，域名全局唯一且不可与公共邮箱域名（如 gmail.com、qq.com）冲突。",
+      "restrictEmailDomainPlatformRegisterLabel": "禁止企业邮箱域名走平台注册",
+      "restrictEmailDomainPlatformRegisterTooltip": "开启后，使用上述企业邮箱根域名的邮箱将被禁止通过平台注册接口自助注册个人账号，仅能由组织管理员统一开通或通过组织登录接入。",
       "overviewMenu": "工作台概览",
       "appsTitle": "应用接入",
       "gatewayTitle": "网关策略",
@@ -940,6 +1023,15 @@ const locale = {
       "statusEnabled": "已开启",
       "statusOff": "已关闭",
       "accessGroups": "访问控制组",
+      "accessScopeLabel": "访问范围",
+      "accessScopeHint": "对外开放应用选「全平台公开」；企业内部应用选「仅本组织成员」或「仅指定用户组」。",
+      "accessScopeAllUsers": "全平台用户可登录（对外开放应用）",
+      "accessScopeOrgMembers": "仅本组织成员可登录（企业内部应用）",
+      "accessScopeRestrictedGroups": "仅指定访问控制组成员可登录",
+      "accessScopeAllUsersShort": "全平台公开",
+      "accessScopeOrgMembersShort": "仅本组织成员",
+      "accessScopeRestrictedGroupsShort": "仅指定用户组",
+      "restrictedGroupsEmptyWarning": "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
       "resetSecret": "重置密钥",
       "resetSecretConfirm": "确认重置 Client Secret？旧密钥将立即失效。",
       "deleteAppConfirm": "确认删除该应用？",
@@ -999,8 +1091,10 @@ const locale = {
       "settingsBasicDesc": "管理组织的名称、唯一标识和简介信息。",
       "settingsSecurityTab": "登录与安全",
       "settingsSecurityDesc": "配置组织成员的登录方式、MFA 安全要求及组织应用访问范围。",
-      "settingsDangerTab": "危险操作",
-      "settingsDangerDesc": "执行注销组织等不可逆的高风险操作，请谨慎确认。",
+      "settingsEmailTab": "企业邮箱",
+      "settingsEmailDesc": "配置组织专属企业邮箱根域名及平台注册拦截策略，支持成员通过企业邮箱直登本组织。",
+      "settingsDangerTab": "注销组织",
+      "settingsDangerDesc": "发起组织注销申请或在冷静期内取消注销，操作不可逆请谨慎确认。",
       "groupSearchPlaceholder": "搜索用户组名称或简介",
       "groupEmptyList": "暂无用户组",
       "groupSelectPrompt": "请从左侧选择一个用户组查看和管理成员",
@@ -1113,6 +1207,9 @@ const locale = {
       "totalCount": "共 {{count}} 条日志",
       "actions": {
         "org_settings_update": "修改组织设置",
+        "org_email_domains_update": "更新企业邮箱域名设置",
+        "org_email_domains_admin_update": "平台管理员更新企业邮箱域名",
+        "org_email_domains_admin_unbind": "平台管理员解绑企业邮箱域名",
         "org_deletion_request": "申请注销组织",
         "org_deletion_cancel": "撤销注销组织",
         "org_app_create": "创建应用",
@@ -1132,6 +1229,7 @@ const locale = {
         "org_member_enable": "启用组织成员",
         "org_member_reset_password": "重置托管账号密码",
         "org_member_remove": "移出组织成员",
+        "org_member_leave": "成员主动退出组织",
         "org_department_create": "新建部门",
         "org_department_update": "更新部门",
         "org_department_delete": "删除部门",
@@ -1169,7 +1267,11 @@ const locale = {
         "enabled": "启用状态",
         "default_deny": "默认拒绝",
         "secret_updated": "密钥已更新",
-        "scheduled_at": "预计删除时间"
+        "scheduled_at": "预计删除时间",
+        "allowed_email_domains": "企业邮箱根域名",
+        "restrict_email_domain_platform_register": "禁止企业邮箱走平台注册",
+        "unbound_domain": "已解绑域名",
+        "org_name": "组织名称"
       }
     },
     help: {

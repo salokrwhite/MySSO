@@ -1,4 +1,4 @@
-import { Button, Checkbox, Form } from "antd";
+import { Button, Checkbox, Form, Select } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
@@ -53,11 +53,30 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
           <Checkbox>{t("admin.enablePhoneVerification")}</Checkbox>
         </Form.Item>
         <Form.Item
+          name="require_phone_code_for_account_deletion"
+          valuePropName="checked"
+          extra={t("admin.requirePhoneCodeForAccountDeletionDesc")}
+        >
+          <Checkbox>{t("admin.requirePhoneCodeForAccountDeletion")}</Checkbox>
+        </Form.Item>
+        <Form.Item
           name="enable_qr_login"
           valuePropName="checked"
           extra={t("admin.whenEnabledLoginPageDisplays")}
         >
           <Checkbox>{t("admin.enableQrLogin")}</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="org_blocked_email_domains"
+          label={t("admin.orgBlockedEmailDomains")}
+          extra={t("admin.orgBlockedEmailDomainsDesc")}
+        >
+          <Select
+            mode="tags"
+            open={false}
+            tokenSeparators={[",", " ", ";"]}
+            placeholder={t("admin.orgBlockedEmailDomainsPlaceholder")}
+          />
         </Form.Item>
         <Button type="primary" onClick={onSave} loading={saving}>
           {t("admin.saveUserSessionSettings")}

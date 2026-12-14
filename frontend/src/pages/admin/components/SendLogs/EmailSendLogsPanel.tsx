@@ -10,9 +10,11 @@ type EmailSendLogsPanelProps = {
   selectedLogIds: string[];
   setSelectedLogIds: (value: string[]) => void;
   deletingLogs: boolean;
+  deletingAllLogs: boolean;
   refreshing: boolean;
   onRefresh: () => void;
   onBatchDelete: () => void;
+  onDeleteAll: () => void;
 };
 
 export function EmailSendLogsPanel({
@@ -20,9 +22,11 @@ export function EmailSendLogsPanel({
   selectedLogIds,
   setSelectedLogIds,
   deletingLogs,
+  deletingAllLogs,
   refreshing,
   onRefresh,
-  onBatchDelete
+  onBatchDelete,
+  onDeleteAll
 }: EmailSendLogsPanelProps) {
   const { t } = useAdminI18n();
   const [keyword, setKeyword] = useState("");
@@ -65,6 +69,9 @@ export function EmailSendLogsPanel({
           refreshing={refreshing}
           onRefresh={onRefresh}
           onDelete={onBatchDelete}
+          totalCount={logs.length}
+          deletingAll={deletingAllLogs}
+          onDeleteAll={onDeleteAll}
           align={isMobile ? "start" : "end"}
         />
         <EmailSendLogsTable

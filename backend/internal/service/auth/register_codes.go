@@ -6,6 +6,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/templateutil"
 	riskservice "mysso/backend/internal/service/risk"
@@ -61,6 +62,9 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	if !s.settings.IsUserRegistrationAllowed() {
 		return RegisterResult{}, fmt.Errorf("current system does not allow registration")
 	}
+	if _, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
+		return RegisterResult{}, fmt.Errorf("email domain is restricted by organization policy")
+	}
 	if email == "" || country == "" || code == "" || password == "" {
 		return RegisterResult{}, fmt.Errorf("country, email, password and verification code are required")
 	}
@@ -79,11 +83,18 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	if err := s.checkAuthAttempt(attempt); err != nil {
 		return RegisterResult{}, err
 	}
-	if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
-		if limitErr := s.failAuthAttempt(attempt, "user_exists"); limitErr != nil {
-			return RegisterResult{}, limitErr
+	existingUser, existingErr := s.deps.Store.FindUserByEmail(email)
+	upgradingManaged := false
+	previousHomeOrgID := ""
+	if existingErr == nil {
+		if existingUser.AccountType != domain.AccountTypeManaged {
+			if limitErr := s.failAuthAttempt(attempt, "user_exists"); limitErr != nil {
+				return RegisterResult{}, limitErr
+			}
+			return RegisterResult{}, fmt.Errorf("user already exists")
 		}
-		return RegisterResult{}, fmt.Errorf("user already exists")
+		upgradingManaged = true
+		previousHomeOrgID = existingUser.HomeOrgID
 	}
 
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "register", code)
@@ -130,24 +141,49 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		status = domain.UserPending
 		riskRequired = true
 	}
-	user := domain.User{
-		ID:              uuid.NewString(),
-		Country:         country,
-		Email:           email,
-		Phone:           "",
-		DisplayName:     templateutil.DeriveDisplayName(email),
-		Password:        passwordHash,
-		Role:            input.Role,
-		Status:          status,
-		PreferredLocale: preferredLocaleForRegistrationCountry(country),
-		MFAEnabled:      false,
-		MFASecret:       "",
-		CreatedAt:       now,
-	}
-	if err := s.deps.Store.CreateUser(user); err != nil {
-		return RegisterResult{}, err
+	var user domain.User
+	if upgradingManaged {
+		user = existingUser
+		user.Country = country
+		user.Password = passwordHash
+		user.AccountType = domain.AccountTypePersonal
+		user.HomeOrgID = ""
+		user.Status = status
+		user.FreezeReason = ""
+		if strings.TrimSpace(user.DisplayName) == "" {
+			user.DisplayName = templateutil.DeriveDisplayName(email)
+		}
+		if strings.TrimSpace(user.PreferredLocale) == "" {
+			user.PreferredLocale = preferredLocaleForRegistrationCountry(country)
+		}
+		user.AuthVersion++
+		if err := s.deps.Store.UpdateUserAndInvalidateAuth(user); err != nil {
+			return RegisterResult{}, err
+		}
+	} else {
+		user = domain.User{
+			ID:              uuid.NewString(),
+			Country:         country,
+			Email:           email,
+			Phone:           "",
+			DisplayName:     templateutil.DeriveDisplayName(email),
+			Password:        passwordHash,
+			Role:            input.Role,
+			AccountType:     domain.AccountTypePersonal,
+			Status:          status,
+			PreferredLocale: preferredLocaleForRegistrationCountry(country),
+			MFAEnabled:      false,
+			MFASecret:       "",
+			CreatedAt:       now,
+		}
+		if err := s.deps.Store.CreateUser(user); err != nil {
+			return RegisterResult{}, err
+		}
 	}
 	rollbackUser := func(cause error) error {
+		if upgradingManaged {
+			return cause
+		}
 		if deleteErr := s.deps.Store.DeleteUser(user.ID); deleteErr != nil {
 			return fmt.Errorf("%w (rollback user failed: %v)", cause, deleteErr)
 		}
@@ -163,6 +199,8 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		}
 	}
 	s.audit.Record(user.ID, user.Role, "user.register", user.ID, map[string]any{
+		"upgraded_from_managed": upgradingManaged,
+		"previous_home_org_id":  previousHomeOrgID,
 		"country": country,
 		"ip":      input.IP,
 	})
@@ -222,8 +260,16 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		if country == "" {
 			return 0, fmt.Errorf("country is required")
 		}
-		if _, err := s.deps.Store.FindUserByEmail(email); err == nil {
+		if _, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
+			return 0, fmt.Errorf("email domain is restricted by organization policy")
+		}
+		if existing, err := s.deps.Store.FindUserByEmail(email); err == nil && existing.AccountType != domain.AccountTypeManaged {
 			return 0, fmt.Errorf("user already exists")
+		}
+	}
+	if purpose == "login" {
+		if existing, err := s.deps.Store.FindUserByEmail(email); err == nil && existing.AccountType == domain.AccountTypeManaged {
+			return 0, fmt.Errorf("managed account must sign in via organization login")
 		}
 	}
 	if purpose == "change_email" {
@@ -242,8 +288,12 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		}
 	}
 	if purpose == "reset_password" {
-		if _, err := s.deps.Store.FindUserByEmail(email); err != nil {
+		user, err := s.deps.Store.FindUserByEmail(email)
+		if err != nil {
 			return 0, fmt.Errorf("user not found")
+		}
+		if user.AccountType == domain.AccountTypeManaged {
+			return 0, fmt.Errorf("managed account password must be reset by organization administrator")
 		}
 	}
 	if purpose == "delete_account" {

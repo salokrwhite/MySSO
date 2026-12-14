@@ -12,9 +12,11 @@ type AuditLogsPanelProps = {
   selectedAuditLogIds: string[];
   setSelectedAuditLogIds: (value: string[]) => void;
   deletingAuditLogs: boolean;
+  deletingAllAuditLogs: boolean;
   refreshing: boolean;
   onPageChange: (page: number, pageSize: number) => void;
   onBatchDelete: () => void;
+  onDeleteAll: () => void;
 };
 
 export function AuditLogsPanel({
@@ -25,15 +27,24 @@ export function AuditLogsPanel({
   selectedAuditLogIds,
   setSelectedAuditLogIds,
   deletingAuditLogs,
+  deletingAllAuditLogs,
   refreshing,
   onPageChange,
-  onBatchDelete
+  onBatchDelete,
+  onDeleteAll
 }: AuditLogsPanelProps) {
   const { t } = useAdminI18n();
 
   return (
     <Card title={t("admin.auditLogList")}>
-      <BatchActions selectedCount={selectedAuditLogIds.length} loading={deletingAuditLogs} onDelete={onBatchDelete} />
+      <BatchActions
+        selectedCount={selectedAuditLogIds.length}
+        loading={deletingAuditLogs}
+        onDelete={onBatchDelete}
+        totalCount={logsTotal}
+        deletingAll={deletingAllAuditLogs}
+        onDeleteAll={onDeleteAll}
+      />
       <AuditLogTable
         logs={logs}
         cardless

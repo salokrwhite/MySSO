@@ -45,6 +45,10 @@ export function RegisterPage() {
         return t("errors.cooldownActive");
       case "agreement and privacy policy must be accepted":
         return t("auth.legalConsentRequired");
+      case "email domain is restricted by organization policy":
+        return t("errors.emailDomainRestrictedByOrg", {
+          defaultValue: "该企业邮箱域名受所属组织策略限制，不允许在平台注册，请联系组织管理员或使用组织登录",
+        });
       default:
         return rawMessage;
     }

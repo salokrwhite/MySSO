@@ -1,5 +1,6 @@
 import {
   ApartmentOutlined,
+  LogoutOutlined,
   PlusOutlined,
   RightOutlined,
 } from "@ant-design/icons";
@@ -12,6 +13,7 @@ import {
   Form,
   Input,
   Modal,
+  Popconfirm,
   Space,
   Tag,
   Typography,
@@ -48,6 +50,7 @@ export function OrganizationsSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [leavingOrgId, setLeavingOrgId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<OrgCreationAttachment[]>([]);
   const [form] = Form.useForm<{
     name: string;
@@ -116,6 +119,29 @@ export function OrganizationsSection() {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
       );
+    }
+  }
+
+  async function handleLeaveOrg(orgId: string) {
+    setLeavingOrgId(orgId);
+    try {
+      await api(`/me/organizations/${encodeURIComponent(orgId)}/leave`, {
+        method: "POST",
+      });
+      messageApi.success(
+        t("orgSection.leaveSuccess", { defaultValue: "已退出该组织" }),
+      );
+      await reload();
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(
+          t,
+          err,
+          t("orgSection.leaveFailed", { defaultValue: "退出组织失败" }),
+        ),
+      );
+    } finally {
+      setLeavingOrgId(null);
     }
   }
 
@@ -345,18 +371,62 @@ export function OrganizationsSection() {
                     style={{
                       marginTop: 12,
                       display: "flex",
-                      gap: 6,
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
                       flexWrap: "wrap",
                     }}
                   >
-                    {item.role_names?.map((rn, idx) => (
-                      <Tag
-                        key={`${item.roles?.[idx] || rn}-${idx}`}
-                        style={{ margin: 0 }}
-                      >
-                        {formatBuiltinRoleLabel(t, item.roles?.[idx], rn)}
-                      </Tag>
-                    ))}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 6,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      {item.role_names?.map((rn, idx) => (
+                        <Tag
+                          key={`${item.roles?.[idx] || rn}-${idx}`}
+                          style={{ margin: 0 }}
+                        >
+                          {formatBuiltinRoleLabel(t, item.roles?.[idx], rn)}
+                        </Tag>
+                      ))}
+                    </div>
+                    {!item.roles?.includes("owner") ? (
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Popconfirm
+                          title={t("orgSection.leaveConfirmTitle", {
+                            defaultValue: "确认退出该组织？",
+                          })}
+                          description={t("orgSection.leaveConfirmDesc", {
+                            defaultValue:
+                              "退出后您将失去该组织及其关联应用的访问权限。",
+                          })}
+                          okText={t("orgSection.leaveConfirmOk", {
+                            defaultValue: "确认退出",
+                          })}
+                          cancelText={t("common.cancel")}
+                          okButtonProps={{
+                            danger: true,
+                            loading: leavingOrgId === item.org_id,
+                          }}
+                          onConfirm={() => void handleLeaveOrg(item.org_id)}
+                        >
+                          <Button
+                            size="small"
+                            type="text"
+                            danger
+                            icon={<LogoutOutlined />}
+                            loading={leavingOrgId === item.org_id}
+                          >
+                            {t("orgSection.leaveAction", {
+                              defaultValue: "退出组织",
+                            })}
+                          </Button>
+                        </Popconfirm>
+                      </div>
+                    ) : null}
                   </div>
                 </Card>
               );

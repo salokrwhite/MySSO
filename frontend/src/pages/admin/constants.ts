@@ -7,6 +7,8 @@ export const defaultSettings: SystemSettings = {
   enable_email_otp_login: true,
   enable_passkey_login: true,
   enable_phone_verification: true,
+  require_phone_code_for_account_deletion: true,
+  org_blocked_email_domains: [],
   enable_qr_login: false,
   app_current_version_code: 1,
   app_current_version_name: "1.0.0",
@@ -231,6 +233,18 @@ export function getAdminPageMeta(t: (key: AdminTranslationKey) => string) {
       title: t("admin.developerAccessLogs"),
       description: t("admin.reviewDeveloperSideUserGroup")
     },
+    userOperationLogs: {
+      title: t("admin.userOperationLogs"),
+      description: t("admin.reviewPlatformUserOperations")
+    },
+    loginHistory: {
+      title: t("admin.loginHistory"),
+      description: t("admin.reviewPlatformLoginHistory")
+    },
+    notificationLogs: {
+      title: t("admin.notificationLogs"),
+      description: t("admin.reviewPlatformNotificationLogs")
+    },
     riskLogs: {
       title: t("admin.riskLogs"),
       description: t("admin.reviewComprehensiveRiskScoresAccount")
@@ -239,5 +253,5 @@ export function getAdminPageMeta(t: (key: AdminTranslationKey) => string) {
       title: t("admin.systemSettings"),
       description: t("admin.manageDifferentSystemSectionsWith")
     }
-  } satisfies Record<"dashboard" | "profile" | "users" | "apps" | "emailSendLogs" | "phoneSendLogs" | "auditLogs" | "developerAccessLogs" | "riskLogs" | "settings", AdminPageMeta>;
+  } satisfies Record<"dashboard" | "profile" | "users" | "apps" | "emailSendLogs" | "phoneSendLogs" | "auditLogs" | "developerAccessLogs" | "userOperationLogs" | "loginHistory" | "notificationLogs" | "riskLogs" | "settings", AdminPageMeta>;
 }

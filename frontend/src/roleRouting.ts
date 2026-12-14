@@ -11,6 +11,9 @@ export function getRoleHomePath(role: AccountRole) {
     if (ctx.identities.length === 1) {
       return ctx.identities[0].entry_path;
     }
+    if (ctx.accountType === "managed") {
+      return ctx.homeOrgId ? `/org/${ctx.homeOrgId}/overview` : "/select-identity";
+    }
   }
   if (role === "admin") {
     return "/admin";

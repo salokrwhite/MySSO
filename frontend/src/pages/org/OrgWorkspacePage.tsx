@@ -62,8 +62,9 @@ export function OrgWorkspacePage() {
   }, [messageApi, orgId, t]);
 
   useEffect(() => {
+    setOverview((prev) => (prev?.organization.id === orgId ? prev : null));
     void loadOverview();
-  }, [loadOverview]);
+  }, [loadOverview, orgId]);
 
   if (isDocsRoute) {
     return (

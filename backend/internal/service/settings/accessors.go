@@ -51,6 +51,25 @@ func (s *SettingsService) IsPhoneVerificationEnabled() bool {
 	return authutil.FallbackBoolSetting(settings["enable_phone_verification"], true)
 }
 
+func (s *SettingsService) IsAccountDeletionPhoneCodeRequired() bool {
+	if !s.IsPhoneVerificationEnabled() {
+		return false
+	}
+	settings, err := s.deps.Store.GetSettings("require_phone_code_for_account_deletion")
+	if err != nil {
+		return true
+	}
+	return authutil.FallbackBoolSetting(settings["require_phone_code_for_account_deletion"], true)
+}
+
+func (s *SettingsService) GetOrgBlockedEmailDomains() []string {
+	values, err := s.deps.Store.GetSettings("org_blocked_email_domains")
+	if err != nil {
+		return parseOrgBlockedEmailDomainsSetting("")
+	}
+	return parseOrgBlockedEmailDomainsSetting(values["org_blocked_email_domains"])
+}
+
 func (s *SettingsService) IsQRLoginEnabled() bool {
 	settings, err := s.deps.Store.GetSettings("enable_qr_login")
 	if err != nil {

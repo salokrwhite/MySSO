@@ -91,6 +91,9 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "cannot delete organization while other members still exist": "orgDeleteHasMembers",
   "organization is not scheduled for deletion": "orgDeletionNotScheduled",
   "organization is scheduled for deletion": "orgScheduledForDeletion",
+  "organization not found": "orgNotFound",
+  "domain is required": "domainRequired",
+  "domain not bound to this organization": "domainNotBound",
 };
 
 export function formatOrgApiError(
@@ -102,9 +105,35 @@ export function formatOrgApiError(
   if (!raw) {
     return fallbackMessage;
   }
-  const key = ORG_ERROR_KEYS[raw.toLowerCase()];
+  const lower = raw.toLowerCase();
+  const key = ORG_ERROR_KEYS[lower];
   if (key) {
     return t(`orgErrors.${key}`, { defaultValue: raw });
+  }
+  const publicDomainMatch = raw.match(
+    /^public email domain cannot be bound to an organization:\s*(.+)$/i,
+  );
+  if (publicDomainMatch?.[1]) {
+    return t("orgErrors.publicEmailDomainBlocked", {
+      domain: publicDomainMatch[1].trim(),
+      defaultValue: raw,
+    });
+  }
+  const invalidDomainMatch = raw.match(/^invalid email root domain:\s*(.+)$/i);
+  if (invalidDomainMatch?.[1]) {
+    return t("orgErrors.invalidEmailRootDomain", {
+      domain: invalidDomainMatch[1].trim(),
+      defaultValue: raw,
+    });
+  }
+  const boundDomainMatch = raw.match(
+    /^email domain\s+(.+?)\s+is already bound to another organization$/i,
+  );
+  if (boundDomainMatch?.[1]) {
+    return t("orgErrors.emailDomainAlreadyBound", {
+      domain: boundDomainMatch[1].trim(),
+      defaultValue: raw,
+    });
   }
   return raw;
 }

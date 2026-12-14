@@ -51,11 +51,11 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}
 
 	// Populate orgA & orgB & platform resources
-	appA, _, err := orgSvc.CreateOrgApp(orgA.ID, owner.ID, "App A", "", "", []string{"https://a.example.com/cb"}, nil, "", false, []string{"openid"})
+	appA, _, err := orgSvc.CreateOrgApp(orgA.ID, owner.ID, "App A", "", "", []string{"https://a.example.com/cb"}, nil, "", false, []string{"openid"}, "")
 	if err != nil {
 		t.Fatalf("create appA: %v", err)
 	}
-	appB, _, err := orgSvc.CreateOrgApp(orgB.ID, owner.ID, "App B", "", "", []string{"https://b.example.com/cb"}, nil, "", false, []string{"openid"})
+	appB, _, err := orgSvc.CreateOrgApp(orgB.ID, owner.ID, "App B", "", "", []string{"https://b.example.com/cb"}, nil, "", false, []string{"openid"}, "")
 	if err != nil {
 		t.Fatalf("create appB: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}
 
 	// 3. During cooling-off period, creating apps or inviting members is blocked
-	if _, _, err := orgSvc.CreateOrgApp(orgA.ID, owner.ID, "Blocked App", "", "", []string{"https://x.com/cb"}, nil, "", false, []string{"openid"}); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {
+	if _, _, err := orgSvc.CreateOrgApp(orgA.ID, owner.ID, "Blocked App", "", "", []string{"https://x.com/cb"}, nil, "", false, []string{"openid"}, ""); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {
 		t.Fatalf("expected app creation blocked during cooling-off, got: %v", err)
 	}
 	if _, err := orgSvc.InviteMember(orgA.ID, owner.ID, member.Email, "", ""); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {

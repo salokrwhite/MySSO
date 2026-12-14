@@ -132,6 +132,9 @@ const locale = {
         "The recovery code has been sent. Please check your inbox.",
       sendResetCodeFailed: "Failed to send recovery code",
       resetPassword: "Reset Password",
+      managedAccountUnavailableTitle: "Enterprise-Managed Account Unavailable",
+      managedAccountUnavailableDesc:
+        "Your membership in the organization is currently suspended or unavailable. Please contact your organization administrator.",
       resetPasswordSuccess:
         "Password reset successfully. Please sign in with your new password.",
       resetPasswordFailed: "Failed to reset password",
@@ -330,6 +333,17 @@ const locale = {
         useThisWindowAccount: "Switch back to this window's account",
         relogin: "Sign out and sign in again",
       },
+      orgLoginButton: "Organization Sign-in",
+      orgLoginTitle: "Organization Sign-in",
+      backToPlatformLogin: "Back to Platform Sign-in",
+      orgLoginBySlug: "By Org Slug",
+      orgLoginByEmail: "By Enterprise Email",
+      orgSlugLabel: "Organization Slug",
+      orgSlugRequired: "Please enter the organization slug",
+      orgSlugPlaceholder: "e.g. acme-corp",
+      enterpriseEmail: "Enterprise Email",
+      enterpriseEmailPlaceholder: "name@company.com",
+      orgLoginSubmit: "Sign in to Organization",
     },
     nav: {
       security: "Sign-in & Security",
@@ -407,6 +421,8 @@ const locale = {
       phoneVerificationCodeRequired: "Enter the phone verification code",
       invalidPhoneVerificationCode:
         "The phone verification code is invalid or expired",
+      managedAccountResetByOrgAdmin:
+        "This is an enterprise-managed account. Please contact your organization administrator to reset your password.",
       newPasswordMustBeDifferentFromCurrentPassword:
         "The new password must be different from the current password",
       phoneBindingChallengeExpired:
@@ -438,6 +454,25 @@ const locale = {
         "No MFA method is available for this account.",
       noAvailableLoginVerificationTargetForCurrentAccount:
         "No extra verification target is available for this account.",
+      managedAccountMustUseOrgLogin:
+        "This is an enterprise-managed account. Please click \"Organization Sign-in\" below to sign in.",
+      orgNotFoundForEmailDomain:
+        "No organization matches this enterprise email domain. Please sign in with the organization slug or contact your admin.",
+      orgNotFound: "Organization not found. Please check the organization slug.",
+      orgDisabled: "This organization is disabled. Please contact your administrator.",
+      notOrgMember: "This account is not a member of this organization.",
+      orgMembershipSuspended:
+        "Your membership in this organization has been suspended. Please contact your organization administrator.",
+      emailDomainRestrictedByOrg:
+        "This enterprise email domain is restricted from platform registration by organization policy. Please contact your admin or use Organization Sign-in.",
+      managedAccountEmailImmutable:
+        "Enterprise-managed account email is managed by your organization and cannot be changed here.",
+      cannotDeleteOwningOrgs:
+        "You still own organizations. Please delete or transfer all owned organizations before deleting your account.",
+      cannotDeleteJoinedOrgs:
+        "You still belong to organizations. Please leave all joined organizations before deleting your account.",
+      orgOwnerCannotLeave:
+        "Organization owners cannot leave directly. Please delete the organization or transfer ownership first.",
     },
     security: {
       loginMethods: "Sign-in Methods",
@@ -469,6 +504,10 @@ const locale = {
       emailCodePlaceholder: "Enter the 6-digit code",
       changeEmailHint:
         "The new email must be verified before the change is saved.",
+      changeEmailOrgImpactTitle:
+        "Changing your email will update it across all your organizations",
+      changeEmailOrgImpactDesc:
+        "You currently belong to {{count}} organization(s) ({{names}}). Updating your platform email will also update your email and login credentials in those organizations.",
       changePassword: "Change Password",
       changePasswordDesc:
         "Update your sign-in password regularly to improve account security",
@@ -575,6 +614,8 @@ const locale = {
       passwordVerifyTitle: "Verify Current Password",
       passwordVerifyDesc:
         "Enter your current sign-in password and complete email verification. If a phone number is bound, phone verification is also required.",
+      passwordVerifyEmailOnlyDesc:
+        "Enter your current sign-in password and complete email verification to confirm account deletion.",
       emailVerifyCode: "Email Verification Code",
       emailVerifyCodePlaceholder: "Enter the 6-digit code sent to your email",
       sendDeleteEmailCode: "Send Email Code",
@@ -593,6 +634,38 @@ const locale = {
       deleteFailed: "Failed to submit deletion request",
       deletePendingAt:
         "Deletion request submitted. Scheduled deletion time: {{date}}",
+      deleteWizardTitle: "Account Deletion Wizard",
+      deleteWizardStep1Title: "Risk Notice",
+      deleteWizardStep2Title: "Pre-flight Check",
+      deleteWizardStep3Title: "Security Verification",
+      deleteWizardRiskTitle:
+        "Account deletion is permanent and irreversible. Please review the impact:",
+      deleteWizardRiskItem1:
+        "Your profile, active sessions, MFA, passkeys, and notifications will be permanently deleted and cannot be recovered.",
+      deleteWizardRiskItem2:
+        "All authorized third-party apps will be automatically revoked and their consent/token records removed.",
+      deleteWizardRiskItem3:
+        "If you own or belong to any organizations, you must delete owned organizations and leave joined ones first.",
+      deleteWizardAcknowledge:
+        "I understand the risks and agree to automatically revoke all third-party app authorizations upon deletion.",
+      deleteWizardNextCheck: "Next: Pre-flight Check",
+      deleteWizardPrev: "Previous",
+      deleteWizardRecheck: "Re-check",
+      deleteWizardNextVerify: "Next: Security Verification",
+      deleteWizardCheckFailed: "Pre-flight check failed. Please try again.",
+      deleteWizardOwnedOrgsTitle: "Owned Organizations",
+      deleteWizardOwnedOrgsPass: "You do not own any organizations. Check passed.",
+      deleteWizardOwnedOrgsBlock:
+        "You still own {{count}} organization(s). Please delete them in Organization Settings before continuing:",
+      deleteWizardGoDeleteOrg: "Go to Delete Org",
+      deleteWizardJoinedOrgsTitle: "Joined Organizations",
+      deleteWizardJoinedOrgsPass: "You have not joined any other organizations. Check passed.",
+      deleteWizardJoinedOrgsBlock:
+        "You still belong to {{count}} organization(s). Please leave them before continuing:",
+      deleteWizardAppsTitle: "Third-party App Authorizations",
+      deleteWizardAppsWillRevoke:
+        "{{count}} authorized app(s) detected. They will be automatically revoked and cleaned up when your account is deleted.",
+      deleteWizardAppsNone: "No authorized third-party apps.",
     },
     bindings: {
       title: "Authorized Apps",
@@ -782,7 +855,13 @@ const locale = {
       "orgDeleteHasApps": "Cannot delete organization while applications still exist. Please delete all applications first.",
       "orgDeleteHasMembers": "Cannot delete organization while other members still exist. Please remove all other members first.",
       "orgDeletionNotScheduled": "This organization is not scheduled for deletion.",
-      "orgScheduledForDeletion": "This organization is in the 7-day deletion cooling-off period and cannot add new applications or members."
+      "orgScheduledForDeletion": "This organization is in the 7-day deletion cooling-off period and cannot add new applications or members.",
+      "orgNotFound": "Organization not found",
+      "domainRequired": "Email domain is required",
+      "domainNotBound": "This domain is not bound to the organization",
+      "publicEmailDomainBlocked": "Public or restricted email domain cannot be bound to an organization: {{domain}}",
+      "invalidEmailRootDomain": "Invalid email root domain format: {{domain}}",
+      "emailDomainAlreadyBound": "Email domain {{domain}} is already bound to another organization"
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
@@ -905,10 +984,23 @@ const locale = {
       "orgNamePlaceholder": "e.g. Acme Corporation",
       "orgSlug": "Organization Slug",
       "orgSlugPlaceholder": "e.g. acme-corp (auto-generated if empty)",
-      "orgDescription": "Description"
+      "orgDescription": "Description",
+      "leaveAction": "Leave Org",
+      "leaveConfirmTitle": "Leave this organization?",
+      "leaveConfirmDesc": "You will lose access to this organization and its associated applications.",
+      "leaveConfirmOk": "Confirm Leave",
+      "leaveSuccess": "Left organization",
+      "leaveFailed": "Failed to leave organization"
     },
     orgWorkspace: {
       "workspaceTitle": "Organization Workspace",
+      "enterpriseEmailDomainsTitle": "Enterprise Email & Sign-in Domains",
+      "enterpriseEmailDomainsLabel": "Enterprise Email Root Domains",
+      "enterpriseEmailDomainsTooltip": "Once configured, members can sign in directly via \"Organization Sign-in → Enterprise Email\" on the login page. Multiple domains supported; public email providers are not allowed.",
+      "enterpriseEmailDomainsPlaceholder": "Type a root domain and press Enter, e.g. acme.com",
+      "enterpriseEmailDomainsHint": "Optional. Press Enter after each domain. Domains must be globally unique and cannot be public email domains (e.g. gmail.com, qq.com).",
+      "restrictEmailDomainPlatformRegisterLabel": "Block Enterprise Email Domains from Platform Registration",
+      "restrictEmailDomainPlatformRegisterTooltip": "When enabled, addresses under these enterprise domains cannot self-register personal platform accounts and must be provisioned by the organization.",
       "overviewMenu": "Overview",
       "appsTitle": "Applications",
       "gatewayTitle": "Gateway Policies",
@@ -1023,6 +1115,15 @@ const locale = {
       "statusEnabled": "Enabled",
       "statusOff": "Off",
       "accessGroups": "Access Groups",
+      "accessScopeLabel": "Access Scope",
+      "accessScopeHint": "Choose All Platform Users for public apps, or Organization Members / Restricted Groups for internal apps.",
+      "accessScopeAllUsers": "All Platform Users (Public App)",
+      "accessScopeOrgMembers": "Organization Members Only (Internal App)",
+      "accessScopeRestrictedGroups": "Restricted Access Groups Only",
+      "accessScopeAllUsersShort": "Public",
+      "accessScopeOrgMembersShort": "Org Members",
+      "accessScopeRestrictedGroupsShort": "Specific Groups",
+      "restrictedGroupsEmptyWarning": "No access groups selected. Saving will deny all users from signing into this app.",
       "resetSecret": "Reset Secret",
       "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
       "deleteAppConfirm": "Delete this application?",
@@ -1082,8 +1183,10 @@ const locale = {
       "settingsBasicDesc": "Manage the organization's name, unique slug, and description.",
       "settingsSecurityTab": "Login & Security",
       "settingsSecurityDesc": "Configure member login methods, MFA requirements, and organization app access.",
-      "settingsDangerTab": "Danger Zone",
-      "settingsDangerDesc": "Perform irreversible high-risk actions such as deleting the organization.",
+      "settingsEmailTab": "Enterprise Email",
+      "settingsEmailDesc": "Configure enterprise email root domains for organization sign-in and optional platform registration restrictions.",
+      "settingsDangerTab": "Delete Organization",
+      "settingsDangerDesc": "Request permanent deletion of this organization or cancel a pending deletion during the grace period.",
       "groupSearchPlaceholder": "Search group name or description",
       "groupEmptyList": "No custom groups yet",
       "groupSelectPrompt": "Select a group on the left to view and manage its members",
@@ -1196,6 +1299,9 @@ const locale = {
       "totalCount": "Total {{count}} logs",
       "actions": {
         "org_settings_update": "Update Organization Settings",
+        "org_email_domains_update": "Update Enterprise Email Domains",
+        "org_email_domains_admin_update": "Platform Admin Updated Email Domains",
+        "org_email_domains_admin_unbind": "Platform Admin Unbound Email Domain",
         "org_deletion_request": "Request Organization Deletion",
         "org_deletion_cancel": "Cancel Organization Deletion",
         "org_app_create": "Create Application",
@@ -1215,6 +1321,7 @@ const locale = {
         "org_member_enable": "Enable Organization Member",
         "org_member_reset_password": "Reset Managed Password",
         "org_member_remove": "Remove Member",
+        "org_member_leave": "Member Left Organization",
         "org_department_create": "Create Department",
         "org_department_update": "Update Department",
         "org_department_delete": "Delete Department",
@@ -1252,7 +1359,11 @@ const locale = {
         "enabled": "Enabled",
         "default_deny": "Default Deny",
         "secret_updated": "Secret Updated",
-        "scheduled_at": "Scheduled At"
+        "scheduled_at": "Scheduled At",
+        "allowed_email_domains": "Enterprise Email Domains",
+        "restrict_email_domain_platform_register": "Block Platform Registration",
+        "unbound_domain": "Unbound Domain",
+        "org_name": "Organization Name"
       }
     },
     help: {

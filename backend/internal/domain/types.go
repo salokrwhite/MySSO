@@ -55,6 +55,21 @@ type UserNotification struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type AdminUserOperationLogItem struct {
+	UserOperationLog
+	UserEmail string `json:"user_email,omitempty"`
+}
+
+type AdminLoginHistoryItem struct {
+	LoginHistory
+	UserEmail string `json:"user_email,omitempty"`
+}
+
+type AdminUserNotificationItem struct {
+	UserNotification
+	UserEmail string `json:"user_email,omitempty"`
+}
+
 type User struct {
 	ID                     string                  `json:"id"`
 	Country                string                  `json:"country,omitempty"`
@@ -191,21 +206,41 @@ const (
 	AppDisabled AppStatus = "disabled"
 )
 
+type AppAccessScope string
+
+const (
+	AppAccessScopeAllUsers         AppAccessScope = "all_users"
+	AppAccessScopeOrgMembers       AppAccessScope = "org_members"
+	AppAccessScopeRestrictedGroups AppAccessScope = "restricted_groups"
+)
+
+func NormalizeAppAccessScope(raw string) AppAccessScope {
+	switch AppAccessScope(raw) {
+	case AppAccessScopeOrgMembers:
+		return AppAccessScopeOrgMembers
+	case AppAccessScopeRestrictedGroups:
+		return AppAccessScopeRestrictedGroups
+	default:
+		return AppAccessScopeAllUsers
+	}
+}
+
 type ClientApp struct {
-	ID                     string    `json:"id"`
-	Name                   string    `json:"name"`
-	IconURL                string    `json:"icon_url"`
-	OwnerUserID            string    `json:"owner_user_id"`
-	OrgID                  string    `json:"org_id"`
-	ClientID               string    `json:"client_id"`
-	ClientSecret           string    `json:"-"`
-	HasClientSecret        bool      `json:"has_client_secret"`
-	RedirectURIs           []string  `json:"redirect_uris"`
-	PostLogoutRedirectURIs []string  `json:"post_logout_redirect_uris"`
-	FrontChannelLogoutURI  string    `json:"frontchannel_logout_uri"`
-	AllowGetSessionLogout  bool      `json:"allow_get_session_logout"`
-	Scopes                 []string  `json:"scopes"`
-	Status                 AppStatus `json:"status"`
+	ID                     string         `json:"id"`
+	Name                   string         `json:"name"`
+	IconURL                string         `json:"icon_url"`
+	OwnerUserID            string         `json:"owner_user_id"`
+	OrgID                  string         `json:"org_id"`
+	ClientID               string         `json:"client_id"`
+	ClientSecret           string         `json:"-"`
+	HasClientSecret        bool           `json:"has_client_secret"`
+	RedirectURIs           []string       `json:"redirect_uris"`
+	PostLogoutRedirectURIs []string       `json:"post_logout_redirect_uris"`
+	FrontChannelLogoutURI  string         `json:"frontchannel_logout_uri"`
+	AllowGetSessionLogout  bool           `json:"allow_get_session_logout"`
+	Scopes                 []string       `json:"scopes"`
+	Status                 AppStatus      `json:"status"`
+	AccessScope            AppAccessScope `json:"access_scope"`
 	Description            string    `json:"description"`
 	CreatedAt              time.Time `json:"created_at"`
 	UpdatedAt              time.Time `json:"updated_at"`

@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { ConfigProvider, Spin } from "antd";
+import { Button, ConfigProvider, Result, Spin } from "antd";
 import type { Locale } from "antd/es/locale";
 import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -101,6 +101,7 @@ function RouteLoadingFallback() {
 }
 import { withUpdatedSearch } from "./utils/urlState";
 import {
+  clearAllSessionMeta,
   clearLegacyOIDCTokens,
   readBrowserSessionMeta,
   readSessionToken,
@@ -108,6 +109,12 @@ import {
   readUserRole,
   syncTabSessionFromBrowser,
 } from "./authSession";
+import {
+  fetchAndSyncIdentityContext,
+  persistIdentityContext,
+  readIdentityContext,
+  type StoredIdentityContext,
+} from "./identitySession";
 import {
   getRoleHomePath,
   isPathAllowedForRole,
@@ -189,8 +196,90 @@ function RequireSingleBrowserAccount() {
 }
 
 function RequireRoleRouteMatch() {
+  const { t } = useTranslation();
   const location = useLocation();
   const role = readUserRole() as AccountRole;
+  const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
+    readIdentityContext(),
+  );
+  const [loadingCtx, setLoadingCtx] = useState<boolean>(() => !readIdentityContext());
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setCtx(readIdentityContext());
+    };
+    window.addEventListener("identity-context-updated", syncFromStorage);
+    return () => {
+      window.removeEventListener("identity-context-updated", syncFromStorage);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (ctx) {
+      setLoadingCtx(false);
+      return;
+    }
+    let active = true;
+    setLoadingCtx(true);
+    void fetchAndSyncIdentityContext()
+      .then((next) => {
+        if (active) {
+          setCtx(next);
+        }
+      })
+      .catch(() => {
+        // fallback to existing role guard if /me transiently fails
+      })
+      .finally(() => {
+        if (active) {
+          setLoadingCtx(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [ctx]);
+
+  if (loadingCtx) {
+    return <RouteLoadingFallback />;
+  }
+
+  if (ctx?.accountType === "managed" && ctx.identities.length === 0) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
+        <Result
+          status="warning"
+          title={t("auth.managedAccountUnavailableTitle", {
+            defaultValue: "企业托管账号当前不可访问",
+          })}
+          subTitle={t("auth.managedAccountUnavailableDesc", {
+            defaultValue:
+              "您在所属组织的成员身份已被禁用或暂停，请联系组织管理员处理。",
+          })}
+          extra={
+            <Button
+              type="primary"
+              onClick={() => {
+                clearAllSessionMeta();
+                persistIdentityContext(null);
+                window.location.href = "/login";
+              }}
+            >
+              {t("common.logout", { defaultValue: "退出登录" })}
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
 
   if (!isPathAllowedForRole(location.pathname, role)) {
     return <Navigate to={getRoleHomePath(role)} replace />;
@@ -367,6 +456,7 @@ export function App() {
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/admin/users" element={<AdminPage />} />
               <Route path="/admin/organizations" element={<AdminPage />} />
+              <Route path="/admin/org-email-domains" element={<AdminPage />} />
               <Route path="/admin/roles" element={<AdminPage />} />
               <Route path="/admin/apps" element={<AdminPage />} />
               <Route path="/admin/gateway-policies" element={<AdminPage />} />
@@ -377,6 +467,9 @@ export function App() {
                 path="/admin/developer-access-logs"
                 element={<AdminPage />}
               />
+              <Route path="/admin/user-operation-logs" element={<AdminPage />} />
+              <Route path="/admin/login-history" element={<AdminPage />} />
+              <Route path="/admin/notification-logs" element={<AdminPage />} />
               <Route path="/admin/risk-logs" element={<AdminPage />} />
               <Route path="/admin/settings" element={<AdminPage />} />
             </Route>

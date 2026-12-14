@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/orgdomain"
 )
 
 func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoURL string, orgType domain.OrganizationType) (domain.Organization, error) {
@@ -98,7 +99,22 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		existing.LogoURL = strings.TrimSpace(logoURL)
 	}
 	if settings != nil {
-		existing.Settings = *settings
+		normalizedDomains, err := domain.NormalizeAndValidateOrgEmailDomainsWithBlacklist(
+			settings.AllowedEmailDomains,
+			orgdomain.LoadBlockedEmailDomains(s.store),
+		)
+		if err != nil {
+			return domain.Organization{}, err
+		}
+		if err := orgdomain.EnsureEmailDomainsUnique(s.store, orgID, normalizedDomains); err != nil {
+			return domain.Organization{}, err
+		}
+		updatedSettings := *settings
+		updatedSettings.AllowedEmailDomains = normalizedDomains
+		if len(normalizedDomains) == 0 {
+			updatedSettings.RestrictEmailDomainPlatformRegister = false
+		}
+		existing.Settings = updatedSettings
 	}
 	if status == domain.OrgStatusActive || status == domain.OrgStatusDisabled {
 		existing.Status = status

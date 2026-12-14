@@ -247,6 +247,36 @@ func (s *Service) RemoveMember(orgID, userID string) error {
 	return nil
 }
 
+func (s *Service) LeaveOrganization(orgID, userID string) error {
+	orgItem, err := s.store.GetOrganization(orgID)
+	if err != nil {
+		return fmt.Errorf("organization not found")
+	}
+	if orgItem.OwnerUserID == userID {
+		return fmt.Errorf("organization owner cannot leave; please delete the organization first")
+	}
+	if ownerRole, err := s.store.FindRoleByCode(domain.RoleScopeOrg, orgID, domain.RoleCodeOrgOwner); err == nil {
+		bindings, _ := s.store.ListRoleBindingsByRole(ownerRole.ID)
+		for _, b := range bindings {
+			if b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
+				return fmt.Errorf("organization owner cannot leave; please delete the organization first")
+			}
+		}
+	}
+	if _, err := s.store.GetOrgMember(orgID, userID); err != nil {
+		return fmt.Errorf("you are not a member of this organization")
+	}
+	if err := s.store.DeleteOrgMember(orgID, userID); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	for _, app := range s.store.ListAppsByOrg(orgID) {
+		_, _ = s.store.BumpAppUserAccessVersion(app.ID, userID, now)
+		_ = s.store.RevokeRefreshTokensByUserClient(userID, app.ClientID)
+	}
+	return nil
+}
+
 type ManagedEmailCheckResult struct {
 	Exists      bool   `json:"exists"`
 	IsMember    bool   `json:"is_member"`

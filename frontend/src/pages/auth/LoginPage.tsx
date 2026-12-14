@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ApartmentOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Skeleton, Space, Tabs, Typography, message } from "antd";
 import QRCode from "qrcode";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -20,6 +21,7 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { browserSupportsPasskey, getPasskeyAssertion } from "../../utils/webauthn";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { OrgLoginForm, type OrgLoginFormValues } from "./OrgLoginForm";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 
 type LoginTabKey = "password" | "otp" | "sms" | "passkey" | "qr";
@@ -81,6 +83,7 @@ export function LoginPage() {
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
+  const [orgLoginMode, setOrgLoginMode] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [smsSending, setSMSSending] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -222,6 +225,32 @@ export function LoginPage() {
         return t("errors.noAvailableMfaMethodForCurrentAccount");
       case "no available login verification target for current account":
         return t("errors.noAvailableLoginVerificationTargetForCurrentAccount");
+      case "managed account must sign in via organization login":
+        return t("errors.managedAccountMustUseOrgLogin", {
+          defaultValue: "该账号为企业托管账号，请点击下方「组织登录」进行登录",
+        });
+      case "organization not found for email domain":
+        return t("errors.orgNotFoundForEmailDomain", {
+          defaultValue: "未找到与该企业邮箱域名匹配的组织，请改用组织代码登录或联系组织管理员",
+        });
+      case "organization not found":
+        return t("errors.orgNotFound", {
+          defaultValue: "组织不存在，请检查组织代码是否正确",
+        });
+      case "organization is disabled":
+        return t("errors.orgDisabled", {
+          defaultValue: "该组织已被禁用，请联系管理员",
+        });
+      case "account is not a member of this organization":
+        return t("errors.notOrgMember", {
+          defaultValue: "该账号不属于此组织，或成员身份已被移除",
+        });
+      case "organization membership is suspended":
+        return t("errors.orgMembershipSuspended", {
+          defaultValue: "您在该组织的成员身份已被禁用，请联系组织管理员",
+        });
+      case "org_slug is required":
+        return t("auth.orgSlugRequired", { defaultValue: "请输入组织代码" });
       default:
         if (rawMessage.startsWith("user status is ")) {
           return t("errors.userStatusInvalid");
@@ -475,6 +504,48 @@ export function LoginPage() {
     }
   }
 
+  async function submitOrgLogin(values: OrgLoginFormValues, captchaPayload: Record<string, unknown> = {}) {
+    setLoading(true);
+    try {
+      const result = await api<LoginFlowResponse>("/auth/org-login", {
+        method: "POST",
+        body: JSON.stringify({
+          mode: values.mode,
+          org_slug: values.org_slug,
+          email: values.email,
+          password: values.password,
+          ...captchaPayload,
+        }),
+      });
+      await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
+    } catch (err) {
+      if (err instanceof ApiError && err.payload.captcha_required) {
+        try {
+          const nextCaptchaPayload = await requestCaptcha({
+            flow: "password_login_risk",
+            purpose: "risk_login",
+            target: String(values.email || ""),
+          });
+          await submitOrgLogin(values, nextCaptchaPayload);
+        } catch (captchaErr) {
+          if (captchaErr instanceof Error && captchaErr.message === "captcha cancelled") {
+            return;
+          }
+          messageApi.error(translateLoginError(captchaErr instanceof Error ? captchaErr.message : t("auth.loginFailed")));
+        }
+        return;
+      }
+      const nextMessage = err instanceof Error ? err.message : t("auth.loginFailed");
+      if (nextMessage.includes("system not installed")) {
+        navigate("/install", { replace: true });
+        return;
+      }
+      messageApi.error(translateLoginError(nextMessage));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function submitSMSLogin(values: Record<string, string>) {
     setLoading(true);
     try {
@@ -641,7 +712,14 @@ export function LoginPage() {
           </div>
           {!settingsReady ? (
             <Skeleton active paragraph={{ rows: 4 }} />
+          ) : orgLoginMode ? (
+            <OrgLoginForm
+              loading={loading}
+              onSubmit={(values) => submitOrgLogin(values)}
+              onBack={() => setOrgLoginMode(false)}
+            />
           ) : (
+            <div>
             <Tabs
               activeKey={activeLoginTab}
               onChange={(key) => {
@@ -821,6 +899,15 @@ export function LoginPage() {
                 : [])
             ]}
           />
+          <Button
+            icon={<ApartmentOutlined />}
+            block
+            style={{ marginTop: 12 }}
+            onClick={() => setOrgLoginMode(true)}
+          >
+            {t("auth.orgLoginButton", { defaultValue: "组织登录" })}
+          </Button>
+          </div>
           )}
         </Space>
       </Card>

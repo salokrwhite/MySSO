@@ -27,6 +27,30 @@ func ensureUserNotificationsTable(db *sql.DB) error {
 			KEY idx_user_notif_created_at (created_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 	`)
+	if err != nil {
+		return err
+	}
+	return ensureIndex(db, "login_history", "idx_login_history_created_at", `ALTER TABLE login_history ADD INDEX idx_login_history_created_at (created_at)`)
+}
+
+func ensureClientAppAccessScopeColumn(db *sql.DB) error {
+	exists, err := columnExists(db, "client_apps", "access_scope")
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	if _, err := db.Exec(`ALTER TABLE client_apps ADD COLUMN access_scope VARCHAR(32) NOT NULL DEFAULT 'all_users' AFTER status`); err != nil {
+		return err
+	}
+	// Preserve existing restricted-group behavior for legacy apps that already bound access control groups.
+	_, err = db.Exec(`
+		UPDATE client_apps
+		SET access_scope = 'restricted_groups'
+		WHERE access_scope = 'all_users'
+		  AND id IN (SELECT DISTINCT app_id FROM app_group_bindings)
+	`)
 	return err
 }
 

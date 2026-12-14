@@ -44,6 +44,7 @@ CREATE TABLE `client_apps` (
   `post_logout_redirect_uris_json` text,
   `scopes_json` text,
   `status` varchar(32) NOT NULL,
+  `access_scope` varchar(32) NOT NULL DEFAULT 'all_users',
   `review_comment` varchar(255) DEFAULT '',
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
@@ -356,7 +357,8 @@ CREATE TABLE `login_history` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_login_history_user_created_at` (`user_id`,`created_at`),
-  KEY `idx_login_history_ip_created_at` (`ip_address`,`created_at`)
+  KEY `idx_login_history_ip_created_at` (`ip_address`,`created_at`),
+  KEY `idx_login_history_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `ip_blacklist` (

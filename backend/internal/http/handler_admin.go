@@ -538,79 +538,6 @@ func (s *Server) handleDeleteAppAuditLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
 }
 
-func (s *Server) handlePasskeyLogs(c *gin.Context) {
-	passkeyLogs := s.services.Admin.ListPasskeyLogs()
-	users := s.services.Admin.ListUsers()
-	userEmailByID := make(map[string]string, len(users))
-	for _, user := range users {
-		userEmailByID[user.ID] = user.Email
-	}
-
-	passkeys := make([]gin.H, 0, len(passkeyLogs.Passkeys))
-	for _, item := range passkeyLogs.Passkeys {
-		passkeys = append(passkeys, gin.H{
-			"id":              item.ID,
-			"user_id":         item.UserID,
-			"user_email":      userEmailByID[item.UserID],
-			"name":            item.Name,
-			"credential_id":   item.CredentialID,
-			"credential_json": item.CredentialJSON,
-			"sign_count":      item.SignCount,
-			"aaguid":          item.AAGUID,
-			"transports":      item.Transports,
-			"last_used_at":    item.LastUsedAt,
-			"created_at":      item.CreatedAt,
-			"updated_at":      item.UpdatedAt,
-		})
-	}
-
-	registrationChallenges := make([]gin.H, 0, len(passkeyLogs.RegistrationChallenges))
-	for _, item := range passkeyLogs.RegistrationChallenges {
-		registrationChallenges = append(registrationChallenges, gin.H{
-			"token":             item.Token,
-			"user_id":           item.UserID,
-			"user_email":        userEmailByID[item.UserID],
-			"session_data_json": item.SessionDataJSON,
-			"expires_at":        item.ExpiresAt,
-			"created_at":        item.CreatedAt,
-		})
-	}
-
-	loginChallenges := make([]gin.H, 0, len(passkeyLogs.LoginChallenges))
-	for _, item := range passkeyLogs.LoginChallenges {
-		loginChallenges = append(loginChallenges, gin.H{
-			"token":             item.Token,
-			"session_data_json": item.SessionDataJSON,
-			"expires_at":        item.ExpiresAt,
-			"created_at":        item.CreatedAt,
-		})
-	}
-
-	usageLogs := make([]gin.H, 0, len(passkeyLogs.UsageLogs))
-	for _, item := range passkeyLogs.UsageLogs {
-		usageLogs = append(usageLogs, gin.H{
-			"id":             item.ID,
-			"user_id":        item.UserID,
-			"user_email":     userEmailByID[item.UserID],
-			"passkey_id":     item.PasskeyID,
-			"credential_id":  item.CredentialID,
-			"event_type":     item.EventType,
-			"source_ip":      item.SourceIP,
-			"user_agent":     item.UserAgent,
-			"result":         item.Result,
-			"failure_reason": item.FailureReason,
-			"created_at":     item.CreatedAt,
-		})
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"passkeys":                passkeys,
-		"registration_challenges": registrationChallenges,
-		"login_challenges":        loginChallenges,
-		"usage_logs":              usageLogs,
-	})
-}
-
 func (s *Server) handleEmailSendLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListEmailSendLogs()})
 }
@@ -655,20 +582,6 @@ func (s *Server) handleBatchDeleteAuditLogs(c *gin.Context) {
 		return
 	}
 	if err := s.services.Admin.DeleteAuditLogs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
-}
-
-func (s *Server) handleBatchDeletePasskeyLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchPasskeyLogsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeletePasskeyLogs(admin.ID, req.Table, req.RecordIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

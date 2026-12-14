@@ -51,11 +51,32 @@ func (s *Server) handleOrgUpdateSettings(c *gin.Context) {
 		return
 	}
 	s.services.Audit.Record(user.ID, user.Role, "org.settings.update", orgItem.ID, map[string]any{"name": updated.Name})
-	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.settings.update", "organization", orgItem.ID, map[string]any{
-		"name": updated.Name,
-		"slug": updated.Slug,
-	})
+	emailDomainsChanged := !stringSlicesEqualFold(orgItem.Settings.AllowedEmailDomains, updated.Settings.AllowedEmailDomains) ||
+		orgItem.Settings.RestrictEmailDomainPlatformRegister != updated.Settings.RestrictEmailDomainPlatformRegister
+	if emailDomainsChanged {
+		s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.email_domains.update", "organization", orgItem.ID, map[string]any{
+			"allowed_email_domains":                   updated.Settings.AllowedEmailDomains,
+			"restrict_email_domain_platform_register": updated.Settings.RestrictEmailDomainPlatformRegister,
+		})
+	} else {
+		s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.settings.update", "organization", orgItem.ID, map[string]any{
+			"name": updated.Name,
+			"slug": updated.Slug,
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{"organization": updated})
+}
+
+func stringSlicesEqualFold(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !strings.EqualFold(strings.TrimSpace(a[i]), strings.TrimSpace(b[i])) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) handleOrgListApps(c *gin.Context) {
@@ -75,12 +96,13 @@ func (s *Server) handleOrgCreateApp(c *gin.Context) {
 		FrontChannelLogoutURI  string   `json:"frontchannel_logout_uri"`
 		AllowGetSessionLogout  bool     `json:"allow_get_session_logout"`
 		Scopes                 []string `json:"scopes"`
+		AccessScope            string   `json:"access_scope"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	app, rawSecret, err := s.services.Org.CreateOrgApp(orgItem.ID, user.ID, req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes)
+	app, rawSecret, err := s.services.Org.CreateOrgApp(orgItem.ID, user.ID, req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -104,12 +126,13 @@ func (s *Server) handleOrgUpdateApp(c *gin.Context) {
 		FrontChannelLogoutURI  string   `json:"frontchannel_logout_uri"`
 		AllowGetSessionLogout  bool     `json:"allow_get_session_logout"`
 		Scopes                 []string `json:"scopes"`
+		AccessScope            string   `json:"access_scope"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	app, err := s.services.Org.UpdateOrgApp(orgItem.ID, c.Param("appId"), req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes)
+	app, err := s.services.Org.UpdateOrgApp(orgItem.ID, c.Param("appId"), req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -388,28 +411,32 @@ func (s *Server) handleOrgUpdateAppAccessGroups(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	appID := c.Param("appId")
 	var req struct {
-		GroupIDs []string `json:"group_ids"`
+		GroupIDs    []string `json:"group_ids"`
+		AccessScope string   `json:"access_scope"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ReplaceOrgAppGroupBindings(orgItem.ID, appID, req.GroupIDs); err != nil {
+	if err := s.services.Org.ReplaceOrgAppGroupBindings(orgItem.ID, appID, req.GroupIDs, req.AccessScope); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.access_groups.update", "app", appID, map[string]any{"count": len(req.GroupIDs)})
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.app.access_groups.update", "app", appID, map[string]any{
+		"count":        len(req.GroupIDs),
+		"access_scope": req.AccessScope,
+	})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
 func (s *Server) handleOrgListAppAccessGroups(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.Org.ListOrgAppGroupBindings(orgItem.ID, c.Param("appId"))
+	items, accessScope, err := s.services.Org.ListOrgAppGroupBindings(orgItem.ID, c.Param("appId"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	c.JSON(http.StatusOK, gin.H{"items": items, "access_scope": accessScope})
 }
 
 func (s *Server) handleOrgListAccessLogs(c *gin.Context) {

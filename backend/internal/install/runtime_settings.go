@@ -49,6 +49,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrganizationDeletionColumns,
 		ensureUserNotificationsTable,
 		migrateLegacyUserNotifications,
+		ensureClientAppAccessScopeColumn,
 		consolidateAuxiliaryTables,
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,

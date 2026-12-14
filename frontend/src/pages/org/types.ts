@@ -5,6 +5,7 @@ export type OrgSettings = {
   enable_passkey_login: boolean;
   restrict_app_login_to_org: boolean;
   allowed_email_domains?: string[];
+  restrict_email_domain_platform_register?: boolean;
 };
 
 export type OrganizationItem = {
@@ -122,6 +123,8 @@ export type OrgGroupResolveResponse = {
   not_found: string[];
 };
 
+export type AppAccessScope = "all_users" | "org_members" | "restricted_groups";
+
 export type OrgAppItem = {
   id: string;
   org_id: string;
@@ -135,6 +138,7 @@ export type OrgAppItem = {
   allow_get_session_logout?: boolean;
   scopes: string[];
   status: string;
+  access_scope?: AppAccessScope;
   description: string;
   review_comment?: string;
   created_at: string;

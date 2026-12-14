@@ -1,5 +1,6 @@
-import { Button, Form, Input, Modal, Space, Typography } from "antd";
+import { Form, Input, Modal, Typography } from "antd";
 import type { FormInstance } from "antd/es/form";
+import { AccountDeleteWizardModal } from "./AccountDeleteWizardModal";
 
 type DeleteAccountValues = {
   current_password: string;
@@ -12,7 +13,7 @@ type ExportUserDataValues = {
 };
 
 type PrivacyActionModalsProps = {
-  t: (key: string) => string;
+  t: (key: string, options?: Record<string, unknown>) => string;
   userPhone?: string;
   confirmingExportUserData: boolean;
   exportingUserData: boolean;
@@ -93,96 +94,21 @@ export function PrivacyActionModals({
         </Form>
       </Modal>
 
-      <Modal
+      <AccountDeleteWizardModal
+        t={t}
         open={confirmingAccountDeletion}
-        title={t("privacy.passwordVerifyTitle")}
-        okText={t("privacy.confirmDeleteNow")}
-        cancelText={t("common.cancel")}
-        okButtonProps={{ danger: true, loading: deletingAccount }}
-        onOk={() => {
-          void deleteAccountForm.submit();
-        }}
-        onCancel={onCloseDelete}
-      >
-        <Typography.Paragraph type="secondary">
-          {t("privacy.passwordVerifyDesc")}
-        </Typography.Paragraph>
-        <Form
-          form={deleteAccountForm}
-          layout="vertical"
-          onFinish={(values) => {
-            onDeleteAccount(values);
-          }}
-        >
-          <Form.Item
-            name="current_password"
-            label={t("security.currentPassword")}
-            rules={[
-              {
-                required: true,
-                message: t("security.currentPasswordPlaceholder"),
-              },
-            ]}
-          >
-            <Input.Password
-              autoComplete="current-password"
-              placeholder={t("security.currentPasswordPlaceholder")}
-            />
-          </Form.Item>
-          <Form.Item label={t("privacy.emailVerifyCode")} required>
-            <Space.Compact style={{ width: "100%" }}>
-              <Form.Item
-                noStyle
-                name="email_code"
-                rules={[
-                  {
-                    required: true,
-                    message: t("privacy.emailVerifyCodePlaceholder"),
-                  },
-                ]}
-              >
-                <Input placeholder={t("privacy.emailVerifyCodePlaceholder")} />
-              </Form.Item>
-              <Button
-                onClick={onSendDeleteEmailCode}
-                loading={sendingDeleteEmailCode}
-                disabled={deleteEmailRemainingSeconds > 0 || deletingAccount}
-              >
-                {deleteEmailRemainingSeconds > 0
-                  ? `${deleteEmailRemainingSeconds}s`
-                  : t("privacy.sendDeleteEmailCode")}
-              </Button>
-            </Space.Compact>
-          </Form.Item>
-          {userPhone ? (
-            <Form.Item label={t("privacy.phoneVerifyCode")} required>
-              <Space.Compact style={{ width: "100%" }}>
-                <Form.Item
-                  noStyle
-                  name="phone_code"
-                  rules={[
-                    {
-                      required: true,
-                      message: t("privacy.phoneVerifyCodePlaceholder"),
-                    },
-                  ]}
-                >
-                  <Input placeholder={t("privacy.phoneVerifyCodePlaceholder")} />
-                </Form.Item>
-                <Button
-                  onClick={onSendDeletePhoneCode}
-                  loading={sendingDeletePhoneCode}
-                  disabled={deletePhoneRemainingSeconds > 0 || deletingAccount}
-                >
-                  {deletePhoneRemainingSeconds > 0
-                    ? `${deletePhoneRemainingSeconds}s`
-                    : t("privacy.sendDeletePhoneCode")}
-                </Button>
-              </Space.Compact>
-            </Form.Item>
-          ) : null}
-        </Form>
-      </Modal>
+        userPhone={userPhone}
+        deletingAccount={deletingAccount}
+        sendingDeleteEmailCode={sendingDeleteEmailCode}
+        sendingDeletePhoneCode={sendingDeletePhoneCode}
+        deleteEmailRemainingSeconds={deleteEmailRemainingSeconds}
+        deletePhoneRemainingSeconds={deletePhoneRemainingSeconds}
+        deleteAccountForm={deleteAccountForm}
+        onDeleteAccount={onDeleteAccount}
+        onSendDeleteEmailCode={onSendDeleteEmailCode}
+        onSendDeletePhoneCode={onSendDeletePhoneCode}
+        onClose={onCloseDelete}
+      />
     </>
   );
 }

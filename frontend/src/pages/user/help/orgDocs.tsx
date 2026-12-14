@@ -93,19 +93,20 @@ function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
         },
         {
           id: "org-join-and-switch",
-          heading: "如何加入组织与切换身份",
+          heading: "如何加入、登录、退出组织与切换身份",
           content: (
             <Space orientation="vertical" size={12} style={{ width: "100%" }}>
               <UL
                 items={[
                   <>接受组织邀请：当企业管理员向你的邮箱发送邀请后，登录账号进入左侧「我的组织」即可看到待处理邀请卡片，点击「接受」即刻成为该组织成员。</>,
-                  <>登录时选择身份：当你的账号关联了多个身份（如个人身份、企业工作台或平台管理后台），登录后会自动进入身份选择页，点选目标身份即可进入。</>,
-                  <>随时切换身份：进入个人账号中心或组织工作台后，点击页面顶部的身份切换入口，即可无需重新登录直接切换到其他身份。</>,
+                  <>组织登录直达：在登录页点击登录按钮下方的「组织登录」，支持「组织代码（Slug）登录」与「企业邮箱登录」两种方式。通过组织登录成功后无需经过身份选择页，直接进入对应组织工作台；纯企业托管账号仅支持通过组织登录接入。</>,
+                  <>随时切换与退出组织：进入个人账号中心或组织工作台后，可通过页面顶部身份切换器自由切换身份；非组织所有者可随时在「我的组织」中点击「退出组织」自助退出，退出后该组织及其关联应用的访问权限将立即回收。</>,
+                  <>修改平台邮箱同步：个人账号在「登录与安全」修改邮箱时，若已拥有或加入组织，修改后所有所属组织中的账号邮箱与登录凭证会同步更新；企业托管账号邮箱由所属组织统一管理，不支持自助修改。</>,
                 ]}
               />
             </Space>
           ),
-          markdown: `- 在「我的组织」中查看并接受待处理邀请即可加入组织。\n- 拥有多身份时，登录后会进入身份选择页，也可随时通过顶部切换器在个人身份与各组织工作台间切换。`,
+          markdown: `- 在「我的组织」中接受邀请即可加入组织，非所有者可随时自助「退出组织」。\n- 登录页支持「组织登录」（组织代码 Slug 或企业邮箱），登录成功后直达目标组织工作台，无需选择身份；纯企业托管账号仅支持组织登录。\n- 个人账号修改邮箱会自动同步至所属全部组织；企业托管账号邮箱不可自助修改。`,
         },
       ],
     },
@@ -172,12 +173,12 @@ function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
                   <>部门管理：维护多级树形部门结构，支持调整上级部门并按部门筛选成员或批量授权。</>,
                   <>自定义用户组：按项目或业务线创建自定义用户组并维护成员，配合 OIDC <IC>groups</IC> 作用域下发给下游业务系统。</>,
                   <>角色与权限：除内置的「组织所有者 / 组织管理员 / 应用开发者 / 组织成员」外，还可按需创建自定义角色，并将角色绑定到个人、用户组或整个部门。</>,
-                  <>组织审计与设置：审计本组织内的关键操作记录，并在「组织设置」中配置组织资料、允许的登录方式、强制 MFA 策略或发起组织注销。</>,
+                  <>组织设置：分为「基本资料」「登录与安全」「企业邮箱」「注销组织」四个子页签。在「企业邮箱」中可绑定一个或多个全局唯一的企业邮箱根域名（不支持系统黑名单中的公共邮箱域名），并可按需开启「禁止企业邮箱域名走平台注册」以强化企业账号边界。</>,
                 ]}
               />
             </Space>
           ),
-          markdown: `组织工作台包含：工作台概览、应用管理、网关策略、成员管理（邀请/创建托管账号）、多级部门树、自定义用户组、RBAC 角色与权限绑定、操作与访问日志及组织设置。`,
+          markdown: `组织工作台包含：工作台概览、应用管理、网关策略、成员管理（邀请/创建托管账号）、多级部门树、自定义用户组、RBAC 角色与权限绑定、操作与访问日志及组织设置（含基本资料、登录与安全、企业邮箱域名策略与注销组织）。`,
         },
         {
           id: "org-audit-logs",
@@ -189,10 +190,10 @@ function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
               </P>
               <UL
                 items={[
-                  <>组织设置与注销：修改组织设置、申请注销组织、撤销注销组织。</>,
+                  <>组织设置与注销：修改组织设置、更新企业邮箱域名设置、平台管理员调整/解绑企业邮箱域名、申请注销组织、撤销注销组织。</>,
                   <>应用接入：创建/修改/删除应用、重置应用密钥、更新应用访问控制组。</>,
-                  <>成员与邀请：发送/撤销/删除/批量删除成员邀请、创建企业托管账号、更新成员信息、重置托管账号密码、移出组织成员。</>,
-                  <>部门与自定义用户组：新建/更新/删除部门、新建/更新/删除自定义用户组、更新用户组成员。</>,
+                  <>成员与邀请：发送/批量发送/撤销/删除/批量删除成员邀请、创建/批量创建企业托管账号、更新成员信息、禁用/启用组织成员、重置托管账号密码、移出组织成员、成员主动退出组织。</>,
+                  <>部门与自定义用户组：新建/更新/删除部门、新建/更新/删除自定义用户组、更新/批量添加/移出/迁移用户组成员。</>,
                   <>角色权限与网关策略：新建/更新/删除自定义角色、新增/解除角色授权绑定、保存/删除网关策略、更新网关安全配置。</>,
                 ]}
               />
@@ -382,7 +383,9 @@ function getEnOrgDocs(siteName: string): HelpDocItem[] {
                 items={[
                   <>Unique Organization Slug: Globally unique lowercase identifier used for <IC>@slug</IC>, <IC>/login?org=slug</IC>, and OIDC <IC>org_slug</IC> claims.</>,
                   <>Workspace Modules: Overview, OIDC Applications, Gateway Policies, Members & Managed Accounts, Department Tree, Custom Groups, RBAC Roles & Bindings, Audit & Access Logs, and Organization Settings.</>,
-                  <>Audit & Access Logs: Strictly scoped to the active organization, recording all write operations (organization settings & deletion, apps, members & invitations, departments, custom groups, RBAC roles/bindings, and gateway policies/config) with actor name/email, readable details, pagination, and manual refresh.</>,
+                  <>Organization Sign-In & Enterprise Email Domains: Click "Organization Sign-in" below the Login button to sign directly into an organization via Organization Slug or Enterprise Email (skipping identity selection even for multi-identity accounts). Under Organization Settings → Enterprise Email, admins can bind unique root domains and optionally block those domains from self-service platform registration.</>,
+                  <>Self-Service Leave & Email Sync: Non-owner members can leave an organization anytime from "My Organizations". Updating a personal account's email automatically syncs across all joined/owned organizations; enterprise-managed account emails are immutable.</>,
+                  <>Audit & Access Logs: Strictly scoped to the active organization, recording all write operations (organization settings, enterprise email domain changes, org deletion, apps, members/suspend/enable/leave & invitations, departments, custom groups, RBAC roles/bindings, and gateway policies/config) with localized action labels and readable details.</>,
                   <>Organization Deletion & 7-Day Cooling-Off: Only the Organization Owner can initiate deletion in Organization Settings via a 3-step wizard (Risk Notice → System Check requiring 0 remaining apps and 0 other members → Name/Slug confirmation). Deletion can be cancelled anytime during the 7-day cooling-off period; once elapsed, all data belonging to that organization is permanently hard-deleted without affecting other organizations or personal accounts.</>,
                 ]}
               />

@@ -228,6 +228,19 @@ type AuditSettingsStore interface {
 	AppendPhoneSendLog(log domain.PhoneSendLog)
 	ListPhoneSendLogs() []domain.PhoneSendLog
 	DeletePhoneSendLogs(ids []string) error
+	DeleteAllAuditLogs() (int64, error)
+	HardDeleteAllDeveloperAccessLogs() (int64, error)
+	DeleteAllEmailSendLogs() (int64, error)
+	DeleteAllPhoneSendLogs() (int64, error)
+	ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error)
+	DeleteUserOperationLogsByIDs(ids []string) error
+	DeleteAllUserOperationLogs() (int64, error)
+	ListAllLoginHistoryPaginated(page, pageSize int, keyword, result string) ([]domain.AdminLoginHistoryItem, int, error)
+	DeleteLoginHistoryByIDs(ids []string) error
+	DeleteAllLoginHistory() (int64, error)
+	ListAllUserNotificationsPaginated(page, pageSize int, keyword, notifType, status string) ([]domain.AdminUserNotificationItem, int, error)
+	HardDeleteUserNotificationsByIDs(ids []string) error
+	HardDeleteAllUserNotifications() (int64, error)
 	CountAuditLogs() (int, error)
 	ListPolicies() []domain.GatewayPolicy
 	ListPoliciesByOrg(orgID string) []domain.GatewayPolicy

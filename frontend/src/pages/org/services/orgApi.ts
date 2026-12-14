@@ -335,6 +335,7 @@ export const orgApi = {
       frontchannel_logout_uri?: string;
       allow_get_session_logout?: boolean;
       scopes: string[];
+      access_scope?: "all_users" | "org_members" | "restricted_groups";
     },
   ) =>
     api<{ app: OrgAppItem; client_secret: string }>(`/orgs/${orgId}/apps`, {
@@ -353,6 +354,7 @@ export const orgApi = {
       frontchannel_logout_uri?: string;
       allow_get_session_logout?: boolean;
       scopes: string[];
+      access_scope?: "all_users" | "org_members" | "restricted_groups";
     },
   ) =>
     api<{ app: OrgAppItem }>(`/orgs/${orgId}/apps/${appId}`, {
@@ -366,13 +368,19 @@ export const orgApi = {
   deleteApp: (orgId: string, appId: string) =>
     api(`/orgs/${orgId}/apps/${appId}`, { method: "DELETE" }),
   listAppAccessGroups: (orgId: string, appId: string) =>
-    api<{ items: Array<{ group_id: string; group_name?: string }> }>(
-      `/orgs/${orgId}/apps/${appId}/access-groups`,
-    ),
-  updateAppAccessGroups: (orgId: string, appId: string, groupIds: string[]) =>
+    api<{
+      items: Array<{ group_id: string; group_name?: string }>;
+      access_scope?: "all_users" | "org_members" | "restricted_groups";
+    }>(`/orgs/${orgId}/apps/${appId}/access-groups`),
+  updateAppAccessGroups: (
+    orgId: string,
+    appId: string,
+    groupIds: string[],
+    accessScope?: "all_users" | "org_members" | "restricted_groups",
+  ) =>
     api(`/orgs/${orgId}/apps/${appId}/access-groups`, {
       method: "PUT",
-      body: JSON.stringify({ group_ids: groupIds }),
+      body: JSON.stringify({ group_ids: groupIds, access_scope: accessScope }),
     }),
 
   listPermissionCatalog: (orgId: string) =>

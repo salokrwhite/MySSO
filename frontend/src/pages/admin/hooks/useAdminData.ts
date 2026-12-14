@@ -5,7 +5,6 @@ import {
   fetchAdminDashboardSummary,
   fetchAdminDeveloperAccessLogs,
   fetchAdminEmailSendLogs,
-  fetchAdminPasskeyLogs,
   fetchAdminPhoneSendLogs,
   fetchAdminPolicies,
   fetchAdminRiskAccountSummaries,
@@ -18,7 +17,6 @@ import {
 import { defaultSettings } from "../constants";
 import type {
   AdminPageType,
-  AdminPasskeyLogs,
   AdminRiskStats,
   AdminDashboardSummary,
   AppItem,
@@ -87,12 +85,6 @@ export function useAdminData(
     DeveloperAccessLog[]
   >([]);
   const [developerAccessLogsTotal, setDeveloperAccessLogsTotal] = useState(0);
-  const [passkeyLogs, setPasskeyLogs] = useState<AdminPasskeyLogs>({
-    passkeys: [],
-    registration_challenges: [],
-    login_challenges: [],
-    usage_logs: []
-  });
   const [riskEvents, setRiskEvents] = useState<RiskEvent[]>([]);
   const [riskEventsTotal, setRiskEventsTotal] = useState(0);
   const [riskAccountSummaries, setRiskAccountSummaries] = useState<RiskAccountSummary[]>([]);
@@ -221,7 +213,6 @@ export function useAdminData(
     logsTotal,
     developerAccessLogs,
     developerAccessLogsTotal,
-    passkeyLogs,
     riskEvents,
     riskEventsTotal,
     riskAccountSummaries,

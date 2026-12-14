@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   orgApi,
+  type AppAccessScope,
   type OrgAppItem,
   type OrgGroupItem,
   type OrgScopeOption,
@@ -67,6 +68,8 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
     clientSecret: string;
   } | null>(null);
   const [accessApp, setAccessApp] = useState<OrgAppItem | null>(null);
+  const [selectedAccessScope, setSelectedAccessScope] =
+    useState<AppAccessScope>("all_users");
   const [selectedAccessGroups, setSelectedAccessGroups] = useState<string[]>([]);
   const [accessLoading, setAccessLoading] = useState(false);
   const [accessLoadError, setAccessLoadError] = useState<string | null>(null);
@@ -99,6 +102,34 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  function renderAccessScopeTag(scope?: AppAccessScope) {
+    if (scope === "org_members") {
+      return (
+        <Tag color="cyan">
+          {t("orgWorkspace.accessScopeOrgMembersShort", {
+            defaultValue: "仅本组织成员",
+          })}
+        </Tag>
+      );
+    }
+    if (scope === "restricted_groups") {
+      return (
+        <Tag color="purple">
+          {t("orgWorkspace.accessScopeRestrictedGroupsShort", {
+            defaultValue: "仅指定用户组",
+          })}
+        </Tag>
+      );
+    }
+    return (
+      <Tag color="blue">
+        {t("orgWorkspace.accessScopeAllUsersShort", {
+          defaultValue: "全平台公开",
+        })}
+      </Tag>
+    );
+  }
 
   function renderStatusTag(v: string) {
     const statusMap: Record<string, { color: string; label: string }> = {
@@ -163,6 +194,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: values.frontchannel_logout_uri?.trim() || "",
       allow_get_session_logout: Boolean(values.allow_get_session_logout),
       scopes: values.scopes || [],
+      access_scope: values.access_scope || "all_users",
     };
     try {
       if (editing) {
@@ -191,6 +223,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
 
   async function openAccessGroupsModal(app: OrgAppItem) {
     setAccessApp(app);
+    setSelectedAccessScope(app.access_scope || "all_users");
     setSelectedAccessGroups([]);
     setAccessLoadError(null);
     setAccessLoading(true);
@@ -201,6 +234,9 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       ]);
       setGroups(gRes.items || []);
       setSelectedAccessGroups((res.items || []).map((i) => i.group_id));
+      if (res.access_scope) {
+        setSelectedAccessScope(res.access_scope);
+      }
     } catch (err) {
       setSelectedAccessGroups([]);
       setAccessLoadError(formatOrgApiError(t, err, t("common.loadingFailed")));
@@ -218,6 +254,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: "",
       allow_get_session_logout: false,
       scopes: ["openid", "profile", "email", "org"],
+      access_scope: "org_members",
     });
     setDrawerOpen(true);
   }
@@ -235,6 +272,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: app.frontchannel_logout_uri || "",
       allow_get_session_logout: Boolean(app.allow_get_session_logout),
       scopes: app.scopes || [],
+      access_scope: app.access_scope || "all_users",
     });
     setDrawerOpen(true);
   }
@@ -311,6 +349,12 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
             dataIndex: "status",
             width: 140,
             render: (v: string) => renderStatusTag(v),
+          },
+          {
+            title: t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" }),
+            dataIndex: "access_scope",
+            width: 150,
+            render: (v: AppAccessScope | undefined) => renderAccessScopeTag(v),
           },
           {
             title: "Scopes",
@@ -418,11 +462,15 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
             await orgApi.updateAppAccessGroups(
               orgId,
               accessApp.id,
-              selectedAccessGroups,
+              selectedAccessScope === "restricted_groups"
+                ? selectedAccessGroups
+                : [],
+              selectedAccessScope,
             );
             messageApi.success(t("orgWorkspace.saved"));
             setAccessApp(null);
             setSelectedAccessGroups([]);
+            await load();
           } catch (err) {
             messageApi.error(
               formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -450,15 +498,64 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
               }
             />
           ) : (
-            <Select
-              mode="multiple"
-              showSearch
-              optionFilterProp="label"
-              style={{ width: "100%" }}
-              value={selectedAccessGroups}
-              onChange={setSelectedAccessGroups}
-              options={groups.map((g) => ({ value: g.id, label: g.name }))}
-            />
+            <Space direction="vertical" size={16} style={{ width: "100%" }}>
+              <div>
+                <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+                  {t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" })}
+                </Typography.Text>
+                <Select
+                  style={{ width: "100%" }}
+                  value={selectedAccessScope}
+                  onChange={setSelectedAccessScope}
+                  options={[
+                    {
+                      value: "org_members",
+                      label: t("orgWorkspace.accessScopeOrgMembers", {
+                        defaultValue: "仅本组织成员可登录（企业内部应用）",
+                      }),
+                    },
+                    {
+                      value: "all_users",
+                      label: t("orgWorkspace.accessScopeAllUsers", {
+                        defaultValue: "全平台用户可登录（对外开放应用）",
+                      }),
+                    },
+                    {
+                      value: "restricted_groups",
+                      label: t("orgWorkspace.accessScopeRestrictedGroups", {
+                        defaultValue: "仅指定访问控制组成员可登录",
+                      }),
+                    },
+                  ]}
+                />
+              </div>
+              {selectedAccessScope === "restricted_groups" ? (
+                <div>
+                  <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+                    {t("orgWorkspace.accessGroups")}
+                  </Typography.Text>
+                  <Select
+                    mode="multiple"
+                    showSearch
+                    optionFilterProp="label"
+                    style={{ width: "100%" }}
+                    value={selectedAccessGroups}
+                    onChange={setSelectedAccessGroups}
+                    options={groups.map((g) => ({ value: g.id, label: g.name }))}
+                  />
+                  {selectedAccessGroups.length === 0 ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      style={{ marginTop: 12 }}
+                      title={t("orgWorkspace.restrictedGroupsEmptyWarning", {
+                        defaultValue: "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
+                      })}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </Space>
           )}
         </Spin>
       </Modal>

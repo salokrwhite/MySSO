@@ -1,7 +1,12 @@
 import { Modal } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useState } from "react";
-import { batchDeleteEmailSendLogs, batchDeletePhoneSendLogs } from "../services/adminApi";
+import {
+  batchDeleteEmailSendLogs,
+  batchDeletePhoneSendLogs,
+  deleteAllEmailSendLogs,
+  deleteAllPhoneSendLogs,
+} from "../services/adminApi";
 import { useAdminI18n } from "../i18n";
 
 export function useEmailSendLogActions(
@@ -14,6 +19,7 @@ export function useEmailSendLogActions(
 ) {
   const { t } = useAdminI18n();
   const [deletingEmailSendLogs, setDeletingEmailSendLogs] = useState(false);
+  const [deletingAllEmailSendLogs, setDeletingAllEmailSendLogs] = useState(false);
 
   const performDelete = useCallback(async () => {
     setDeletingEmailSendLogs(true);
@@ -41,7 +47,38 @@ export function useEmailSendLogActions(
     });
   }, [performDelete, t]);
 
-  return { deletingEmailSendLogs, confirmBatchDeleteEmailSendLogs };
+  const performDeleteAll = useCallback(async () => {
+    setDeletingAllEmailSendLogs(true);
+    setError(undefined);
+    try {
+      const res = await deleteAllEmailSendLogs(sessionToken);
+      messageApi.success(t("admin.deletedAllLogsSuccess", { count: res.deleted ?? 0 }));
+      setSelectedLogIds([]);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteAllLogs"));
+    } finally {
+      setDeletingAllEmailSendLogs(false);
+    }
+  }, [messageApi, reload, sessionToken, setError, setSelectedLogIds, t]);
+
+  const confirmDeleteAllEmailSendLogs = useCallback(() => {
+    Modal.confirm({
+      title: t("admin.confirmDeleteAllLogsTitle"),
+      content: t("admin.confirmDeleteAllLogsContent"),
+      okText: t("admin.confirmDelete"),
+      okButtonProps: { danger: true },
+      cancelText: t("admin.cancel"),
+      onOk: () => performDeleteAll()
+    });
+  }, [performDeleteAll, t]);
+
+  return {
+    deletingEmailSendLogs,
+    confirmBatchDeleteEmailSendLogs,
+    deletingAllEmailSendLogs,
+    confirmDeleteAllEmailSendLogs
+  };
 }
 
 export function usePhoneSendLogActions(
@@ -54,6 +91,7 @@ export function usePhoneSendLogActions(
 ) {
   const { t } = useAdminI18n();
   const [deletingPhoneSendLogs, setDeletingPhoneSendLogs] = useState(false);
+  const [deletingAllPhoneSendLogs, setDeletingAllPhoneSendLogs] = useState(false);
 
   const performDelete = useCallback(async () => {
     setDeletingPhoneSendLogs(true);
@@ -81,5 +119,36 @@ export function usePhoneSendLogActions(
     });
   }, [performDelete, t]);
 
-  return { deletingPhoneSendLogs, confirmBatchDeletePhoneSendLogs };
+  const performDeleteAll = useCallback(async () => {
+    setDeletingAllPhoneSendLogs(true);
+    setError(undefined);
+    try {
+      const res = await deleteAllPhoneSendLogs(sessionToken);
+      messageApi.success(t("admin.deletedAllLogsSuccess", { count: res.deleted ?? 0 }));
+      setSelectedLogIds([]);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("admin.failedToDeleteAllLogs"));
+    } finally {
+      setDeletingAllPhoneSendLogs(false);
+    }
+  }, [messageApi, reload, sessionToken, setError, setSelectedLogIds, t]);
+
+  const confirmDeleteAllPhoneSendLogs = useCallback(() => {
+    Modal.confirm({
+      title: t("admin.confirmDeleteAllLogsTitle"),
+      content: t("admin.confirmDeleteAllLogsContent"),
+      okText: t("admin.confirmDelete"),
+      okButtonProps: { danger: true },
+      cancelText: t("admin.cancel"),
+      onOk: () => performDeleteAll()
+    });
+  }, [performDeleteAll, t]);
+
+  return {
+    deletingPhoneSendLogs,
+    confirmBatchDeletePhoneSendLogs,
+    deletingAllPhoneSendLogs,
+    confirmDeleteAllPhoneSendLogs
+  };
 }

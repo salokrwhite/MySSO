@@ -127,7 +127,10 @@ export function ConsoleAppLayout() {
     }
     if (
       location.pathname === "/admin/audit-logs" ||
-      location.pathname === "/admin/developer-access-logs"
+      location.pathname === "/admin/developer-access-logs" ||
+      location.pathname === "/admin/user-operation-logs" ||
+      location.pathname === "/admin/login-history" ||
+      location.pathname === "/admin/notification-logs"
     ) {
       return ["/admin/logs"];
     }
@@ -336,7 +339,10 @@ export function ConsoleAppLayout() {
         ? [{ key: "/admin/users", icon: <UsergroupAddOutlined />, label: adminT("admin.userManagement") }]
         : []),
       ...(can("platform.orgs:read")
-        ? [{ key: "/admin/organizations", icon: <ApartmentOutlined />, label: t("adminNav.organizations") }]
+        ? [
+            { key: "/admin/organizations", icon: <ApartmentOutlined />, label: t("adminNav.organizations") },
+            { key: "/admin/org-email-domains", icon: <MailOutlined />, label: adminT("admin.orgEmailDomains") },
+          ]
         : []),
       ...(can("platform.roles:read")
         ? [{ key: "/admin/roles", icon: <SafetyCertificateOutlined />, label: t("adminNav.roles") }]
@@ -369,6 +375,9 @@ export function ConsoleAppLayout() {
               children: [
                 { key: "/admin/audit-logs", icon: <MenuOutlined />, label: adminT("admin.auditLogs") },
                 { key: "/admin/developer-access-logs", icon: <FileTextOutlined />, label: adminT("admin.developerAccessLogs") },
+                { key: "/admin/user-operation-logs", icon: <UserOutlined />, label: adminT("admin.userOperationLogs") },
+                { key: "/admin/login-history", icon: <SafetyCertificateOutlined />, label: adminT("admin.loginHistory") },
+                { key: "/admin/notification-logs", icon: <MailOutlined />, label: adminT("admin.notificationLogs") },
               ],
             },
           ]

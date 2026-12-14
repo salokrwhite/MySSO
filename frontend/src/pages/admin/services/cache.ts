@@ -1,6 +1,5 @@
 import type {
   AdminDashboardSummary,
-  AdminPasskeyLogs,
   AppItem,
   AuditLog,
   DeveloperAccessLog,
@@ -83,10 +82,6 @@ export const developerAccessLogsCache: SessionScopedCache<DeveloperAccessLog[]> 
   value: null,
   inflight: null,
 };
-export const passkeyLogsCache: SessionScopedCache<AdminPasskeyLogs> = {
-  value: null,
-  inflight: null,
-};
 export const emailSendLogsCache: SessionScopedCache<EmailSendLog[]> = {
   value: null,
   inflight: null,
@@ -132,7 +127,6 @@ export function clearAdminResourceCaches(sessionToken: string) {
   readSessionScopedCache(appsCache, sessionToken).value = null;
   readSessionScopedCache(auditLogsCache, sessionToken).value = null;
   readSessionScopedCache(developerAccessLogsCache, sessionToken).value = null;
-  readSessionScopedCache(passkeyLogsCache, sessionToken).value = null;
   readSessionScopedCache(emailSendLogsCache, sessionToken).value = null;
   readSessionScopedCache(phoneSendLogsCache, sessionToken).value = null;
   readSessionScopedCache(policiesCache, sessionToken).value = null;

@@ -76,8 +76,14 @@ func (s *Service) GetCurrentAppAccessVersion(appID, userID string) int {
 }
 
 func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now time.Time) (string, string, *time.Time, *time.Time, error) {
-	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
-		if member, err := s.deps.Store.GetOrgMember(orgID, userID); err == nil && member.Status == domain.OrgMemberSuspended {
+	orgID := strings.TrimSpace(app.OrgID)
+	var (
+		member    domain.OrgMember
+		memberErr error
+	)
+	if orgID != "" {
+		member, memberErr = s.deps.Store.GetOrgMember(orgID, userID)
+		if memberErr == nil && member.Status == domain.OrgMemberSuspended {
 			restrictedAt := member.UpdatedAt
 			return ConsentAccessStatusBanned, "organization membership is suspended", &restrictedAt, nil, nil
 		}
@@ -90,15 +96,36 @@ func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now
 		return "", "", nil, nil, err
 	}
 
+	scope := domain.NormalizeAppAccessScope(string(app.AccessScope))
+	if scope == domain.AppAccessScopeAllUsers {
+		return ConsentAccessStatusNormal, "", nil, nil, nil
+	}
+
+	if orgID != "" && (memberErr != nil || member.Status != domain.OrgMemberActive) {
+		restrictedAt := now
+		return ConsentAccessStatusRestricted, "only active members of this organization can access this application", &restrictedAt, nil, nil
+	}
+
+	if scope == domain.AppAccessScopeOrgMembers {
+		return ConsentAccessStatusNormal, "", nil, nil, nil
+	}
+
+	// restricted_groups: must match at least one bound access control group.
 	bindings, err := s.deps.Store.ListAppGroupBindings(app.ID)
 	if err != nil {
 		return "", "", nil, nil, err
 	}
 	if len(bindings) == 0 {
-		return ConsentAccessStatusNormal, "", nil, nil, nil
+		restrictedAt := now
+		return ConsentAccessStatusRestricted, "no access control groups are assigned to this application", &restrictedAt, nil, nil
 	}
 
-	groups, err := s.deps.Store.ListUserGroupsByOwner(app.OwnerUserID, userID)
+	var groups []domain.DeveloperGroup
+	if orgID != "" {
+		groups, err = s.deps.Store.ListUserGroupsByOrg(orgID, userID)
+	} else {
+		groups, err = s.deps.Store.ListUserGroupsByOwner(app.OwnerUserID, userID)
+	}
 	if err != nil {
 		return "", "", nil, nil, err
 	}

@@ -35,6 +35,9 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
 	}
 	attempt.User = &user
+	if user.AccountType == domain.AccountTypeManaged {
+		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
+	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {
 		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
@@ -135,6 +138,9 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
 	attempt.User = &user
+	if user.AccountType == domain.AccountTypeManaged {
+		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
+	}
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "login", strings.TrimSpace(otp))
 	if err != nil {
 		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
@@ -287,6 +293,9 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 		return 0, "", fmt.Errorf("invalid credentials")
 	}
 	attempt.User = &user
+	if user.AccountType == domain.AccountTypeManaged {
+		return 0, "", fmt.Errorf("managed account must sign in via organization login")
+	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {
 		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
 			return 0, "", limitErr

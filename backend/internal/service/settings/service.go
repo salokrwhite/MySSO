@@ -47,6 +47,8 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"enable_email_otp_login",
 		"enable_passkey_login",
 		"enable_phone_verification",
+		"require_phone_code_for_account_deletion",
+		"org_blocked_email_domains",
 		"enable_qr_login",
 		"app_current_version_code",
 		"app_current_version_name",
@@ -267,6 +269,8 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		EnableEmailOTPLogin:                  authutil.FallbackBoolSetting(values["enable_email_otp_login"], true),
 		EnablePasskeyLogin:                   authutil.FallbackBoolSetting(values["enable_passkey_login"], true),
 		EnablePhoneVerification:              authutil.FallbackBoolSetting(values["enable_phone_verification"], true),
+		RequirePhoneCodeForAccountDeletion:   authutil.FallbackBoolSetting(values["require_phone_code_for_account_deletion"], true),
+		OrgBlockedEmailDomains:               parseOrgBlockedEmailDomainsSetting(values["org_blocked_email_domains"]),
 		EnableQRLogin:                        authutil.FallbackBoolSetting(values["enable_qr_login"], false),
 		APPCurrentVersionCode:                parseIntSetting(values["app_current_version_code"], 1),
 		APPCurrentVersionName:                strings.TrimSpace(values["app_current_version_name"]),
@@ -659,12 +663,23 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	if input.LogRevokedConsentRetentionDays <= 0 {
 		input.LogRevokedConsentRetentionDays = currentSettings.LogRevokedConsentRetentionDays
 	}
+	orgBlockedDomains := currentSettings.OrgBlockedEmailDomains
+	if input.OrgBlockedEmailDomains != nil {
+		normalizedBlocked, normErr := domain.NormalizeEmailDomainList(input.OrgBlockedEmailDomains)
+		if normErr != nil {
+			return normErr
+		}
+		orgBlockedDomains = normalizedBlocked
+	}
+	orgBlockedDomainsJSON, _ := json.Marshal(orgBlockedDomains)
 	if err := s.deps.Store.UpsertSettings(map[string]string{
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
 		"enable_password_login":                         strconv.FormatBool(input.EnablePasswordLogin),
 		"enable_email_otp_login":                        strconv.FormatBool(input.EnableEmailOTPLogin),
 		"enable_passkey_login":                          strconv.FormatBool(input.EnablePasskeyLogin),
 		"enable_phone_verification":                     strconv.FormatBool(input.EnablePhoneVerification),
+		"require_phone_code_for_account_deletion":       strconv.FormatBool(input.RequirePhoneCodeForAccountDeletion),
+		"org_blocked_email_domains":                     string(orgBlockedDomainsJSON),
 		"enable_qr_login":                               strconv.FormatBool(input.EnableQRLogin),
 		"app_current_version_code":                      strconv.Itoa(input.APPCurrentVersionCode),
 		"app_current_version_name":                      strings.TrimSpace(input.APPCurrentVersionName),
@@ -977,6 +992,18 @@ func parseRiskListSetting(raw string) []string {
 		}
 	}
 	return out
+}
+
+func parseOrgBlockedEmailDomainsSetting(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	var parsed []string
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	return parsed
 }
 
 func parseAllowedCountriesSetting(raw string) []string {

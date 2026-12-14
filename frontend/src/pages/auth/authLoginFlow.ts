@@ -12,6 +12,7 @@ import {
   fetchAndSyncIdentityContext,
   persistIdentityContext,
   resolvePostLoginDestination,
+  switchActiveIdentity,
 } from "../../identitySession";
 
 export type AuthFlowUser = {
@@ -40,6 +41,9 @@ export type LoginFlowResponse = {
   masked_phone_target?: string;
   mfa_enrollment_challenge_token?: string;
   available_mfa_methods?: Array<"email" | "sms">;
+  org_id?: string;
+  org_slug?: string;
+  entry_path?: string;
   user: AuthFlowUser;
 };
 
@@ -49,7 +53,7 @@ type FlowContext = {
 };
 
 export async function handleLoginSuccessResult(
-  result: { user: AuthFlowUser },
+  result: { user: AuthFlowUser; entry_path?: string },
   context: FlowContext,
 ) {
   const { locationSearch, navigate } = context;
@@ -97,6 +101,26 @@ export async function handleLoginSuccessResult(
   }
   const redirect = getSafeRedirect(locationSearch);
   const identityCtx = await fetchAndSyncIdentityContext().catch(() => null);
+  if (result.entry_path) {
+    navigate(result.entry_path, { replace: true });
+    return true;
+  }
+  const requestedOrg = (searchParams.get("org") || "").trim().toLowerCase();
+  if (requestedOrg && identityCtx) {
+    const matchedOrg = identityCtx.identities.find(
+      (item) =>
+        item.type === "org" &&
+        (item.org_id?.toLowerCase() === requestedOrg ||
+          item.org_slug?.toLowerCase() === requestedOrg),
+    );
+    if (matchedOrg?.org_id) {
+      if (identityCtx.activeOrgId !== matchedOrg.org_id) {
+        await switchActiveIdentity(matchedOrg.org_id).catch(() => undefined);
+      }
+      navigate(matchedOrg.entry_path, { replace: true });
+      return true;
+    }
+  }
   if (identityCtx) {
     const dest = resolvePostLoginDestination(identityCtx, {
       redirect,
@@ -122,6 +146,10 @@ export async function handleLoginFlowResult(
 ) {
   const { locationSearch, navigate } = context;
   const nextSearch = new URLSearchParams(locationSearch);
+  const orgHint = (result.org_id || result.org_slug || "").trim();
+  if (orgHint) {
+    nextSearch.set("org", orgHint);
+  }
   if (result.requires_mfa && result.challenge_token) {
     nextSearch.set("challenge_token", result.challenge_token);
     nextSearch.set("mfa_method", result.mfa_method || "");
@@ -157,7 +185,7 @@ export async function handleLoginFlowResult(
     return true;
   }
   if (result.requires_phone_binding && result.phone_binding_challenge_token) {
-    const params = new URLSearchParams(locationSearch);
+    const params = new URLSearchParams(nextSearch);
     params.set("challenge_token", result.phone_binding_challenge_token);
     params.set("reason", result.phone_binding_reason || "delayed_login_threshold");
     navigate(
@@ -170,7 +198,7 @@ export async function handleLoginFlowResult(
     return true;
   }
   if (result.requires_step_up_verification && result.step_up_challenge_token) {
-    const params = new URLSearchParams(locationSearch);
+    const params = new URLSearchParams(nextSearch);
     params.set("step_up_challenge_token", result.step_up_challenge_token);
     params.set("step_up_mode", result.step_up_mode || "none");
     params.set("masked_email_target", result.masked_email_target || "");
@@ -188,7 +216,7 @@ export async function handleLoginFlowResult(
     result.requires_mfa_enrollment_setup &&
     result.mfa_enrollment_challenge_token
   ) {
-    const params = new URLSearchParams(locationSearch);
+    const params = new URLSearchParams(nextSearch);
     params.set(
       "mfa_enrollment_challenge_token",
       result.mfa_enrollment_challenge_token,

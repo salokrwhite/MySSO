@@ -483,3 +483,30 @@ func (s *Server) handleBatchRevokeConsents(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"revoked": true})
 }
+
+func (s *Server) handleUserDeletionCheck(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	res, err := s.services.User.CheckUserDeletion(user.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+func (s *Server) handleLeaveOrganization(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	orgID := strings.TrimSpace(c.Param("orgId"))
+	if orgID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "organization id is required"})
+		return
+	}
+	if err := s.services.Org.LeaveOrganization(orgID, user.ID); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgID, user.ID, "org.member.leave", "member", user.ID, map[string]any{
+		"email": user.Email,
+	})
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}

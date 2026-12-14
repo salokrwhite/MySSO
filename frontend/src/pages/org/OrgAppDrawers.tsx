@@ -16,7 +16,7 @@ import {
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
-import type { OrgAppItem, OrgScopeOption } from "./orgApi";
+import type { AppAccessScope, OrgAppItem, OrgScopeOption } from "./orgApi";
 
 export type OrgAppFormValues = {
   name: string;
@@ -27,6 +27,7 @@ export type OrgAppFormValues = {
   frontchannel_logout_uri?: string;
   allow_get_session_logout?: boolean;
   scopes: string[];
+  access_scope: AppAccessScope;
 };
 
 type OrgAppDrawersProps = {
@@ -222,6 +223,38 @@ export function OrgAppDrawers({
             extra={t("orgWorkspace.allowGetSessionLogoutHint")}
           >
             <Switch />
+          </Form.Item>
+
+          <Form.Item
+            name="access_scope"
+            label={t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" })}
+            extra={t("orgWorkspace.accessScopeHint", {
+              defaultValue: "对外开放应用选「全平台公开」；企业内部应用选「仅本组织成员」或「仅指定用户组」。",
+            })}
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={[
+                {
+                  value: "org_members",
+                  label: t("orgWorkspace.accessScopeOrgMembers", {
+                    defaultValue: "仅本组织成员可登录（企业内部应用）",
+                  }),
+                },
+                {
+                  value: "all_users",
+                  label: t("orgWorkspace.accessScopeAllUsers", {
+                    defaultValue: "全平台用户可登录（对外开放应用）",
+                  }),
+                },
+                {
+                  value: "restricted_groups",
+                  label: t("orgWorkspace.accessScopeRestrictedGroups", {
+                    defaultValue: "仅指定访问控制组成员可登录",
+                  }),
+                },
+              ]}
+            />
           </Form.Item>
 
           <Form.Item

@@ -65,7 +65,7 @@ func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKey
 	queryArgs = append(queryArgs, pageSize, offset)
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
 	rows, err := s.db.Query(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, COALESCE(access_scope, 'all_users'), review_comment, created_at, updated_at
 		FROM client_apps
 		`+where+`
 		ORDER BY created_at DESC
@@ -119,9 +119,9 @@ func (s *MySQLStore) CreateApp(app domain.ClientApp) domain.ClientApp {
 	app.ClientSecret = normalizeAppClientSecret(app.ClientSecret)
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	_, _ = s.db.Exec(`
-		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, app.ReviewComment, app.CreatedAt, app.UpdatedAt)
+		INSERT INTO client_apps (id, owner_user_id, org_id, name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, access_scope, review_comment, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, app.ID, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, domain.NormalizeAppAccessScope(string(app.AccessScope)), app.ReviewComment, app.CreatedAt, app.UpdatedAt)
 	return app
 }
 
@@ -130,9 +130,9 @@ func (s *MySQLStore) UpdateApp(app domain.ClientApp) error {
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	_, err := s.db.Exec(`
 		UPDATE client_apps
-		SET owner_user_id = ?, org_id = ?, name = ?, icon_url = ?, client_id = ?, client_secret = ?, description = ?, frontchannel_logout_uri = ?, allow_get_session_logout = ?, redirect_uris_json = ?, post_logout_redirect_uris_json = ?, scopes_json = ?, status = ?, review_comment = ?, updated_at = ?
+		SET owner_user_id = ?, org_id = ?, name = ?, icon_url = ?, client_id = ?, client_secret = ?, description = ?, frontchannel_logout_uri = ?, allow_get_session_logout = ?, redirect_uris_json = ?, post_logout_redirect_uris_json = ?, scopes_json = ?, status = ?, access_scope = ?, review_comment = ?, updated_at = ?
 		WHERE id = ?
-	`, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, app.ReviewComment, app.UpdatedAt, app.ID)
+	`, app.OwnerUserID, app.OrgID, app.Name, app.IconURL, app.ClientID, app.ClientSecret, app.Description, app.FrontChannelLogoutURI, app.AllowGetSessionLogout, marshalStringSliceJSON(app.RedirectURIs), marshalStringSliceJSON(app.PostLogoutRedirectURIs), marshalStringSliceJSON(app.Scopes), app.Status, domain.NormalizeAppAccessScope(string(app.AccessScope)), app.ReviewComment, app.UpdatedAt, app.ID)
 	return err
 }
 
@@ -185,7 +185,7 @@ func (s *MySQLStore) DeleteApp(id string) error {
 
 func (s *MySQLStore) FindAppByClientID(clientID string) (domain.ClientApp, error) {
 	row := s.db.QueryRow(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, COALESCE(access_scope, 'all_users'), review_comment, created_at, updated_at
 		FROM client_apps WHERE client_id = ?
 	`, clientID)
 	return s.scanAppBase(row)
@@ -193,7 +193,7 @@ func (s *MySQLStore) FindAppByClientID(clientID string) (domain.ClientApp, error
 
 func (s *MySQLStore) GetApp(id string) (domain.ClientApp, error) {
 	row := s.db.QueryRow(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, COALESCE(access_scope, 'all_users'), review_comment, created_at, updated_at
 		FROM client_apps WHERE id = ?
 	`, id)
 	return s.scanAppBase(row)
@@ -201,7 +201,7 @@ func (s *MySQLStore) GetApp(id string) (domain.ClientApp, error) {
 
 func (s *MySQLStore) listApps(whereClause string, arg any) []domain.ClientApp {
 	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, review_comment, created_at, updated_at
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, status, COALESCE(access_scope, 'all_users'), review_comment, created_at, updated_at
 		FROM client_apps
 	`
 	args := []any{}
@@ -245,6 +245,7 @@ func (s *MySQLStore) scanAppBase(scanner interface{ Scan(dest ...any) error }) (
 		&postLogoutURIsJSON,
 		&scopesJSON,
 		&item.Status,
+		&item.AccessScope,
 		&item.ReviewComment,
 		&item.CreatedAt,
 		&item.UpdatedAt,

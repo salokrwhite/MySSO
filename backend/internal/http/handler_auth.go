@@ -303,3 +303,104 @@ func (s *Server) isAllowedLegacyLogoutReturnTo(target string) bool {
 	}
 	return false
 }
+
+func (s *Server) handleOrgLogin(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsPasswordLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "password login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req struct {
+		Mode             string `json:"mode"`
+		OrgSlug          string `json:"org_slug"`
+		Email            string `json:"email"`
+		Password         string `json:"password"`
+		DeviceKeyID      string `json:"device_key_id"`
+		DevicePublicKey  string `json:"device_public_key"`
+		Captcha          string `json:"captcha"`
+		CaptchaTicket    string `json:"captcha_ticket"`
+		CaptchaChallenge string `json:"captcha_challenge"`
+		CaptchaSign      string `json:"captcha_sign"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	clientRisk := clientRiskWithServerDevice(c, deviceID)
+	riskOptions := service.PasswordLoginRiskOptions{}
+	hasCaptchaProof := req.Captcha != "" || req.CaptchaTicket != "" || req.CaptchaChallenge != "" || req.CaptchaSign != ""
+	mfaCaptchaSatisfied := false
+	if hasCaptchaProof {
+		settings := s.services.Settings.GetCaptchaSettings()
+		if settings.Enabled {
+			riskChallengeReq, riskOK := s.buildCaptchaChallengeRequest(c, captchaContext{
+				Flow:    "password_login_risk",
+				Purpose: "risk_login",
+				Target:  req.Email,
+			})
+			if riskOK && s.captchaService.Verify(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign, riskChallengeReq) {
+				riskOptions.CaptchaSatisfied = true
+			}
+			mfaChallengeReq, mfaOK := s.buildCaptchaChallengeRequest(c, captchaContext{
+				Flow:    "password_login_mfa",
+				Purpose: "mfa_login",
+				Target:  req.Email,
+			})
+			mfaCaptchaSatisfied = mfaOK && s.captchaService.Verify(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign, mfaChallengeReq)
+		}
+	}
+	result, orgItem, err := s.services.Auth.OrgPasswordLoginWithRisk(
+		req.Mode,
+		req.OrgSlug,
+		req.Email,
+		req.Password,
+		c.ClientIP(),
+		deviceID,
+		func() error {
+			settings := s.services.Settings.GetCaptchaSettings()
+			if !settings.Enabled {
+				return nil
+			}
+			if !mfaCaptchaSatisfied {
+				return service.ErrCaptchaRequired
+			}
+			return nil
+		},
+		clientRisk,
+		riskOptions,
+		deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey),
+	)
+	if err != nil {
+		if errors.Is(err, service.ErrCaptchaRequired) {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":            "captcha is invalid or expired",
+				"captcha_required": true,
+				"captcha_flow":     "password_login_mfa",
+				"captcha_purpose":  "mfa_login",
+			})
+			return
+		}
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		if strings.Contains(err.Error(), "access_denied") {
+			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
+			return
+		}
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	payload, hasSession := buildLoginFlowPayload(result)
+	payload["org_id"] = orgItem.ID
+	payload["org_slug"] = orgItem.Slug
+	payload["entry_path"] = "/org/" + orgItem.ID + "/overview"
+	if !hasSession {
+		c.JSON(http.StatusOK, payload)
+		return
+	}
+	s.setSessionCookie(c, result.Session.Token, result.Session.ExpiresAt)
+	c.JSON(http.StatusOK, payload)
+}

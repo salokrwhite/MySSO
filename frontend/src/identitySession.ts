@@ -230,11 +230,23 @@ export function resolvePostLoginPath(
       return matched.entry_path;
     }
   }
+  const activeOrgId = (ctx.activeOrgId || "").trim();
+  if (activeOrgId) {
+    const matchedActive = ctx.identities.find(
+      (item) => item.type === "org" && item.org_id === activeOrgId,
+    );
+    if (matchedActive) {
+      return matchedActive.entry_path;
+    }
+  }
   if (ctx.identities.length > 1) {
     return "/select-identity";
   }
   if (ctx.identities.length === 1) {
     return ctx.identities[0].entry_path;
+  }
+  if (ctx.accountType === "managed") {
+    return ctx.homeOrgId ? `/org/${ctx.homeOrgId}/overview` : "/select-identity";
   }
   return "/me";
 }
@@ -248,6 +260,9 @@ export function resolvePostLoginDestination(
 ): string {
   const rawRedirect = (options?.redirect || "").trim();
   const requestedOrg = options?.requestedOrg || "";
+  if ((ctx.activeOrgId || "").trim()) {
+    return resolvePostLoginPath(ctx, requestedOrg);
+  }
   if (rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")) {
     let pathname = rawRedirect.split("?")[0] || "";
     try {

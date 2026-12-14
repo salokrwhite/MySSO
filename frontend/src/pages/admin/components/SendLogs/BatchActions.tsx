@@ -7,10 +7,23 @@ type BatchActionsProps = {
   refreshing: boolean;
   onRefresh: () => void;
   onDelete: () => void;
+  totalCount?: number;
+  deletingAll?: boolean;
+  onDeleteAll?: () => void;
   align?: "start" | "end";
 };
 
-export function BatchActions({ selectedCount, loading, refreshing, onRefresh, onDelete, align = "end" }: BatchActionsProps) {
+export function BatchActions({
+  selectedCount,
+  loading,
+  refreshing,
+  onRefresh,
+  onDelete,
+  totalCount,
+  deletingAll = false,
+  onDeleteAll,
+  align = "end",
+}: BatchActionsProps) {
   const { t } = useAdminI18n();
 
   return (
@@ -24,6 +37,17 @@ export function BatchActions({ selectedCount, loading, refreshing, onRefresh, on
       <Button danger disabled={selectedCount === 0} loading={loading} onClick={onDelete}>
         {t("admin.batchDelete")}
       </Button>
+      {onDeleteAll ? (
+        <Button
+          danger
+          type="primary"
+          disabled={totalCount !== undefined && totalCount === 0}
+          loading={deletingAll}
+          onClick={onDeleteAll}
+        >
+          {t("admin.deleteAllLogs")}
+        </Button>
+      ) : null}
     </Space>
   );
 }

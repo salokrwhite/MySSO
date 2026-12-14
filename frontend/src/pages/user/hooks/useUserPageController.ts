@@ -14,6 +14,8 @@ import i18n, {
   type AccountLocale,
 } from "../../../i18n/accountLocale";
 import { clearAllSessionMeta, readBrowserSessionMeta, readSessionToken } from "../../../authSession";
+import { fetchAndSyncIdentityContext } from "../../../identitySession";
+import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 import {
   getStoredSiteName,
   persistSiteBranding,
@@ -735,13 +737,16 @@ export function useUserPageController() {
       updateUserOverviewCache(result.user, sessionToken);
       setEditingEmail(false);
       messageApi.success(t("common.profileUpdated"));
+      void fetchAndSyncIdentityContext().then(() => {
+        window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
+      });
     } catch (err) {
-      setError(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.profileUpdateFailed"),
-          t,
-        ),
+      const translated = translateAccountError(
+        err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+        t,
       );
+      setError(translated);
+      messageApi.error(translated);
     } finally {
       setSavingEmail(false);
     }

@@ -348,8 +348,13 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM system_settings WHERE setting_key = ?`, args: []any{domain.UserAnnouncementEnabledKey(id)}},
 		{query: `DELETE FROM system_settings WHERE setting_key = ?`, args: []any{domain.UserAnnouncementContentKey(id)}},
 		{query: `DELETE FROM org_member_departments WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM org_group_members WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_members WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM org_invitations WHERE email = ?`, args: []any{email}},
 		{query: `DELETE FROM role_bindings WHERE subject_type = 'user' AND subject_id = ?`, args: []any{id}},
+		{query: `DELETE FROM user_notifications WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM device_profiles WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM login_history WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM users WHERE id = ?`, args: []any{id}},
 	}
 	for _, stmt := range statements {
