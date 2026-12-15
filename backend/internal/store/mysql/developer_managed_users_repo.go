@@ -86,27 +86,6 @@ func maskManagedUserPhone(phone string) string {
 	return phone[:3] + "****" + phone[len(phone)-4:]
 }
 
-func (s *MySQLStore) HasManagedUser(ownerUserID, userID string) (bool, error) {
-	var exists int
-	err := s.db.QueryRow(`
-		SELECT EXISTS (
-			SELECT 1
-			FROM client_apps a
-			INNER JOIN consents c ON c.client_id = a.client_id
-			WHERE a.owner_user_id = ? AND c.user_id = ?
-			LIMIT 1
-		)
-	`, ownerUserID, strings.TrimSpace(userID)).Scan(&exists)
-	if err != nil {
-		return false, err
-	}
-	return exists == 1, nil
-}
-
-func (s *MySQLStore) ListManagedUsersPaginated(ownerUserID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
-	return s.listManagedUsersByScope("owner", ownerUserID, page, pageSize, appID, emailKeyword, groupIDs, now)
-}
-
 func (s *MySQLStore) ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
 	return s.listManagedUsersByScope("org", orgID, page, pageSize, appID, emailKeyword, groupIDs, now)
 }

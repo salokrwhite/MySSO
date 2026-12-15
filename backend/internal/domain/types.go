@@ -263,12 +263,6 @@ type ClientApp struct {
 	ReviewComment          string         `json:"review_comment,omitempty"`
 }
 
-type AppOAuthMetrics struct {
-	AuthorizeCount int
-	TokenCount     int
-	ActiveUsers    int
-}
-
 type Session struct {
 	Token           string    `json:"token"`
 	UserID          string    `json:"user_id"`

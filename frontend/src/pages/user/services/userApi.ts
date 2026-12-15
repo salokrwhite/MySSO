@@ -176,12 +176,6 @@ export function updateUserPasskeysCache(
   cache.value = items;
 }
 
-export function clearUserAccountCaches(sessionToken?: string) {
-  readSessionScopedCache(overviewCache, sessionToken).value = null;
-  readSessionScopedCache(consentsCache, sessionToken).value = null;
-  readSessionScopedCache(passkeysCache, sessionToken).value = null;
-}
-
 export async function updateUserProfile(
   sessionToken: string | undefined,
   payload: Record<string, unknown>,

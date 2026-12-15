@@ -38,10 +38,6 @@ func unmarshalStringSliceJSON(raw sql.NullString) []string {
 	return out
 }
 
-func (s *MySQLStore) ListAppsByOwner(ownerID string) []domain.ClientApp {
-	return s.listApps(`WHERE owner_user_id = ?`, ownerID)
-}
-
 func (s *MySQLStore) ListAppsByOrg(orgID string) []domain.ClientApp {
 	return s.listApps(`WHERE org_id = ?`, orgID)
 }

@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getJavaExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -221,9 +220,3 @@ public class OIDCRevokeExample {
     language: "java",
   };
 }
-
-export function DeveloperDocsExamplesJava() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getJavaExampleProps(t)} />;
-}
-

@@ -177,11 +177,6 @@ type DeviceBindingInput struct {
 	PublicKey string
 }
 
-type DeveloperManagedUsersSearchRateLimit struct {
-	WindowSeconds int
-	Limit         int
-}
-
 type CaptchaRateLimit struct {
 	ImagePerMinute    int
 	PrecheckPerMinute int

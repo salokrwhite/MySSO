@@ -17,7 +17,6 @@ export type PendingAuthorization = {
   createdAt?: number;
 };
 
-const PROMPT_LOGIN_SATISFIED_PREFIX = "oidc_prompt_login_satisfied_";
 const AUTHORIZATION_SESSION_STORAGE_KEY = "oidc_authorization_session";
 
 export type AuthorizationSession = {
@@ -94,13 +93,6 @@ type BuildFirstPartyAuthPathOptions = {
   currentSearch?: string;
   postLoginRedirect?: string;
 };
-
-export async function buildFirstPartyAuthorizePath(postLoginRedirect?: string) {
-  return buildFirstPartyAuthPath({
-    targetPath: "/authorize",
-    postLoginRedirect
-  });
-}
 
 export async function buildFirstPartyLoginPath(currentSearch?: string, postLoginRedirect?: string) {
   return buildFirstPartyAuthPath({
@@ -253,25 +245,6 @@ export function getAuthorizationSession() {
 
 export function clearAuthorizationSession() {
   sessionStorage.removeItem(AUTHORIZATION_SESSION_STORAGE_KEY);
-}
-
-export function markPromptLoginSatisfied(state: string) {
-  if (!state) {
-    return;
-  }
-  sessionStorage.setItem(`${PROMPT_LOGIN_SATISFIED_PREFIX}${state}`, "1");
-}
-
-export function consumePromptLoginSatisfied(state: string) {
-  if (!state) {
-    return false;
-  }
-  const key = `${PROMPT_LOGIN_SATISFIED_PREFIX}${state}`;
-  const satisfied = sessionStorage.getItem(key) === "1";
-  if (satisfied) {
-    sessionStorage.removeItem(key);
-  }
-  return satisfied;
 }
 
 type DiscoveryDocument = {

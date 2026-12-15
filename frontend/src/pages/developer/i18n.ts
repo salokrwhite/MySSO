@@ -169,10 +169,6 @@ export async function ensureDeveloperTranslationsLoaded(language?: string | null
   await task;
 }
 
-export function developerLocaleKey(language?: string | null) {
-  return resolveDeveloperLocale(language);
-}
-
 export function getDeveloperFallbackMessages(language?: string | null) {
   return fallbackMessages[resolveDeveloperLocale(language)];
 }

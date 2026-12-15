@@ -8,21 +8,6 @@ import (
 	"time"
 )
 
-func (s *MySQLStore) CreateOrUpdateAppUserBan(ban domain.AppUserBan) error {
-	_, err := s.db.Exec(`
-		INSERT INTO app_user_access_states (app_id, user_id, access_version, ban_id, ban_reason, ban_expires_at, ban_created_at, ban_updated_at, updated_at)
-		VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			ban_reason = VALUES(ban_reason),
-			ban_expires_at = VALUES(ban_expires_at),
-			ban_updated_at = VALUES(ban_updated_at),
-			updated_at = VALUES(updated_at),
-			ban_id = VALUES(ban_id),
-			ban_created_at = COALESCE(LEAST(ban_created_at, VALUES(ban_created_at)), VALUES(ban_created_at))
-	`, ban.AppID, ban.UserID, ban.ID, ban.Reason, nullableTime(ban.ExpiresAt), ban.CreatedAt, ban.UpdatedAt, ban.UpdatedAt)
-	return err
-}
-
 func scanAppUserBan(scanner interface{ Scan(dest ...any) error }) (domain.AppUserBan, error) {
 	var item domain.AppUserBan
 	var expiresAt sql.NullTime
@@ -46,43 +31,6 @@ func (s *MySQLStore) GetActiveAppUserBan(appID, userID string, now time.Time) (d
 		WHERE app_id = ? AND user_id = ? AND ban_id <> '' AND (ban_expires_at IS NULL OR ban_expires_at > ?)
 	`, appID, userID, now)
 	return scanAppUserBan(row)
-}
-
-func (s *MySQLStore) ListAppUserBans(appID string, includeExpired bool, now time.Time) ([]domain.AppUserBan, error) {
-	query := `
-		SELECT ban_id, app_id, user_id, ban_reason, ban_expires_at, ban_created_at, ban_updated_at
-		FROM app_user_access_states
-		WHERE app_id = ? AND ban_id <> ''
-	`
-	args := []any{appID}
-	if !includeExpired {
-		query += ` AND (ban_expires_at IS NULL OR ban_expires_at > ?)`
-		args = append(args, now)
-	}
-	query += ` ORDER BY ban_updated_at DESC, ban_created_at DESC`
-	rows, err := s.db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]domain.AppUserBan, 0)
-	for rows.Next() {
-		item, err := scanAppUserBan(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
-}
-
-func (s *MySQLStore) DeleteAppUserBan(appID, userID string) error {
-	_, err := s.db.Exec(`
-		UPDATE app_user_access_states
-		SET ban_id = '', ban_reason = '', ban_expires_at = NULL, ban_created_at = NULL, ban_updated_at = NULL, updated_at = UTC_TIMESTAMP()
-		WHERE app_id = ? AND user_id = ?
-	`, appID, userID)
-	return err
 }
 
 func (s *MySQLStore) GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error) {
@@ -178,81 +126,6 @@ func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domai
 	return item, nil
 }
 
-func (s *MySQLStore) ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
-	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM org_audit_logs
-		WHERE owner_user_id = ?
-	`
-	args := []any{ownerUserID}
-	if !includeDeleted {
-		query += ` AND deleted_at IS NULL`
-	}
-	query += ` ORDER BY created_at DESC`
-	rows, err := s.db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]domain.DeveloperAccessLog, 0)
-	for rows.Next() {
-		item, err := scanDeveloperAccessLog(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
-}
-
-func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
-	countWhere := `WHERE owner_user_id = ?`
-	countArgs := []any{ownerUserID}
-	if !includeDeleted {
-		countWhere += ` AND deleted_at IS NULL`
-	}
-	countArgs = append(countArgs, adminLogsBoundedCountLimit)
-
-	var total int
-	// #nosec G202 -- countWhere consists only of fixed parameterized predicates
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM org_audit_logs `+countWhere+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-
-	offset := (page - 1) * pageSize
-	if offset < 0 {
-		offset = 0
-	}
-
-	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM org_audit_logs
-		WHERE owner_user_id = ?
-	`
-	args := []any{ownerUserID}
-	if !includeDeleted {
-		query += ` AND deleted_at IS NULL`
-	}
-	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
-	args = append(args, pageSize, offset)
-
-	rows, err := s.db.Query(query, args...)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer rows.Close()
-
-	items := make([]domain.DeveloperAccessLog, 0, pageSize)
-	for rows.Next() {
-		item, err := scanDeveloperAccessLog(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		items = append(items, item)
-	}
-	return items, total, nil
-}
-
 func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
 	if page <= 0 {
 		page = 1
@@ -299,31 +172,6 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 	return items, total, nil
 }
 
-func (s *MySQLStore) ListAllDeveloperAccessLogs(includeDeleted bool) ([]domain.DeveloperAccessLog, error) {
-	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM org_audit_logs
-	`
-	if !includeDeleted {
-		query += ` WHERE deleted_at IS NULL`
-	}
-	query += ` ORDER BY created_at DESC`
-	rows, err := s.db.Query(query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := make([]domain.DeveloperAccessLog, 0)
-	for rows.Next() {
-		item, err := scanDeveloperAccessLog(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
-}
-
 func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
 	if page <= 0 {
 		page = 1
@@ -366,27 +214,6 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 		return nil, 0, err
 	}
 	return items, total, nil
-}
-
-func (s *MySQLStore) SoftDeleteDeveloperAccessLogs(ownerUserID string, ids []string, deletedAt time.Time) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk)+2)
-		args = append(args, deletedAt, ownerUserID)
-		for index, id := range chunk {
-			placeholders[index] = "?"
-			args = append(args, id)
-		}
-		// #nosec G201 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(fmt.Sprintf(`
-			UPDATE org_audit_logs
-			SET deleted_at = ?
-			WHERE owner_user_id = ? AND id IN (%s) AND deleted_at IS NULL
-		`, strings.Join(placeholders, ",")), args...); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *MySQLStore) HardDeleteDeveloperAccessLogs(ids []string) error {

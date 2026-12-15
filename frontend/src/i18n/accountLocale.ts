@@ -207,13 +207,6 @@ export function normalizeAccountLocale(value?: string | null): AccountLocale {
   return resolveAccountLocale(value) ?? "en-US";
 }
 
-export function getStoredAccountLocale(): AccountLocale {
-  if (typeof window === "undefined") {
-    return "en-US";
-  }
-  return normalizeAccountLocale(window.localStorage.getItem(ACCOUNT_LOCALE_STORAGE_KEY));
-}
-
 function detectBrowserAccountLocale(): AccountLocale {
   if (typeof window === "undefined") {
     return "en-US";

@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-func mysqlAppUserKey(appID, userID string) []any {
-	return []any{strings.TrimSpace(appID), strings.TrimSpace(userID)}
-}
-
 func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error) {
 	// #nosec G202 -- app/email/group SQL fragments are fixed predicates; all values are bound parameters.
 	rows, err := s.db.Query(`
@@ -143,11 +139,6 @@ func (s *MySQLStore) AddDeveloperGroupMember(groupID, userID string) error {
 	return err
 }
 
-func (s *MySQLStore) RemoveDeveloperGroupMember(groupID, userID string) error {
-	_, err := s.db.Exec(`DELETE FROM org_group_members WHERE group_id = ? AND user_id = ?`, groupID, userID)
-	return err
-}
-
 func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
@@ -269,60 +260,4 @@ func (s *MySQLStore) ListAppIDsByGroup(groupID string) ([]string, error) {
 		items = append(items, appID)
 	}
 	return items, nil
-}
-
-func (s *MySQLStore) CountDeveloperGroupMembersByOwner(ownerUserID string) (map[string]int, error) {
-	rows, err := s.db.Query(`
-		SELECT g.id, COUNT(gm.user_id)
-		FROM org_groups g
-		LEFT JOIN org_group_members gm ON gm.group_id = g.id
-		WHERE g.owner_user_id = ? AND g.org_id = ''
-		GROUP BY g.id
-	`, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := make(map[string]int)
-	for rows.Next() {
-		var gid string
-		var cnt int
-		if err := rows.Scan(&gid, &cnt); err != nil {
-			return nil, err
-		}
-		out[gid] = cnt
-	}
-	return out, nil
-}
-
-func (s *MySQLStore) ListAppIDsByGroups(groupIDs []string) (map[string][]string, error) {
-	out := make(map[string][]string)
-	for _, chunk := range chunkStrings(groupIDs, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk))
-		for i, gid := range chunk {
-			placeholders[i] = "?"
-			args = append(args, gid)
-		}
-		// #nosec G202 -- placeholders are fixed '?' markers.
-		rows, err := s.db.Query(`
-			SELECT group_id, app_id
-			FROM app_group_bindings
-			WHERE group_id IN (`+strings.Join(placeholders, ",")+`)
-			ORDER BY app_id ASC
-		`, args...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var gid, aid string
-			if err := rows.Scan(&gid, &aid); err != nil {
-				_ = rows.Close()
-				return nil, err
-			}
-			out[gid] = append(out[gid], aid)
-		}
-		_ = rows.Close()
-	}
-	return out, nil
 }

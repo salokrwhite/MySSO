@@ -131,7 +131,7 @@ func TestDNSTXTEmailDomainOwnershipAndVerifiedManagedAccountPolicy(t *testing.T)
 	cfg := config.Default()
 	cfg.OIDC.FirstPartyClientID = "first-party-portal"
 	d := &deps.Deps{Store: st, Cfg: &cfg}
-	acSvc := accesscontrol.New(d, audit.New(d))
+	acSvc := accesscontrol.New(d)
 	if err := acSvc.EnsureAppAccessAllowed(externalApp.ClientID, bob.ID, time.Now().UTC()); err != nil {
 		t.Fatalf("expected verified managed user to access external app with all_users scope, got: %v", err)
 	}

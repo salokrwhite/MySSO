@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getRubyExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -159,9 +158,3 @@ logout_url = "${issuer}/oauth2/logout?" + URI.encode_www_form(
     language: "ruby",
   };
 }
-
-export function DeveloperDocsExamplesRuby() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getRubyExampleProps(t)} />;
-}
-

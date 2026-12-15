@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getCsharpExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -181,9 +180,3 @@ var logoutUrl = QueryHelpers.AddQueryString("${issuer}/oauth2/logout", new Dicti
     language: "csharp",
   };
 }
-
-export function DeveloperDocsExamplesCsharp() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getCsharpExampleProps(t)} />;
-}
-

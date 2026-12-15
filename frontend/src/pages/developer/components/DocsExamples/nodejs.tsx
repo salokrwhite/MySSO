@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getNodejsExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -162,9 +161,3 @@ async function verifyIdToken(idToken, expectedNonce) {
     language: "javascript",
   };
 }
-
-export function DeveloperDocsExamplesNodejs() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getNodejsExampleProps(t)} />;
-}
-

@@ -9,19 +9,6 @@ import (
 	"mysso/backend/internal/security"
 )
 
-func (s *MemoryStore) ListAppsByOwner(ownerID string) []domain.ClientApp {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	apps := []domain.ClientApp{}
-	for _, app := range s.apps {
-		if app.OwnerUserID == ownerID {
-			app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
-			apps = append(apps, app)
-		}
-	}
-	return apps
-}
-
 func (s *MemoryStore) ListApps() []domain.ClientApp {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

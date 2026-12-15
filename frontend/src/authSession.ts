@@ -90,12 +90,6 @@ export function readUserRole(defaultRole: StoredSessionMeta["role"] = "user") {
   return (browserMeta?.role || localStorage.getItem(USER_ROLE_STORAGE_KEY) || defaultRole) as StoredSessionMeta["role"];
 }
 
-export function readSessionAuthenticatedAt() {
-  ensureSessionConsistency();
-  const browserMeta = safeParse(localStorage.getItem(BROWSER_SESSION_META_KEY));
-  return browserMeta?.authenticatedAt || localStorage.getItem(SESSION_AUTHENTICATED_AT_STORAGE_KEY) || "";
-}
-
 export function persistSessionAuth(role: StoredSessionMeta["role"], authenticatedAt: string) {
   localStorage.setItem(USER_ROLE_STORAGE_KEY, role);
   localStorage.setItem(SESSION_AUTHENTICATED_AT_STORAGE_KEY, authenticatedAt);
@@ -163,15 +157,6 @@ export function syncTabSessionFromBrowser() {
   }
   persistTabSessionMeta(browser);
   return browser;
-}
-
-export function promoteTabSessionToBrowser() {
-  const tab = readTabSessionMeta();
-  if (!tab) {
-    return null;
-  }
-  persistBrowserSessionMeta(tab);
-  return tab;
 }
 
 export function clearBrowserSessionMeta() {

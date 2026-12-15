@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getGoExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -284,9 +283,3 @@ func browserLogout(idTokenHint string) string {
     language: "go",
   };
 }
-
-export function DeveloperDocsExamplesGo() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getGoExampleProps(t)} />;
-}
-

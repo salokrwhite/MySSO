@@ -144,7 +144,6 @@ type SessionStore interface {
 	ClearSessionsActiveOrgByUser(userID, orgID string) error
 	ClearSessionsActiveOrgByOrg(orgID string) error
 	DeleteSession(token string) error
-	DeleteSessionsByUser(userID string) error
 }
 
 type QRLoginStore interface {
@@ -157,7 +156,6 @@ type QRLoginStore interface {
 }
 
 type AppStore interface {
-	ListAppsByOwner(ownerID string) []domain.ClientApp
 	ListAppsByOrg(orgID string) []domain.ClientApp
 	ListApps() []domain.ClientApp
 	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error)
@@ -200,9 +198,7 @@ type DeveloperAccessStore interface {
 	DeleteDeveloperGroup(id string) error
 	ListDeveloperGroupMembers(groupID string) ([]string, error)
 	AddDeveloperGroupMember(groupID, userID string) error
-	RemoveDeveloperGroupMember(groupID, userID string) error
 	CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error)
-	CountDeveloperGroupMembersByOwner(ownerUserID string) (map[string]int, error)
 	ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error)
 	BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
 	BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error)
@@ -218,24 +214,14 @@ type DeveloperAccessStore interface {
 	ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error)
 	ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error
 	ListAppIDsByGroup(groupID string) ([]string, error)
-	ListAppIDsByGroups(groupIDs []string) (map[string][]string, error)
-	HasManagedUser(ownerUserID, userID string) (bool, error)
-	ListManagedUsersPaginated(ownerUserID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error)
 	ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error)
-	CreateOrUpdateAppUserBan(ban domain.AppUserBan) error
 	GetActiveAppUserBan(appID, userID string, now time.Time) (domain.AppUserBan, error)
-	ListAppUserBans(appID string, includeExpired bool, now time.Time) ([]domain.AppUserBan, error)
-	DeleteAppUserBan(appID, userID string) error
 	GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error)
 	BumpAppUserAccessVersion(appID, userID string, updatedAt time.Time) (domain.AppUserAccessVersion, error)
 	BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error
 	AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error
-	ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error)
-	ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
 	ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
-	ListAllDeveloperAccessLogs(includeDeleted bool) ([]domain.DeveloperAccessLog, error)
 	ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
-	SoftDeleteDeveloperAccessLogs(ownerUserID string, ids []string, deletedAt time.Time) error
 	HardDeleteDeveloperAccessLogs(ids []string) error
 }
 
@@ -245,9 +231,6 @@ type AuditSettingsStore interface {
 	ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, int, error)
 	ListAuditByTarget(targetID string) []domain.AuditLog
 	ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error)
-	ListDeveloperAuditLogsPaginated(actorID string, targetIDs []string, page, pageSize int) ([]domain.AuditLog, int, error)
-	FilterDeletableDeveloperAuditLogIDs(actorID string, targetIDs, logIDs []string) ([]string, error)
-	AggregateDeveloperOAuthMetrics(clientIDs []string) (map[string]domain.AppOAuthMetrics, error)
 	DeleteAuditLogsByTarget(targetID string, startAt, endAt *time.Time) (int64, error)
 	DeleteAuditLogs(ids []string) error
 	AppendUserOperationLog(log domain.UserOperationLog)

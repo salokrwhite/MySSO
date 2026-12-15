@@ -70,23 +70,23 @@ export async function loadCachedResource<T>(
   return currentCache.inflight;
 }
 
-export const appsCache: SessionScopedCache<AppItem[]> = {
+const appsCache: SessionScopedCache<AppItem[]> = {
   value: null,
   inflight: null,
 };
-export const auditLogsCache: SessionScopedCache<AuditLog[]> = {
+const auditLogsCache: SessionScopedCache<AuditLog[]> = {
   value: null,
   inflight: null,
 };
-export const developerAccessLogsCache: SessionScopedCache<DeveloperAccessLog[]> = {
+const developerAccessLogsCache: SessionScopedCache<DeveloperAccessLog[]> = {
   value: null,
   inflight: null,
 };
-export const emailSendLogsCache: SessionScopedCache<EmailSendLog[]> = {
+const emailSendLogsCache: SessionScopedCache<EmailSendLog[]> = {
   value: null,
   inflight: null,
 };
-export const phoneSendLogsCache: SessionScopedCache<PhoneSendLog[]> = {
+const phoneSendLogsCache: SessionScopedCache<PhoneSendLog[]> = {
   value: null,
   inflight: null,
 };

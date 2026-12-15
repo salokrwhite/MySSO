@@ -84,7 +84,7 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 	services.Org = org.NewService(dataStore, services.RBAC)
 	services.Settings = settings.New(dependencies)
 	services.Risk = risk.New(dependencies)
-	services.AccessControl = accesscontrol.New(dependencies, services.Audit)
+	services.AccessControl = accesscontrol.New(dependencies)
 	services.User = user.New(dependencies, services.Audit, services.Settings)
 	services.User.SetRiskService(services.Risk)
 	services.Auth = auth.New(dependencies, services.Audit, services.Settings, services.User, services.Risk)

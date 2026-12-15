@@ -70,8 +70,3 @@ func (s *MySQLStore) DeleteSession(token string) error {
 	}
 	return nil
 }
-
-func (s *MySQLStore) DeleteSessionsByUser(userID string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID)
-	return err
-}

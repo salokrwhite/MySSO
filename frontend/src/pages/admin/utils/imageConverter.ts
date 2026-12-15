@@ -72,19 +72,3 @@ export async function uploadSiteLogo(dataUrl: string, _sessionToken?: string): P
   );
   return payload?.data?.url || "";
 }
-
-export async function uploadDeveloperAppIcon(dataUrl: string, _sessionToken?: string): Promise<string> {
-  const formData = new FormData();
-  const [meta, base64] = dataUrl.split(",", 2);
-  const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  formData.append("file", new File([bytes], "app-icon.webp", { type: mime }));
-  const payload = await api<{ data?: { url?: string } }>(
-    "/developer/apps/icon",
-    {
-      method: "POST",
-      body: formData,
-    },
-  );
-  return payload?.data?.url || "";
-}

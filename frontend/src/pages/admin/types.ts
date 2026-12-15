@@ -590,14 +590,3 @@ export type AdminPageMeta = {
   title: string;
   description: string;
 };
-
-export type AdminDataResponse = {
-  users: User[];
-  apps: AppItem[];
-  logs: AuditLog[];
-  emailSendLogs: EmailSendLog[];
-  phoneSendLogs: PhoneSendLog[];
-  policies: Policy[];
-  scopes: ScopeDefinition[];
-  settings: SystemSettings;
-};

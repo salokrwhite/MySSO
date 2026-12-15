@@ -199,17 +199,3 @@ func (s *SettingsService) GetCaptchaRateLimit() CaptchaRateLimit {
 		TargetPerMinute:   sys.CaptchaTargetRateLimitPerMinute,
 	}
 }
-
-func (s *SettingsService) GetDeveloperManagedUsersSearchRateLimit() DeveloperManagedUsersSearchRateLimit {
-	sys, err := s.GetSystemSettingsReadOnly()
-	if err != nil {
-		return DeveloperManagedUsersSearchRateLimit{
-			WindowSeconds: appdefaults.DefaultDeveloperManagedUsersSearchWindow,
-			Limit:         appdefaults.DefaultDeveloperManagedUsersSearchLimit,
-		}
-	}
-	return DeveloperManagedUsersSearchRateLimit{
-		WindowSeconds: sys.DeveloperManagedUsersSearchWindowSec,
-		Limit:         sys.DeveloperManagedUsersSearchLimit,
-	}
-}

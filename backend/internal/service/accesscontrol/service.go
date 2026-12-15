@@ -3,7 +3,6 @@ package accesscontrol
 import (
 	"fmt"
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/orgdomain"
@@ -19,34 +18,11 @@ const (
 )
 
 type Service struct {
-	deps  *deps.Deps
-	audit *audit.Service
+	deps *deps.Deps
 }
 
-func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
-	return &Service{deps: dependencies, audit: auditService}
-}
-
-type DeveloperGroupView struct {
-	domain.DeveloperGroup
-	MemberCount   int      `json:"member_count"`
-	BoundAppIDs   []string `json:"bound_app_ids"`
-	BoundAppCount int      `json:"bound_app_count"`
-}
-
-type AppAccessView struct {
-	AppID         string   `json:"app_id"`
-	ClientID      string   `json:"client_id"`
-	Name          string   `json:"name"`
-	Status        string   `json:"status"`
-	BoundGroupIDs []string `json:"bound_group_ids"`
-}
-
-type ManagedUserListResult struct {
-	Items    []domain.DeveloperManagedUser
-	Total    int
-	Page     int
-	PageSize int
+func New(dependencies *deps.Deps) *Service {
+	return &Service{deps: dependencies}
 }
 
 type DeveloperAccessLogListResult struct {
@@ -54,12 +30,6 @@ type DeveloperAccessLogListResult struct {
 	Total    int
 	Page     int
 	PageSize int
-}
-
-type managedUserSummary struct {
-	UserID           string
-	LastAuthorizedAt time.Time
-	AuthorizedApps   []domain.DeveloperManagedUserAuthorizedApp
 }
 
 const appAccessEpochMultiplier = 1000000
@@ -299,31 +269,4 @@ func (s *Service) DecorateConsents(userID string, items []domain.Consent) []doma
 		result = append(result, item)
 	}
 	return result
-}
-
-func (s *Service) assertDeveloperOwnsApp(ownerUserID, appID string) (domain.ClientApp, error) {
-	app, err := s.deps.Store.GetApp(appID)
-	if err != nil {
-		return domain.ClientApp{}, err
-	}
-	if app.OwnerUserID != ownerUserID {
-		return domain.ClientApp{}, fmt.Errorf("forbidden")
-	}
-	return app, nil
-}
-
-func (s *Service) assertDeveloperOwnsGroups(ownerUserID string, groupIDs []string) error {
-	for _, groupID := range groupIDs {
-		if strings.TrimSpace(groupID) == "" {
-			continue
-		}
-		group, err := s.deps.Store.GetDeveloperGroup(groupID)
-		if err != nil {
-			return err
-		}
-		if group.OwnerUserID != ownerUserID {
-			return fmt.Errorf("forbidden")
-		}
-	}
-	return nil
 }

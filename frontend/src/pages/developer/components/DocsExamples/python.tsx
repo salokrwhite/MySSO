@@ -1,7 +1,6 @@
 import { API_BASE } from "../../../../api/client";
-import { useDeveloperTranslation } from "../../i18n";
 import type { TFunction } from "i18next";
-import { ExamplePage, type ExamplePageProps } from "./ExamplePage";
+import type { ExamplePageProps } from "./ExamplePage";
 
 export function getPythonExampleProps(t: TFunction): ExamplePageProps {
   const issuer = API_BASE.replace(/\/api$/, "");
@@ -139,9 +138,3 @@ logout_url = "${issuer}/oauth2/logout?" + urlencode({
     language: "python",
   };
 }
-
-export function DeveloperDocsExamplesPython() {
-  const { t } = useDeveloperTranslation();
-  return <ExamplePage {...getPythonExampleProps(t)} />;
-}
-

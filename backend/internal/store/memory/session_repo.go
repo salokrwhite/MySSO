@@ -29,17 +29,6 @@ func (s *MemoryStore) DeleteSession(token string) error {
 	return nil
 }
 
-func (s *MemoryStore) DeleteSessionsByUser(userID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for token, session := range s.sessions {
-		if session.UserID == userID {
-			delete(s.sessions, token)
-		}
-	}
-	return nil
-}
-
 func (s *MemoryStore) ClearSessionsActiveOrgByUser(userID, orgID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

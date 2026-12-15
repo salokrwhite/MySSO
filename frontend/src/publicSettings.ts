@@ -66,8 +66,3 @@ export function mergePublicSettingsCache(
     ...nextSettings,
   };
 }
-
-export function clearPublicSettingsCache() {
-  cachedPublicSettings = null;
-  inflightPublicSettingsRequest = null;
-}

@@ -49,7 +49,7 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 	}
 	auditSvc := audit.New(d)
 	settingsSvc := settings.New(d)
-	acSvc := accesscontrol.New(d, auditSvc)
+	acSvc := accesscontrol.New(d)
 	rbacSvc := rbac.NewService(st)
 	orgSvc := org.NewService(st, rbacSvc)
 	oauthSvc := oauth.New(d, auditSvc, settingsSvc, acSvc)
