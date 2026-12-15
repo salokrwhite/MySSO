@@ -75,6 +75,7 @@ export function GatewayPoliciesManagement({
     shared_secret_configured: false,
     proxy_mode: "nginx",
   });
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [rotatingSecret, setRotatingSecret] = useState(false);
@@ -143,10 +144,12 @@ export function GatewayPoliciesManagement({
       );
     } finally {
       setLoading(false);
+      setConfigLoaded(true);
     }
   }, [apiPrefix, configForm, messageApi, scopes.length, t]);
 
   useEffect(() => {
+    setConfigLoaded(false);
     void load();
     return () => {
       setGeneratedSecret("");
@@ -291,13 +294,16 @@ export function GatewayPoliciesManagement({
       <Card
         variant="borderless"
         style={{ borderRadius: 16 }}
+        loading={!configLoaded}
         title={t("admin.gatewaySecurityConfig")}
         extra={
-          <Tag color={config.shared_secret_configured ? "green" : "red"}>
-            {config.shared_secret_configured
-              ? t("admin.gatewaySecretConfigured")
-              : t("admin.gatewaySecretRequiredTag")}
-          </Tag>
+          configLoaded ? (
+            <Tag color={config.shared_secret_configured ? "green" : "red"}>
+              {config.shared_secret_configured
+                ? t("admin.gatewaySecretConfigured")
+                : t("admin.gatewaySecretRequiredTag")}
+            </Tag>
+          ) : null
         }
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
@@ -315,6 +321,11 @@ export function GatewayPoliciesManagement({
         <Form
           form={configForm}
           layout="vertical"
+          initialValues={{
+            default_deny: config.default_deny,
+            proxy_mode: config.proxy_mode,
+            shared_secret: "",
+          }}
           onFinish={(values) => void handleSaveConfig(values)}
         >
           <div

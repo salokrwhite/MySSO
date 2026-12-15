@@ -108,6 +108,61 @@ http:
           - "X-MySSO-Scopes"
           - "X-MySSO-Policy-Id"`;
 
+  const isHttpsVerify = verifyURL.startsWith("https://");
+  const apacheSnippet = `# Requires Proxy Mode = Nginx (X-Original-Method / X-Original-URI)
+# Modules required: mod_proxy, mod_proxy_http, mod_headers, mod_lua (${isHttpsVerify ? "luasec" : "luasocket"})
+# 1. Apache VirtualHost config
+<Location "/api/protected/">
+    # Prevent clients from spoofing trusted identity headers
+    RequestHeader unset X-MySSO-User-Id
+    RequestHeader unset X-MySSO-Email
+    RequestHeader unset X-MySSO-Role
+    RequestHeader unset X-MySSO-Org-Id
+    RequestHeader unset X-MySSO-Client-Id
+    RequestHeader unset X-MySSO-Scopes
+    RequestHeader unset X-MySSO-Policy-Id
+
+    LuaHookAccessChecker /etc/apache2/mysso_auth.lua check_mysso_auth
+    ProxyPass "http://your-upstream-service:9000/api/protected/"
+    ProxyPassReverse "http://your-upstream-service:9000/api/protected/"
+</Location>
+
+# 2. /etc/apache2/mysso_auth.lua
+local http = require("${isHttpsVerify ? "ssl.https" : "socket.http"}")
+local ltn12 = require("ltn12")
+
+function check_mysso_auth(r)
+    local auth = r.headers_in["Authorization"] or ""
+    if auth == "" then
+        return 401
+    end
+    local _, status, resp_headers = http.request({
+        url = "${verifyURL}",
+        method = "GET",
+        headers = {
+            ["Authorization"] = auth,
+            ["X-Original-Method"] = r.method,
+            ["X-Original-URI"] = r.unparsed_uri,
+            ["X-Gateway-Secret"] = "YOUR_GATEWAY_SHARED_SECRET",
+        },
+        sink = ltn12.sink.null(),
+    })
+    if status == 200 then
+        if resp_headers then
+            for _, h in ipairs({
+                "x-mysso-user-id", "x-mysso-email", "x-mysso-role",
+                "x-mysso-org-id", "x-mysso-client-id", "x-mysso-scopes", "x-mysso-policy-id"
+            }) do
+                if resp_headers[h] then
+                    r.headers_in[h] = resp_headers[h]
+                end
+            end
+        end
+        return apache2.OK
+    end
+    return (status == 401 or status == 403) and status or 503
+end`;
+
   async function copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -369,6 +424,38 @@ http:
               }}
             >
               {traefikSnippet}
+            </pre>
+          </div>
+          <div>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: 8,
+              }}
+            >
+              <Typography.Text strong>Apache httpd (mod_lua + mod_proxy)</Typography.Text>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={() => void copyText(apacheSnippet)}
+              >
+                {t("admin.gatewayCopySnippet")}
+              </Button>
+            </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: 12,
+                borderRadius: 8,
+                background: "#0f172a",
+                color: "#e2e8f0",
+                fontSize: 12,
+                overflowX: "auto",
+              }}
+            >
+              {apacheSnippet}
             </pre>
           </div>
         </Space>
