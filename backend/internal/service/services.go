@@ -76,6 +76,7 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 		SMS:   notify.NewSMSSender(cfgCopy.SMS),
 		GeoIP: geoLocator,
 	}
+	dependencies.InitAtomicRuntime()
 
 	services := &Services{}
 	services.Audit = audit.New(dependencies)

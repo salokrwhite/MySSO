@@ -49,6 +49,29 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 		if !ok {
 			continue
 		}
+		depts := s.orgMemberDepartments[orgMemberKey(orgID, uid)]
+		deptIDs := make([]string, 0, len(depts))
+		for _, d := range depts {
+			deptIDs = append(deptIDs, d.DepartmentID)
+		}
+		if len(filter.AllowedDepartmentIDs) > 0 || strings.TrimSpace(filter.IncludeSelfUserID) != "" {
+			inScope := strings.TrimSpace(filter.IncludeSelfUserID) != "" && om.UserID == strings.TrimSpace(filter.IncludeSelfUserID)
+			if !inScope && len(filter.AllowedDepartmentIDs) > 0 {
+				allowedSet := make(map[string]struct{}, len(filter.AllowedDepartmentIDs))
+				for _, ad := range filter.AllowedDepartmentIDs {
+					allowedSet[ad] = struct{}{}
+				}
+				for _, did := range deptIDs {
+					if _, ok := allowedSet[did]; ok {
+						inScope = true
+						break
+					}
+				}
+			}
+			if !inScope {
+				continue
+			}
+		}
 		summary.Total++
 		if u.AccountType == domain.AccountTypeManaged {
 			summary.ManagedCount++
@@ -71,17 +94,22 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 		if filter.Status != "" && string(om.Status) != filter.Status {
 			continue
 		}
-		depts := s.orgMemberDepartments[orgMemberKey(orgID, uid)]
-		deptIDs := make([]string, 0, len(depts))
-		for _, d := range depts {
-			deptIDs = append(deptIDs, d.DepartmentID)
-		}
 		if filter.DepartmentID != "" {
 			found := false
+			deptPrefix := ""
+			if dept, exists := s.orgDepartments[filter.DepartmentID]; exists && dept.OrgID == orgID {
+				deptPrefix = dept.Path
+			}
 			for _, did := range deptIDs {
 				if did == filter.DepartmentID {
 					found = true
 					break
+				}
+				if deptPrefix != "" {
+					if d, exists := s.orgDepartments[did]; exists && strings.HasPrefix(d.Path, deptPrefix+"/") {
+						found = true
+						break
+					}
 				}
 			}
 			if !found {

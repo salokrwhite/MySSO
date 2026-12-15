@@ -642,7 +642,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                   allowClear
                   showSearch
                   treeNodeFilterProp="title"
-                  treeDefaultExpandAll={deptTreeData.length <= 50}
+                  treeDefaultExpandAll={departments.length <= 50}
                   placeholder={t("orgWorkspace.filterByDepartment")}
                   value={deptFilter || undefined}
                   onChange={(v) => {

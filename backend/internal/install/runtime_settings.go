@@ -5,16 +5,80 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/infra/runtimekv"
 )
 
+type schemaMetadataSnapshot struct {
+	tables  map[string]bool
+	columns map[string]bool
+	indexes map[string]bool
+}
+
+var (
+	activeSchemaMetaMu sync.RWMutex
+	activeSchemaMeta   *schemaMetadataSnapshot
+)
+
+func loadSchemaMetadataSnapshot(db *sql.DB) *schemaMetadataSnapshot {
+	snap := &schemaMetadataSnapshot{
+		tables:  make(map[string]bool, 32),
+		columns: make(map[string]bool, 256),
+		indexes: make(map[string]bool, 128),
+	}
+	if tRows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`); err == nil {
+		for tRows.Next() {
+			var t string
+			if tRows.Scan(&t) == nil {
+				snap.tables[strings.ToLower(t)] = true
+			}
+		}
+		_ = tRows.Close()
+	} else {
+		return nil
+	}
+	if cRows, err := db.Query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = DATABASE()`); err == nil {
+		for cRows.Next() {
+			var t, c string
+			if cRows.Scan(&t, &c) == nil {
+				snap.columns[strings.ToLower(t)+"."+strings.ToLower(c)] = true
+			}
+		}
+		_ = cRows.Close()
+	} else {
+		return nil
+	}
+	if iRows, err := db.Query(`SELECT DISTINCT table_name, index_name FROM information_schema.statistics WHERE table_schema = DATABASE()`); err == nil {
+		for iRows.Next() {
+			var t, idx string
+			if iRows.Scan(&t, &idx) == nil {
+				snap.indexes[strings.ToLower(t)+"."+strings.ToLower(idx)] = true
+			}
+		}
+		_ = iRows.Close()
+	} else {
+		return nil
+	}
+	return snap
+}
+
 func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	if db == nil || cfg == nil {
 		return nil
 	}
+	snap := loadSchemaMetadataSnapshot(db)
+	activeSchemaMetaMu.Lock()
+	activeSchemaMeta = snap
+	activeSchemaMetaMu.Unlock()
+	defer func() {
+		activeSchemaMetaMu.Lock()
+		activeSchemaMeta = nil
+		activeSchemaMetaMu.Unlock()
+	}()
+
 	schemaSteps := []func(*sql.DB) error{
 		ensureUserGenderColumn,
 		ensureUserMFAMethodColumn,
@@ -46,7 +110,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrganizationDeletionColumns,
 		ensureUserNotificationsTable,
 		ensureClientAppAccessScopeColumn,
-		consolidateAuxiliaryTables,
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,
 		ensureOrgGroupsTenantUniqueIndex,
@@ -59,14 +122,11 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		}
 	}
 
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = 'system_settings'
-	`).Scan(&count); err != nil {
+	exists, err := tableExists(db, "system_settings")
+	if err != nil {
 		return err
 	}
-	if count == 0 {
+	if !exists {
 		return nil
 	}
 

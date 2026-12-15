@@ -152,7 +152,10 @@ export function OrgMembersPanel({
 
   const loading = membersLoading || invLoading;
 
-  const deptMap = Object.fromEntries(departments.map((d) => [d.id, d.name]));
+  const deptMap = useMemo(
+    () => Object.fromEntries(departments.map((d) => [d.id, d.name])),
+    [departments],
+  );
 
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
@@ -365,7 +368,7 @@ export function OrgMembersPanel({
                                       employee_no: r.employee_no,
                                       title: r.title,
                                       department_ids: r.department_ids || [],
-                                      role_ids: r.role_ids || [],
+                                      role_ids: r.direct_role_ids ?? r.role_ids ?? [],
                                     });
                                   }}
                                 >

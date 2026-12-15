@@ -29,6 +29,39 @@ func (s *MemoryStore) ListDeveloperGroups(ownerUserID string) ([]domain.Develope
 	return items, nil
 }
 
+func (s *MemoryStore) CountDeveloperGroupMembersByOwner(ownerUserID string) (map[string]int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]int)
+	for gid, g := range s.developerGroups {
+		if g.OwnerUserID == ownerUserID && g.OrgID == "" {
+			out[gid] = len(s.developerGroupMembers[gid])
+		}
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) ListAppIDsByGroups(groupIDs []string) (map[string][]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	want := make(map[string]struct{}, len(groupIDs))
+	for _, gid := range groupIDs {
+		want[gid] = struct{}{}
+	}
+	out := make(map[string][]string)
+	for appID, bindings := range s.appGroupBindings {
+		for gid := range bindings {
+			if _, ok := want[gid]; ok {
+				out[gid] = append(out[gid], appID)
+			}
+		}
+	}
+	for gid := range out {
+		slices.Sort(out[gid])
+	}
+	return out, nil
+}
+
 func (s *MemoryStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

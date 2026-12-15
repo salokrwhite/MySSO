@@ -6,14 +6,17 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/mojocn/base64Captcha"
+
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 const (
@@ -21,7 +24,6 @@ const (
 	MaxTTL           = 15 * time.Minute
 	ChallengeTTL     = 2 * time.Minute
 	MaxChallengeTTL  = 5 * time.Minute
-	defaultMaxSize   = 10000
 	contextMaxLength = 1024
 )
 
@@ -67,26 +69,19 @@ type ChallengeResponse struct {
 	ExpiresAt int64  `json:"expires_at"`
 }
 
-type entry struct {
-	answer      string
-	challengeID string
-	expiresAt   time.Time
+type storedTicket struct {
+	Answer      string `json:"a"`
+	ChallengeID string `json:"c"`
+	ExpiresAt   int64  `json:"e"`
 }
 
-type challengeEntry struct {
-	contextHash string
-	expiresAt   time.Time
-	generated   bool
-	consumed    bool
+type storedChallenge struct {
+	ContextHash string `json:"h"`
+	ExpiresAt   int64  `json:"e"`
 }
 
 type Service struct {
-	mu         sync.Mutex
-	items      map[string]entry
-	challenges map[string]challengeEntry
-	secret     []byte
-	lastGC     time.Time
-	maxSize    int
+	secret []byte
 }
 
 func NewService(secret string) *Service {
@@ -95,10 +90,7 @@ func NewService(secret string) *Service {
 		secret = runtimeSecret()
 	}
 	return &Service{
-		items:      map[string]entry{},
-		challenges: map[string]challengeEntry{},
-		secret:     []byte(secret),
-		maxSize:    defaultMaxSize,
+		secret: []byte(secret),
 	}
 }
 
@@ -171,16 +163,15 @@ func (s *Service) CreateChallenge(req ChallengeRequest, ttl time.Duration) (*Cha
 	now := time.Now().UTC()
 	expiresAt := now.Add(ttl)
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.gcLocked(now)
-	if len(s.challenges) >= s.maxSize {
-		return nil, errors.New("captcha challenge store is full")
+	payload, err := json.Marshal(storedChallenge{
+		ContextHash: contextHash,
+		ExpiresAt:   expiresAt.Unix(),
+	})
+	if err != nil {
+		return nil, err
 	}
-	s.challenges[id] = challengeEntry{
-		contextHash: contextHash,
-		expiresAt:   expiresAt,
-	}
+	runtimekv.Default().SetEphemeral("captcha_ch", id, payload, ttl+MaxTTL)
+
 	return &ChallengeResponse{
 		Challenge: id,
 		Sign:      s.sign(id, contextHash, expiresAt.Unix()),
@@ -199,6 +190,28 @@ func (s *Service) Generate(settings Settings, challengeID, sign string, req Chal
 	}
 	challengeID = strings.TrimSpace(challengeID)
 	sign = strings.TrimSpace(sign)
+	if challengeID == "" || sign == "" {
+		return nil, ErrInvalidChallenge
+	}
+
+	now := time.Now().UTC()
+	rawCh, ok := runtimekv.Default().GetEphemeral("captcha_ch", challengeID)
+	if !ok {
+		return nil, ErrInvalidChallenge
+	}
+	var challenge storedChallenge
+	if err := json.Unmarshal(rawCh, &challenge); err != nil {
+		return nil, ErrInvalidChallenge
+	}
+	if now.Unix() > challenge.ExpiresAt || challenge.ContextHash != contextHash {
+		return nil, ErrInvalidChallenge
+	}
+	if !s.verifySign(challengeID, contextHash, challenge.ExpiresAt, sign) {
+		return nil, ErrInvalidChallenge
+	}
+	if !runtimekv.Default().MarkNonceIfNew("captcha_gen", challengeID, settings.TTL+MaxChallengeTTL) {
+		return nil, ErrChallengeUsed
+	}
 
 	config := base64Captcha.ConfigCharacter{
 		Height:             settings.Height,
@@ -219,30 +232,15 @@ func (s *Service) Generate(settings Settings, challengeID, sign string, req Chal
 		return nil, err
 	}
 
-	now := time.Now().UTC()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.gcLocked(now)
-	if len(s.items) >= s.maxSize {
-		return nil, errors.New("captcha store is full")
+	tkPayload, err := json.Marshal(storedTicket{
+		Answer:      strings.ToLower(strings.TrimSpace(charItem.VerifyValue)),
+		ChallengeID: challengeID,
+		ExpiresAt:   now.Add(settings.TTL).Unix(),
+	})
+	if err != nil {
+		return nil, err
 	}
-	challenge, ok := s.challenges[challengeID]
-	if !ok || now.After(challenge.expiresAt) || challenge.consumed || challenge.contextHash != contextHash {
-		return nil, ErrInvalidChallenge
-	}
-	if challenge.generated {
-		return nil, ErrChallengeUsed
-	}
-	if !s.verifySign(challengeID, contextHash, challenge.expiresAt.Unix(), sign) {
-		return nil, ErrInvalidChallenge
-	}
-	challenge.generated = true
-	s.challenges[challengeID] = challenge
-	s.items[ticket] = entry{
-		answer:      strings.ToLower(strings.TrimSpace(charItem.VerifyValue)),
-		challengeID: challengeID,
-		expiresAt:   now.Add(settings.TTL),
-	}
+	runtimekv.Default().SetEphemeral("captcha_tk", ticket, tkPayload, settings.TTL)
 
 	return &Response{
 		Image:  base64Captcha.CaptchaWriteToBase64Encoding(charItem),
@@ -261,52 +259,35 @@ func (s *Service) Verify(ticket, answer, challengeID, sign string, req Challenge
 	}
 
 	now := time.Now().UTC()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.gcLocked(now)
-
-	item, ok := s.items[ticket]
+	// Check challenge context and signature BEFORE consuming the ticket so multi-flow checks
+	// (e.g. risk_login vs mfa_login in handleLogin) do not destroy a valid ticket for the sibling flow.
+	rawCh, ok := runtimekv.Default().GetEphemeral("captcha_ch", challengeID)
 	if !ok {
 		return false
 	}
-	delete(s.items, ticket)
-	if now.After(item.expiresAt) {
+	var challenge storedChallenge
+	if err := json.Unmarshal(rawCh, &challenge); err != nil {
 		return false
 	}
-	challenge, ok := s.challenges[challengeID]
-	if !ok || now.After(challenge.expiresAt) || challenge.consumed || !challenge.generated {
+	if challenge.ContextHash != contextHash || !s.verifySign(challengeID, contextHash, challenge.ExpiresAt, sign) {
 		return false
 	}
-	if item.challengeID != challengeID || challenge.contextHash != contextHash {
-		return false
-	}
-	if !s.verifySign(challengeID, contextHash, challenge.expiresAt.Unix(), sign) {
-		return false
-	}
-	if item.answer != answer {
-		return false
-	}
-	challenge.consumed = true
-	s.challenges[challengeID] = challenge
-	delete(s.challenges, challengeID)
-	return true
-}
 
-func (s *Service) gcLocked(now time.Time) {
-	if now.Sub(s.lastGC) < time.Minute {
-		return
+	// Atomically consume both ticket and challenge so each proof can succeed at most once across all nodes.
+	rawTk, ok := runtimekv.Default().GetAndDeleteEphemeral("captcha_tk", ticket)
+	if !ok {
+		return false
 	}
-	for ticket, item := range s.items {
-		if now.After(item.expiresAt) {
-			delete(s.items, ticket)
-		}
+	runtimekv.Default().DeleteEphemeral("captcha_ch", challengeID)
+
+	var item storedTicket
+	if err := json.Unmarshal(rawTk, &item); err != nil {
+		return false
 	}
-	for challengeID, item := range s.challenges {
-		if now.After(item.expiresAt) || item.consumed {
-			delete(s.challenges, challengeID)
-		}
+	if now.Unix() > item.ExpiresAt || item.ChallengeID != challengeID {
+		return false
 	}
-	s.lastGC = now
+	return item.Answer == answer
 }
 
 func (s *Service) sign(challengeID, contextHash string, expiresAt int64) string {
@@ -327,15 +308,33 @@ func (s *Service) verifySign(challengeID, contextHash string, expiresAt int64, s
 	return hmac.Equal(actual, expected)
 }
 
+func ipSubnetPrefix(rawIP string) string {
+	trimmed := strings.TrimSpace(rawIP)
+	if trimmed == "" {
+		return ""
+	}
+	ip := net.ParseIP(trimmed)
+	if ip == nil {
+		return strings.ToLower(trimmed)
+	}
+	if v4 := ip.To4(); v4 != nil {
+		masked := v4.Mask(net.CIDRMask(24, 32))
+		return masked.String() + "/24"
+	}
+	masked := ip.Mask(net.CIDRMask(48, 128))
+	return masked.String() + "/48"
+}
+
 func (r ChallengeRequest) contextHash() string {
 	flow := normalizeContextPart(r.Flow)
 	purpose := normalizeContextPart(r.Purpose)
 	target := normalizeContextPart(r.Target)
 	subject := normalizeContextPart(r.Subject)
+	subnet := ipSubnetPrefix(r.IP)
 	if flow == "" || purpose == "" || target == "" {
 		return ""
 	}
-	raw := strings.Join([]string{flow, purpose, target, subject}, "\x00")
+	raw := strings.Join([]string{flow, purpose, target, subject, subnet}, "\x00")
 	if len(raw) > contextMaxLength {
 		return ""
 	}

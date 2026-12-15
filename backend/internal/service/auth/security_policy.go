@@ -166,12 +166,18 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 	} else if enforced {
 		return result, nil
 	}
+	var (
+		hasRiskAssessment bool
+		finalAssessment   riskservice.Assessment
+		finalDeviceKeyID  string
+	)
 	if s.risk != nil {
 		isAdmin := user.Role == domain.RoleAdmin
 		device := settings.DeviceBindingInput{}
 		if len(binding) > 0 {
 			device = binding[0]
 		}
+		finalDeviceKeyID = device.KeyID
 		assessment, err := s.risk.AssessLogin(riskservice.LoginParams{
 			UserID:      user.ID,
 			IP:          ip,
@@ -257,9 +263,8 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 			assessment.Message = ""
 			_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "login_step_up_completed")
 		}
-		defer func() {
-			s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, true)
-		}()
+		hasRiskAssessment = true
+		finalAssessment = assessment
 	}
 	if result, enforced, err := s.maybeRequireMFAEnrollment(user, policy, loginMethod, acr, clientRisk, opts); err != nil {
 		return PasswordLoginResult{}, err
@@ -281,6 +286,9 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 	session, updatedUser, err := createLoginSession(s.deps, s.audit, user, ip, acr, binding...)
 	if err != nil {
 		return PasswordLoginResult{}, err
+	}
+	if s.risk != nil && hasRiskAssessment {
+		s.risk.RecordLogin(user.ID, ip, finalDeviceKeyID, clientRisk, finalAssessment, true)
 	}
 	session = s.applySessionTargetOrg(session, updatedUser, opts.TargetOrgID)
 	return PasswordLoginResult{Session: session, User: updatedUser}, nil

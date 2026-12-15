@@ -1,5 +1,5 @@
 import { api } from "../../api/client";
-import { getActiveOrgId } from "../../identitySession";
+import { fetchAndSyncIdentityContext, getActiveOrgId } from "../../identitySession";
 import { resolveSafeExternalRedirectURL } from "../../utils/safeRedirect";
 
 type PublicSettings = {
@@ -101,13 +101,24 @@ export async function shouldAutoApproveAuthorization(params: AuthorizationParams
   return false;
 }
 
-export async function authorizeAndRedirect(params: AuthorizationParams) {
+export async function authorizeAndRedirect(
+  params: AuthorizationParams,
+  explicitActiveOrgId?: string,
+) {
+  let expectedActiveOrgId: string;
+  if (explicitActiveOrgId !== undefined) {
+    expectedActiveOrgId = explicitActiveOrgId.trim();
+  } else {
+    expectedActiveOrgId = await fetchAndSyncIdentityContext({ force: true })
+      .then((ctx) => (ctx.activeOrgId || "").trim())
+      .catch(() => getActiveOrgId());
+  }
   const result = await api<{ redirect_url?: string }>("/auth/authorize", {
     method: "POST",
     body: JSON.stringify({
       ...params,
       consent_accepted: true,
-      expected_active_org_id: getActiveOrgId(),
+      expected_active_org_id: expectedActiveOrgId,
     })
   });
   const safeRedirectURL = resolveSafeExternalRedirectURL(result.redirect_url);

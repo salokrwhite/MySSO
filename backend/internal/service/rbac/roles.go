@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/store"
 )
 
@@ -144,6 +145,7 @@ func (s *Service) CreateRole(actor ActorContext, scope domain.RoleScope, orgID, 
 	if err := s.store.CreateRole(role); err != nil {
 		return domain.RBACRole{}, err
 	}
+	s.publishRoleMutationInvalidation(scope, orgID)
 	return role, nil
 }
 
@@ -187,6 +189,7 @@ func (s *Service) UpdateRole(actor ActorContext, scope domain.RoleScope, orgID, 
 	if err := s.store.UpdateRole(existing); err != nil {
 		return domain.RBACRole{}, err
 	}
+	s.publishRoleMutationInvalidation(scope, orgID)
 	return existing, nil
 }
 
@@ -204,7 +207,41 @@ func (s *Service) DeleteRole(actor ActorContext, scope domain.RoleScope, orgID, 
 	if err := validateTargetPermissionsForActor(actor, scope, existing.DataScope, existing.Permissions); err != nil {
 		return err
 	}
-	return s.store.DeleteRole(roleID)
+	if err := s.store.DeleteRole(roleID); err != nil {
+		return err
+	}
+	s.publishRoleMutationInvalidation(scope, orgID)
+	return nil
+}
+
+func (s *Service) publishRoleMutationInvalidation(scope domain.RoleScope, orgID string) {
+	if scope == domain.RoleScopeOrg {
+		s.InvalidateOrgCache(orgID)
+		runtimekv.Default().PublishInvalidation("rbac_org", orgID)
+		runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+		return
+	}
+	s.InvalidatePlatformCache()
+	runtimekv.Default().PublishInvalidation("rbac_platform", "")
+	runtimekv.Default().PublishInvalidation("gateway_all", "")
+}
+
+func (s *Service) publishBindingMutationInvalidation(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) {
+	if scope == domain.RoleScopeOrg {
+		s.InvalidateOrgCache(orgID)
+		runtimekv.Default().PublishInvalidation("rbac_org", orgID)
+		if subjectType == domain.RoleSubjectUser && subjectID != "" {
+			runtimekv.Default().PublishInvalidation("gateway_user", subjectID)
+		} else {
+			runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+		}
+		return
+	}
+	s.InvalidatePlatformCache()
+	runtimekv.Default().PublishInvalidation("rbac_platform", "")
+	if subjectType == domain.RoleSubjectUser && subjectID != "" {
+		runtimekv.Default().PublishInvalidation("gateway_user", subjectID)
+	}
 }
 
 func (s *Service) ListBindings(scope domain.RoleScope, orgID string) ([]domain.RoleBinding, error) {
@@ -342,10 +379,12 @@ func (s *Service) syncUserLegacyAdminRole(userID string) {
 		user.MFASecret = ""
 		user.AuthVersion++
 		_ = s.store.UpdateUserAndInvalidateAuth(user)
+		runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
 	} else if !hasSuper && user.Role == domain.RoleAdmin {
 		user.Role = domain.RoleUser
 		user.AuthVersion++
 		_ = s.store.UpdateUserAndInvalidateAuth(user)
+		runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
 	}
 }
 
@@ -384,6 +423,7 @@ func (s *Service) BindRole(actor ActorContext, scope domain.RoleScope, orgID str
 	if scope == domain.RoleScopePlatform && subjectType == domain.RoleSubjectUser {
 		s.syncUserLegacyAdminRole(subjectID)
 	}
+	s.publishBindingMutationInvalidation(scope, orgID, subjectType, subjectID)
 	return binding, nil
 }
 
@@ -402,7 +442,8 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 	if target == nil {
 		return store.ErrNotFound
 	}
-	if !actor.IsOwnerOrSuper && target.SubjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID == target.SubjectID {
+	isSelfUser := target.SubjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID != "system" && actor.UserID == target.SubjectID
+	if !actor.IsOwnerOrSuper && isSelfUser {
 		return fmt.Errorf("forbidden: cannot modify your own role bindings")
 	}
 	if role, rErr := s.store.GetRole(target.RoleID); rErr == nil {
@@ -417,28 +458,22 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 			return fmt.Errorf("forbidden: only owner or super administrator can revoke %s", target.RoleCode)
 		}
 	}
+	if isSelfUser && (target.RoleCode == domain.RoleCodePlatformSuperAdmin || target.RoleCode == domain.RoleCodeOrgOwner) {
+		return fmt.Errorf("cannot remove super administrator or organization owner role from your own account")
+	}
 	if scope == domain.RoleScopeOrg && target.RoleCode == domain.RoleCodeOrgOwner && target.SubjectType == domain.RoleSubjectUser {
 		if org, orgErr := s.store.GetOrganization(orgID); orgErr == nil && org.OwnerUserID == target.SubjectID {
 			return fmt.Errorf("cannot remove organization owner role from primary organization owner")
 		}
 	}
-	if target.RoleCode == domain.RoleCodePlatformSuperAdmin || target.RoleCode == domain.RoleCodeOrgOwner {
-		sameRoleCount := 0
-		for _, b := range bindings {
-			if b.RoleID == target.RoleID {
-				sameRoleCount++
-			}
-		}
-		if sameRoleCount <= 1 {
-			return fmt.Errorf("cannot remove the last super administrator or organization owner")
-		}
-	}
-	if err := s.store.DeleteRoleBinding(bindingID); err != nil {
+	protectLastSuperOrOwner := target.RoleCode == domain.RoleCodePlatformSuperAdmin || target.RoleCode == domain.RoleCodeOrgOwner
+	if err := s.store.DeleteRoleBindingProtected(bindingID, protectLastSuperOrOwner); err != nil {
 		return err
 	}
 	if scope == domain.RoleScopePlatform && target.SubjectType == domain.RoleSubjectUser {
 		s.syncUserLegacyAdminRole(target.SubjectID)
 	}
+	s.publishBindingMutationInvalidation(scope, orgID, target.SubjectType, target.SubjectID)
 	return nil
 }
 
@@ -447,7 +482,8 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 	if err := s.validateSubjectBelongsToScope(scope, orgID, subjectType, subjectID); err != nil {
 		return err
 	}
-	if !actor.IsOwnerOrSuper && subjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID == subjectID {
+	isSelfUser := subjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID != "system" && actor.UserID == subjectID
+	if !actor.IsOwnerOrSuper && isSelfUser {
 		return fmt.Errorf("forbidden: cannot modify your own role bindings")
 	}
 
@@ -462,7 +498,6 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 
 	cleanRoleIDs := make([]string, 0, len(roleIDs))
 	targetRoleSet := make(map[string]struct{}, len(roleIDs))
-	targetRoles := make([]domain.RBACRole, 0, len(roleIDs))
 	for _, rawID := range roleIDs {
 		rid := strings.TrimSpace(rawID)
 		if rid == "" {
@@ -471,12 +506,16 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 		if _, dup := targetRoleSet[rid]; dup {
 			continue
 		}
-		role, rErr := s.store.GetRole(rid)
-		if rErr != nil || role.Scope != scope || role.OrgID != orgID {
-			return fmt.Errorf("role %s does not belong to target scope", rid)
-		}
 		targetRoleSet[rid] = struct{}{}
 		cleanRoleIDs = append(cleanRoleIDs, rid)
+	}
+	loadedTargetRoles, _ := s.store.GetRolesByIDs(cleanRoleIDs)
+	targetRoles := make([]domain.RBACRole, 0, len(cleanRoleIDs))
+	for _, rid := range cleanRoleIDs {
+		role, ok := loadedTargetRoles[rid]
+		if !ok || role.Scope != scope || role.OrgID != orgID {
+			return fmt.Errorf("role %s does not belong to target scope", rid)
+		}
 		targetRoles = append(targetRoles, role)
 	}
 
@@ -489,9 +528,16 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 		}
 	}
 	// Privilege attenuation on removed roles
+	removedRoleIDs := make([]string, 0)
 	for _, b := range currentBindings {
 		if _, kept := targetRoleSet[b.RoleID]; !kept {
-			if role, rErr := s.store.GetRole(b.RoleID); rErr == nil {
+			removedRoleIDs = append(removedRoleIDs, b.RoleID)
+		}
+	}
+	if len(removedRoleIDs) > 0 {
+		loadedRemovedRoles, _ := s.store.GetRolesByIDs(removedRoleIDs)
+		for _, rid := range removedRoleIDs {
+			if role, ok := loadedRemovedRoles[rid]; ok {
 				if err := s.validateRoleAssignableByActor(actor, scope, role); err != nil {
 					return err
 				}
@@ -505,24 +551,13 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 	}
 	if protectedRole, err := s.store.FindRoleByCode(scope, orgID, protectedCode); err == nil {
 		keepingProtected := slices.Contains(cleanRoleIDs, protectedRole.ID)
+		_, hadProtected := currentRoleSet[protectedRole.ID]
+		if isSelfUser && hadProtected && !keepingProtected {
+			return fmt.Errorf("cannot remove super administrator or organization owner role from your own account")
+		}
 		if scope == domain.RoleScopeOrg && subjectType == domain.RoleSubjectUser && !keepingProtected {
 			if org, orgErr := s.store.GetOrganization(orgID); orgErr == nil && org.OwnerUserID == subjectID {
 				return fmt.Errorf("cannot remove organization owner role from primary organization owner")
-			}
-		}
-		if !keepingProtected {
-			allProtected, _ := s.store.ListRoleBindingsByRole(protectedRole.ID)
-			otherCount := 0
-			wasBound := false
-			for _, b := range allProtected {
-				if b.SubjectType == subjectType && b.SubjectID == subjectID {
-					wasBound = true
-				} else {
-					otherCount++
-				}
-			}
-			if wasBound && otherCount == 0 {
-				return fmt.Errorf("cannot remove the last super administrator or organization owner")
 			}
 		}
 	}
@@ -550,11 +585,12 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 			CreatedAt:   now,
 		})
 	}
-	if err := s.store.ReplaceRoleBindingsBySubject(scope, orgID, subjectType, subjectID, nextBindings); err != nil {
+	if err := s.store.ReplaceRoleBindingsBySubjectProtected(scope, orgID, subjectType, subjectID, nextBindings, true); err != nil {
 		return err
 	}
 	if scope == domain.RoleScopePlatform && subjectType == domain.RoleSubjectUser {
 		s.syncUserLegacyAdminRole(subjectID)
 	}
+	s.publishBindingMutationInvalidation(scope, orgID, subjectType, subjectID)
 	return nil
 }

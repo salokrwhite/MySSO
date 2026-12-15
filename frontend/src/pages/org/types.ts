@@ -61,6 +61,8 @@ export type OrgMemberItem = {
   department_ids?: string[];
   role_ids?: string[];
   role_names?: string[];
+  direct_role_ids?: string[];
+  direct_role_names?: string[];
 };
 
 export type OrgDepartmentItem = {

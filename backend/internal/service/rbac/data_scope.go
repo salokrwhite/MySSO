@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"mysso/backend/internal/domain"
 )
@@ -148,6 +149,18 @@ func (s *Service) BuildOrgActor(org domain.Organization, userID string) ActorCon
 }
 
 func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain.RBACRole, []string, map[string]domain.RoleDataScope) {
+	now := time.Now().UTC()
+	cacheKey := orgID + "|" + userID
+	if s.cache != nil && orgID != "" && userID != "" {
+		sh := s.cache.permShardFor(cacheKey)
+		sh.mu.RLock()
+		entry, ok := sh.entries[cacheKey]
+		sh.mu.RUnlock()
+		if ok && now.Sub(entry.loadedAt) < rbacCacheTTL {
+			return cloneRoles(entry.roles), slices.Clone(entry.perms), cloneScopeMap(entry.scopeMap)
+		}
+	}
+
 	roleIDs := map[string]struct{}{}
 
 	if userBindings, err := s.store.ListRoleBindingsBySubjects(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, []string{userID}); err == nil {
@@ -170,11 +183,7 @@ func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain
 
 	if memberDepts, err := s.store.ListOrgMemberDepartments(orgID, userID); err == nil && len(memberDepts) > 0 {
 		deptIDSet := map[string]struct{}{}
-		allDepts, _ := s.store.ListOrgDepartments(orgID)
-		deptByID := map[string]domain.OrgDepartment{}
-		for _, d := range allDepts {
-			deptByID[d.ID] = d
-		}
+		_, deptByID, _ := s.ListCachedOrgDepartments(orgID)
 		for _, md := range memberDepts {
 			if _, ok := deptByID[md.DepartmentID]; !ok {
 				continue
@@ -212,9 +221,18 @@ func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain
 		}
 	}
 
+	_, roleByID, _, rolesErr := s.ListCachedOrgRoles(orgID)
+	if rolesErr != nil && len(roleIDs) > 0 {
+		ridList := make([]string, 0, len(roleIDs))
+		for rid := range roleIDs {
+			ridList = append(ridList, rid)
+		}
+		roleByID, _ = s.store.GetRolesByIDs(ridList)
+	}
+
 	for rid := range roleIDs {
-		r, err := s.store.GetRole(rid)
-		if err != nil || r.Scope != domain.RoleScopeOrg || r.OrgID != orgID {
+		r, ok := roleByID[rid]
+		if !ok || r.Scope != domain.RoleScopeOrg || r.OrgID != orgID {
 			continue
 		}
 		roleScope := r.DataScope
@@ -255,5 +273,19 @@ func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain
 		perms = append(perms, p)
 	}
 	slices.Sort(perms)
+
+	if s.cache != nil && orgID != "" && userID != "" {
+		sh := s.cache.permShardFor(cacheKey)
+		sh.mu.Lock()
+		sh.entries[cacheKey] = cachedOrgPerm{
+			loadedAt: now,
+			orgID:    orgID,
+			userID:   userID,
+			roles:    cloneRoles(roles),
+			perms:    slices.Clone(perms),
+			scopeMap: cloneScopeMap(scopeMap),
+		}
+		sh.mu.Unlock()
+	}
 	return roles, perms, scopeMap
 }

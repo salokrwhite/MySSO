@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service"
 )
 
@@ -272,8 +274,14 @@ func (s *Server) handleRevoke(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
+	now := time.Now().UTC()
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_revoke:"+c.ClientIP(), 120, time.Minute, now); !ok {
+		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many revoke requests"})
+		return
+	}
 	clientID, clientSecret := oauthClientCredentials(c)
-	if err := s.services.OAuth.RevokeTokenByClient(clientID, clientSecret, c.PostForm("token")); err != nil {
+	if err := s.services.OAuth.RevokeTokenByClientWithIP(clientID, clientSecret, c.PostForm("token"), c.ClientIP()); err != nil {
 		if errors.Is(err, service.ErrInvalidClientCredentials) {
 			c.Header("WWW-Authenticate", `Basic realm="oauth2/revoke"`)
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid client credentials"})
@@ -357,6 +365,12 @@ func (s *Server) handleIntrospect(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
+	now := time.Now().UTC()
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_introspect:"+c.ClientIP(), 240, time.Minute, now); !ok {
+		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many introspect requests"})
+		return
+	}
 	type request struct {
 		Token        string `json:"token" form:"token"`
 		ClientID     string `json:"client_id" form:"client_id"`
@@ -372,7 +386,7 @@ func (s *Server) handleIntrospect(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing token"})
 		return
 	}
-	result, err := s.services.OAuth.Introspect(clientID, clientSecret, req.Token)
+	result, err := s.services.OAuth.IntrospectWithIP(clientID, clientSecret, req.Token, c.ClientIP())
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidClientCredentials) {
 			c.Header("WWW-Authenticate", `Basic realm="oauth2/introspect"`)
@@ -410,7 +424,7 @@ func oauthClientCredentials(c *gin.Context, fallback ...string) (string, string)
 func (s *Server) redirectAuthorizeToFrontend(c *gin.Context) {
 	target := s.cfg.HTTP.PublicBase
 	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettings(); err == nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
 			target = strings.TrimSpace(settings.FrontendBaseURL)
 		}
 	}
@@ -425,10 +439,9 @@ func (s *Server) redirectAuthorizeToFrontend(c *gin.Context) {
 }
 
 type logoutFrontChannelEntry struct {
-	uris                  []string
-	postLogoutRedirectURI string
-	state                 string
-	expiresAt             time.Time
+	URIs                  []string `json:"uris"`
+	PostLogoutRedirectURI string   `json:"post_logout_redirect_uri"`
+	State                 string   `json:"state"`
 }
 
 func (s *Server) storeLogoutBridgeTransaction(result service.LogoutResult) string {
@@ -445,23 +458,15 @@ func (s *Server) storeLogoutBridgeTransaction(result service.LogoutResult) strin
 		return ""
 	}
 	tx := hex.EncodeToString(buf)
-	now := time.Now().UTC()
-	s.logoutFrontChannelMu.Lock()
-	defer s.logoutFrontChannelMu.Unlock()
-	if s.logoutFrontChannel == nil {
-		s.logoutFrontChannel = map[string]logoutFrontChannelEntry{}
+	payload, err := json.Marshal(logoutFrontChannelEntry{
+		URIs:                  clean,
+		PostLogoutRedirectURI: postRedirect,
+		State:                 state,
+	})
+	if err != nil {
+		return ""
 	}
-	for k, v := range s.logoutFrontChannel {
-		if now.After(v.expiresAt) {
-			delete(s.logoutFrontChannel, k)
-		}
-	}
-	s.logoutFrontChannel[tx] = logoutFrontChannelEntry{
-		uris:                  clean,
-		postLogoutRedirectURI: postRedirect,
-		state:                 state,
-		expiresAt:             now.Add(60 * time.Second),
-	}
+	runtimekv.Default().SetEphemeral("logout_tx", tx, payload, 60*time.Second)
 	return tx
 }
 
@@ -471,29 +476,31 @@ func (s *Server) handleGetLogoutFrontChannel(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"valid": false, "uris": []string{}, "post_logout_redirect_uri": "", "state": ""})
 		return
 	}
-	now := time.Now().UTC()
-	s.logoutFrontChannelMu.Lock()
-	entry, ok := s.logoutFrontChannel[tx]
-	if ok {
-		delete(s.logoutFrontChannel, tx)
-	}
-	s.logoutFrontChannelMu.Unlock()
-	if !ok || now.After(entry.expiresAt) {
+	raw, ok := runtimekv.Default().GetAndDeleteEphemeral("logout_tx", tx)
+	if !ok {
 		c.JSON(http.StatusOK, gin.H{"valid": false, "uris": []string{}, "post_logout_redirect_uri": "", "state": ""})
 		return
 	}
+	var entry logoutFrontChannelEntry
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		c.JSON(http.StatusOK, gin.H{"valid": false, "uris": []string{}, "post_logout_redirect_uri": "", "state": ""})
+		return
+	}
+	if entry.URIs == nil {
+		entry.URIs = []string{}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"valid":                    true,
-		"uris":                     entry.uris,
-		"post_logout_redirect_uri": entry.postLogoutRedirectURI,
-		"state":                    entry.state,
+		"uris":                     entry.URIs,
+		"post_logout_redirect_uri": entry.PostLogoutRedirectURI,
+		"state":                    entry.State,
 	})
 }
 
 func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
 	target := strings.TrimRight(s.cfg.HTTP.PublicBase, "/")
 	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettings(); err == nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
 			target = strings.TrimRight(strings.TrimSpace(settings.FrontendBaseURL), "/")
 		}
 	}

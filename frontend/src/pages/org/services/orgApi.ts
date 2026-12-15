@@ -94,7 +94,12 @@ export const orgApi = {
       body: JSON.stringify({ ids }),
     }),
   checkManagedEmail: (orgId: string, email: string) =>
-    api<{ exists: boolean; is_member: boolean; account_type?: string }>(
+    api<{
+      exists: boolean;
+      is_member: boolean;
+      domain_verified?: boolean;
+      account_type?: string;
+    }>(
       `/orgs/${orgId}/members/check-email?email=${encodeURIComponent(email)}`,
     ),
   createManagedMember: (

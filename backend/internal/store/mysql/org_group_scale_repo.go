@@ -48,8 +48,35 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 		pageSize = 20
 	}
 
+	scopeWhere := ""
+	var scopeArgs []any
+	if len(filter.AllowedDepartmentIDs) > 0 || strings.TrimSpace(filter.IncludeSelfUserID) != "" {
+		scopeClauses := make([]string, 0, 2)
+		if selfUID := strings.TrimSpace(filter.IncludeSelfUserID); selfUID != "" {
+			scopeClauses = append(scopeClauses, "om.user_id = ?")
+			scopeArgs = append(scopeArgs, selfUID)
+		}
+		if len(filter.AllowedDepartmentIDs) > 0 {
+			placeholders := make([]string, len(filter.AllowedDepartmentIDs))
+			for i, did := range filter.AllowedDepartmentIDs {
+				placeholders[i] = "?"
+				scopeArgs = append(scopeArgs, did)
+			}
+			scopeClauses = append(scopeClauses, `EXISTS (
+				SELECT 1 FROM org_member_departments md
+				WHERE md.org_id = om.org_id AND md.user_id = om.user_id
+				  AND md.department_id IN (`+strings.Join(placeholders, ",")+`)
+			)`)
+		}
+		if len(scopeClauses) == 0 {
+			scopeWhere = "1 = 0"
+		} else {
+			scopeWhere = "(" + strings.Join(scopeClauses, " OR ") + ")"
+		}
+	}
+
 	var summary domain.OrgGroupMemberSummary
-	if err := s.db.QueryRow(`
+	summarySQL := `
 		SELECT
 			COUNT(om.user_id),
 			COALESCE(SUM(CASE WHEN u.account_type = 'managed' THEN 1 ELSE 0 END), 0),
@@ -58,28 +85,43 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 		FROM org_group_members gm
 		INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
 		INNER JOIN users u ON u.id = om.user_id
-		WHERE gm.group_id = ?
-	`, orgID, groupID).Scan(&summary.Total, &summary.ManagedCount, &summary.PersonalCount, &summary.SuspendedCount); err != nil {
+		WHERE gm.group_id = ?`
+	summaryArgs := []any{orgID, groupID}
+	if scopeWhere != "" {
+		summarySQL += " AND " + scopeWhere
+		summaryArgs = append(summaryArgs, scopeArgs...)
+	}
+	// #nosec G202 -- scopeWhere only contains fixed parameterized predicates.
+	if err := s.db.QueryRow(summarySQL, summaryArgs...).Scan(&summary.Total, &summary.ManagedCount, &summary.PersonalCount, &summary.SuspendedCount); err != nil {
 		return nil, 0, domain.OrgGroupMemberSummary{}, err
 	}
 
 	where := []string{"gm.group_id = ?", "om.org_id = ?"}
 	args := []any{groupID, orgID}
+	if scopeWhere != "" {
+		where = append(where, scopeWhere)
+		args = append(args, scopeArgs...)
+	}
 
+	hasExtraFilter := false
 	if kw := strings.TrimSpace(filter.Keyword); kw != "" {
+		hasExtraFilter = true
 		like := "%" + escapeLikePattern(strings.ToLower(kw)) + "%"
 		where = append(where, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR om.employee_no LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like)
 	}
 	if acct := strings.TrimSpace(filter.AccountType); acct == string(domain.AccountTypeManaged) || acct == string(domain.AccountTypePersonal) {
+		hasExtraFilter = true
 		where = append(where, "u.account_type = ?")
 		args = append(args, acct)
 	}
 	if st := strings.TrimSpace(filter.Status); st == string(domain.OrgMemberActive) || st == string(domain.OrgMemberSuspended) {
+		hasExtraFilter = true
 		where = append(where, "om.status = ?")
 		args = append(args, st)
 	}
 	if deptID := strings.TrimSpace(filter.DepartmentID); deptID != "" {
+		hasExtraFilter = true
 		var deptPath string
 		if err := s.db.QueryRow(`SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1`, deptID, orgID).Scan(&deptPath); err == nil && strings.TrimSpace(deptPath) != "" {
 			where = append(where, `EXISTS (
@@ -96,17 +138,19 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 
 	whereSQL := strings.Join(where, " AND ")
 
-	var filteredTotal int
-	// #nosec G202 -- whereSQL only contains fixed parameterized predicates.
-	countQuery := `
-		SELECT COUNT(*)
-		FROM org_group_members gm
-		INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
-		INNER JOIN users u ON u.id = om.user_id
-		WHERE ` + whereSQL
-	countArgs := append([]any{orgID}, args...)
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&filteredTotal); err != nil {
-		return nil, 0, domain.OrgGroupMemberSummary{}, err
+	filteredTotal := summary.Total
+	if hasExtraFilter {
+		// #nosec G202 -- whereSQL only contains fixed parameterized predicates.
+		countQuery := `
+			SELECT COUNT(*)
+			FROM org_group_members gm
+			INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
+			INNER JOIN users u ON u.id = om.user_id
+			WHERE ` + whereSQL
+		countArgs := append([]any{orgID}, args...)
+		if err := s.db.QueryRow(countQuery, countArgs...).Scan(&filteredTotal); err != nil {
+			return nil, 0, domain.OrgGroupMemberSummary{}, err
+		}
 	}
 
 	// #nosec G202 -- whereSQL only contains fixed parameterized predicates.
@@ -119,7 +163,7 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 		INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
 		INNER JOIN users u ON u.id = om.user_id
 		WHERE ` + whereSQL + `
-		ORDER BY gm.created_at DESC, om.user_id ASC
+		ORDER BY gm.created_at DESC, gm.user_id ASC
 		LIMIT ? OFFSET ?
 	`
 	listArgs := append([]any{orgID}, args...)
@@ -303,7 +347,7 @@ func (s *MySQLStore) ListUserGroupIDsByOrgUsers(orgID string, userIDs []string) 
 		args = append(args, orgID)
 		for i, uid := range chunk {
 			placeholders[i] = "?"
-			args[i] = uid
+			args = append(args, uid)
 		}
 		// #nosec G202 -- placeholders are fixed '?' markers.
 		rows, err := s.db.Query(`
@@ -466,18 +510,28 @@ func (s *MySQLStore) FindOrgMembersByIdentifiers(orgID string, identifiers []str
 		chunk := identifiers[start:end]
 		emailPH := make([]string, len(chunk))
 		empPH := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk)*2+1)
+		args := make([]any, 0, len(chunk)*2+2)
 		args = append(args, orgID)
 		for i, idf := range chunk {
 			emailPH[i] = "?"
 			args = append(args, strings.ToLower(idf))
 		}
+		args = append(args, orgID)
 		for i, idf := range chunk {
 			empPH[i] = "?"
 			args = append(args, strings.ToLower(idf))
 		}
-		// #nosec G202 -- placeholders only contain "?" markers.
+		// #nosec G202 -- placeholders only contain "?" markers; UNION lets each branch use its own index.
 		query := fmt.Sprintf(`
+			SELECT
+				om.id, om.org_id, om.user_id, om.status, COALESCE(om.employee_no, ''),
+				COALESCE(om.title, ''), om.joined_at, om.updated_at,
+				u.email, COALESCE(u.phone, ''), COALESCE(u.display_name, ''),
+				COALESCE(u.account_type, 'personal'), COALESCE(u.status, 'active')
+			FROM users u
+			INNER JOIN org_members om ON om.user_id = u.id
+			WHERE om.org_id = ? AND u.email IN (%s)
+			UNION
 			SELECT
 				om.id, om.org_id, om.user_id, om.status, COALESCE(om.employee_no, ''),
 				COALESCE(om.title, ''), om.joined_at, om.updated_at,
@@ -485,8 +539,7 @@ func (s *MySQLStore) FindOrgMembersByIdentifiers(orgID string, identifiers []str
 				COALESCE(u.account_type, 'personal'), COALESCE(u.status, 'active')
 			FROM org_members om
 			INNER JOIN users u ON u.id = om.user_id
-			WHERE om.org_id = ?
-			  AND (u.email IN (%s) OR (om.employee_no <> '' AND om.employee_no IN (%s)))
+			WHERE om.org_id = ? AND om.employee_no <> '' AND om.employee_no IN (%s)
 		`, strings.Join(emailPH, ","), strings.Join(empPH, ","))
 		rows, err := s.db.Query(query, args...)
 		if err != nil {

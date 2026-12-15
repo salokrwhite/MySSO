@@ -18,7 +18,7 @@ import (
 	"mysso/backend/internal/store/memory"
 )
 
-func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.T) {
+func TestDNSTXTEmailDomainOwnershipAndVerifiedManagedAccountPolicy(t *testing.T) {
 	st := memory.NewStore()
 	rbacSvc := rbac.NewService(st)
 	orgSvc := org.NewService(st, rbacSvc)
@@ -40,68 +40,32 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 		t.Fatalf("create orgB: %v", err)
 	}
 
-	// 1. Creating a managed account BEFORE acme.io is DNS-verified sets EmailVerified=false
-	managedMember, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil)
-	if err != nil {
-		t.Fatalf("create managed member on unverified domain: %v", err)
+	// 1. Managed accounts MUST be rejected on unverified domains and public email domains.
+	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+		t.Fatalf("expected creating managed member on unverified domain acme.io to be rejected")
 	}
-	bob, err := st.GetUser(managedMember.UserID)
-	if err != nil {
-		t.Fatalf("get bob: %v", err)
+	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@gmail.com", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+		t.Fatalf("expected creating managed member on public email domain gmail.com to be rejected")
 	}
-	if bob.EmailVerified {
-		t.Fatalf("expected managed user on unverified domain to start with EmailVerified=false")
+	checkUnverified, err := orgSvc.CheckManagedMemberEmail(orgA.ID, "bob@acme.io")
+	if err != nil {
+		t.Fatalf("check managed email: %v", err)
+	}
+	if checkUnverified.DomainVerified {
+		t.Fatalf("expected DomainVerified=false before DNS TXT verification")
 	}
 
-	// Set up an internal Org A app and an external Org B app (both approved)
-	internalApp, err := st.CreateApp(domain.ClientApp{
-		ID:           "app_internal",
-		Name:         "Acme Intranet",
-		OrgID:        orgA.ID,
-		ClientID:     "client_acme_internal",
-		RedirectURIs: []string{"https://intranet.acme.io/cb"},
-		Scopes:       []string{"openid", "email"},
-		Status:       domain.AppApproved,
-		AccessScope:  domain.AppAccessScopeOrgMembers,
-	})
-	if err != nil {
-		t.Fatalf("create internal app: %v", err)
-	}
-	externalApp, err := st.CreateApp(domain.ClientApp{
-		ID:           "app_external",
-		Name:         "Third Party SaaS",
-		OrgID:        orgB.ID,
-		ClientID:     "client_third_party",
-		RedirectURIs: []string{"https://saas.example.com/cb"},
-		Scopes:       []string{"openid", "email"},
-		Status:       domain.AppApproved,
-		AccessScope:  domain.AppAccessScopeAllUsers,
-	})
-	if err != nil {
-		t.Fatalf("create external app: %v", err)
-	}
-
-	cfg := config.Default()
-	cfg.OIDC.FirstPartyClientID = "first-party-portal"
-	d := &deps.Deps{Store: st, Cfg: &cfg}
-	acSvc := accesscontrol.New(d, audit.New(d))
-
-	// Option A check: unverified managed account CAN access first-party portal and HomeOrgID internal app,
-	// but MUST BE BLOCKED from third-party external app!
-	if err := acSvc.EnsureAppAccessAllowed(internalApp.ClientID, bob.ID, time.Now().UTC()); err != nil {
-		t.Fatalf("expected unverified managed user to access HomeOrgID internal app, got: %v", err)
-	}
-	if err := acSvc.EnsureAppAccessAllowed(externalApp.ClientID, bob.ID, time.Now().UTC()); err == nil {
-		t.Fatalf("expected unverified managed user to be blocked from external app")
-	}
-
-	// 2. Add pending email domain acme.io; rival org cannot block orgA by squatting pending claim, and gets its own distinct token
+	// 2. Add pending email domain acme.io; rival org cannot DoS-lock pending claim and gets its own distinct token.
 	claim, err := orgSvc.AddOrgEmailDomain(orgA.ID, "acme.io")
 	if err != nil {
 		t.Fatalf("add org email domain: %v", err)
 	}
 	if claim.Status != domain.OrgEmailDomainPending || claim.VerificationToken == "" {
 		t.Fatalf("expected pending domain claim with token, got %+v", claim)
+	}
+	// Pending (unverified) claim still MUST NOT permit managed account creation.
+	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+		t.Fatalf("expected pending unverified domain to still reject managed account creation")
 	}
 	claimB, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io")
 	if err != nil {
@@ -111,15 +75,15 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 		t.Fatalf("expected distinct verification tokens across orgs")
 	}
 
-	// Mismatched DNS TXT record must fail verification
-	orgSvc.SetLookupTXTFunc(func(_ context.Context, host string) ([]string, error) {
+	// Mismatched DNS TXT record must fail verification.
+	orgSvc.SetLookupTXTFunc(func(_ context.Context, _ string) ([]string, error) {
 		return []string{"mysso-site-verification=wrong-token"}, nil
 	})
 	if _, _, err := orgSvc.VerifyOrgEmailDomain(orgA.ID, "acme.io"); err == nil {
 		t.Fatalf("expected DNS TXT mismatch to fail verification")
 	}
 
-	// Matching DNS TXT record verifies domain, purges rival org's pending claim, and marks existing managed member EmailVerified=true!
+	// Matching DNS TXT record verifies domain and purges rival org's pending claim.
 	orgSvc.SetLookupTXTFunc(func(_ context.Context, host string) ([]string, error) {
 		if host != "_mysso-verify.acme.io" {
 			return nil, fmt.Errorf("unexpected host %s", host)
@@ -140,16 +104,40 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 		t.Fatalf("expected rival org creating managed account on Org A verified domain to be rejected")
 	}
 
-	bobAfterVerify, _ := st.GetUser(bob.ID)
-	if !bobAfterVerify.EmailVerified {
-		t.Fatalf("expected existing managed user on verified domain to become EmailVerified=true")
+	// 3. Now Org A can create managed accounts on verified acme.io with EmailVerified=true.
+	managedMember, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil)
+	if err != nil {
+		t.Fatalf("create managed member on verified domain: %v", err)
 	}
+	bob, err := st.GetUser(managedMember.UserID)
+	if err != nil || !bob.EmailVerified {
+		t.Fatalf("expected managed user on verified domain to have EmailVerified=true, got err=%v user=%+v", err, bob)
+	}
+
+	externalApp, err := st.CreateApp(domain.ClientApp{
+		ID:           "app_external",
+		Name:         "Third Party SaaS",
+		OrgID:        orgB.ID,
+		ClientID:     "client_third_party",
+		RedirectURIs: []string{"https://saas.example.com/cb"},
+		Scopes:       []string{"openid", "email"},
+		Status:       domain.AppApproved,
+		AccessScope:  domain.AppAccessScopeAllUsers,
+	})
+	if err != nil {
+		t.Fatalf("create external app: %v", err)
+	}
+
+	cfg := config.Default()
+	cfg.OIDC.FirstPartyClientID = "first-party-portal"
+	d := &deps.Deps{Store: st, Cfg: &cfg}
+	acSvc := accesscontrol.New(d, audit.New(d))
 	if err := acSvc.EnsureAppAccessAllowed(externalApp.ClientID, bob.ID, time.Now().UTC()); err != nil {
 		t.Fatalf("expected verified managed user to access external app with all_users scope, got: %v", err)
 	}
 }
 
-func TestManagedAccountSafePersonalUpgradeAndPlatformFreezeProtection(t *testing.T) {
+func TestManagedAccountActiveOrgRegisterBlockAndOffboardReclaim(t *testing.T) {
 	st := memory.NewStore()
 	rbacSvc := rbac.NewService(st)
 	orgSvc := org.NewService(st, rbacSvc)
@@ -166,85 +154,146 @@ func TestManagedAccountSafePersonalUpgradeAndPlatformFreezeProtection(t *testing
 	if err != nil {
 		t.Fatalf("create orgA: %v", err)
 	}
+	if _, err := orgSvc.AdminReplaceOrgEmailDomains(orgA.ID, []string{"custommail.org"}, false); err != nil {
+		t.Fatalf("verify custommail.org: %v", err)
+	}
 
-	// Org A creates a managed account for an unverified external email victim@custommail.org
-	member, err := orgSvc.CreateManagedMember(orgA.ID, "victim@custommail.org", "Fake Name", "OrgSecret123!", "", "", "", nil)
+	member, err := orgSvc.CreateManagedMember(orgA.ID, "employee@custommail.org", "Employee", "OrgSecret123!", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("create managed member: %v", err)
 	}
-	// Simulate stale MFA / phone / freeze state on the managed account
-	u, _ := st.GetUser(member.UserID)
-	u.Phone = "13800138000"
-	u.MFAEnabled = true
-	u.MFAMethod = "sms"
-	u.Status = domain.UserFrozen
-	u.FreezeSource = "platform"
-	_ = st.UpdateUser(u)
 
 	cfg := config.Default()
 	d := &deps.Deps{Store: st, Cfg: &cfg}
 	settingsSvc := settings.New(d)
 	authSvc := auth.New(d, audit.New(d), settingsSvc, nil)
 
-	// Seed a valid registration email verification code (proving real inbox ownership)
 	now := time.Now().UTC()
-	_ = st.SaveEmailVerificationCode(domain.EmailVerificationCode{
-		ID:        "code_1",
-		Email:     "victim@custommail.org",
-		Purpose:   "register",
-		Code:      "123456",
-		ExpiresAt: now.Add(10 * time.Minute),
-		CreatedAt: now,
-	})
+	seedCode := func(id, code string) {
+		_ = st.SaveEmailVerificationCode(domain.EmailVerificationCode{
+			ID:        id,
+			Email:     "employee@custommail.org",
+			Purpose:   "register",
+			Code:      code,
+			ExpiresAt: now.Add(10 * time.Minute),
+			CreatedAt: now,
+		})
+	}
 
-	// 1. Platform-frozen managed account MUST NOT be allowed to self-unfreeze via public registration
+	// 1. Active member in active org MUST BE BLOCKED from self-converting to personal via /api/auth/register.
+	seedCode("code_active", "111111")
 	if _, err := authSvc.Register(settings.RegisterInput{
 		Country:           "CN",
-		Email:             "victim@custommail.org",
-		Code:              "123456",
-		Password:          "RealOwnerPass123!",
+		Email:             "employee@custommail.org",
+		Code:              "111111",
+		Password:          "PersonalPass123!",
 		AgreementAccepted: true,
 		PrivacyAccepted:   true,
 		Role:              domain.RoleUser,
 	}); err == nil {
-		t.Fatalf("expected platform-frozen managed account upgrade to be blocked")
+		t.Fatalf("expected active managed member to be blocked from converting to personal account")
 	}
 
-	// 2. When not platform-frozen (e.g. normal or org-offboarded), real email owner upgrading on non-restricted domain
-	// succeeds AND resets Phone, MFA, AccountType, HomeOrgID, and removes unverified org membership!
+	// 2. Org-suspended member STILL belonging to active org MUST ALSO BE BLOCKED from converting via /api/auth/register!
+	if _, err := orgSvc.UpdateMember(orgA.ID, member.UserID, domain.OrgMemberSuspended, "", "", nil, nil); err != nil {
+		t.Fatalf("suspend member: %v", err)
+	}
+	seedCode("code_suspended", "222222")
+	if _, err := authSvc.Register(settings.RegisterInput{
+		Country:           "CN",
+		Email:             "employee@custommail.org",
+		Code:              "222222",
+		Password:          "PersonalPass123!",
+		AgreementAccepted: true,
+		PrivacyAccepted:   true,
+		Role:              domain.RoleUser,
+	}); err == nil {
+		t.Fatalf("expected org-suspended managed member in active org to be blocked from escaping suspension via public register")
+	}
+
+	// 3. Remove member from org, then verify platform-freeze STILL blocks self-registration.
+	if err := orgSvc.RemoveMember(orgA.ID, member.UserID); err != nil {
+		t.Fatalf("remove member: %v", err)
+	}
+	u, _ := st.GetUser(member.UserID)
+	u.Phone = "13800138000"
+	u.MFAEnabled = true
+	u.MFAMethod = "sms"
 	u.Status = domain.UserFrozen
-	u.FreezeSource = "org"
+	u.FreezeSource = domain.FreezeSourcePlatform
 	_ = st.UpdateUser(u)
 
-	_ = st.SaveEmailVerificationCode(domain.EmailVerificationCode{
-		ID:        "code_2",
-		Email:     "victim@custommail.org",
-		Purpose:   "register",
-		Code:      "654321",
-		ExpiresAt: now.Add(10 * time.Minute),
-		CreatedAt: now,
-	})
+	seedCode("code_plat_frozen", "333333")
+	if _, err := authSvc.Register(settings.RegisterInput{
+		Country:           "CN",
+		Email:             "employee@custommail.org",
+		Code:              "333333",
+		Password:          "PersonalPass123!",
+		AgreementAccepted: true,
+		PrivacyAccepted:   true,
+		Role:              domain.RoleUser,
+	}); err == nil {
+		t.Fatalf("expected platform-frozen managed account to be blocked from self-unfreezing")
+	}
+
+	// 4. Once completely removed from org (not platform-frozen, domain not restricted), reclaiming succeeds and wipes MFA/Phone/HomeOrgID.
+	u.FreezeSource = domain.FreezeSourceOrg
+	_ = st.UpdateUser(u)
+	seedCode("code_reclaim", "444444")
 	res, err := authSvc.Register(settings.RegisterInput{
 		Country:           "CN",
-		Email:             "victim@custommail.org",
-		Code:              "654321",
-		Password:          "RealOwnerPass123!",
+		Email:             "employee@custommail.org",
+		Code:              "444444",
+		Password:          "PersonalPass123!",
 		AgreementAccepted: true,
 		PrivacyAccepted:   true,
 		Role:              domain.RoleUser,
 	})
 	if err != nil {
-		t.Fatalf("expected non-restricted managed account upgrade to succeed for real email owner: %v", err)
+		t.Fatalf("expected offboarded non-restricted managed email reclaim to succeed: %v", err)
 	}
 	upgraded, _ := st.GetUser(res.User.ID)
 	if upgraded.AccountType != domain.AccountTypePersonal || upgraded.HomeOrgID != "" || !upgraded.EmailVerified {
-		t.Fatalf("unexpected upgraded account state: %+v", upgraded)
+		t.Fatalf("unexpected reclaimed account state: %+v", upgraded)
 	}
 	if upgraded.Phone != "" || upgraded.MFAEnabled || upgraded.MFAMethod != "" {
-		t.Fatalf("expected Phone and MFA factors to be wiped on managed-to-personal upgrade, got phone=%q mfa=%v", upgraded.Phone, upgraded.MFAEnabled)
+		t.Fatalf("expected Phone and MFA factors to be wiped on reclaim, got phone=%q mfa=%v", upgraded.Phone, upgraded.MFAEnabled)
 	}
-	if _, mErr := st.GetOrgMember(orgA.ID, upgraded.ID); mErr == nil {
-		t.Fatalf("expected unverified org membership to be removed upon personal account claim")
+}
+
+func TestInvitationRevocationAndAtomicGuard(t *testing.T) {
+	st := memory.NewStore()
+	rbacSvc := rbac.NewService(st)
+	orgSvc := org.NewService(st, rbacSvc)
+
+	var ownerUser, invitee domain.User
+	for _, u := range st.ListUsers() {
+		if u.Role == domain.RoleAdmin {
+			ownerUser = u
+		} else if u.Role == domain.RoleUser {
+			invitee = u
+		}
+	}
+
+	orgItem, err := orgSvc.CreateOrganization(ownerUser.ID, "Invite Guard Org", "invite-guard", "", "", domain.OrgTypeEnterprise)
+	if err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+
+	// Re-inviting the same email must automatically revoke previous pending invitation tokens.
+	inv1, err := orgSvc.InviteMember(orgItem.ID, ownerUser.ID, invitee.Email, "", "")
+	if err != nil {
+		t.Fatalf("invite 1: %v", err)
+	}
+	inv2, err := orgSvc.InviteMember(orgItem.ID, ownerUser.ID, invitee.Email, "", "")
+	if err != nil {
+		t.Fatalf("invite 2: %v", err)
+	}
+	if _, err := orgSvc.AcceptInvitation(inv1.Token, invitee); err == nil {
+		t.Fatalf("expected superseded invitation token inv1 to be revoked and rejected")
+	}
+	if _, err := orgSvc.AcceptInvitation(inv2.Token, invitee); err != nil {
+		t.Fatalf("expected latest invitation token inv2 to succeed: %v", err)
 	}
 }
 
@@ -266,8 +315,10 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create org: %v", err)
 	}
+	if _, err := orgSvc.AdminReplaceOrgEmailDomains(orgItem.ID, []string{"scoped.io"}, false); err != nil {
+		t.Fatalf("verify scoped.io: %v", err)
+	}
 
-	// 1. Org OAuth app URL & scope validation + re-review reset on sensitive mutation
 	if _, _, err := orgSvc.CreateOrgApp(
 		orgItem.ID,
 		ownerUser.ID,
@@ -300,11 +351,9 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create legit org app: %v", err)
 	}
-	// Simulate platform admin approval
 	createdApp.Status = domain.AppApproved
 	_ = st.UpdateApp(createdApp)
 
-	// Changing redirect_uris MUST reset Status from approved back to pending!
 	updatedApp, err := orgSvc.UpdateOrgApp(
 		orgItem.ID,
 		createdApp.ID,
@@ -325,7 +374,6 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		t.Fatalf("expected approved app modifying redirect_uris to reset to pending review, got %s", updatedApp.Status)
 	}
 
-	// 2. RoleDataScope department_and_sub subtree enforcement
 	deptEng, _ := orgSvc.CreateDepartment(orgItem.ID, "", "Engineering", 1)
 	deptBackend, _ := orgSvc.CreateDepartment(orgItem.ID, deptEng.ID, "Backend", 1)
 	deptFinance, _ := orgSvc.CreateDepartment(orgItem.ID, "", "Finance", 2)
@@ -351,11 +399,10 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 
 	deptMgrActor := rbacSvc.BuildOrgActor(orgItem, deptAdminUser.ID)
 
-	// Allowed: create managed member inside child department Backend (under Engineering subtree)
 	if _, err := orgSvc.CreateManagedMemberForActor(
 		deptMgrActor,
 		orgItem.ID,
-		"dev1@scoped.local",
+		"dev1@scoped.io",
 		"Dev One",
 		"Password123!",
 		"",
@@ -366,11 +413,10 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		t.Fatalf("expected department_and_sub manager to create member in child department Backend, got: %v", err)
 	}
 
-	// Blocked: create managed member inside sibling department Finance (outside Engineering subtree)
 	if _, err := orgSvc.CreateManagedMemberForActor(
 		deptMgrActor,
 		orgItem.ID,
-		"fin1@scoped.local",
+		"fin1@scoped.io",
 		"Fin One",
 		"Password123!",
 		"",
@@ -381,7 +427,6 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		t.Fatalf("expected department_and_sub manager to be blocked from creating member in Finance department")
 	}
 
-	// Blocked: remove primary organization owner
 	if err := orgSvc.RemoveMemberForActor(deptMgrActor, orgItem.ID, ownerUser.ID); err == nil {
 		t.Fatalf("expected removing primary organization owner to be blocked")
 	}

@@ -1,5 +1,6 @@
 import { Button, Form, Input, Space, Upload } from "antd";
 import { useAdminI18n } from "../../i18n";
+import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
 
 type ImageUploadPreviewProps = {
   value?: string;
@@ -26,14 +27,10 @@ export function ImageUploadPreview({ value, backendOrigin, onUpload, onClear }: 
       <Form.Item name="site_logo_data_url" noStyle>
         <Input type="hidden" />
       </Form.Item>
-      {value ? (
+      {value && resolveSafeImageURL(String(value), backendOrigin) ? (
         <div className="site-logo-preview">
           <img
-            src={
-              String(value).startsWith("http") || String(value).startsWith("data:")
-                ? String(value)
-                : `${backendOrigin}${String(value)}`
-            }
+            src={resolveSafeImageURL(String(value), backendOrigin)}
             alt={t("admin.siteIconPreview")}
             className="site-logo-preview-image"
           />

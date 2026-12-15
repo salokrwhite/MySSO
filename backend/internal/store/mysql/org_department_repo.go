@@ -295,7 +295,7 @@ func (s *MySQLStore) ListOrgMemberDepartmentsByUsers(orgID string, userIDs []str
 		args = append(args, orgID)
 		for i, uid := range chunk {
 			placeholders[i] = "?"
-			args[i] = uid
+			args = append(args, uid)
 		}
 		// #nosec G202 -- placeholders are fixed '?' markers.
 		rows, err := s.db.Query(`

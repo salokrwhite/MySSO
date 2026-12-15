@@ -52,20 +52,28 @@ func (s *MySQLStore) InsertRiskEvent(event domain.RiskEvent) error {
 		if lvl == "" {
 			lvl = "low"
 		}
+		initialCompScore := event.RiskScore
+		if isLoginFailed*5 > initialCompScore {
+			initialCompScore = isLoginFailed * 5
+		}
 		_, _ = s.db.Exec(`
 			INSERT INTO user_risk_summaries (
 				user_id, event_count, login_success_count, failed_login_count, blocked_count, step_up_count, captcha_count,
-				max_risk_score, last_risk_score, last_risk_level, last_event_type, last_action_taken,
+				max_risk_score, comprehensive_score, last_risk_score, last_risk_level, last_event_type, last_action_taken,
 				last_ip, last_ip_country, last_ip_region, last_ip_city, last_client_type, last_event_at, updated_at
-			) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON DUPLICATE KEY UPDATE
-				event_count = event_count + 1,
-				login_success_count = login_success_count + VALUES(login_success_count),
-				failed_login_count = failed_login_count + VALUES(failed_login_count),
-				blocked_count = blocked_count + VALUES(blocked_count),
-				step_up_count = step_up_count + VALUES(step_up_count),
-				captcha_count = captcha_count + VALUES(captcha_count),
-				max_risk_score = GREATEST(max_risk_score, VALUES(max_risk_score)),
+				event_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), 1, event_count + 1),
+				login_success_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(login_success_count), login_success_count + VALUES(login_success_count)),
+				failed_login_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(failed_login_count), failed_login_count + VALUES(failed_login_count)),
+				blocked_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(blocked_count), blocked_count + VALUES(blocked_count)),
+				step_up_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(step_up_count), step_up_count + VALUES(step_up_count)),
+				captcha_count = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(captcha_count), captcha_count + VALUES(captcha_count)),
+				max_risk_score = IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(max_risk_score), GREATEST(max_risk_score, VALUES(max_risk_score))),
+				comprehensive_score = GREATEST(
+					IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(max_risk_score), GREATEST(max_risk_score, VALUES(max_risk_score))),
+					LEAST(IF(last_event_at IS NULL OR last_event_at < DATE_SUB(VALUES(last_event_at), INTERVAL 30 DAY), VALUES(failed_login_count), failed_login_count + VALUES(failed_login_count)) * 5, 30)
+				),
 				last_risk_score = VALUES(last_risk_score),
 				last_risk_level = VALUES(last_risk_level),
 				last_event_type = VALUES(last_event_type),
@@ -78,7 +86,7 @@ func (s *MySQLStore) InsertRiskEvent(event domain.RiskEvent) error {
 				last_event_at = VALUES(last_event_at),
 				updated_at = VALUES(updated_at)
 		`, uid, isLoginSuccess, isLoginFailed, isBlocked, isStepUp, isCaptcha,
-			event.RiskScore, event.RiskScore, lvl, event.EventType, event.ActionTaken,
+			event.RiskScore, initialCompScore, event.RiskScore, lvl, event.EventType, event.ActionTaken,
 			event.IPAddress, event.IPCountry, event.IPRegion, event.IPCity, event.ClientType, event.CreatedAt, event.CreatedAt)
 	}
 	return nil
@@ -197,10 +205,135 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 		}
 	}
 
-	aggJoinType := "LEFT JOIN"
-	if level != "" && level != "none" {
-		aggJoinType = "INNER JOIN"
+	// Fast index-driven deferred join for active risk levels (critical/high/medium/low) or default view without scanning 10M users:
+	// When level is one of critical/high/medium/low, drive directly from user_risk_summaries using idx_user_risk_summaries_event_score.
+	if userID == "" && level != "" && level != "none" {
+		minScore := 1
+		maxScore := -1
+		switch level {
+		case "critical":
+			minScore = criticalThreshold
+		case "high":
+			minScore = highThreshold
+			maxScore = criticalThreshold - 1
+		case "medium":
+			minScore = mediumThreshold
+			maxScore = highThreshold - 1
+		case "low":
+			minScore = 1
+			maxScore = mediumThreshold - 1
+		}
+		ursWhere := `WHERE urs.last_event_at >= ? AND GREATEST(urs.comprehensive_score, GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?))) >= ?`
+		ursArgs := []any{windowStart, failedLoginScoreWeight, failedLoginScoreCap, minScore}
+		if maxScore >= 0 {
+			ursWhere += ` AND GREATEST(urs.comprehensive_score, GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?))) <= ?`
+			ursArgs = append(ursArgs, failedLoginScoreWeight, failedLoginScoreCap, maxScore)
+		}
+		var fastTotal int
+		// #nosec G202 -- ursWhere uses fixed internal SQL predicates.
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM user_risk_summaries urs INNER JOIN users u ON u.id = urs.user_id `+ursWhere, ursArgs...).Scan(&fastTotal); err != nil {
+			return nil, 0, err
+		}
+		if fastTotal == 0 {
+			return []domain.RiskAccountSummary{}, 0, nil
+		}
+		pageArgs := append([]any{}, ursArgs...)
+		pageArgs = append(pageArgs, failedLoginScoreWeight, failedLoginScoreCap, pageSize, (page-1)*pageSize)
+		// #nosec G202 -- ursWhere uses fixed internal SQL predicates.
+		idRows, err := s.db.Query(`
+			SELECT urs.user_id
+			FROM user_risk_summaries urs
+			INNER JOIN users u ON u.id = urs.user_id
+			`+ursWhere+`
+			ORDER BY GREATEST(urs.comprehensive_score, GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?))) DESC, urs.last_event_at DESC
+			LIMIT ? OFFSET ?
+		`, pageArgs...)
+		if err != nil {
+			return nil, 0, err
+		}
+		pageUIDs := make([]string, 0, pageSize)
+		for idRows.Next() {
+			var uid string
+			if idRows.Scan(&uid) == nil {
+				pageUIDs = append(pageUIDs, uid)
+			}
+		}
+		_ = idRows.Close()
+		items, loadErr := s.loadRiskAccountSummariesByUserIDs(pageUIDs, windowStart, mediumThreshold, highThreshold, criticalThreshold, failedLoginScoreWeight, failedLoginScoreCap)
+		return items, fastTotal, loadErr
 	}
+
+	// Default unfiltered view (userID == "" && level == ""): prioritize active window risk accounts first via index,
+	// avoiding 10M-row users filesort by unioning active-risk window page IDs with recent users fallback when needed.
+	if userID == "" && level == "" {
+		var totalUsers int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&totalUsers); err != nil {
+			return nil, 0, err
+		}
+		if totalUsers == 0 {
+			return []domain.RiskAccountSummary{}, 0, nil
+		}
+		var activeRiskCount int
+		_ = s.db.QueryRow(`
+			SELECT COUNT(*)
+			FROM user_risk_summaries urs
+			INNER JOIN users u ON u.id = urs.user_id
+			WHERE urs.last_event_at >= ? AND GREATEST(urs.comprehensive_score, urs.max_risk_score, urs.failed_login_count) > 0
+		`, windowStart).Scan(&activeRiskCount)
+
+		offset := (page - 1) * pageSize
+		pageUIDs := make([]string, 0, pageSize)
+		if offset < activeRiskCount {
+			idRows, err := s.db.Query(`
+				SELECT urs.user_id
+				FROM user_risk_summaries urs
+				INNER JOIN users u ON u.id = urs.user_id
+				WHERE urs.last_event_at >= ? AND GREATEST(urs.comprehensive_score, urs.max_risk_score, urs.failed_login_count) > 0
+				ORDER BY GREATEST(urs.comprehensive_score, GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?))) DESC, urs.last_event_at DESC
+				LIMIT ? OFFSET ?
+			`, windowStart, failedLoginScoreWeight, failedLoginScoreCap, pageSize, offset)
+			if err != nil {
+				return nil, 0, err
+			}
+			for idRows.Next() {
+				var uid string
+				if idRows.Scan(&uid) == nil {
+					pageUIDs = append(pageUIDs, uid)
+				}
+			}
+			_ = idRows.Close()
+		}
+		if rem := pageSize - len(pageUIDs); rem > 0 {
+			zeroOffset := offset - activeRiskCount
+			if zeroOffset < 0 {
+				zeroOffset = 0
+			}
+			idRows, err := s.db.Query(`
+				SELECT u.id
+				FROM users u
+				WHERE NOT EXISTS (
+					SELECT 1 FROM user_risk_summaries urs
+					WHERE urs.user_id = u.id AND urs.last_event_at >= ?
+					  AND GREATEST(urs.comprehensive_score, urs.max_risk_score, urs.failed_login_count) > 0
+				)
+				ORDER BY u.created_at DESC
+				LIMIT ? OFFSET ?
+			`, windowStart, rem, zeroOffset)
+			if err != nil {
+				return nil, 0, err
+			}
+			for idRows.Next() {
+				var uid string
+				if idRows.Scan(&uid) == nil {
+					pageUIDs = append(pageUIDs, uid)
+				}
+			}
+			_ = idRows.Close()
+		}
+		items, loadErr := s.loadRiskAccountSummariesByUserIDs(pageUIDs, windowStart, mediumThreshold, highThreshold, criticalThreshold, failedLoginScoreWeight, failedLoginScoreCap)
+		return items, totalUsers, loadErr
+	}
+	aggJoinType := "LEFT JOIN"
 	var conditions []string
 	var whereArgs []any
 	if userID != "" {
@@ -311,6 +444,146 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 	return items, total, rows.Err()
 }
 
+func (s *MySQLStore) loadRiskAccountSummariesByUserIDs(
+	userIDs []string,
+	windowStart time.Time,
+	mediumThreshold, highThreshold, criticalThreshold, failedLoginScoreWeight, failedLoginScoreCap int,
+) ([]domain.RiskAccountSummary, error) {
+	if len(userIDs) == 0 {
+		return []domain.RiskAccountSummary{}, nil
+	}
+	placeholders := make([]string, len(userIDs))
+	inArgs := make([]any, 0, len(userIDs))
+	for i, uid := range userIDs {
+		placeholders[i] = "?"
+		inArgs = append(inArgs, uid)
+	}
+	inClause := strings.Join(placeholders, ",")
+
+	type devAgg struct {
+		count          int
+		trustedUntil   *time.Time
+		mitigatedUntil *time.Time
+	}
+	devMap := make(map[string]devAgg, len(userIDs))
+	// #nosec G202 -- inClause consists solely of '?' placeholders.
+	if dpRows, err := s.db.Query(`
+		SELECT user_id, COUNT(*), MAX(trusted_until), MAX(mitigated_until)
+		FROM device_profiles
+		WHERE user_id IN (`+inClause+`) AND device_fingerprint <> '__account__'
+		GROUP BY user_id
+	`, inArgs...); err == nil {
+		for dpRows.Next() {
+			var uid string
+			var cnt int
+			var tu, mu sql.NullTime
+			if dpRows.Scan(&uid, &cnt, &tu, &mu) == nil {
+				var a devAgg
+				a.count = cnt
+				if tu.Valid {
+					t := tu.Time
+					a.trustedUntil = &t
+				}
+				if mu.Valid {
+					m := mu.Time
+					a.mitigatedUntil = &m
+				}
+				devMap[uid] = a
+			}
+		}
+		_ = dpRows.Close()
+	}
+
+	scoreExpr := `CASE WHEN urs.last_event_at IS NOT NULL AND urs.last_event_at >= ?
+		THEN CAST(GREATEST(COALESCE(urs.comprehensive_score, 0), urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?)) AS SIGNED)
+		ELSE 0 END`
+	var qArgs []any
+	qArgs = append(qArgs, windowStart, failedLoginScoreWeight, failedLoginScoreCap)
+	qArgs = append(qArgs, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart)
+	qArgs = append(qArgs, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart)
+	qArgs = append(qArgs, inArgs...)
+
+	// #nosec G202 -- inClause and scoreExpr are fixed internal SQL fragments.
+	rows, err := s.db.Query(`
+		SELECT
+			u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at,
+			`+scoreExpr+` AS comp_score,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.event_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.login_success_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.failed_login_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.blocked_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.step_up_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.captcha_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_event_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_action_taken, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_country, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_region, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_city, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_client_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN urs.last_event_at ELSE NULL END,
+			account_trust.mitigated_until,
+			COALESCE(account_trust.trust_reason, '')
+		FROM users u
+		LEFT JOIN user_risk_summaries urs ON urs.user_id = u.id
+		LEFT JOIN device_profiles account_trust
+			ON account_trust.user_id = u.id AND account_trust.device_fingerprint = '__account__'
+		WHERE u.id IN (`+inClause+`)
+	`, qArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	byID := make(map[string]domain.RiskAccountSummary, len(userIDs))
+	for rows.Next() {
+		var item domain.RiskAccountSummary
+		var lastLoginAt, lastEventAt, falsePositiveUntil sql.NullTime
+		if err := rows.Scan(
+			&item.UserID, &item.Email, &item.DisplayName, &item.Role, &item.Status, &item.Phone, &item.MFAEnabled, &lastLoginAt, &item.LastDeviceIP, &item.CreatedAt,
+			&item.ComprehensiveScore, &item.EventCount, &item.LoginSuccessCount, &item.LoginFailureCount, &item.BlockedCount,
+			&item.StepUpCount, &item.CaptchaCount, &item.LastEventType, &item.LastActionTaken, &item.LastIPAddress,
+			&item.LastIPCountry, &item.LastIPRegion, &item.LastIPCity, &item.LastClientType, &lastEventAt, &falsePositiveUntil, &item.FalsePositiveNote,
+		); err != nil {
+			return nil, err
+		}
+		switch {
+		case item.ComprehensiveScore >= criticalThreshold:
+			item.RiskLevel = "critical"
+		case item.ComprehensiveScore >= highThreshold:
+			item.RiskLevel = "high"
+		case item.ComprehensiveScore >= mediumThreshold:
+			item.RiskLevel = "medium"
+		case item.ComprehensiveScore > 0:
+			item.RiskLevel = "low"
+		default:
+			item.RiskLevel = "none"
+		}
+		if lastLoginAt.Valid {
+			item.LastLoginAt = &lastLoginAt.Time
+		}
+		if lastEventAt.Valid {
+			item.LastEventAt = &lastEventAt.Time
+		}
+		if falsePositiveUntil.Valid {
+			item.FalsePositiveUntil = &falsePositiveUntil.Time
+		}
+		if da, ok := devMap[item.UserID]; ok {
+			item.DeviceCount = da.count
+			item.TrustedUntil = da.trustedUntil
+			item.MitigatedUntil = da.mitigatedUntil
+		}
+		byID[item.UserID] = item
+	}
+	ordered := make([]domain.RiskAccountSummary, 0, len(userIDs))
+	for _, uid := range userIDs {
+		if it, ok := byID[uid]; ok {
+			ordered = append(ordered, it)
+		}
+	}
+	return ordered, rows.Err()
+}
+
 func (s *MySQLStore) DeleteRiskEvents(startAt, endAt *time.Time) (int64, error) {
 	query := "DELETE FROM risk_events"
 	args := []any{}
@@ -327,11 +600,21 @@ func (s *MySQLStore) DeleteRiskEvents(startAt, endAt *time.Time) (int64, error) 
 		// #nosec G202 -- conditions are fixed SQL fragments selected by nil checks; times are bound as parameters.
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
-	result, err := s.db.Exec(query, args...)
-	if err != nil {
-		return 0, err
+	query += " LIMIT 5000"
+	var total int64
+	for {
+		result, err := s.db.Exec(query, args...)
+		if err != nil {
+			return total, err
+		}
+		affected, err := result.RowsAffected()
+		total += affected
+		if err != nil || affected < 5000 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	return result.RowsAffected()
+	return total, nil
 }
 
 func scanRiskEvent(scanner interface{ Scan(dest ...any) error }) (domain.RiskEvent, error) {

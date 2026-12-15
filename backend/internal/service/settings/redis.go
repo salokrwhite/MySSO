@@ -50,15 +50,17 @@ func (s *SettingsService) TestRedisConnection(input TestRedisInput) (int64, erro
 
 	password := input.Password
 	if password == "" && !input.ClearPassword {
-		secretVals, getErr := s.deps.Store.GetSettings("redis_addr", "redis_username", "redis_password")
+		baseRedisCfg := s.deps.GetRedisConfig()
+		secretVals, getErr := s.deps.Store.GetSettings("redis_addr", "redis_username", "redis_password", "redis_tls_enabled")
 		if getErr == nil {
-			savedAddr := strings.TrimSpace(authutil.FallbackSetting(secretVals["redis_addr"], s.deps.Cfg.Redis.Addr))
-			savedUser := strings.TrimSpace(authutil.FallbackSetting(secretVals["redis_username"], s.deps.Cfg.Redis.Username))
-			savedPass := authutil.FallbackSetting(secretVals["redis_password"], s.deps.Cfg.Redis.Password)
+			savedAddr := strings.TrimSpace(authutil.FallbackSetting(secretVals["redis_addr"], baseRedisCfg.Addr))
+			savedUser := strings.TrimSpace(authutil.FallbackSetting(secretVals["redis_username"], baseRedisCfg.Username))
+			savedPass := authutil.FallbackSetting(secretVals["redis_password"], baseRedisCfg.Password)
+			savedTLS := authutil.FallbackBoolSetting(secretVals["redis_tls_enabled"], baseRedisCfg.TLSEnabled)
 			if savedPass != "" {
-				// Prevent stored-secret exfiltration to an arbitrary new host/username.
-				if !strings.EqualFold(addr, savedAddr) || strings.TrimSpace(input.Username) != savedUser {
-					return 0, fmt.Errorf("changing Redis address or username requires entering the Redis password to test")
+				// Prevent stored-secret exfiltration to a new host/username or plaintext TLS downgrade.
+				if !strings.EqualFold(addr, savedAddr) || strings.TrimSpace(input.Username) != savedUser || (savedTLS && !input.TLSEnabled) {
+					return 0, fmt.Errorf("changing Redis address, username, or disabling TLS requires entering the Redis password to test")
 				}
 				password = savedPass
 			}

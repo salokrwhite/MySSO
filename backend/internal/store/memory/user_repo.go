@@ -233,6 +233,46 @@ func (s *MemoryStore) UpdateUserAvatar(userID, avatarURL string) error {
 	return nil
 }
 
+func (s *MemoryStore) UpdateUserLastLogin(userID, ip string, loginAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	t := loginAt.UTC()
+	u.LastLoginAt = &t
+	u.LastDeviceIP = strings.TrimSpace(ip)
+	s.users[userID] = u
+	return nil
+}
+
+func (s *MemoryStore) HasOtherActivePlatformAdmin(excludeUserID string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	hasPlatformBindings := false
+	superUserSet := map[string]bool{}
+	for _, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopePlatform && b.OrgID == "" {
+			hasPlatformBindings = true
+			if b.SubjectType == domain.RoleSubjectUser {
+				if r, ok := s.roles[b.RoleID]; ok && r.Code == domain.RoleCodePlatformSuperAdmin {
+					superUserSet[b.SubjectID] = true
+				}
+			}
+		}
+	}
+	for uid, u := range s.users {
+		if uid == excludeUserID || u.Status != domain.UserActive || u.DeletionScheduledAt != nil {
+			continue
+		}
+		if superUserSet[uid] || (!hasPlatformBindings && u.Role == domain.RoleAdmin) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *MemoryStore) UpdateUserAnnouncement(userID string, enabled bool, content string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -470,6 +510,10 @@ func (s *MemoryStore) DeleteUser(id string) error {
 }
 
 func (s *MemoryStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
+	return s.ListUsersPendingDeletionLimited(before, 0)
+}
+
+func (s *MemoryStore) ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -477,6 +521,9 @@ func (s *MemoryStore) ListUsersPendingDeletion(before time.Time) ([]domain.User,
 	for _, user := range s.users {
 		if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(before) {
 			items = append(items, user)
+			if limit > 0 && len(items) >= limit {
+				break
+			}
 		}
 	}
 	return items, nil

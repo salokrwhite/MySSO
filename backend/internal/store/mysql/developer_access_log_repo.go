@@ -206,14 +206,16 @@ func (s *MySQLStore) ListDeveloperAccessLogs(ownerUserID string, includeDeleted 
 }
 
 func (s *MySQLStore) ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
-	countQuery := `SELECT COUNT(*) FROM org_audit_logs WHERE owner_user_id = ?`
+	countWhere := `WHERE owner_user_id = ?`
 	countArgs := []any{ownerUserID}
 	if !includeDeleted {
-		countQuery += ` AND deleted_at IS NULL`
+		countWhere += ` AND deleted_at IS NULL`
 	}
+	countArgs = append(countArgs, adminLogsBoundedCountLimit)
 
 	var total int
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+	// #nosec G202 -- countWhere consists only of fixed parameterized predicates
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM org_audit_logs `+countWhere+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
@@ -258,13 +260,15 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 	if pageSize <= 0 {
 		pageSize = 20
 	}
-	countQuery := `SELECT COUNT(*) FROM org_audit_logs WHERE org_id = ?`
+	countWhere := `WHERE org_id = ?`
 	countArgs := []any{orgID}
 	if !includeDeleted {
-		countQuery += ` AND deleted_at IS NULL`
+		countWhere += ` AND deleted_at IS NULL`
 	}
+	countArgs = append(countArgs, adminLogsBoundedCountLimit)
 	var total int
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+	// #nosec G202 -- countWhere consists only of fixed parameterized predicates
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM org_audit_logs `+countWhere+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	offset := (page - 1) * pageSize

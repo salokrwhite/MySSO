@@ -35,7 +35,7 @@ const GENERIC_HEADERS = new Set([
   "帳號",
 ]);
 
-function parseCsvRows(raw: string, maxRows = 1200): string[][] {
+function parseCsvRows(raw: string, maxRows = 1200, maxCols = 32): string[][] {
   const text = raw.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -61,13 +61,17 @@ function parseCsvRows(raw: string, maxRows = 1200): string[][] {
     if (ch === '"') {
       inQuotes = true;
     } else if (ch === ",") {
-      row.push(cell.trim());
+      if (row.length < maxCols) {
+        row.push(cell.trim());
+      }
       cell = "";
     } else if (ch === "\r" || ch === "\n") {
       if (ch === "\r" && text[i + 1] === "\n") {
         i++;
       }
-      row.push(cell.trim());
+      if (row.length < maxCols) {
+        row.push(cell.trim());
+      }
       if (row.some((c) => c !== "")) {
         rows.push(row);
         if (rows.length >= maxRows) {
@@ -81,7 +85,9 @@ function parseCsvRows(raw: string, maxRows = 1200): string[][] {
     }
   }
 
-  row.push(cell.trim());
+  if (row.length < maxCols) {
+    row.push(cell.trim());
+  }
   if (rows.length < maxRows && row.some((c) => c !== "")) {
     rows.push(row);
   }

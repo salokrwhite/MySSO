@@ -7,15 +7,23 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/rbac"
 )
 
+func (s *Service) invalidateOrgDepartmentCache(orgID string) {
+	s.rbac.InvalidateOrgCache(orgID)
+	runtimekv.Default().PublishInvalidation("rbac_org", orgID)
+	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+}
+
 func (s *Service) ListDepartments(orgID string) ([]domain.OrgDepartment, error) {
-	return s.store.ListOrgDepartments(orgID)
+	all, _, err := s.rbac.ListCachedOrgDepartments(orgID)
+	return all, err
 }
 
 func (s *Service) ListDepartmentsForActor(actor rbac.ActorContext, orgID string) ([]domain.OrgDepartment, error) {
-	all, err := s.store.ListOrgDepartments(orgID)
+	all, _, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,6 +120,7 @@ func (s *Service) CreateDepartmentForActor(actor rbac.ActorContext, orgID, paren
 	if err := s.store.CreateOrgDepartment(dept); err != nil {
 		return domain.OrgDepartment{}, err
 	}
+	s.invalidateOrgDepartmentCache(orgID)
 	return dept, nil
 }
 
@@ -182,6 +191,7 @@ func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 		if err := s.store.UpdateOrgDepartment(existing); err != nil {
 			return domain.OrgDepartment{}, err
 		}
+		s.invalidateOrgDepartmentCache(orgID)
 		return existing, nil
 	}
 	oldPath := existing.Path
@@ -205,6 +215,7 @@ func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 	if err := s.store.MoveOrgDepartmentAtomic(existing, oldPath, newPath); err != nil {
 		return domain.OrgDepartment{}, err
 	}
+	s.invalidateOrgDepartmentCache(orgID)
 	return existing, nil
 }
 
@@ -239,7 +250,7 @@ func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 	if err := s.requireSubtreeDepartmentRolesAssignable(actor, orgID, deptID); err != nil {
 		return err
 	}
-	all, err := s.store.ListOrgDepartments(orgID)
+	all, _, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return err
 	}
@@ -248,5 +259,9 @@ func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 			return fmt.Errorf("cannot delete department that still has child departments")
 		}
 	}
-	return s.store.DeleteOrgDepartment(orgID, deptID)
+	if err := s.store.DeleteOrgDepartment(orgID, deptID); err != nil {
+		return err
+	}
+	s.invalidateOrgDepartmentCache(orgID)
+	return nil
 }

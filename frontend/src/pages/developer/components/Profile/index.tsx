@@ -18,6 +18,7 @@ import {
 } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   normalizeAccountLocale,
@@ -120,9 +121,7 @@ export function DeveloperProfile({ sessionToken }: DeveloperProfileProps) {
     if (!user?.avatar_url) {
       return "";
     }
-    return user.avatar_url.startsWith("http")
-      ? user.avatar_url
-      : `${backendOrigin}${user.avatar_url}`;
+    return resolveSafeImageURL(user.avatar_url, backendOrigin);
   }, [backendOrigin, user?.avatar_url]);
 
   const effectiveDisplayName = useMemo(() => {

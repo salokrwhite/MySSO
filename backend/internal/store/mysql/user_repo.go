@@ -229,6 +229,53 @@ func (s *MySQLStore) UpdateUserAvatar(userID, avatarURL string) error {
 	return err
 }
 
+func (s *MySQLStore) UpdateUserLastLogin(userID, ip string, loginAt time.Time) error {
+	_, err := s.db.Exec(`
+		UPDATE users
+		SET last_login_at = ?, last_device_ip = ?, updated_at = UTC_TIMESTAMP()
+		WHERE id = ?
+	`, loginAt.UTC(), strings.TrimSpace(ip), strings.TrimSpace(userID))
+	return err
+}
+
+func (s *MySQLStore) HasOtherActivePlatformAdmin(excludeUserID string) (bool, error) {
+	var exists int
+	err := s.db.QueryRow(`
+		SELECT 1
+		FROM users u
+		WHERE u.id <> ?
+		  AND u.status = 'active'
+		  AND u.deletion_scheduled_at IS NULL
+		  AND (
+			EXISTS (
+				SELECT 1
+				FROM role_bindings rb
+				INNER JOIN roles r ON r.id = rb.role_id
+				WHERE rb.scope = 'platform'
+				  AND rb.org_id = ''
+				  AND rb.subject_type = 'user'
+				  AND rb.subject_id = u.id
+				  AND r.code = 'platform_super_admin'
+			)
+			OR (
+				u.role = 'admin'
+				AND NOT EXISTS (
+					SELECT 1 FROM role_bindings rb2
+					WHERE rb2.scope = 'platform' AND rb2.org_id = ''
+				)
+			)
+		  )
+		LIMIT 1
+	`, strings.TrimSpace(excludeUserID)).Scan(&exists)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return exists == 1, nil
+}
+
 func (s *MySQLStore) UpdateUserAnnouncement(userID string, enabled bool, content string) error {
 	_, err := s.db.Exec(`UPDATE users SET announcement_enabled = ?, announcement_content = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, enabled, strings.TrimSpace(content), strings.TrimSpace(userID))
 	return err
@@ -370,11 +417,45 @@ func (s *MySQLStore) DeleteUser(id string) error {
 	defer func() { _ = tx.Rollback() }()
 
 	var email string
-	if err := tx.QueryRow(`SELECT email FROM users WHERE id = ?`, id).Scan(&email); err != nil {
+	var userRole string
+	var userStatus string
+	if err := tx.QueryRow(`SELECT email, role, status FROM users WHERE id = ? FOR UPDATE`, id).Scan(&email, &userRole, &userStatus); err != nil {
 		if err == sql.ErrNoRows {
 			return ErrNotFound
 		}
 		return err
+	}
+	if userRole == string(domain.RoleAdmin) && userStatus == string(domain.UserActive) {
+		var otherAdmin int
+		err := tx.QueryRow(`
+			SELECT 1
+			FROM users u
+			WHERE u.id <> ?
+			  AND u.status = 'active'
+			  AND u.deletion_scheduled_at IS NULL
+			  AND (
+				EXISTS (
+					SELECT 1 FROM role_bindings rb
+					INNER JOIN roles r ON r.id = rb.role_id
+					WHERE rb.scope = 'platform' AND rb.org_id = '' AND rb.subject_type = 'user' AND rb.subject_id = u.id AND r.code = 'platform_super_admin'
+				)
+				OR u.role = 'admin'
+			  )
+			LIMIT 1
+		`, id).Scan(&otherAdmin)
+		if err == sql.ErrNoRows {
+			return fmt.Errorf("cannot delete the last active platform super administrator")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	var ownedOrgCount int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM organizations WHERE owner_user_id = ?`, id).Scan(&ownedOrgCount); err != nil {
+		return err
+	}
+	if ownedOrgCount > 0 {
+		return fmt.Errorf("cannot delete user who still owns organizations")
 	}
 
 	// Transfer org-scoped apps and groups created by this user to their respective organization owner;
@@ -455,6 +536,10 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM verification_codes WHERE channel = 'sms' AND target = (SELECT phone FROM users WHERE id = ? LIMIT 1)`, args: []any{id}},
 		{query: `DELETE FROM user_operation_logs WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM user_risk_summaries WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.owner_user_id = ? AND g.org_id = ''`, args: []any{id}},
+		{query: `DELETE b FROM app_group_bindings b INNER JOIN org_groups g ON g.id = b.group_id WHERE g.owner_user_id = ? AND g.org_id = ''`, args: []any{id}},
+		{query: `DELETE FROM org_groups WHERE owner_user_id = ? AND org_id = ''`, args: []any{id}},
+		{query: `DELETE FROM org_audit_logs WHERE owner_user_id = ? AND org_id = ''`, args: []any{id}},
 		{query: `DELETE FROM org_member_departments WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_group_members WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_members WHERE user_id = ?`, args: []any{id}},
@@ -515,12 +600,22 @@ func (s *MySQLStore) ListOrgCreationApplications(statusFilter string) ([]domain.
 }
 
 func (s *MySQLStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
-	rows, err := s.db.Query(`
-		SELECT `+userSelectColumns+`
+	return s.ListUsersPendingDeletionLimited(before, 0)
+}
+
+func (s *MySQLStore) ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error) {
+	query := `
+		SELECT ` + userSelectColumns + `
 		FROM users
 		WHERE deletion_scheduled_at IS NOT NULL AND deletion_scheduled_at <= ?
 		ORDER BY deletion_scheduled_at ASC
-	`, before)
+	`
+	args := []any{before}
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}

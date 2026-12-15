@@ -25,14 +25,20 @@ type QRLoginCreateResult struct {
 }
 
 type QRLoginStatusResult struct {
-	Status    domain.QRLoginStatus
-	ExpiresAt time.Time
-	User      domain.User
-	Session   domain.Session
-	Flow      PasswordLoginResult
+	Status             domain.QRLoginStatus
+	ExpiresAt          time.Time
+	User               domain.User
+	Session            domain.Session
+	Flow               PasswordLoginResult
+	RequesterIP        string
+	RequesterUserAgent string
 }
 
 func (s *AuthService) CreateQRLoginChallenge(ip, userAgent string) (QRLoginCreateResult, error) {
+	return s.CreateQRLoginChallengeWithContext(ip, userAgent, "", settings.DeviceBindingInput{})
+}
+
+func (s *AuthService) CreateQRLoginChallengeWithContext(ip, userAgent, fingerprint string, binding settings.DeviceBindingInput) (QRLoginCreateResult, error) {
 	if s.settings == nil || !s.settings.IsQRLoginEnabled() {
 		return QRLoginCreateResult{}, fmt.Errorf("qr login is disabled")
 	}
@@ -50,15 +56,18 @@ func (s *AuthService) CreateQRLoginChallenge(ip, userAgent string) (QRLoginCreat
 		return QRLoginCreateResult{}, err
 	}
 	challenge := domain.QRLoginChallenge{
-		ChallengeToken: challengeToken,
-		ScanToken:      scanToken,
-		Status:         domain.QRLoginStatusPending,
-		PollNonce:      pollNonce,
-		IP:             strings.TrimSpace(ip),
-		UserAgent:      trimForStorage(userAgent, 1024),
-		ExpiresAt:      now.Add(qrLoginChallengeTTL),
-		CreatedAt:      now,
-		UpdatedAt:      now,
+		ChallengeToken:  challengeToken,
+		ScanToken:       scanToken,
+		Status:          domain.QRLoginStatusPending,
+		PollNonce:       pollNonce,
+		IP:              strings.TrimSpace(ip),
+		UserAgent:       trimForStorage(userAgent, 1024),
+		DeviceKeyID:     trimForStorage(binding.KeyID, 128),
+		DevicePublicKey: trimForStorage(binding.PublicKey, 1024),
+		Fingerprint:     trimForStorage(fingerprint, 256),
+		ExpiresAt:       now.Add(qrLoginChallengeTTL),
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	}
 	if err := s.deps.Store.SaveQRLoginChallenge(challenge); err != nil {
 		return QRLoginCreateResult{}, err
@@ -134,10 +143,16 @@ func (s *AuthService) ScanQRLogin(scanToken, sessionToken string) (QRLoginStatus
 	if err := s.deps.Store.ClaimPendingQRLoginChallenge(challenge); err != nil {
 		return QRLoginStatusResult{}, fmt.Errorf("qr login challenge is not pending")
 	}
-	return QRLoginStatusResult{Status: challenge.Status, ExpiresAt: challenge.ExpiresAt, User: user}, nil
+	return QRLoginStatusResult{
+		Status:             challenge.Status,
+		ExpiresAt:          challenge.ExpiresAt,
+		User:               user,
+		RequesterIP:        challenge.IP,
+		RequesterUserAgent: challenge.UserAgent,
+	}, nil
 }
 
-func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent string, confirm bool, binding ...settings.DeviceBindingInput) (QRLoginStatusResult, error) {
+func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent string, confirm bool, _ ...settings.DeviceBindingInput) (QRLoginStatusResult, error) {
 	if s.settings == nil || !s.settings.IsQRLoginEnabled() {
 		return QRLoginStatusResult{}, fmt.Errorf("qr login is disabled")
 	}
@@ -145,14 +160,14 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 	if err != nil {
 		return QRLoginStatusResult{}, fmt.Errorf("qr login challenge expired or invalid")
 	}
-	if challenge.Status != domain.QRLoginStatusPending && challenge.Status != domain.QRLoginStatusScanned {
-		return QRLoginStatusResult{}, fmt.Errorf("qr login challenge is not confirmable")
+	if challenge.Status != domain.QRLoginStatusScanned {
+		return QRLoginStatusResult{}, fmt.Errorf("qr login challenge must be scanned before confirmation")
 	}
 	user, confirmingSession, err := s.CurrentUser(sessionToken)
 	if err != nil {
 		return QRLoginStatusResult{}, err
 	}
-	if strings.TrimSpace(challenge.UserID) != "" && challenge.UserID != user.ID {
+	if strings.TrimSpace(challenge.UserID) == "" || challenge.UserID != user.ID {
 		return QRLoginStatusResult{}, fmt.Errorf("qr login user mismatch")
 	}
 	now := time.Now().UTC()
@@ -181,7 +196,15 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 		opts.TargetOrgID = orgItem.ID
 		opts.ForceOrgMFA = orgItem.Settings.RequireMFA
 	}
-	clientRisk := riskservice.ClientInfo{ClientType: "web", UserAgent: strings.TrimSpace(challenge.UserAgent)}
+	clientRisk := riskservice.ClientInfo{
+		ClientType:  "web",
+		UserAgent:   strings.TrimSpace(challenge.UserAgent),
+		Fingerprint: strings.TrimSpace(challenge.Fingerprint),
+	}
+	desktopBinding := settings.DeviceBindingInput{
+		KeyID:     strings.TrimSpace(challenge.DeviceKeyID),
+		PublicKey: strings.TrimSpace(challenge.DevicePublicKey),
+	}
 	qrACR := "urn:mysso:acr:qr-login"
 	if authutil.IsMultiFactorOrPasskeyACR(confirmingSession.ACR) {
 		qrACR = "urn:mysso:acr:qr-login+mfa"
@@ -207,7 +230,7 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 			qrACR,
 			clientRisk,
 			opts,
-			binding...,
+			desktopBinding,
 		)
 	}
 	if err != nil {

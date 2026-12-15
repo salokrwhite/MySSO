@@ -163,9 +163,9 @@ func NewSMSSender(cfg config.SMSConfig) SMSSender {
 		}
 	}
 	if strings.EqualFold(strings.TrimSpace(cfg.Provider), "aliyun") {
-		endpoint := strings.TrimSpace(cfg.AliyunEndpoint)
-		if endpoint == "" || strings.EqualFold(endpoint, "dysmsapi.aliyuncs.com") {
-			endpoint = "dypnsapi.aliyuncs.com"
+		endpoint, epErr := ValidateSafeAliyunEndpoint(cfg.AliyunEndpoint)
+		if epErr != nil {
+			return DisabledSMSSender{}
 		}
 		if strings.TrimSpace(cfg.AliyunAccessKeyID) == "" ||
 			strings.TrimSpace(cfg.AliyunAccessKeySecret) == "" ||

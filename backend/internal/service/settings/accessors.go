@@ -8,93 +8,86 @@ import (
 
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/captcha"
-	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/domain"
 )
 
 func (s *SettingsService) IsUserRegistrationAllowed() bool {
-	settings, err := s.deps.Store.GetSettings("allow_user_registration")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["allow_user_registration"], true)
+	return sys.AllowUserRegistration
 }
 
 func (s *SettingsService) IsPasswordLoginEnabled() bool {
-	settings, err := s.deps.Store.GetSettings("enable_password_login")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["enable_password_login"], true)
+	return sys.EnablePasswordLogin
 }
 
 func (s *SettingsService) IsEmailOTPLoginEnabled() bool {
-	settings, err := s.deps.Store.GetSettings("enable_email_otp_login")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["enable_email_otp_login"], true)
+	return sys.EnableEmailOTPLogin
 }
 
 func (s *SettingsService) IsPasskeyLoginEnabled() bool {
-	settings, err := s.deps.Store.GetSettings("enable_passkey_login")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["enable_passkey_login"], true)
+	return sys.EnablePasskeyLogin
 }
 
 func (s *SettingsService) IsPhoneVerificationEnabled() bool {
-	settings, err := s.deps.Store.GetSettings("enable_phone_verification")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["enable_phone_verification"], true)
+	return sys.EnablePhoneVerification
 }
 
 func (s *SettingsService) IsAccountDeletionPhoneCodeRequired() bool {
-	if !s.IsPhoneVerificationEnabled() {
-		return false
-	}
-	settings, err := s.deps.Store.GetSettings("require_phone_code_for_account_deletion")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return true
 	}
-	return authutil.FallbackBoolSetting(settings["require_phone_code_for_account_deletion"], true)
+	if !sys.EnablePhoneVerification {
+		return false
+	}
+	return sys.RequirePhoneCodeForAccountDeletion
 }
 
 func (s *SettingsService) GetOrgBlockedEmailDomains() []string {
-	values, err := s.deps.Store.GetSettings("org_blocked_email_domains")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
-		return parseOrgBlockedEmailDomainsSetting("")
+		return domain.DefaultBlockedOrgEmailDomains()
 	}
-	return parseOrgBlockedEmailDomainsSetting(values["org_blocked_email_domains"])
+	return append([]string{}, sys.OrgBlockedEmailDomains...)
 }
 
 func (s *SettingsService) IsQRLoginEnabled() bool {
-	settings, err := s.deps.Store.GetSettings("enable_qr_login")
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return false
 	}
-	return authutil.FallbackBoolSetting(settings["enable_qr_login"], false)
+	return sys.EnableQRLogin
 }
 
 func (s *SettingsService) GetVerificationCodeCooldownSeconds() int {
-	settings, err := s.deps.Store.GetSettings("smtp_verification_code_cooldown_seconds")
-	if err == nil {
-		if raw := strings.TrimSpace(settings["smtp_verification_code_cooldown_seconds"]); raw != "" {
-			if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
-				return parsed
-			}
-		}
+	sys, err := s.GetSystemSettingsReadOnly()
+	if err != nil {
+		return appdefaults.DefaultVerificationCodeCooldownSeconds
 	}
-	return appdefaults.DefaultVerificationCodeCooldownSeconds
+	return sys.SMTPVerificationCodeCooldownSecond
 }
 
 func (s *SettingsService) GetVerificationCodeDailyLimit() VerificationCodeDailyLimit {
-	values, err := s.deps.Store.GetSettings(
-		"email_verification_code_daily_limit",
-		"sms_verification_code_daily_limit",
-	)
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return VerificationCodeDailyLimit{
 			Email: appdefaults.DefaultEmailVerificationCodeDailyLimit,
@@ -102,42 +95,44 @@ func (s *SettingsService) GetVerificationCodeDailyLimit() VerificationCodeDailyL
 		}
 	}
 	return VerificationCodeDailyLimit{
-		Email: normalizeRateLimitSetting(values["email_verification_code_daily_limit"], appdefaults.DefaultEmailVerificationCodeDailyLimit, appdefaults.MaxVerificationCodeDailyLimit),
-		SMS:   normalizeRateLimitSetting(values["sms_verification_code_daily_limit"], appdefaults.DefaultSMSVerificationCodeDailyLimit, appdefaults.MaxVerificationCodeDailyLimit),
+		Email: sys.EmailVerificationCodeDailyLimit,
+		SMS:   sys.SMSVerificationCodeDailyLimit,
 	}
 }
 
 func (s *SettingsService) GetCaptchaSettings() captcha.Settings {
-	values, err := s.deps.Store.GetSettings(
-		"captcha_enabled",
-		"captcha_mode",
-		"captcha_ComplexOfNoiseText",
-		"captcha_ComplexOfNoiseDot",
-		"captcha_IsShowHollowLine",
-		"captcha_IsShowNoiseDot",
-		"captcha_IsShowNoiseText",
-		"captcha_IsShowSlimeLine",
-		"captcha_IsShowSineLine",
-		"captcha_CaptchaLen",
-		"captcha_ttl_seconds",
-	)
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
-		values = map[string]string{}
+		return captcha.NormalizeSettings(captcha.Settings{
+			Enabled:            appdefaults.DefaultCaptchaEnabled,
+			Height:             appdefaults.DefaultCaptchaHeight,
+			Width:              appdefaults.DefaultCaptchaWidth,
+			Mode:               appdefaults.DefaultCaptchaMode,
+			ComplexOfNoiseText: appdefaults.DefaultCaptchaComplexOfNoiseText,
+			ComplexOfNoiseDot:  appdefaults.DefaultCaptchaComplexOfNoiseDot,
+			IsShowHollowLine:   appdefaults.DefaultCaptchaIsShowHollowLine,
+			IsShowNoiseDot:     appdefaults.DefaultCaptchaIsShowNoiseDot,
+			IsShowNoiseText:    appdefaults.DefaultCaptchaIsShowNoiseText,
+			IsShowSlimeLine:    appdefaults.DefaultCaptchaIsShowSlimeLine,
+			IsShowSineLine:     appdefaults.DefaultCaptchaIsShowSineLine,
+			Length:             appdefaults.DefaultCaptchaLength,
+			TTL:                time.Duration(appdefaults.DefaultCaptchaTTLSeconds) * time.Second,
+		})
 	}
 	return captcha.NormalizeSettings(captcha.Settings{
-		Enabled:            authutil.FallbackBoolSetting(values["captcha_enabled"], appdefaults.DefaultCaptchaEnabled),
+		Enabled:            sys.CaptchaEnabled,
 		Height:             appdefaults.DefaultCaptchaHeight,
 		Width:              appdefaults.DefaultCaptchaWidth,
-		Mode:               parseIntSetting(values["captcha_mode"], appdefaults.DefaultCaptchaMode),
-		ComplexOfNoiseText: parseIntSetting(values["captcha_ComplexOfNoiseText"], appdefaults.DefaultCaptchaComplexOfNoiseText),
-		ComplexOfNoiseDot:  parseIntSetting(values["captcha_ComplexOfNoiseDot"], appdefaults.DefaultCaptchaComplexOfNoiseDot),
-		IsShowHollowLine:   authutil.FallbackBoolSetting(values["captcha_IsShowHollowLine"], appdefaults.DefaultCaptchaIsShowHollowLine),
-		IsShowNoiseDot:     authutil.FallbackBoolSetting(values["captcha_IsShowNoiseDot"], appdefaults.DefaultCaptchaIsShowNoiseDot),
-		IsShowNoiseText:    authutil.FallbackBoolSetting(values["captcha_IsShowNoiseText"], appdefaults.DefaultCaptchaIsShowNoiseText),
-		IsShowSlimeLine:    authutil.FallbackBoolSetting(values["captcha_IsShowSlimeLine"], appdefaults.DefaultCaptchaIsShowSlimeLine),
-		IsShowSineLine:     authutil.FallbackBoolSetting(values["captcha_IsShowSineLine"], appdefaults.DefaultCaptchaIsShowSineLine),
-		Length:             parseIntSetting(values["captcha_CaptchaLen"], appdefaults.DefaultCaptchaLength),
-		TTL:                time.Duration(parseIntSetting(values["captcha_ttl_seconds"], appdefaults.DefaultCaptchaTTLSeconds)) * time.Second,
+		Mode:               sys.CaptchaMode,
+		ComplexOfNoiseText: sys.CaptchaComplexOfNoiseText,
+		ComplexOfNoiseDot:  sys.CaptchaComplexOfNoiseDot,
+		IsShowHollowLine:   sys.CaptchaIsShowHollowLine,
+		IsShowNoiseDot:     sys.CaptchaIsShowNoiseDot,
+		IsShowNoiseText:    sys.CaptchaIsShowNoiseText,
+		IsShowSlimeLine:    sys.CaptchaIsShowSlimeLine,
+		IsShowSineLine:     sys.CaptchaIsShowSineLine,
+		Length:             sys.CaptchaLength,
+		TTL:                time.Duration(sys.CaptchaTTLSeconds) * time.Second,
 	})
 }
 
@@ -190,11 +185,7 @@ func clampInt(value, min, max int) int {
 }
 
 func (s *SettingsService) GetCaptchaRateLimit() CaptchaRateLimit {
-	values, err := s.deps.Store.GetSettings(
-		"captcha_image_rate_limit_per_minute",
-		"captcha_precheck_rate_limit_per_minute",
-		"captcha_target_rate_limit_per_minute",
-	)
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return CaptchaRateLimit{
 			ImagePerMinute:    appdefaults.DefaultCaptchaImageRateLimitPerMinute,
@@ -203,37 +194,22 @@ func (s *SettingsService) GetCaptchaRateLimit() CaptchaRateLimit {
 		}
 	}
 	return CaptchaRateLimit{
-		ImagePerMinute:    normalizeRateLimitSetting(values["captcha_image_rate_limit_per_minute"], appdefaults.DefaultCaptchaImageRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute),
-		PrecheckPerMinute: normalizeRateLimitSetting(values["captcha_precheck_rate_limit_per_minute"], appdefaults.DefaultCaptchaPrecheckRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute),
-		TargetPerMinute:   normalizeRateLimitSetting(values["captcha_target_rate_limit_per_minute"], appdefaults.DefaultCaptchaTargetRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute),
+		ImagePerMinute:    sys.CaptchaImageRateLimitPerMinute,
+		PrecheckPerMinute: sys.CaptchaPrecheckRateLimitPerMinute,
+		TargetPerMinute:   sys.CaptchaTargetRateLimitPerMinute,
 	}
 }
 
 func (s *SettingsService) GetDeveloperManagedUsersSearchRateLimit() DeveloperManagedUsersSearchRateLimit {
-	values, err := s.deps.Store.GetSettings(
-		"developer_managed_users_search_window_seconds",
-		"developer_managed_users_search_limit",
-	)
+	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {
 		return DeveloperManagedUsersSearchRateLimit{
 			WindowSeconds: appdefaults.DefaultDeveloperManagedUsersSearchWindow,
 			Limit:         appdefaults.DefaultDeveloperManagedUsersSearchLimit,
 		}
 	}
-	windowSeconds := appdefaults.DefaultDeveloperManagedUsersSearchWindow
-	if raw := strings.TrimSpace(values["developer_managed_users_search_window_seconds"]); raw != "" {
-		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
-			windowSeconds = parsed
-		}
-	}
-	limit := appdefaults.DefaultDeveloperManagedUsersSearchLimit
-	if raw := strings.TrimSpace(values["developer_managed_users_search_limit"]); raw != "" {
-		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
-			limit = parsed
-		}
-	}
 	return DeveloperManagedUsersSearchRateLimit{
-		WindowSeconds: windowSeconds,
-		Limit:         limit,
+		WindowSeconds: sys.DeveloperManagedUsersSearchWindowSec,
+		Limit:         sys.DeveloperManagedUsersSearchLimit,
 	}
 }

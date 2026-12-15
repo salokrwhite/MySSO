@@ -41,6 +41,36 @@ func (s *MySQLStore) GetRole(id string) (domain.RBACRole, error) {
 	return r, nil
 }
 
+func (s *MySQLStore) GetRolesByIDs(ids []string) (map[string]domain.RBACRole, error) {
+	out := make(map[string]domain.RBACRole, len(ids))
+	for _, batch := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := strings.TrimRight(strings.Repeat("?,", len(batch)), ",")
+		args := make([]any, 0, len(batch))
+		for _, id := range batch {
+			args = append(args, id)
+		}
+		// #nosec G202 -- placeholders are generated strictly from slice length.
+		rows, err := s.db.Query(`
+			SELECT id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at
+			FROM roles
+			WHERE id IN (`+placeholders+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var r domain.RBACRole
+			var permsJSON sql.NullString
+			if err := rows.Scan(&r.ID, &r.Scope, &r.OrgID, &r.Code, &r.Name, &r.Description, &r.IsBuiltin, &r.DataScope, &permsJSON, &r.CreatedAt, &r.UpdatedAt); err == nil {
+				r.Permissions = unmarshalStringSliceJSON(permsJSON)
+				out[r.ID] = r
+			}
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
 func (s *MySQLStore) FindRoleByCode(scope domain.RoleScope, orgID, code string) (domain.RBACRole, error) {
 	var r domain.RBACRole
 	var permsJSON sql.NullString
@@ -135,6 +165,142 @@ func (s *MySQLStore) DeleteRoleBinding(id string) error {
 	return nil
 }
 
+func verifyRemainingActiveProtectedRoleHoldersTx(tx *sql.Tx, roleID, roleCode, roleScope, orgID string) error {
+	if roleScope == string(domain.RoleScopePlatform) && roleCode == domain.RoleCodePlatformSuperAdmin {
+		var count int
+		if err := tx.QueryRow(`
+			SELECT COUNT(DISTINCT rb.subject_id)
+			FROM role_bindings rb
+			INNER JOIN users u ON u.id = rb.subject_id
+			WHERE rb.role_id = ?
+			  AND rb.subject_type = 'user'
+			  AND u.status = 'active'
+			  AND u.deletion_scheduled_at IS NULL
+		`, roleID).Scan(&count); err != nil {
+			return err
+		}
+		if count < 1 {
+			return fmt.Errorf("cannot remove the last active platform super administrator")
+		}
+	}
+	if roleScope == string(domain.RoleScopeOrg) && roleCode == domain.RoleCodeOrgOwner {
+		var count int
+		if err := tx.QueryRow(`
+			SELECT COUNT(DISTINCT rb.subject_id)
+			FROM role_bindings rb
+			INNER JOIN org_members om ON om.org_id = rb.org_id AND om.user_id = rb.subject_id
+			INNER JOIN users u ON u.id = rb.subject_id
+			WHERE rb.role_id = ?
+			  AND rb.org_id = ?
+			  AND rb.subject_type = 'user'
+			  AND om.status = 'active'
+			  AND u.status = 'active'
+		`, roleID, orgID).Scan(&count); err != nil {
+			return err
+		}
+		if count < 1 {
+			return fmt.Errorf("cannot remove the last active organization owner")
+		}
+	}
+	return nil
+}
+
+func (s *MySQLStore) DeleteRoleBindingProtected(id string, guardLastActiveOwnerOrSuper bool) error {
+	if !guardLastActiveOwnerOrSuper {
+		return s.DeleteRoleBinding(id)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var roleID, roleCode, roleScope, orgID string
+	if err := tx.QueryRow(`
+		SELECT r.id, r.code, r.scope, r.org_id
+		FROM role_bindings rb
+		INNER JOIN roles r ON r.id = rb.role_id
+		WHERE rb.id = ?
+		FOR UPDATE
+	`, id).Scan(&roleID, &roleCode, &roleScope, &orgID); err != nil {
+		if err == sql.ErrNoRows {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := tx.QueryRow(`SELECT id FROM roles WHERE id = ? FOR UPDATE`, roleID).Scan(&roleID); err != nil {
+		return err
+	}
+	res, err := tx.Exec(`DELETE FROM role_bindings WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		return ErrNotFound
+	}
+	if err := verifyRemainingActiveProtectedRoleHoldersTx(tx, roleID, roleCode, roleScope, orgID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *MySQLStore) ReplaceRoleBindingsBySubjectProtected(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding, guardLastActiveOwnerOrSuper bool) error {
+	if !guardLastActiveOwnerOrSuper {
+		return s.ReplaceRoleBindingsBySubject(scope, orgID, subjectType, subjectID, bindings)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	type protectedRole struct {
+		id    string
+		code  string
+		scope string
+		orgID string
+	}
+	var toCheck []protectedRole
+	rows, err := tx.Query(`
+		SELECT r.id, r.code, r.scope, r.org_id
+		FROM roles r
+		WHERE r.scope = ? AND r.org_id = ? AND r.code IN (?, ?)
+		ORDER BY r.id ASC
+		FOR UPDATE
+	`, scope, orgID, domain.RoleCodePlatformSuperAdmin, domain.RoleCodeOrgOwner)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var pr protectedRole
+		if scanErr := rows.Scan(&pr.id, &pr.code, &pr.scope, &pr.orgID); scanErr == nil {
+			toCheck = append(toCheck, pr)
+		}
+	}
+	_ = rows.Close()
+
+	if _, err := tx.Exec(`
+		DELETE FROM role_bindings
+		WHERE scope = ? AND org_id = ? AND subject_type = ? AND subject_id = ?
+	`, scope, orgID, subjectType, subjectID); err != nil {
+		return err
+	}
+	for _, binding := range bindings {
+		if _, err := tx.Exec(`
+			INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)
+		`, binding.ID, scope, orgID, subjectType, subjectID, binding.RoleID, binding.CreatedAt); err != nil {
+			return err
+		}
+	}
+	for _, pr := range toCheck {
+		if err := verifyRemainingActiveProtectedRoleHoldersTx(tx, pr.id, pr.code, pr.scope, pr.orgID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *MySQLStore) DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error {
 	_, err := s.db.Exec(`
 		DELETE FROM role_bindings
@@ -224,6 +390,44 @@ func (s *MySQLStore) ListRoleBindingsBySubjects(scope domain.RoleScope, orgID st
 		rows.Close()
 	}
 	return items, nil
+}
+
+func (s *MySQLStore) ListRoleBindingsByOrgsAndUser(orgIDs []string, userID string) (map[string][]domain.RoleBinding, error) {
+	out := make(map[string][]domain.RoleBinding)
+	userID = strings.TrimSpace(userID)
+	if len(orgIDs) == 0 || userID == "" {
+		return out, nil
+	}
+	for _, batch := range chunkStrings(orgIDs, defaultSQLInBatchSize) {
+		placeholders := strings.TrimRight(strings.Repeat("?,", len(batch)), ",")
+		args := make([]any, 0, len(batch)+1)
+		args = append(args, userID)
+		for _, oid := range batch {
+			args = append(args, oid)
+		}
+		// #nosec G202 -- placeholders are generated strictly from slice length.
+		rows, err := s.db.Query(`
+			SELECT b.id, b.scope, b.org_id, b.subject_type, b.subject_id, b.role_id,
+			       COALESCE(r.code, ''), COALESCE(r.name, ''), b.created_at
+			FROM role_bindings b
+			LEFT JOIN roles r ON r.id = b.role_id
+			WHERE b.scope = 'org'
+			  AND b.subject_type = 'user'
+			  AND b.subject_id = ?
+			  AND b.org_id IN (`+placeholders+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var b domain.RoleBinding
+			if err := rows.Scan(&b.ID, &b.Scope, &b.OrgID, &b.SubjectType, &b.SubjectID, &b.RoleID, &b.RoleCode, &b.RoleName, &b.CreatedAt); err == nil {
+				out[b.OrgID] = append(out[b.OrgID], b)
+			}
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }
 
 func (s *MySQLStore) ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error) {

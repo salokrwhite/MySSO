@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/accesscontrol"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/store"
@@ -64,7 +65,7 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if app.Status != domain.AppApproved {
 		return nil, appApprovalError(app)
 	}
-	if !matchesClientSecret(clientSecret, app.ClientSecret) {
+	if !s.verifyAppClientSecret(app, clientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
 	}
 	if s.isFirstPartyClient(clientID) && strings.TrimSpace(verifier) == "" {
@@ -100,7 +101,7 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+	appAccessVersion := s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID)
 	idTokenClaims := map[string]any{
 		"nonce":     code.Nonce,
 		"auth_time": code.AuthTime.Unix(),
@@ -192,7 +193,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if app.Status != domain.AppApproved {
 		return nil, appApprovalError(app)
 	}
-	if !matchesClientSecret(clientSecret, app.ClientSecret) {
+	if !s.verifyAppClientSecret(app, clientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
 	}
 	trimmedTokenValue := strings.TrimSpace(refreshTokenValue)
@@ -294,7 +295,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	nextRefreshToken.AuthTime = token.AuthTime
 	nextRefreshToken.ACR = token.ACR
 	nextRefreshToken.RotatedFrom = token.Token
-	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+	appAccessVersion := s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID)
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(token.Scopes, " "),
 		"ver":     effectiveAuthVersion(user.AuthVersion),
@@ -366,9 +367,13 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 }
 
 func (s *OAuthService) RevokeTokenByClient(clientID, clientSecret, token string) error {
+	return s.RevokeTokenByClientWithIP(clientID, clientSecret, token, "")
+}
+
+func (s *OAuthService) RevokeTokenByClientWithIP(clientID, clientSecret, token, ip string) error {
 	clientID = strings.TrimSpace(clientID)
 	token = strings.TrimSpace(token)
-	if _, err := s.authenticateConfidentialClient(clientID, clientSecret); err != nil {
+	if _, err := s.authenticateConfidentialClientWithIP(clientID, clientSecret, ip); err != nil {
 		return err
 	}
 	if token == "" {
@@ -391,16 +396,14 @@ func (s *OAuthService) RevokeTokenByClient(clientID, clientSecret, token string)
 }
 
 func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
-	claims, err := s.deps.JWT.Parse(accessToken)
+	validation, err := s.ValidateAccessTokenForGateway(accessToken, "")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("token expired")
 	}
-	userID, _ := claims["sub"].(string)
+	claims := validation.Claims
+	userID := claimString(claims["sub"])
 	user, err := s.deps.Store.GetUser(userID)
-	if err != nil {
-		return nil, err
-	}
-	if !authutil.AllowsAuthenticatedAccess(user) || !s.tokenClaimsStillValid(claims, user) {
+	if err != nil || !authutil.AllowsAuthenticatedAccess(user) {
 		return nil, fmt.Errorf("token expired")
 	}
 	scopeString, _ := claims["scope"].(string)
@@ -437,20 +440,19 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 }
 
 func (s *OAuthService) ValidateAccessTokenClaims(accessToken string) (map[string]any, error) {
-	claims, err := s.deps.JWT.Parse(accessToken)
+	validation, err := s.ValidateAccessTokenForGateway(accessToken, "")
 	if err != nil {
-		return nil, err
-	}
-	userID, _ := claims["sub"].(string)
-	user, err := s.deps.Store.GetUser(userID)
-	if err != nil || !authutil.AllowsAuthenticatedAccess(user) || !s.tokenClaimsStillValid(claims, user) {
 		return nil, fmt.Errorf("invalid token")
 	}
-	return claims, nil
+	return validation.Claims, nil
 }
 
 func (s *OAuthService) Introspect(clientID, clientSecret, accessToken string) (map[string]any, error) {
-	client, err := s.authenticateConfidentialClient(clientID, clientSecret)
+	return s.IntrospectWithIP(clientID, clientSecret, accessToken, "")
+}
+
+func (s *OAuthService) IntrospectWithIP(clientID, clientSecret, accessToken, ip string) (map[string]any, error) {
+	client, err := s.authenticateConfidentialClientWithIP(clientID, clientSecret, ip)
 	if err != nil {
 		return nil, err
 	}
@@ -518,12 +520,13 @@ func (s *OAuthService) tokenClaimsStillValid(claims map[string]any, user domain.
 			return false
 		}
 	}
-	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
+	accessStatus, _, _, _, accessErr := s.accessControl.EvaluateLoadedUserAppAccess(app, user, time.Now().UTC())
+	if accessErr != nil || accessStatus != accesscontrol.ConsentAccessStatusNormal {
 		return false
 	}
 	claimAppVersion := claimInt(claims["app_ver"])
 	if claimAppVersion <= 0 {
 		return false
 	}
-	return claimAppVersion == s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
+	return claimAppVersion == s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID)
 }

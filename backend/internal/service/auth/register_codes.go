@@ -52,6 +52,24 @@ func preferredLocaleForRegistrationCountry(country string) string {
 	}
 }
 
+func (s *AuthService) canReclaimManagedAccountForPersonalRegister(existingUser domain.User) error {
+	if existingUser.Status == domain.UserFrozen && existingUser.FreezeSource == domain.FreezeSourcePlatform {
+		return fmt.Errorf("account has been suspended by administrator")
+	}
+	homeOrgID := strings.TrimSpace(existingUser.HomeOrgID)
+	if homeOrgID != "" {
+		if _, orgErr := s.deps.Store.GetOrganization(homeOrgID); orgErr == nil {
+			if _, memErr := s.deps.Store.GetOrgMember(homeOrgID, existingUser.ID); memErr == nil {
+				return fmt.Errorf("email is managed by an enterprise organization")
+			}
+		}
+	}
+	if joinedOrgs, orgsErr := s.deps.Store.ListAllOrganizationsByUser(existingUser.ID); orgsErr == nil && len(joinedOrgs) > 0 {
+		return fmt.Errorf("email is managed by an enterprise organization")
+	}
+	return nil
+}
+
 func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, error) {
 	if !input.AgreementAccepted || !input.PrivacyAccepted {
 		return RegisterResult{}, fmt.Errorf("agreement and privacy policy must be accepted")
@@ -100,11 +118,15 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 			}
 			return RegisterResult{}, fmt.Errorf("user already exists")
 		}
-		if existingUser.Status == domain.UserFrozen && existingUser.FreezeSource == domain.FreezeSourcePlatform {
-			if limitErr := s.failAuthAttempt(attempt, "user_platform_frozen"); limitErr != nil {
+		if reclaimErr := s.canReclaimManagedAccountForPersonalRegister(existingUser); reclaimErr != nil {
+			reason := "managed_org_bound"
+			if existingUser.Status == domain.UserFrozen && existingUser.FreezeSource == domain.FreezeSourcePlatform {
+				reason = "user_platform_frozen"
+			}
+			if limitErr := s.failAuthAttempt(attempt, reason); limitErr != nil {
 				return RegisterResult{}, limitErr
 			}
-			return RegisterResult{}, fmt.Errorf("account has been suspended by administrator")
+			return RegisterResult{}, reclaimErr
 		}
 		upgradingManaged = true
 		previousHomeOrgID = existingUser.HomeOrgID
@@ -163,11 +185,8 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	}
 	var user domain.User
 	if upgradingManaged {
-		wasOrgSuspended := existingUser.FreezeSource == domain.FreezeSourceOrg
-		if previousHomeOrgID != "" {
-			if m, mErr := s.deps.Store.GetOrgMember(previousHomeOrgID, existingUser.ID); mErr == nil && m.Status == domain.OrgMemberSuspended {
-				wasOrgSuspended = true
-			}
+		if reclaimErr := s.canReclaimManagedAccountForPersonalRegister(existingUser); reclaimErr != nil {
+			return RegisterResult{}, reclaimErr
 		}
 		user = existingUser
 		user.Country = country
@@ -211,15 +230,19 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		}
 		_ = s.deps.Store.DeleteConsentsByUser(user.ID)
 		_ = s.deps.Store.DeleteUserSecurityPolicy(user.ID)
-		if previousHomeOrgID != "" && (wasOrgSuspended || !orgdomain.IsDomainVerifiedByOrg(s.deps.Store, previousHomeOrgID, email)) {
+		if previousHomeOrgID != "" {
 			_ = s.deps.Store.DeleteOrgMember(previousHomeOrgID, user.ID)
+			_ = s.deps.Store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, previousHomeOrgID, domain.RoleSubjectUser, user.ID, nil)
+			_ = s.deps.Store.ClearSessionsActiveOrgByUser(user.ID, previousHomeOrgID)
 			_ = s.deps.Store.RevokeRefreshTokensByUserAndOrg(user.ID, previousHomeOrgID)
 			for _, app := range s.deps.Store.ListAppsByOrg(previousHomeOrgID) {
 				_, _ = s.deps.Store.BumpAppUserAccessVersion(app.ID, user.ID, now)
 				_ = s.deps.Store.RevokeRefreshTokensByUserClient(user.ID, app.ClientID)
 			}
+			runtimekv.Default().PublishInvalidation("rbac_org", previousHomeOrgID)
 		}
 		runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	} else {
 		user = domain.User{
 			ID:              uuid.NewString(),
@@ -344,8 +367,8 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 			if existing.AccountType != domain.AccountTypeManaged {
 				return 0, fmt.Errorf("user already exists")
 			}
-			if existing.Status == domain.UserFrozen && existing.FreezeSource == domain.FreezeSourcePlatform {
-				return 0, fmt.Errorf("account has been suspended by administrator")
+			if reclaimErr := s.canReclaimManagedAccountForPersonalRegister(existing); reclaimErr != nil {
+				return 0, reclaimErr
 			}
 		}
 	}
@@ -432,7 +455,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		Country:   country,
 		Purpose:   purpose,
 		Code:      code,
-		ExpiresAt: now.Add(s.deps.Cfg.SMTP.VerificationCodeTTL),
+		ExpiresAt: now.Add(s.deps.VerificationCodeTTL()),
 		Consumed:  false,
 		CreatedAt: now,
 	}
@@ -544,7 +567,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 		Phone:     phone,
 		Purpose:   purpose,
 		Code:      code,
-		ExpiresAt: now.Add(s.deps.Cfg.SMTP.VerificationCodeTTL),
+		ExpiresAt: now.Add(s.deps.VerificationCodeTTL()),
 		Consumed:  false,
 		CreatedAt: now,
 	}
@@ -568,7 +591,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 	content := s.settings.BuildSMSVerificationContent(purpose, phone, code)
 	if err := s.deps.SMS.Send(phone, purpose, content, notify.SendOptions{
 		Code:    code,
-		Minutes: int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes()),
+		Minutes: int(s.deps.VerificationCodeTTL().Minutes()),
 	}); err != nil {
 		clearSMSCooldown()
 		return 0, err

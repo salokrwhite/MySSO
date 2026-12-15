@@ -58,16 +58,9 @@ func (s *Server) handleMe(c *gin.Context) {
 	if typedSess, ok := sess.(domain.Session); ok {
 		activeOrgID = typedSess.ActiveOrgID
 	}
-	avatarURL, err := s.services.User.GetUserAvatarURL(user.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	announcementEnabled, announcementContent, err := s.services.User.GetUserAnnouncement(user.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
+	avatarURL := strings.TrimSpace(user.AvatarURL)
+	announcementEnabled := user.AnnouncementEnabled
+	announcementContent := strings.TrimSpace(user.AnnouncementContent)
 	identities, platformPerms, orgSummaries := s.services.Org.BuildUserIdentities(user)
 	pendingInvitations, _ := s.services.Org.ListPendingInvitationsForUser(user.Email)
 	if pendingInvitations == nil {
@@ -286,20 +279,10 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "no profile changes provided"})
 		return
 	}
-	avatarURL, err := s.services.User.GetUserAvatarURL(updatedUser.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	announcementEnabled, announcementContent, err := s.services.User.GetUserAnnouncement(updatedUser.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
 	if authInvalidated {
 		s.clearSessionCookie(c)
 	}
-	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, avatarURL, announcementEnabled, announcementContent)})
+	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent))})
 }
 
 func (s *Server) handleUpdateMFA(c *gin.Context) {
@@ -318,18 +301,8 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	avatarURL, err := s.services.User.GetUserAvatarURL(updatedUser.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	announcementEnabled, announcementContent, err := s.services.User.GetUserAnnouncement(updatedUser.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
 	s.clearSessionCookie(c)
-	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, avatarURL, announcementEnabled, announcementContent)})
+	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent))})
 }
 
 func (s *Server) handleSendCurrentMFACode(c *gin.Context) {
@@ -443,13 +416,18 @@ func (s *Server) handleRequestAccountDeletion(c *gin.Context) {
 
 func (s *Server) handleExportUserData(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
+	sessionVal, _ := c.Get("session")
+	session, _ := sessionVal.(domain.Session)
 	deviceID := s.ensureDeviceIDCookie(c)
-	var req exportUserDataRequest
+	var req struct {
+		CurrentPassword string `json:"current_password" binding:"required"`
+		MFACode         string `json:"mfa_code"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	content, fileName, err := s.services.User.ExportUserDataCSV(user.ID, req.CurrentPassword, c.ClientIP(), deviceID)
+	content, fileName, err := s.services.User.ExportUserDataCSVWithMFA(user.ID, req.CurrentPassword, req.MFACode, session.ACR, c.ClientIP(), deviceID)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return
@@ -557,10 +535,8 @@ func (s *Server) handleConfirmCurrentEmailVerification(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	avatarURL, _ := s.services.User.GetUserAvatarURL(updated.ID)
-	announcementEnabled, announcementContent, _ := s.services.User.GetUserAnnouncement(updated.ID)
 	c.JSON(http.StatusOK, gin.H{
 		"ok":   true,
-		"user": buildUserResponse(updated, avatarURL, announcementEnabled, announcementContent),
+		"user": buildUserResponse(updated, strings.TrimSpace(updated.AvatarURL), updated.AnnouncementEnabled, strings.TrimSpace(updated.AnnouncementContent)),
 	})
 }

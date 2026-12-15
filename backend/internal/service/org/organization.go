@@ -60,9 +60,13 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 	if err := s.store.CreateOrganization(org); err != nil {
 		return domain.Organization{}, err
 	}
+	cleanupOrg := func() {
+		_ = s.store.DeleteOrganization(org.ID)
+	}
 
 	ownerRoleID, _, err := s.rbac.EnsureBuiltinOrgRoles(org.ID)
 	if err != nil {
+		cleanupOrg()
 		return domain.Organization{}, err
 	}
 
@@ -76,10 +80,14 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 		UpdatedAt: now,
 	}
 	if err := s.store.UpsertOrgMember(member); err != nil {
+		cleanupOrg()
 		return domain.Organization{}, err
 	}
 	if ownerRoleID != "" {
-		_, _ = s.rbac.BindRole(rbac.SystemActor(), domain.RoleScopeOrg, org.ID, domain.RoleSubjectUser, owner.ID, ownerRoleID)
+		if _, err := s.rbac.BindRole(rbac.SystemActor(), domain.RoleScopeOrg, org.ID, domain.RoleSubjectUser, owner.ID, ownerRoleID); err != nil {
+			cleanupOrg()
+			return domain.Organization{}, fmt.Errorf("bind organization owner role: %w", err)
+		}
 	}
 	return org, nil
 }

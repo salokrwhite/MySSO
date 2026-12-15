@@ -4,7 +4,6 @@ import (
 	"crypto/tls"
 	"fmt"
 	"mime"
-	"net"
 	"net/mail"
 	"net/smtp"
 	"strings"
@@ -57,8 +56,7 @@ func (m SMTPMailer) Send(to, subject, body string) error {
 		return fmt.Errorf("invalid recipient address: %w", err)
 	}
 
-	addr := net.JoinHostPort(m.host, m.port)
-	conn, err := net.DialTimeout("tcp", addr, m.timeout)
+	conn, err := dialSafeSMTP(m.host, m.port, m.timeout)
 	if err != nil {
 		return err
 	}
@@ -68,23 +66,23 @@ func (m SMTPMailer) Send(to, subject, body string) error {
 
 	clientConn := conn
 	if m.forceSSL {
-		tlsConn := tls.Client(conn, &tls.Config{ServerName: m.host})
+		tlsConn := tls.Client(conn, &tls.Config{MinVersion: tls.VersionTLS12, ServerName: m.host})
 		if err := tlsConn.Handshake(); err != nil {
-			return err
+			return sanitizeSMTPError("tls", err)
 		}
 		clientConn = tlsConn
 	}
 
 	client, err := smtp.NewClient(clientConn, m.host)
 	if err != nil {
-		return err
+		return sanitizeSMTPError("greeting", err)
 	}
 	defer client.Close()
 
 	if !m.forceSSL {
 		if ok, _ := client.Extension("STARTTLS"); ok {
-			if err := client.StartTLS(&tls.Config{ServerName: m.host}); err != nil {
-				return err
+			if err := client.StartTLS(&tls.Config{MinVersion: tls.VersionTLS12, ServerName: m.host}); err != nil {
+				return sanitizeSMTPError("starttls", err)
 			}
 		}
 	}
@@ -92,7 +90,7 @@ func (m SMTPMailer) Send(to, subject, body string) error {
 	if m.username != "" {
 		auth := smtp.PlainAuth("", m.username, m.password, m.host)
 		if err := client.Auth(auth); err != nil {
-			return err
+			return sanitizeSMTPError("auth", err)
 		}
 	}
 
@@ -111,14 +109,14 @@ func (m SMTPMailer) Send(to, subject, body string) error {
 		"Content-Type: text/plain; charset=UTF-8\r\n\r\n" +
 		body + "\r\n")
 	if err := client.Mail(fromAddress.Address); err != nil {
-		return err
+		return sanitizeSMTPError("mail", err)
 	}
 	if err := client.Rcpt(toAddress.Address); err != nil {
-		return err
+		return sanitizeSMTPError("recipient", err)
 	}
 	writer, err := client.Data()
 	if err != nil {
-		return err
+		return sanitizeSMTPError("data", err)
 	}
 	if _, err := writer.Write(message); err != nil {
 		_ = writer.Close()

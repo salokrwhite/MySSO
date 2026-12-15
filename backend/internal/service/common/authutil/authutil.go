@@ -45,8 +45,8 @@ func DerivePKCEChallenge(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(hash[:])
 }
 
-func SupportsUserMFA(user domain.User) bool {
-	return user.Role != domain.RoleAdmin
+func SupportsUserMFA(_ domain.User) bool {
+	return true
 }
 
 func EffectiveUserMFAEnabled(user domain.User) bool {

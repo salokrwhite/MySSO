@@ -46,6 +46,7 @@ type Service struct {
 	deps           *deps.Deps
 	blacklistMu    sync.RWMutex
 	blacklistCache *ipBlacklistSnapshot
+	blacklistSF    runtimekv.SingleFlight[*ipBlacklistSnapshot]
 	configCache    atomic.Pointer[cachedRiskConfig]
 }
 
@@ -252,12 +253,15 @@ func (s *Service) AssessSecurityOperation(user domain.User, ip, deviceID, operat
 }
 
 func (s *Service) RecordLogin(userID, ip, deviceKeyID string, client ClientInfo, assessment Assessment, success bool) {
+	if s == nil || s.deps == nil || s.deps.Store == nil {
+		return
+	}
 	now := time.Now().UTC()
 	eventType := "login"
 	if !success {
 		eventType = "login_failed"
 	}
-	_ = s.deps.Store.InsertRiskEvent(domain.RiskEvent{
+	ev := domain.RiskEvent{
 		ID:                uuid.NewString(),
 		UserID:            userID,
 		EventType:         eventType,
@@ -274,8 +278,8 @@ func (s *Service) RecordLogin(userID, ip, deviceKeyID string, client ClientInfo,
 		UserAgent:         strings.TrimSpace(client.UserAgent),
 		Signals:           assessment.Signals,
 		CreatedAt:         now,
-	})
-	_ = s.deps.Store.InsertLoginHistory(domain.LoginHistory{
+	}
+	hist := domain.LoginHistory{
 		ID:                uuid.NewString(),
 		UserID:            userID,
 		IPAddress:         strings.TrimSpace(ip),
@@ -289,9 +293,10 @@ func (s *Service) RecordLogin(userID, ip, deviceKeyID string, client ClientInfo,
 		RiskLevel:         assessment.Level,
 		Success:           success,
 		CreatedAt:         now,
-	})
+	}
+	var devPtr *domain.DeviceProfile
 	if success && strings.TrimSpace(client.Fingerprint) != "" {
-		_ = s.deps.Store.UpsertDeviceProfile(domain.DeviceProfile{
+		dp := domain.DeviceProfile{
 			ID:                uuid.NewString(),
 			UserID:            userID,
 			DeviceFingerprint: strings.TrimSpace(client.Fingerprint),
@@ -303,14 +308,25 @@ func (s *Service) RecordLogin(userID, ip, deviceKeyID string, client ClientInfo,
 			LastSeenAt:        now,
 			LastRiskScore:     assessment.Score,
 			LastRiskLevel:     assessment.Level,
-		})
+		}
+		devPtr = &dp
 	}
+	s.deps.EnqueueAsyncTelemetry(func() {
+		_ = s.deps.Store.InsertRiskEvent(ev)
+		_ = s.deps.Store.InsertLoginHistory(hist)
+		if devPtr != nil {
+			_ = s.deps.Store.UpsertDeviceProfile(*devPtr)
+		}
+	})
 }
 
 func (s *Service) RecordFailedAttemptForUser(userID, identifier, ip, deviceID, kind, reason string) {
+	if s == nil || s.deps == nil || s.deps.Store == nil {
+		return
+	}
 	hash := authutil.HashValue(identifier)
 	location := s.lookupIPLocation(ip)
-	_ = s.deps.Store.InsertRiskEvent(domain.RiskEvent{
+	ev := domain.RiskEvent{
 		ID:             uuid.NewString(),
 		UserID:         strings.TrimSpace(userID),
 		EventType:      "login_failed",
@@ -330,6 +346,9 @@ func (s *Service) RecordFailedAttemptForUser(userID, identifier, ip, deviceID, k
 			{Category: "auth", Name: "device_hash", Detail: authutil.HashValue(deviceID)},
 		},
 		CreatedAt: time.Now().UTC(),
+	}
+	s.deps.EnqueueAsyncTelemetry(func() {
+		_ = s.deps.Store.InsertRiskEvent(ev)
 	})
 }
 
@@ -354,28 +373,34 @@ func (s *Service) CheckAttempt(identifier, ip string) error {
 	if lockoutMinutes <= 0 {
 		lockoutMinutes = 15
 	}
-	since := now.Add(-time.Duration(lockoutMinutes) * time.Minute)
+	window := time.Duration(lockoutMinutes) * time.Minute
 	identifierHash := authutil.HashValue(identifier)
-	if identifierHash != "" {
-		accountCount, err := s.deps.Store.CountFailedLogins(identifierHash, "", since)
-		if err != nil {
-			return err
-		}
-		if accountCount >= maxFailed {
-			return fmt.Errorf("too many failed attempts, please try again later")
-		}
-	}
 	trimmedIP := strings.TrimSpace(ip)
+
+	keys := make([]string, 0, 2)
+	identIdx := -1
+	ipIdx := -1
+	if identifierHash != "" {
+		identIdx = len(keys)
+		keys = append(keys, "ident:"+identifierHash)
+	}
 	if trimmedIP != "" {
+		ipIdx = len(keys)
+		keys = append(keys, "ip:"+trimmedIP)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	counts := runtimekv.Default().CountFailuresMulti(keys, window)
+	if identIdx >= 0 && identIdx < len(counts) && counts[identIdx] >= maxFailed {
+		return fmt.Errorf("too many failed attempts, please try again later")
+	}
+	if ipIdx >= 0 && ipIdx < len(counts) {
 		ipMaxFailed := maxFailed * 3
 		if ipMaxFailed < 15 {
 			ipMaxFailed = 15
 		}
-		ipCount, err := s.deps.Store.CountFailedLogins("", trimmedIP, since)
-		if err != nil {
-			return err
-		}
-		if ipCount >= ipMaxFailed {
+		if counts[ipIdx] >= ipMaxFailed {
 			return fmt.Errorf("too many failed attempts, please try again later")
 		}
 	}
@@ -456,36 +481,16 @@ func (s *Service) FailureBackoffDelay(identifier, ip string) time.Duration {
 	if !cfg.Enabled {
 		return 0
 	}
-	lockoutMinutes := cfg.LockoutMinutes
-	if lockoutMinutes <= 0 {
-		lockoutMinutes = 15
-	}
-	since := time.Now().UTC().Add(-time.Duration(lockoutMinutes) * time.Minute)
-	count := 0
-	if hash := authutil.HashValue(identifier); hash != "" {
-		if n, err := s.deps.Store.CountFailedLogins(hash, "", since); err == nil && n > count {
-			count = n
-		}
-	}
-	if count < 2 && strings.TrimSpace(ip) != "" {
-		if n, err := s.deps.Store.CountFailedLogins("", strings.TrimSpace(ip), since); err == nil {
-			// Divide by 3 to avoid penalizing shared NAT on first few failures.
-			if scaled := n / 3; scaled > count {
-				count = scaled
-			}
-		}
-	}
+	count := authutil.DefaultAttemptLimiter.MaxFailureCount(identifier, ip)
 	switch {
 	case count <= 1:
 		return 0
 	case count == 2:
-		return 300 * time.Millisecond
+		return 50 * time.Millisecond
 	case count == 3:
-		return 800 * time.Millisecond
-	case count == 4:
-		return 1500 * time.Millisecond
+		return 120 * time.Millisecond
 	default:
-		return 2000 * time.Millisecond
+		return 250 * time.Millisecond
 	}
 }
 
@@ -531,9 +536,12 @@ func (s *Service) ListRiskAccountSummaries(page, pageSize int, userID, level str
 }
 
 func (s *Service) RecordRefreshTokenReuse(userID, clientID, ip, userAgent string) {
+	if s == nil || s.deps == nil || s.deps.Store == nil {
+		return
+	}
 	now := time.Now().UTC()
 	location := s.lookupIPLocation(ip)
-	_ = s.deps.Store.InsertRiskEvent(domain.RiskEvent{
+	ev := domain.RiskEvent{
 		ID:          uuid.NewString(),
 		UserID:      strings.TrimSpace(userID),
 		EventType:   "refresh_token_reuse",
@@ -550,6 +558,9 @@ func (s *Service) RecordRefreshTokenReuse(userID, clientID, ip, userAgent string
 			{Category: "oauth", Name: "refresh_token_reuse", Weight: 90, Detail: strings.TrimSpace(clientID)},
 		},
 		CreatedAt: now,
+	}
+	s.deps.EnqueueAsyncTelemetry(func() {
+		_ = s.deps.Store.InsertRiskEvent(ev)
 	})
 }
 
@@ -686,34 +697,46 @@ func (s *Service) getIPBlacklistSnapshot(now time.Time) (*ipBlacklistSnapshot, e
 		return cached, nil
 	}
 
-	items, err := s.deps.Store.ListIPBlacklist()
-	if err != nil {
-		return nil, err
-	}
-	snapshot := &ipBlacklistSnapshot{
-		loadedAt: now,
-		exact:    make(map[string]domain.IPBlacklistEntry, len(items)),
-		cidrs:    make([]cachedCIDREntry, 0),
-	}
-	for _, item := range items {
-		if item.ExpiresAt != nil && !item.ExpiresAt.After(now) {
-			continue
+	snap, err := s.blacklistSF.Do("ip_blacklist", func() (*ipBlacklistSnapshot, error) {
+		loadTime := time.Now().UTC()
+		s.blacklistMu.RLock()
+		cur := s.blacklistCache
+		s.blacklistMu.RUnlock()
+		if cur != nil && loadTime.Sub(cur.loadedAt) < ipBlacklistCacheTTL {
+			return cur, nil
 		}
-		raw := strings.TrimSpace(item.IPAddress)
-		if raw == "" {
-			continue
+		items, err := s.deps.Store.ListIPBlacklist()
+		if err != nil {
+			return nil, err
 		}
-		if _, cidr, err := net.ParseCIDR(raw); err == nil {
-			snapshot.cidrs = append(snapshot.cidrs, cachedCIDREntry{network: cidr, entry: item})
-		} else {
-			snapshot.exact[raw] = item
+		snapshot := &ipBlacklistSnapshot{
+			loadedAt: loadTime,
+			exact:    make(map[string]domain.IPBlacklistEntry, len(items)),
+			cidrs:    make([]cachedCIDREntry, 0),
 		}
-	}
-
-	s.blacklistMu.Lock()
-	s.blacklistCache = snapshot
-	s.blacklistMu.Unlock()
-	return snapshot, nil
+		for _, item := range items {
+			if item.ExpiresAt != nil && !item.ExpiresAt.After(loadTime) {
+				continue
+			}
+			raw := strings.TrimSpace(item.IPAddress)
+			if strings.Contains(raw, "/") {
+				if _, network, err := net.ParseCIDR(raw); err == nil && network != nil {
+					snapshot.cidrs = append(snapshot.cidrs, cachedCIDREntry{network: network, entry: item})
+				}
+				continue
+			}
+			if parsed := net.ParseIP(raw); parsed != nil {
+				snapshot.exact[parsed.String()] = item
+			} else if raw != "" {
+				snapshot.exact[raw] = item
+			}
+		}
+		s.blacklistMu.Lock()
+		s.blacklistCache = snapshot
+		s.blacklistMu.Unlock()
+		return snapshot, nil
+	})
+	return snap, err
 }
 
 func (s *Service) IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistEntry, bool, error) {

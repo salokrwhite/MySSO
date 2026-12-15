@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/admin"
 )
 
@@ -41,6 +42,16 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		return
 	}
 	if !ok {
+		failKey := orgID + ":" + c.ClientIP()
+		if allowed, retryAfter := runtimekv.Default().AllowRateLimit("gw_secret_fail", failKey, 20, time.Minute); !allowed {
+			secs := int(retryAfter.Seconds())
+			if secs < 1 {
+				secs = 1
+			}
+			c.Header("Retry-After", fmt.Sprintf("%d", secs))
+			c.JSON(http.StatusTooManyRequests, gin.H{"allowed": false, "error": "too many failed gateway secret attempts"})
+			return
+		}
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "invalid gateway secret"})
 		return
 	}
@@ -86,7 +97,21 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	sub := gatewayClaimString(claims["sub"])
 	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
 
-	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, claims)
+	evalClaims := claims
+	if orgID != "" {
+		evalClaims = make(map[string]any, len(claims)+2)
+		for k, v := range claims {
+			evalClaims[k] = v
+		}
+		liveRoles := validation.OrgRoleCodes
+		if liveRoles == nil {
+			liveRoles = []string{}
+		}
+		evalClaims["org_roles"] = liveRoles
+		evalClaims["org_id"] = orgID
+	}
+
+	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, evalClaims)
 	if !decision.Allowed {
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed":     false,
@@ -103,9 +128,21 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	resolvedOrgID := firstNonEmpty(orgID, gatewayClaimString(claims["org_id"]))
 	scopeStr := gatewayClaimString(claims["scope"])
 	orgRoles := validation.OrgRoleCodes
-	if len(orgRoles) == 0 {
-		orgRoles = extractStringListClaim(claims["org_roles"])
+	if orgRoles == nil {
+		orgRoles = []string{}
 	}
+
+	// Explicitly zero all standard X-MySSO-* response headers first so reverse proxies
+	// (Caddy/Traefik forward_auth) always overwrite any spoofed client headers.
+	c.Header("X-MySSO-User-Id", "")
+	c.Header("X-MySSO-Email", "")
+	c.Header("X-MySSO-Role", "")
+	c.Header("X-MySSO-Platform-Role", "")
+	c.Header("X-MySSO-Org-Roles", "")
+	c.Header("X-MySSO-Org-Id", "")
+	c.Header("X-MySSO-Client-Id", "")
+	c.Header("X-MySSO-Scopes", "")
+	c.Header("X-MySSO-Policy-Id", "")
 
 	if sub != "" {
 		c.Header("X-MySSO-User-Id", sub)

@@ -16,6 +16,7 @@ import {
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import type { AppAccessScope, OrgAppItem, OrgScopeOption } from "./orgApi";
 
 export type OrgAppFormValues = {
@@ -49,9 +50,7 @@ const backendOrigin = API_BASE.replace(/\/api$/, "");
 
 export function resolveOrgAppIconUrl(iconUrl?: string) {
   if (!iconUrl) return undefined;
-  return iconUrl.startsWith("http") || iconUrl.startsWith("data:")
-    ? iconUrl
-    : `${backendOrigin}${iconUrl}`;
+  return resolveSafeImageURL(iconUrl, backendOrigin) || undefined;
 }
 
 function renderUriList(uris?: string[]) {

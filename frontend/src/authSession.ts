@@ -189,13 +189,43 @@ export function clearAllSessionMeta() {
   clearAuthChallenge();
 }
 
+function broadcastGlobalLogoutSync(prevUserId: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const msg = {
+    type: "identity_cleared",
+    userId: prevUserId,
+    ts: Date.now(),
+  };
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel("mysso_identity_sync");
+      ch.postMessage(msg);
+      ch.close();
+      const notifCh = new BroadcastChannel("mysso_notifications");
+      notifCh.postMessage({ type: "auth_invalidated", userId: prevUserId, sender: "logout" });
+      notifCh.close();
+    }
+  } catch {
+    // ignore BroadcastChannel errors
+  }
+  try {
+    localStorage.setItem("mysso_active_org_sync", JSON.stringify(msg));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function performFullLogout(redirectTo = "/login") {
+  const prevUserId = readBrowserSessionMeta()?.userId || readTabSessionMeta()?.userId || "";
   try {
     await api("/auth/logout", { method: "POST" });
   } catch {
     // proceed with local cleanup even if session cookie already expired
   }
   clearAllSessionMeta();
+  broadcastGlobalLogoutSync(prevUserId);
   if (redirectTo) {
     window.location.replace(redirectTo);
   }

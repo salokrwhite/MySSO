@@ -301,9 +301,13 @@ async function initializeAccountLocale() {
       useSuspense: false
     }
   });
-  await ensureAccountLocaleLoaded("en-US");
   if (requestedInitialLocale !== "en-US") {
-    await ensureAccountLocaleLoaded(requestedInitialLocale);
+    await Promise.all([
+      ensureAccountLocaleLoaded("en-US"),
+      ensureAccountLocaleLoaded(requestedInitialLocale),
+    ]);
+  } else {
+    await ensureAccountLocaleLoaded("en-US");
   }
   applyDocumentLocaleAttributes(requestedInitialLocale);
   await baseChangeLanguage(requestedInitialLocale);

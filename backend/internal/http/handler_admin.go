@@ -201,12 +201,13 @@ func (s *Server) handleBatchDeleteUsers(c *gin.Context) {
 
 func (s *Server) handleUpdateUserAnnouncement(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req updateUserAnnouncementRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Admin.UpdateUserAnnouncement(admin.ID, c.Param("id"), req.Enabled, req.Content); err != nil {
+	if err := s.services.Admin.UpdateUserAnnouncementWithActor(admin.ID, actor.IsOwnerOrSuper, c.Param("id"), req.Enabled, req.Content); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -506,7 +507,18 @@ func (s *Server) handleAuditLogs(c *gin.Context) {
 }
 
 func (s *Server) handleAppAuditLogs(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListAppAuditLogs(c.Param("id"))})
+	page, pageSize := parsePageParams(c, 200)
+	res, err := s.services.Admin.ListAppAuditLogsPaginated(c.Param("id"), page, pageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"items":     res.Items,
+		"total":     res.Total,
+		"page":      res.Page,
+		"page_size": res.PageSize,
+	})
 }
 
 func (s *Server) handleDeleteAppAuditLogs(c *gin.Context) {

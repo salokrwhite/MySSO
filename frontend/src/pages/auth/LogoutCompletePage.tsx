@@ -3,6 +3,7 @@ import { Spin, Typography } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { clearAllSessionMeta } from "../../authSession";
+import { persistIdentityContext } from "../../identitySession";
 import { useTranslation } from "react-i18next";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
@@ -145,6 +146,7 @@ export function LogoutCompletePage() {
           return;
         }
         clearAllSessionMeta();
+        persistIdentityContext(null, { broadcast: true });
         localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
 
         const safeURIs = (res.uris || [])

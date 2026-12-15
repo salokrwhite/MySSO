@@ -53,6 +53,7 @@ type DBConfig struct {
 	MaxOpenConns           int
 	MaxIdleConns           int
 	ConnMaxIdleTimeSeconds int
+	ConnMaxLifetimeSeconds int
 }
 
 type RedisConfig struct {
@@ -150,6 +151,7 @@ func Default() Config {
 			MaxOpenConns:           getEnvInt("DB_MAX_OPEN_CONNS", 100),
 			MaxIdleConns:           getEnvInt("DB_MAX_IDLE_CONNS", 50),
 			ConnMaxIdleTimeSeconds: getEnvInt("DB_CONN_MAX_IDLE_TIME_SECONDS", 90),
+			ConnMaxLifetimeSeconds: getEnvInt("DB_CONN_MAX_LIFETIME_SECONDS", 300),
 		},
 		Redis: RedisConfig{
 			KeyPrefix: "mysso:",

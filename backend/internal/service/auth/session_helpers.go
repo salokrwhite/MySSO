@@ -21,7 +21,7 @@ func createLoginSession(dependencies *deps.Deps, auditService *audit.Service, us
 	now := time.Now().UTC()
 	userData.LastLoginAt = &now
 	userData.LastDeviceIP = ip
-	_ = dependencies.Store.UpdateUser(userData)
+	_ = dependencies.Store.UpdateUserLastLogin(userData.ID, ip, now)
 
 	session := domain.Session{
 		Token:           uuid.NewString(),
@@ -39,25 +39,35 @@ func createLoginSession(dependencies *deps.Deps, auditService *audit.Service, us
 		return domain.Session{}, domain.User{}, err
 	}
 	auditService.Record(userData.ID, userData.Role, "user.login", userData.ID, map[string]any{"ip": ip, "acr": acr})
-	settings, _ := dependencies.Store.GetSettings("site_name", "frontend_base_url", "public_base_url")
-	siteName := strings.TrimSpace(settings["site_name"])
-	if siteName == "" {
-		siteName = "MySSO"
-	}
-	frontendBaseURL := strings.TrimSpace(settings["frontend_base_url"])
-	if frontendBaseURL == "" {
-		frontendBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.FrontendBase)
-	}
-	publicBaseURL := strings.TrimSpace(settings["public_base_url"])
-	if publicBaseURL == "" {
-		publicBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.PublicBase)
-	}
-	dependencies.AppendUserOperationLog(userData.ID, "user.login", userData.ID, map[string]any{
-		"ip":                ip,
-		"acr":               acr,
-		"site_name":         siteName,
-		"frontend_base_url": frontendBaseURL,
-		"public_base_url":   publicBaseURL,
+	uid := userData.ID
+	dependencies.EnqueueAsyncTelemetry(func() {
+		settingsMap, _ := dependencies.Store.GetSettings("site_name", "frontend_base_url", "public_base_url")
+		siteName := strings.TrimSpace(settingsMap["site_name"])
+		if siteName == "" {
+			siteName = "MySSO"
+		}
+		frontendBaseURL := strings.TrimSpace(settingsMap["frontend_base_url"])
+		if frontendBaseURL == "" && dependencies.Cfg != nil {
+			frontendBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.FrontendBase)
+		}
+		publicBaseURL := strings.TrimSpace(settingsMap["public_base_url"])
+		if publicBaseURL == "" && dependencies.Cfg != nil {
+			publicBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.PublicBase)
+		}
+		dependencies.Store.AppendUserOperationLog(domain.UserOperationLog{
+			ID:     uuid.NewString(),
+			UserID: uid,
+			Action: "user.login",
+			TargetID: uid,
+			Detail: map[string]any{
+				"ip":                ip,
+				"acr":               acr,
+				"site_name":         siteName,
+				"frontend_base_url": frontendBaseURL,
+				"public_base_url":   publicBaseURL,
+			},
+			CreatedAt: now,
+		})
 	})
 	return session, userData, nil
 }

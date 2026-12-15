@@ -443,12 +443,13 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 		clearSMSCooldown()
 		return 0, err
 	}
+	ttl := s.deps.VerificationCodeTTL()
 	record := domain.SMSVerificationCode{
 		ID:        uuid.NewString(),
 		Phone:     phone,
 		Purpose:   purpose,
 		Code:      code,
-		ExpiresAt: now.Add(s.deps.Cfg.SMTP.VerificationCodeTTL),
+		ExpiresAt: now.Add(ttl),
 		Consumed:  false,
 		CreatedAt: now,
 	}
@@ -472,7 +473,7 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 	content := s.settings.BuildSMSVerificationContent(purpose, phone, code)
 	if err := s.deps.SMS.Send(phone, purpose, content, notify.SendOptions{
 		Code:    code,
-		Minutes: int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes()),
+		Minutes: int(ttl.Minutes()),
 	}); err != nil {
 		clearSMSCooldown()
 		return 0, err

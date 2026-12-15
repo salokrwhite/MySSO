@@ -77,9 +77,11 @@ func BumpAndRevokeTokensForApp(st store.Store, app domain.ClientApp) {
 		return
 	}
 	now := time.Now().UTC()
+	_ = st.BumpAppsAccessEpoch([]string{app.ID}, now)
 	consents, err := st.ListConsentsByClientID(app.ClientID, true)
-	if err == nil {
+	if err == nil && len(consents) > 0 {
 		seen := make(map[string]struct{}, len(consents))
+		userIDs := make([]string, 0, len(consents))
 		for _, c := range consents {
 			uid := strings.TrimSpace(c.UserID)
 			if uid == "" {
@@ -89,8 +91,10 @@ func BumpAndRevokeTokensForApp(st store.Store, app domain.ClientApp) {
 				continue
 			}
 			seen[uid] = struct{}{}
-			_, _ = st.BumpAppUserAccessVersion(app.ID, uid, now)
-			_ = st.RevokeRefreshTokensByUserClient(uid, app.ClientID)
+			userIDs = append(userIDs, uid)
+		}
+		if len(userIDs) > 0 {
+			_ = st.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, userIDs)
 		}
 	}
 	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
@@ -233,6 +237,7 @@ func (s *AppsService) ResetAppSecret(actorID, appID string) (domain.ClientApp, e
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(actorID, domain.RoleDeveloper, action, app.ID, nil)
 	return app, nil
 }
@@ -319,42 +324,70 @@ func (s *AppsService) ListEnabledScopes() []domain.ScopeDefinition {
 	return filtered
 }
 
-func (s *AppsService) ListDeveloperAuditLogs(ownerID string) []domain.AuditLog {
+func (s *AppsService) developerVisibleAppIDs(ownerID string) []string {
 	apps := s.deps.Store.ListAppsByOwner(ownerID)
-	visibleTargets := make(map[string]struct{}, len(apps))
+	ids := make([]string, 0, len(apps))
 	for _, app := range apps {
-		visibleTargets[app.ID] = struct{}{}
+		if strings.TrimSpace(app.ID) != "" {
+			ids = append(ids, app.ID)
+		}
 	}
+	return ids
+}
 
-	logs := s.deps.Store.ListAudit()
-	filtered := make([]domain.AuditLog, 0, len(logs))
-	for _, log := range logs {
-		if log.ActorID == ownerID {
-			filtered = append(filtered, log)
-			continue
-		}
-		if _, ok := visibleTargets[log.TargetID]; ok {
-			filtered = append(filtered, log)
-		}
+func (s *AppsService) ListDeveloperAuditLogsPaginated(ownerID string, page, pageSize int) ([]domain.AuditLog, int, int, int, error) {
+	if page <= 0 {
+		page = 1
 	}
-	return filtered
+	if pageSize <= 0 {
+		pageSize = 200
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	items, total, err := s.deps.Store.ListDeveloperAuditLogsPaginated(ownerID, s.developerVisibleAppIDs(ownerID), page, pageSize)
+	if err != nil {
+		return nil, 0, page, pageSize, err
+	}
+	return items, total, page, pageSize, nil
+}
+
+func (s *AppsService) ListDeveloperAuditLogs(ownerID string) []domain.AuditLog {
+	items, _, _, _, err := s.ListDeveloperAuditLogsPaginated(ownerID, 1, 200)
+	if err != nil {
+		return []domain.AuditLog{}
+	}
+	return items
 }
 
 func (s *AppsService) DeleteDeveloperAuditLogs(ownerID string, logIDs []string) error {
 	if len(logIDs) == 0 {
 		return fmt.Errorf("no audit logs selected")
 	}
-	visibleLogs := s.ListDeveloperAuditLogs(ownerID)
-	visibleLogIDs := make(map[string]struct{}, len(visibleLogs))
-	for _, log := range visibleLogs {
-		visibleLogIDs[log.ID] = struct{}{}
-	}
-	for _, logID := range logIDs {
-		if _, ok := visibleLogIDs[logID]; !ok {
-			return appurl.ErrForbidden
+	seen := make(map[string]struct{}, len(logIDs))
+	cleanIDs := make([]string, 0, len(logIDs))
+	for _, raw := range logIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
 		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		cleanIDs = append(cleanIDs, id)
 	}
-	return s.deps.Store.DeleteAuditLogs(logIDs)
+	if len(cleanIDs) == 0 {
+		return fmt.Errorf("no audit logs selected")
+	}
+	deletable, err := s.deps.Store.FilterDeletableDeveloperAuditLogIDs(ownerID, s.developerVisibleAppIDs(ownerID), cleanIDs)
+	if err != nil {
+		return err
+	}
+	if len(deletable) != len(cleanIDs) {
+		return appurl.ErrForbidden
+	}
+	return s.deps.Store.DeleteAuditLogs(deletable)
 }
 
 func (s *AppsService) GetDeveloperAnalytics(ownerID string) DeveloperAnalyticsResult {
@@ -366,42 +399,15 @@ func (s *AppsService) GetDeveloperAnalytics(ownerID string) DeveloperAnalyticsRe
 		}
 	}
 
-	appByClientID := make(map[string]domain.ClientApp, len(apps))
+	clientIDs := make([]string, 0, len(apps))
 	for _, app := range apps {
-		appByClientID[app.ClientID] = app
-	}
-
-	type appMetrics struct {
-		authorizeCount int
-		tokenCount     int
-		activeUsers    map[string]struct{}
-	}
-
-	metricsByClientID := make(map[string]*appMetrics, len(apps))
-	for clientID := range appByClientID {
-		metricsByClientID[clientID] = &appMetrics{activeUsers: map[string]struct{}{}}
-	}
-
-	for _, log := range s.deps.Store.ListAudit() {
-		metrics := metricsByClientID[log.TargetID]
-		if metrics == nil {
-			continue
+		if strings.TrimSpace(app.ClientID) != "" {
+			clientIDs = append(clientIDs, app.ClientID)
 		}
-		switch log.Action {
-		case "oauth.authorize":
-			metrics.authorizeCount++
-			if strings.TrimSpace(log.ActorID) != "" {
-				metrics.activeUsers[log.ActorID] = struct{}{}
-			}
-		case "oauth.token":
-			grantType, _ := log.Detail["grant_type"].(string)
-			if grantType == "authorization_code" {
-				metrics.tokenCount++
-				if strings.TrimSpace(log.ActorID) != "" {
-					metrics.activeUsers[log.ActorID] = struct{}{}
-				}
-			}
-		}
+	}
+	metricsByClientID, err := s.deps.Store.AggregateDeveloperOAuthMetrics(clientIDs)
+	if err != nil {
+		metricsByClientID = map[string]domain.AppOAuthMetrics{}
 	}
 
 	items := make([]DeveloperAnalyticsAppItem, 0, len(apps))
@@ -414,8 +420,8 @@ func (s *AppsService) GetDeveloperAnalytics(ownerID string) DeveloperAnalyticsRe
 	for _, app := range apps {
 		metrics := metricsByClientID[app.ClientID]
 		successRate := 0
-		if metrics.authorizeCount > 0 {
-			successRate = int(float64(metrics.tokenCount) / float64(metrics.authorizeCount) * 100)
+		if metrics.AuthorizeCount > 0 {
+			successRate = int(float64(metrics.TokenCount) / float64(metrics.AuthorizeCount) * 100)
 		}
 		if successRate > 100 {
 			successRate = 100
@@ -423,23 +429,23 @@ func (s *AppsService) GetDeveloperAnalytics(ownerID string) DeveloperAnalyticsRe
 
 		if app.Status == domain.AppApproved {
 			approvedApps++
-			if metrics.authorizeCount > 0 || metrics.tokenCount > 0 {
+			if metrics.AuthorizeCount > 0 || metrics.TokenCount > 0 {
 				activeApprovedApps++
 			}
 		}
-		if app.Status != domain.AppApproved || (metrics.authorizeCount > 0 && successRate < 60) {
+		if app.Status != domain.AppApproved || (metrics.AuthorizeCount > 0 && successRate < 60) {
 			needsAttentionApps++
 		}
 
-		totalAuthorizeCount += metrics.authorizeCount
-		totalTokenCount += metrics.tokenCount
+		totalAuthorizeCount += metrics.AuthorizeCount
+		totalTokenCount += metrics.TokenCount
 		items = append(items, DeveloperAnalyticsAppItem{
 			ID:                 app.ID,
 			Name:               app.Name,
 			Status:             string(app.Status),
-			AuthorizationCount: metrics.authorizeCount,
-			TokenExchangeCount: metrics.tokenCount,
-			ActiveUserCount:    len(metrics.activeUsers),
+			AuthorizationCount: metrics.AuthorizeCount,
+			TokenExchangeCount: metrics.TokenCount,
+			ActiveUserCount:    metrics.ActiveUsers,
 			SuccessRate:        successRate,
 		})
 	}

@@ -10,6 +10,12 @@ import (
 func (s *MemoryStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for id, item := range s.emailCodes {
+		if strings.EqualFold(item.Email, code.Email) && item.Purpose == code.Purpose && !item.Consumed {
+			item.Consumed = true
+			s.emailCodes[id] = item
+		}
+	}
 	s.emailCodes[code.ID] = code
 	return nil
 }
@@ -26,6 +32,12 @@ func (s *MemoryStore) SaveEmailVerificationCodeWithinDailyLimit(code domain.Emai
 		}
 		if count >= limit {
 			return false, nil
+		}
+	}
+	for id, item := range s.emailCodes {
+		if strings.EqualFold(item.Email, code.Email) && item.Purpose == code.Purpose && !item.Consumed {
+			item.Consumed = true
+			s.emailCodes[id] = item
 		}
 	}
 	s.emailCodes[code.ID] = code
@@ -131,6 +143,13 @@ func (s *MemoryStore) IncrementEmailVerificationCodeAttempt(email, purpose strin
 func (s *MemoryStore) SaveSMSVerificationCode(code domain.SMSVerificationCode) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	phone := strings.TrimSpace(code.Phone)
+	for id, item := range s.smsCodes {
+		if strings.TrimSpace(item.Phone) == phone && item.Purpose == code.Purpose && !item.Consumed {
+			item.Consumed = true
+			s.smsCodes[id] = item
+		}
+	}
 	s.smsCodes[code.ID] = code
 	return nil
 }
@@ -148,6 +167,12 @@ func (s *MemoryStore) SaveSMSVerificationCodeWithinDailyLimit(code domain.SMSVer
 		}
 		if count >= limit {
 			return false, nil
+		}
+	}
+	for id, item := range s.smsCodes {
+		if strings.TrimSpace(item.Phone) == phone && item.Purpose == code.Purpose && !item.Consumed {
+			item.Consumed = true
+			s.smsCodes[id] = item
 		}
 	}
 	s.smsCodes[code.ID] = code

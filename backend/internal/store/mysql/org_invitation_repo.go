@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -87,6 +88,10 @@ func (s *MySQLStore) ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitati
 }
 
 func (s *MySQLStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
+	return s.ListOrgInvitationsByOrgScopedPaged(orgID, nil, page, pageSize)
+}
+
+func (s *MySQLStore) ListOrgInvitationsByOrgScopedPaged(orgID string, allowedDeptIDs []string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -96,23 +101,39 @@ func (s *MySQLStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize i
 	if pageSize > 100 {
 		pageSize = 100
 	}
+	where := "WHERE org_id = ?"
+	args := []any{orgID}
+	if allowedDeptIDs != nil {
+		if len(allowedDeptIDs) == 0 {
+			return []domain.OrgInvitation{}, 0, nil
+		}
+		placeholders := make([]string, len(allowedDeptIDs))
+		for i, did := range allowedDeptIDs {
+			placeholders[i] = "?"
+			args = append(args, did)
+		}
+		where += " AND department_id IN (" + strings.Join(placeholders, ",") + ")"
+	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM org_invitations WHERE org_id = ?`, orgID).Scan(&total); err != nil {
+	// #nosec G202 -- where is built strictly from fixed parameterized predicates.
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM org_invitations `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.OrgInvitation{}, 0, nil
 	}
 	offset := (page - 1) * pageSize
+	queryArgs := append(append([]any{}, args...), pageSize, offset)
+	// #nosec G202 -- where is built strictly from fixed parameterized predicates.
 	rows, err := s.db.Query(`
 		SELECT id, org_id, '', '', '',
 		       email, inviter_user_id, role_id, department_id,
 		       token, status, expires_at, accepted_at, created_at
 		FROM org_invitations
-		WHERE org_id = ?
+		`+where+`
 		ORDER BY created_at DESC
 		LIMIT ? OFFSET ?
-	`, orgID, pageSize, offset)
+	`, queryArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -173,6 +194,18 @@ func (s *MySQLStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
 	return err
 }
 
+func (s *MySQLStore) RevokePendingOrgInvitationsByEmail(orgID, email string) error {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+	if strings.TrimSpace(orgID) == "" || normalizedEmail == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`
+		UPDATE org_invitations SET status = 'revoked'
+		WHERE org_id = ? AND email = ? AND status = 'pending'
+	`, strings.TrimSpace(orgID), normalizedEmail)
+	return err
+}
+
 func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID, expectedEmail string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -180,11 +213,33 @@ func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID, expectedEmail strin
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	orgID = strings.TrimSpace(orgID)
+	normalizedEmail := strings.ToLower(strings.TrimSpace(expectedEmail))
+
+	var orgStatus string
+	var orgDeletionScheduled sql.NullTime
+	if err := tx.QueryRow(`SELECT status, deletion_scheduled_at FROM organizations WHERE id = ? FOR UPDATE`, orgID).Scan(&orgStatus, &orgDeletionScheduled); err != nil {
+		if err == sql.ErrNoRows {
+			return ErrNotFound
+		}
+		return err
+	}
+	if orgStatus != string(domain.OrgStatusActive) || orgDeletionScheduled.Valid {
+		return fmt.Errorf("organization is not active")
+	}
+
+	var existingMemberStatus string
+	if err := tx.QueryRow(`SELECT status FROM org_members WHERE org_id = ? AND user_id = ? FOR UPDATE`, orgID, member.UserID).Scan(&existingMemberStatus); err == nil {
+		return fmt.Errorf("user is already a member of this organization")
+	} else if err != sql.ErrNoRows {
+		return err
+	}
+
 	res, err := tx.Exec(`
 		UPDATE org_invitations
 		SET status = 'accepted', accepted_at = ?
 		WHERE id = ? AND org_id = ? AND email = ? AND status = 'pending' AND expires_at > ?
-	`, now, strings.TrimSpace(invID), strings.TrimSpace(orgID), strings.ToLower(strings.TrimSpace(expectedEmail)), now)
+	`, now, strings.TrimSpace(invID), orgID, normalizedEmail, now)
 	if err != nil {
 		return err
 	}
@@ -192,15 +247,18 @@ func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID, expectedEmail strin
 		return ErrNotFound
 	}
 
+	_, _ = tx.Exec(`
+		UPDATE org_invitations
+		SET status = 'revoked'
+		WHERE org_id = ? AND email = ? AND status = 'pending' AND id <> ?
+	`, orgID, normalizedEmail, strings.TrimSpace(invID))
+
 	if member.Status == "" {
 		member.Status = domain.OrgMemberActive
 	}
 	if _, err := tx.Exec(`
 		INSERT INTO org_members (id, org_id, user_id, status, employee_no, title, joined_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			status = VALUES(status),
-			updated_at = VALUES(updated_at)
 	`, member.ID, member.OrgID, member.UserID, member.Status, member.EmployeeNo, member.Title, member.JoinedAt, member.UpdatedAt); err != nil {
 		return err
 	}

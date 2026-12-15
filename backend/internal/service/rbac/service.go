@@ -10,10 +10,14 @@ import (
 
 type Service struct {
 	store store.Store
+	cache *rbacCache
 }
 
 func NewService(st store.Store) *Service {
-	return &Service{store: st}
+	return &Service{
+		store: st,
+		cache: newRBACCache(),
+	}
 }
 
 func (s *Service) EnsureBuiltinPlatformRoles() error {
@@ -82,6 +86,7 @@ func (s *Service) EnsureBuiltinPlatformRoles() error {
 			UpdatedAt: now,
 		},
 	}
+	createdAny := false
 	for _, seed := range seeds {
 		if _, err := s.store.FindRoleByCode(domain.RoleScopePlatform, "", seed.Code); err == nil {
 			continue
@@ -89,11 +94,26 @@ func (s *Service) EnsureBuiltinPlatformRoles() error {
 		if err := s.store.CreateRole(seed); err != nil {
 			return err
 		}
+		createdAny = true
+	}
+	if createdAny {
+		s.InvalidatePlatformCache()
 	}
 	return nil
 }
 
 func (s *Service) EnsureBuiltinOrgRoles(orgID string) (ownerRoleID string, memberRoleID string, err error) {
+	if _, _, byCode, cErr := s.ListCachedOrgRoles(orgID); cErr == nil {
+		if ownerRole, ok1 := byCode[domain.RoleCodeOrgOwner]; ok1 {
+			if memberRole, ok2 := byCode[domain.RoleCodeOrgMember]; ok2 {
+				_, ok3 := byCode[domain.RoleCodeOrgAdmin]
+				_, ok4 := byCode[domain.RoleCodeOrgDeveloper]
+				if ok3 && ok4 {
+					return ownerRole.ID, memberRole.ID, nil
+				}
+			}
+		}
+	}
 	now := time.Now().UTC()
 	seeds := []domain.RBACRole{
 		{
@@ -173,5 +193,6 @@ func (s *Service) EnsureBuiltinOrgRoles(orgID string) (ownerRoleID string, membe
 			memberRoleID = seed.ID
 		}
 	}
+	s.InvalidateOrgCache(orgID)
 	return ownerRoleID, memberRoleID, nil
 }

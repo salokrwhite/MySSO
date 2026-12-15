@@ -103,6 +103,7 @@ import { ApiError } from "./api/client";
 import { withUpdatedSearch } from "./utils/urlState";
 import {
   clearAllSessionMeta,
+  clearTabSessionMeta,
   performFullLogout,
   readBrowserSessionMeta,
   readSessionToken,
@@ -188,7 +189,21 @@ function RequireSingleBrowserAccount() {
   const tabSession = readTabSessionMeta();
 
   if (!browserSession) {
-    return <Outlet />;
+    if (tabSession) {
+      clearTabSessionMeta();
+      persistIdentityContext(null, { broadcast: false });
+    }
+    return (
+      <Navigate
+        to={{
+          pathname: "/login",
+          search: withUpdatedSearch(location.search, {
+            redirect: `${location.pathname}${location.search}`,
+          }),
+        }}
+        replace
+      />
+    );
   }
 
   if (!tabSession) {

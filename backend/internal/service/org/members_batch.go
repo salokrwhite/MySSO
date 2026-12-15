@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/rbac"
 )
@@ -69,12 +70,36 @@ func (s *Service) BatchInviteMembersForActor(actor rbac.ActorContext, orgID, inv
 		return BatchOperationResult{}, fmt.Errorf("at most %d emails per batch", maxBatchInviteEmails)
 	}
 
+	org, err := s.store.GetOrganization(orgID)
+	if err != nil {
+		return BatchOperationResult{}, err
+	}
+	departmentID = strings.TrimSpace(departmentID)
+	var targetDepts []string
+	if departmentID != "" {
+		validDepts, dErr := s.validateOrgDepartmentIDs(orgID, []string{departmentID})
+		if dErr != nil {
+			return BatchOperationResult{}, dErr
+		}
+		targetDepts = validDepts
+	}
+	if err := s.requireMemberWriteScope(actor, orgID, "", targetDepts, true); err != nil {
+		return BatchOperationResult{}, err
+	}
+	if err := s.requireDepartmentsRolesAssignable(actor, orgID, targetDepts); err != nil {
+		return BatchOperationResult{}, err
+	}
+	resolvedRoleID, err := s.resolveAssignableMemberRoleID(actor, orgID, roleID)
+	if err != nil {
+		return BatchOperationResult{}, err
+	}
+
 	res := BatchOperationResult{
 		Succeeded: make([]BatchOperationSuccess, 0),
 		Failed:    make([]BatchOperationFailure, 0),
 	}
 	for idx, email := range cleaned {
-		inv, err := s.InviteMemberForActor(actor, orgID, inviterUserID, email, roleID, departmentID)
+		inv, err := s.createValidatedOrgInvitation(org, inviterUserID, email, resolvedRoleID, departmentID)
 		if err != nil {
 			res.Failed = append(res.Failed, BatchOperationFailure{
 				Row:    idx + 1,
@@ -109,7 +134,16 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 		return BatchOperationResult{}, err
 	}
 
-	// Pre-hash valid passwords concurrently across a bounded worker pool so 200 bcrypt hashes don't block sequentially.
+	verifiedList, err := s.listVerifiedDomainNames(orgID)
+	if err != nil {
+		return BatchOperationResult{}, err
+	}
+	verifiedDomainSet := make(map[string]struct{}, len(verifiedList))
+	for _, d := range verifiedList {
+		verifiedDomainSet[strings.ToLower(strings.TrimSpace(d))] = struct{}{}
+	}
+
+	// Pre-hash valid passwords concurrently across a bounded worker pool ONLY for rows on verified domains.
 	preHashed := make([]string, len(items))
 	hashErrs := make([]error, len(items))
 	workers := runtime.GOMAXPROCS(0)
@@ -125,7 +159,9 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 	jobs := make(chan int, len(items))
 	for i := range items {
 		email := strings.ToLower(strings.TrimSpace(items[i].Email))
-		if email != "" && strings.Contains(email, "@") && len(items[i].Password) >= 8 {
+		emailDom := domain.ExtractEmailDomain(email)
+		_, domVerified := verifiedDomainSet[emailDom]
+		if email != "" && strings.Contains(email, "@") && domVerified && len(items[i].Password) >= 8 {
 			jobs <- i
 		}
 	}
@@ -149,6 +185,14 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 	}
 	for idx, item := range items {
 		email := strings.ToLower(strings.TrimSpace(item.Email))
+		if _, domVerified := verifiedDomainSet[domain.ExtractEmailDomain(email)]; !domVerified && email != "" && strings.Contains(email, "@") {
+			res.Failed = append(res.Failed, BatchOperationFailure{
+				Row:    idx + 1,
+				Email:  email,
+				Reason: "managed accounts can only be created under verified organization email domains; use invitation instead",
+			})
+			continue
+		}
 		if hashErrs[idx] != nil {
 			res.Failed = append(res.Failed, BatchOperationFailure{
 				Row:    idx + 1,

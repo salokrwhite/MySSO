@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"container/list"
 	"fmt"
 	"hash/fnv"
 	"strings"
@@ -15,63 +16,110 @@ import (
 
 const (
 	gatewayTokenSnapshotTTL      = 10 * time.Second
-	gatewayTokenCacheShardCount  = 16
-	gatewayTokenCacheMaxPerShard = 1024
+	gatewayTokenCacheShardCount  = 64
+	gatewayTokenCacheMaxPerShard = 4096
 )
 
 type GatewayTokenValidation struct {
-	Claims       map[string]any
+	Claims        map[string]any
 	OrgAuthorized bool
-	OrgRoleCodes []string
+	OrgRoleCodes  []string
 }
 
 type tokenAuthSnapshot struct {
+	key           string
 	loadedAt      time.Time
 	valid         bool
 	orgAuthorized bool
 	orgRoleCodes  []string
 	userID        string
 	clientID      string
-	orgID         string
+	orgIDs        []string
 }
 
 type tokenCacheShard struct {
-	mu      sync.RWMutex
-	entries map[string]tokenAuthSnapshot
-}
-
-type inFlightCall struct {
-	wg  sync.WaitGroup
-	val tokenAuthSnapshot
-	err error
+	mu       sync.Mutex
+	ll       *list.List
+	items    map[string]*list.Element
+	byUser   map[string]map[string]struct{}
+	byClient map[string]map[string]struct{}
+	byOrg    map[string]map[string]struct{}
+	sf       runtimekv.SingleFlight[tokenAuthSnapshot]
 }
 
 type gatewayTokenAuthCache struct {
-	shards   [gatewayTokenCacheShardCount]tokenCacheShard
-	flightMu sync.Mutex
-	inFlight map[string]*inFlightCall
+	shards [gatewayTokenCacheShardCount]tokenCacheShard
 }
 
 func newGatewayTokenAuthCache() *gatewayTokenAuthCache {
-	c := &gatewayTokenAuthCache{
-		inFlight: make(map[string]*inFlightCall),
-	}
+	c := &gatewayTokenAuthCache{}
 	for i := range c.shards {
-		c.shards[i].entries = make(map[string]tokenAuthSnapshot)
+		c.shards[i].resetLocked()
 	}
 	runtimekv.Default().SubscribeInvalidation("gateway_user", func(key string) {
-		c.invalidateByField(key, "", "")
+		c.invalidateByUser(key)
 	})
 	runtimekv.Default().SubscribeInvalidation("gateway_app", func(key string) {
-		c.invalidateByField("", key, "")
+		c.invalidateByClient(key)
 	})
 	runtimekv.Default().SubscribeInvalidation("gateway_org", func(key string) {
-		c.invalidateByField("", "", key)
+		c.invalidateByOrg(key)
+	})
+	runtimekv.Default().SubscribeInvalidation("rbac_org", func(key string) {
+		c.invalidateByOrg(key)
 	})
 	runtimekv.Default().SubscribeInvalidation("gateway_all", func(_ string) {
 		c.clearAll()
 	})
 	return c
+}
+
+func (sh *tokenCacheShard) resetLocked() {
+	sh.ll = list.New()
+	sh.items = make(map[string]*list.Element)
+	sh.byUser = make(map[string]map[string]struct{})
+	sh.byClient = make(map[string]map[string]struct{})
+	sh.byOrg = make(map[string]map[string]struct{})
+}
+
+func addSecondaryIndex(idx map[string]map[string]struct{}, field, cacheKey string) {
+	if field == "" {
+		return
+	}
+	set, ok := idx[field]
+	if !ok {
+		set = make(map[string]struct{}, 2)
+		idx[field] = set
+	}
+	set[cacheKey] = struct{}{}
+}
+
+func removeSecondaryIndex(idx map[string]map[string]struct{}, field, cacheKey string) {
+	if field == "" {
+		return
+	}
+	set, ok := idx[field]
+	if !ok {
+		return
+	}
+	delete(set, cacheKey)
+	if len(set) == 0 {
+		delete(idx, field)
+	}
+}
+
+func (sh *tokenCacheShard) removeElementLocked(el *list.Element) {
+	if el == nil {
+		return
+	}
+	sh.ll.Remove(el)
+	snap := el.Value.(tokenAuthSnapshot)
+	delete(sh.items, snap.key)
+	removeSecondaryIndex(sh.byUser, snap.userID, snap.key)
+	removeSecondaryIndex(sh.byClient, snap.clientID, snap.key)
+	for _, oid := range snap.orgIDs {
+		removeSecondaryIndex(sh.byOrg, oid, snap.key)
+	}
 }
 
 func (c *gatewayTokenAuthCache) shardFor(key string) *tokenCacheShard {
@@ -82,55 +130,108 @@ func (c *gatewayTokenAuthCache) shardFor(key string) *tokenCacheShard {
 
 func (c *gatewayTokenAuthCache) get(key string, now time.Time) (tokenAuthSnapshot, bool) {
 	sh := c.shardFor(key)
-	sh.mu.RLock()
-	entry, ok := sh.entries[key]
-	sh.mu.RUnlock()
-	if !ok || now.Sub(entry.loadedAt) >= gatewayTokenSnapshotTTL {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	el, ok := sh.items[key]
+	if !ok {
 		return tokenAuthSnapshot{}, false
 	}
-	return entry, true
+	snap := el.Value.(tokenAuthSnapshot)
+	if now.Sub(snap.loadedAt) >= gatewayTokenSnapshotTTL {
+		sh.removeElementLocked(el)
+		return tokenAuthSnapshot{}, false
+	}
+	sh.ll.MoveToFront(el)
+	return snap, true
 }
 
 func (c *gatewayTokenAuthCache) put(key string, snap tokenAuthSnapshot) {
+	snap.key = key
 	sh := c.shardFor(key)
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
-	if len(sh.entries) >= gatewayTokenCacheMaxPerShard {
-		now := snap.loadedAt
-		evicted := 0
-		for k, v := range sh.entries {
-			if now.Sub(v.loadedAt) >= gatewayTokenSnapshotTTL {
-				delete(sh.entries, k)
-				evicted++
-			}
-		}
-		if len(sh.entries) >= gatewayTokenCacheMaxPerShard {
-			// Evict oldest arbitrary entry to stay strictly bounded.
-			var oldestKey string
-			var oldestAt time.Time
-			for k, v := range sh.entries {
-				if oldestKey == "" || v.loadedAt.Before(oldestAt) {
-					oldestKey = k
-					oldestAt = v.loadedAt
-				}
-			}
-			if oldestKey != "" {
-				delete(sh.entries, oldestKey)
-			}
-		}
+	if existing, ok := sh.items[key]; ok {
+		sh.removeElementLocked(existing)
 	}
-	sh.entries[key] = snap
+	for sh.ll.Len() >= gatewayTokenCacheMaxPerShard {
+		back := sh.ll.Back()
+		if back == nil {
+			break
+		}
+		sh.removeElementLocked(back)
+	}
+	el := sh.ll.PushFront(snap)
+	sh.items[key] = el
+	addSecondaryIndex(sh.byUser, snap.userID, key)
+	addSecondaryIndex(sh.byClient, snap.clientID, key)
+	for _, oid := range snap.orgIDs {
+		addSecondaryIndex(sh.byOrg, oid, key)
+	}
 }
 
-func (c *gatewayTokenAuthCache) invalidateByField(userID, clientID, orgID string) {
+func (c *gatewayTokenAuthCache) invalidateByUser(userID string) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return
+	}
 	for i := range c.shards {
 		sh := &c.shards[i]
 		sh.mu.Lock()
-		for k, v := range sh.entries {
-			if (userID != "" && v.userID == userID) ||
-				(clientID != "" && v.clientID == clientID) ||
-				(orgID != "" && v.orgID == orgID) {
-				delete(sh.entries, k)
+		if keys, ok := sh.byUser[userID]; ok {
+			keyList := make([]string, 0, len(keys))
+			for k := range keys {
+				keyList = append(keyList, k)
+			}
+			for _, k := range keyList {
+				if el, exists := sh.items[k]; exists {
+					sh.removeElementLocked(el)
+				}
+			}
+		}
+		sh.mu.Unlock()
+	}
+}
+
+func (c *gatewayTokenAuthCache) invalidateByClient(clientID string) {
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" {
+		return
+	}
+	for i := range c.shards {
+		sh := &c.shards[i]
+		sh.mu.Lock()
+		if keys, ok := sh.byClient[clientID]; ok {
+			keyList := make([]string, 0, len(keys))
+			for k := range keys {
+				keyList = append(keyList, k)
+			}
+			for _, k := range keyList {
+				if el, exists := sh.items[k]; exists {
+					sh.removeElementLocked(el)
+				}
+			}
+		}
+		sh.mu.Unlock()
+	}
+}
+
+func (c *gatewayTokenAuthCache) invalidateByOrg(orgID string) {
+	orgID = strings.TrimSpace(orgID)
+	if orgID == "" {
+		return
+	}
+	for i := range c.shards {
+		sh := &c.shards[i]
+		sh.mu.Lock()
+		if keys, ok := sh.byOrg[orgID]; ok {
+			keyList := make([]string, 0, len(keys))
+			for k := range keys {
+				keyList = append(keyList, k)
+			}
+			for _, k := range keyList {
+				if el, exists := sh.items[k]; exists {
+					sh.removeElementLocked(el)
+				}
 			}
 		}
 		sh.mu.Unlock()
@@ -141,34 +242,34 @@ func (c *gatewayTokenAuthCache) clearAll() {
 	for i := range c.shards {
 		sh := &c.shards[i]
 		sh.mu.Lock()
-		sh.entries = make(map[string]tokenAuthSnapshot)
+		sh.resetLocked()
 		sh.mu.Unlock()
 	}
 }
 
-func (c *gatewayTokenAuthCache) doSingleFlight(key string, fn func() (tokenAuthSnapshot, error)) (tokenAuthSnapshot, error) {
-	c.flightMu.Lock()
-	if call, exists := c.inFlight[key]; exists {
-		c.flightMu.Unlock()
-		call.wg.Wait()
-		return call.val, call.err
+func collectUniqueOrgs(candidates ...string) []string {
+	out := make([]string, 0, len(candidates))
+	for _, c := range candidates {
+		trimmed := strings.TrimSpace(c)
+		if trimmed == "" {
+			continue
+		}
+		dup := false
+		for _, existing := range out {
+			if existing == trimmed {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, trimmed)
+		}
 	}
-	call := &inFlightCall{}
-	call.wg.Add(1)
-	c.inFlight[key] = call
-	c.flightMu.Unlock()
-
-	call.val, call.err = fn()
-	call.wg.Done()
-
-	c.flightMu.Lock()
-	delete(c.inFlight, key)
-	c.flightMu.Unlock()
-	return call.val, call.err
+	return out
 }
 
 // ValidateAccessTokenForGateway validates an access token and optional target organization authorization
-// using a singleflight-coalesced 10s snapshot cache (0 SQL on warm cache; deduplicated entity load on miss).
+// using a 64-shard O(1) LRU + per-shard SingleFlight 10s snapshot cache.
 func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID string) (GatewayTokenValidation, error) {
 	claims, err := s.deps.JWT.Parse(accessToken)
 	if err != nil {
@@ -194,11 +295,7 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 		}, nil
 	}
 
-	effectiveCacheOrg := targetOrgID
-	if effectiveCacheOrg == "" {
-		effectiveCacheOrg = tokenOrgID
-	}
-	cacheKey := fmt.Sprintf("%s|%s|%s|%d|%d", targetOrgID, clientID, userID, authVer, appVer)
+	cacheKey := fmt.Sprintf("%s|%s|%s|%s|%d|%d", targetOrgID, tokenOrgID, clientID, userID, authVer, appVer)
 	now := time.Now().UTC()
 
 	if s.authCache != nil {
@@ -220,7 +317,7 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 			loadedAt: loadTime,
 			userID:   userID,
 			clientID: clientID,
-			orgID:    effectiveCacheOrg,
+			orgIDs:   collectUniqueOrgs(targetOrgID, tokenOrgID),
 		}
 
 		user, err := s.deps.Store.GetUser(userID)
@@ -231,14 +328,15 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 		if err != nil || app.Status != domain.AppApproved {
 			return base, nil
 		}
-		if appVer != s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID) {
+		base.orgIDs = collectUniqueOrgs(targetOrgID, tokenOrgID, app.OrgID, user.HomeOrgID)
+
+		if appVer != s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID) {
 			return base, nil
 		}
 		accessStatus, _, _, _, accessErr := s.accessControl.EvaluateLoadedUserAppAccess(app, user, loadTime)
 		if accessErr != nil || accessStatus != accesscontrol.ConsentAccessStatusNormal {
 			return base, nil
 		}
-		// If token carries an org_id claim, that org and membership must still be active.
 		if tokenOrgID != "" {
 			tOrg, oErr := s.deps.Store.GetOrganization(tokenOrgID)
 			if oErr != nil || tOrg.Status != domain.OrgStatusActive {
@@ -256,7 +354,6 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 			return base, nil
 		}
 
-		// Target organization gateway authorization
 		if strings.TrimSpace(app.OrgID) != targetOrgID {
 			base.orgAuthorized = false
 			return base, nil
@@ -289,11 +386,17 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 
 	var snap tokenAuthSnapshot
 	if s.authCache != nil {
-		snap, err = s.authCache.doSingleFlight(cacheKey, loader)
+		sh := s.authCache.shardFor(cacheKey)
+		snap, err = sh.sf.Do(cacheKey, func() (tokenAuthSnapshot, error) {
+			loaded, lErr := loader()
+			if lErr == nil {
+				s.authCache.put(cacheKey, loaded)
+			}
+			return loaded, lErr
+		})
 		if err != nil {
 			return GatewayTokenValidation{}, err
 		}
-		s.authCache.put(cacheKey, snap)
 	} else {
 		snap, err = loader()
 		if err != nil {

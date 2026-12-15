@@ -206,6 +206,9 @@ func NewStore() *MemoryStore {
 			"email":        {Key: "email", DisplayName: "邮箱资料", Description: "允许读取账号邮箱地址。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"phone":        {Key: "phone", DisplayName: "手机号资料", Description: "允许读取账号绑定手机号。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"role":         {Key: "role", DisplayName: "账号角色信息", Description: "允许读取账号当前角色标识，例如 user、developer、admin。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+			"org":          {Key: "org", DisplayName: "Organization Info", Description: "Access active organization ID, slug, and name", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+			"groups":       {Key: "groups", DisplayName: "Organization Groups", Description: "Access user's custom group memberships in the active organization", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+			"roles":        {Key: "roles", DisplayName: "Organization Roles", Description: "Access user's assigned roles in the active organization", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"gateway.read": {Key: "gateway.read", DisplayName: "网关受保护资源读取", Description: "允许访问系统里受 scope 保护的网关或 API 资源。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		},
 		settings:             map[string]string{},
@@ -215,8 +218,34 @@ func NewStore() *MemoryStore {
 		orgDepartments:       map[string]domain.OrgDepartment{},
 		orgMemberDepartments: map[string][]domain.OrgMemberDepartment{},
 		orgEmailDomains:      map[string]domain.OrgEmailDomain{},
-		roles:                map[string]domain.RBACRole{},
-		roleBindings:         map[string]domain.RoleBinding{},
+		roles: map[string]domain.RBACRole{
+			"role_platform_super_admin": {
+				ID:          "role_platform_super_admin",
+				Scope:       domain.RoleScopePlatform,
+				OrgID:       "",
+				Code:        domain.RoleCodePlatformSuperAdmin,
+				Name:        "Super Administrator",
+				Description: "Full access to all platform governance, security, RBAC, and organization features.",
+				IsBuiltin:   true,
+				DataScope:   domain.RoleDataScopeAll,
+				Permissions: []string{domain.PermPlatformWildcard},
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			},
+		},
+		roleBindings: map[string]domain.RoleBinding{
+			"rb_init_" + adminID: {
+				ID:          "rb_init_" + adminID,
+				Scope:       domain.RoleScopePlatform,
+				OrgID:       "",
+				SubjectType: domain.RoleSubjectUser,
+				SubjectID:   adminID,
+				RoleID:      "role_platform_super_admin",
+				RoleCode:    domain.RoleCodePlatformSuperAdmin,
+				RoleName:    "Super Administrator",
+				CreatedAt:   now,
+			},
+		},
 	}
 }
 

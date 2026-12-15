@@ -3,6 +3,7 @@ package memory
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
@@ -92,6 +93,9 @@ func (s *MemoryStore) CreateApp(app domain.ClientApp) (domain.ClientApp, error) 
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
+	if app.AccessEpoch < 1 {
+		app.AccessEpoch = 1
+	}
 	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	s.apps[app.ID] = app
@@ -102,18 +106,67 @@ func (s *MemoryStore) CreateApp(app domain.ClientApp) (domain.ClientApp, error) 
 func (s *MemoryStore) UpdateApp(app domain.ClientApp) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.apps[app.ID]; !ok {
+	existing, ok := s.apps[app.ID]
+	if !ok {
 		return ErrNotFound
 	}
 	normalizedSecret, err := normalizeAppClientSecret(app.ClientSecret)
 	if err != nil {
 		return err
 	}
+	if app.AccessEpoch < 1 {
+		if existing.AccessEpoch >= 1 {
+			app.AccessEpoch = existing.AccessEpoch
+		} else {
+			app.AccessEpoch = 1
+		}
+	}
 	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	s.apps[app.ID] = app
 	s.appsByClientID[app.ClientID] = app.ID
 	return nil
+}
+
+func (s *MemoryStore) BumpAppsAccessEpoch(appIDs []string, updatedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range appIDs {
+		app, ok := s.apps[id]
+		if !ok {
+			continue
+		}
+		if app.AccessEpoch < 1 {
+			app.AccessEpoch = 1
+		}
+		app.AccessEpoch++
+		app.UpdatedAt = updatedAt
+		s.apps[id] = app
+	}
+	return nil
+}
+
+func (s *MemoryStore) FindAllowedGetLogoutClientsByURI(postLogoutURI string) ([]domain.ClientApp, error) {
+	trimmed := strings.TrimSpace(postLogoutURI)
+	if trimmed == "" {
+		return nil, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]domain.ClientApp, 0)
+	for _, app := range s.apps {
+		if app.Status != domain.AppApproved || !app.AllowGetSessionLogout {
+			continue
+		}
+		for _, uri := range app.PostLogoutRedirectURIs {
+			if strings.TrimSpace(uri) == trimmed {
+				app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
+				out = append(out, app)
+				break
+			}
+		}
+	}
+	return out, nil
 }
 
 func normalizeAppClientSecret(secret string) (string, error) {

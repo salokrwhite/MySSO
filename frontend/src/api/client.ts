@@ -71,6 +71,15 @@ function isPublicAuthPage(pathname: string): boolean {
 }
 
 function clearLocalSessionStateOnUnauthorized() {
+  let prevUserId = "";
+  try {
+    const rawMeta = window.localStorage.getItem("browser_session_meta");
+    if (rawMeta) {
+      prevUserId = ((JSON.parse(rawMeta) as { userId?: string })?.userId || "").trim();
+    }
+  } catch {
+    // ignore parse errors
+  }
   try {
     window.localStorage.removeItem("user_role");
     window.localStorage.removeItem("session_authenticated_at");
@@ -79,6 +88,16 @@ function clearLocalSessionStateOnUnauthorized() {
     window.sessionStorage.removeItem("session_runtime_marker");
     window.sessionStorage.removeItem("tab_session_meta");
     window.sessionStorage.removeItem("mysso_identity_context");
+    const clearMsg = { type: "identity_cleared", userId: prevUserId, ts: Date.now() };
+    window.localStorage.setItem("mysso_active_org_sync", JSON.stringify(clearMsg));
+    if (typeof BroadcastChannel !== "undefined") {
+      const idCh = new BroadcastChannel("mysso_identity_sync");
+      idCh.postMessage(clearMsg);
+      idCh.close();
+      const notifCh = new BroadcastChannel("mysso_notifications");
+      notifCh.postMessage({ type: "auth_invalidated", userId: prevUserId, sender: "api_401" });
+      notifCh.close();
+    }
   } catch {
     // Ignore storage access errors
   }

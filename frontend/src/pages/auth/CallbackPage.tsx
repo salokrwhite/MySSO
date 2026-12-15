@@ -159,6 +159,19 @@ export function CallbackPage() {
       const authorizeError = params.get("error") || "";
       const authorizeErrorDescription = params.get("error_description") || "";
 
+      // Strip sensitive OAuth code/state parameters from the address bar immediately.
+      if (code || state) {
+        try {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete("code");
+          cleanUrl.searchParams.delete("state");
+          window.history.replaceState(null, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        } catch {
+          // ignore history API failures
+        }
+      }
+      const completedStateKey = state ? `${OIDC_EXCHANGE_LOCK_PREFIX}done:${state}` : "";
+
       try {
         if (authorizeError || authorizeErrorDescription) {
           const messageText = formatCallbackError(authorizeError, authorizeErrorDescription, {
@@ -178,9 +191,6 @@ export function CallbackPage() {
         }
 
         if (!code || !state) {
-          if (await tryRecoverActiveSession()) {
-            return;
-          }
           if (!cancelled) {
             setErrorState({
               title: t("auth.callbackMissingParams"),
@@ -192,9 +202,11 @@ export function CallbackPage() {
 
         const pending = getPendingAuthorization(state);
         if (!pending) {
-          // If the user already completed sign-in and has an active session cookie, recover seamlessly.
-          if (await tryRecoverActiveSession()) {
-            return;
+          // Only allow idempotent recovery if this exact state was already exchanged in this tab.
+          if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
+            if (await tryRecoverActiveSession()) {
+              return;
+            }
           }
           if (!cancelled) {
             setErrorState({
@@ -225,6 +237,9 @@ export function CallbackPage() {
         const postLoginRedirect = pending.postLoginRedirect?.trim() || "";
         clearPendingAuthorization(state);
         sessionStorage.removeItem(exchangeLockKey);
+        if (completedStateKey) {
+          sessionStorage.setItem(completedStateKey, "1");
+        }
         if (!cancelled) {
           await syncBrowserSessionMetaFromServer().catch(() => undefined);
           const [ctx] = await Promise.all([
@@ -260,8 +275,10 @@ export function CallbackPage() {
           rawMessage.includes("invalid code") ||
           rawMessage.includes("pkce")
         ) {
-          if (await tryRecoverActiveSession()) {
-            return;
+          if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
+            if (await tryRecoverActiveSession()) {
+              return;
+            }
           }
           if (!cancelled) {
             setErrorState({

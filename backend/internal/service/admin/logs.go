@@ -24,8 +24,31 @@ func (s *AdminService) ListAuditLogsPaginated(page, pageSize int) (AuditLogListR
 	}, nil
 }
 
+func (s *AdminService) ListAppAuditLogsPaginated(appID string, page, pageSize int) (AuditLogListResult, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 200 {
+		pageSize = 200
+	}
+	items, total, err := s.deps.Store.ListAuditByTargetPaginated(appID, page, pageSize)
+	if err != nil {
+		return AuditLogListResult{}, err
+	}
+	return AuditLogListResult{
+		Items:    items,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}
+
 func (s *AdminService) ListAppAuditLogs(appID string) []domain.AuditLog {
-	return s.deps.Store.ListAuditByTarget(appID)
+	res, err := s.ListAppAuditLogsPaginated(appID, 1, 200)
+	if err != nil {
+		return []domain.AuditLog{}
+	}
+	return res.Items
 }
 
 func (s *AdminService) ListEmailSendLogs() []domain.EmailSendLog {

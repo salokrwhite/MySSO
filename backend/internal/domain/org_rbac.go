@@ -173,9 +173,11 @@ type OrgMember struct {
 	DisplayName   string          `json:"display_name,omitempty"`
 	AccountType   AccountType     `json:"account_type,omitempty"`
 	UserStatus    UserStatus      `json:"user_status,omitempty"`
-	DepartmentIDs []string        `json:"department_ids,omitempty"`
-	RoleIDs       []string        `json:"role_ids,omitempty"`
-	RoleNames     []string        `json:"role_names,omitempty"`
+	DepartmentIDs   []string        `json:"department_ids,omitempty"`
+	RoleIDs         []string        `json:"role_ids,omitempty"`
+	RoleNames       []string        `json:"role_names,omitempty"`
+	DirectRoleIDs   []string        `json:"direct_role_ids,omitempty"`
+	DirectRoleNames []string        `json:"direct_role_names,omitempty"`
 }
 
 type OrgInvitation struct {
@@ -243,12 +245,14 @@ type OrgGroupMemberSummary struct {
 }
 
 type OrgGroupMemberFilter struct {
-	Page         int
-	PageSize     int
-	Keyword      string
-	DepartmentID string
-	AccountType  string
-	Status       string
+	Page                 int
+	PageSize             int
+	Keyword              string
+	DepartmentID         string
+	AccountType          string
+	Status               string
+	AllowedDepartmentIDs []string
+	IncludeSelfUserID    string
 }
 
 type OrgGroupResolveItem struct {

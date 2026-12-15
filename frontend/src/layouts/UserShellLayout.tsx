@@ -56,43 +56,42 @@ export function UserShellLayout({
           </span>
           <span>{siteName}</span>
         </div>
-        {isMobile ? (
-          <Space size={8} align="center">
-            <NotificationBell />
+        <Space size={isMobile ? 8 : 20} align="center" className={isMobile ? undefined : "user-shell-links"}>
+          {!isMobile ? <IdentitySwitcher buttonType="link" /> : null}
+          <NotificationBell />
+          {isMobile ? (
             <Button
               type="text"
               className="user-shell-mobile-menu"
               icon={<MenuOutlined />}
               onClick={() => onMobileUserMenuOpenChange(true)}
             />
-          </Space>
-        ) : (
-          <Space size={20} className="user-shell-links">
-            <IdentitySwitcher buttonType="link" />
-            <NotificationBell />
-            <Button type="link" onClick={() => onLanguageModalOpenChange(true)}>
-              {t("header.language")}
-            </Button>
-            <Button
-              type="link"
-              onClick={() => window.open(buildLegalURL("agreement"), "_blank", "noopener,noreferrer")}
-            >
-              {t("header.agreement")}
-            </Button>
-            <Button
-              type="link"
-              onClick={() => window.open(buildLegalURL("privacy"), "_blank", "noopener,noreferrer")}
-            >
-              {t("header.privacy")}
-            </Button>
-            <Button type="link" onClick={onNavigateHelp}>
-              {t("header.help")}
-            </Button>
-            <Button type="link" danger onClick={() => void onLogout()}>
-              {t("header.logout")}
-            </Button>
-          </Space>
-        )}
+          ) : (
+            <>
+              <Button type="link" onClick={() => onLanguageModalOpenChange(true)}>
+                {t("header.language")}
+              </Button>
+              <Button
+                type="link"
+                onClick={() => window.open(buildLegalURL("agreement"), "_blank", "noopener,noreferrer")}
+              >
+                {t("header.agreement")}
+              </Button>
+              <Button
+                type="link"
+                onClick={() => window.open(buildLegalURL("privacy"), "_blank", "noopener,noreferrer")}
+              >
+                {t("header.privacy")}
+              </Button>
+              <Button type="link" onClick={onNavigateHelp}>
+                {t("header.help")}
+              </Button>
+              <Button type="link" danger onClick={() => void onLogout()}>
+                {t("header.logout")}
+              </Button>
+            </>
+          )}
+        </Space>
       </Header>
       <Content className="user-shell-content">
         <Outlet />

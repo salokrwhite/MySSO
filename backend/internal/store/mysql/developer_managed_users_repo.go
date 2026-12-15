@@ -137,10 +137,11 @@ func (s *MySQLStore) listManagedUsersByScope(scopeType, scopeID string, page, pa
 		SELECT COUNT(*) FROM (
 			SELECT c.user_id
 			FROM client_apps a
-			INNER JOIN consents c ON c.client_id = a.client_id
+			INNER JOIN consents c ON c.client_id = a.client_id AND c.revoked_at IS NULL
 			INNER JOIN users u ON u.id = c.user_id
 			WHERE ` + scopeCol + ` = ?` + appClause + emailClause + groupClause + `
 			GROUP BY c.user_id
+			LIMIT 50001
 		) managed_users
 	`
 	var total int
@@ -201,10 +202,26 @@ func (s *MySQLStore) listManagedUsersByScope(scopeType, scopeID string, page, pa
 
 func managedUsersPageQuery(scopeCol, appClause, emailClause, groupClause string) string {
 	// #nosec G202 -- clauses are fixed predicates returned by managedUsers*Predicate; values are bound parameters.
+	if emailClause == "" {
+		return `
+			SELECT paged.user_id, u.display_name, u.email, u.phone, paged.last_authorized_at
+			FROM (
+				SELECT c.user_id, MAX(c.created_at) AS last_authorized_at
+				FROM client_apps a
+				INNER JOIN consents c ON c.client_id = a.client_id AND c.revoked_at IS NULL
+				WHERE ` + scopeCol + ` = ?` + appClause + groupClause + `
+				GROUP BY c.user_id
+				ORDER BY last_authorized_at DESC, c.user_id ASC
+				LIMIT ? OFFSET ?
+			) paged
+			INNER JOIN users u ON u.id = paged.user_id
+			ORDER BY paged.last_authorized_at DESC, paged.user_id ASC
+		`
+	}
 	return `
 		SELECT c.user_id, u.display_name, u.email, u.phone, MAX(c.created_at) AS last_authorized_at
 		FROM client_apps a
-		INNER JOIN consents c ON c.client_id = a.client_id
+		INNER JOIN consents c ON c.client_id = a.client_id AND c.revoked_at IS NULL
 		INNER JOIN users u ON u.id = c.user_id
 		WHERE ` + scopeCol + ` = ?` + appClause + emailClause + groupClause + `
 		GROUP BY c.user_id, u.display_name, u.email, u.phone
@@ -219,7 +236,7 @@ func (s *MySQLStore) loadManagedUserAuthorizedApps(scopeCol, scopeID, appID stri
 	query := `
 		SELECT c.user_id, a.id, a.client_id, a.name, MAX(c.created_at) AS last_authorized_at
 		FROM client_apps a
-		INNER JOIN consents c ON c.client_id = a.client_id
+		INNER JOIN consents c ON c.client_id = a.client_id AND c.revoked_at IS NULL
 		WHERE ` + scopeCol + ` = ?` + appClause + ` AND c.user_id IN (`
 	args := []any{scopeID}
 	args = append(args, appArgs...)

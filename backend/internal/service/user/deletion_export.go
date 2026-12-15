@@ -3,10 +3,13 @@ package user
 import (
 	"bytes"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/store"
 	"strings"
 	"time"
 	"unicode"
@@ -25,6 +28,26 @@ type UserDeletionCheckResult struct {
 	JoinedOrganizations []UserDeletionOrgRef `json:"joined_organizations"`
 	AuthorizedAppCount  int                  `json:"authorized_app_count"`
 	RequirePhoneCode    bool                 `json:"require_phone_code"`
+}
+
+func (s *UserService) isLastActiveSuperAdmin(user domain.User) bool {
+	holdsSuper := user.Role == domain.RoleAdmin
+	if !holdsSuper {
+		if superRole, rErr := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin); rErr == nil {
+			bindings, _ := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{user.ID})
+			for _, b := range bindings {
+				if b.RoleID == superRole.ID {
+					holdsSuper = true
+					break
+				}
+			}
+		}
+	}
+	if !holdsSuper {
+		return false
+	}
+	hasOther, err := s.deps.Store.HasOtherActivePlatformAdmin(user.ID)
+	return err != nil || !hasOther
 }
 
 func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult, error) {
@@ -67,13 +90,17 @@ func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult,
 		}
 	}
 	requirePhoneCode := false
-	if user, uErr := s.deps.Store.GetUser(userID); uErr == nil && strings.TrimSpace(user.Phone) != "" {
-		if s.settings.IsAccountDeletionPhoneCodeRequired() || (authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) == "sms") {
-			requirePhoneCode = true
+	isLastSuper := false
+	if user, uErr := s.deps.Store.GetUser(userID); uErr == nil {
+		if strings.TrimSpace(user.Phone) != "" {
+			if s.settings.IsAccountDeletionPhoneCodeRequired() || (authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) == "sms") {
+				requirePhoneCode = true
+			}
 		}
+		isLastSuper = s.isLastActiveSuperAdmin(user)
 	}
 	return UserDeletionCheckResult{
-		CanDelete:           len(owned) == 0 && len(joined) == 0,
+		CanDelete:           !isLastSuper && len(owned) == 0 && len(joined) == 0,
 		OwnedOrganizations:  owned,
 		JoinedOrganizations: joined,
 		AuthorizedAppCount:  activeConsents,
@@ -101,6 +128,9 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.User{}, err
+	}
+	if s.isLastActiveSuperAdmin(user) {
+		return domain.User{}, fmt.Errorf("cannot delete the last active super administrator")
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return domain.User{}, err
@@ -190,22 +220,44 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 }
 
 func (s *UserService) CleanupExpiredDeletionRequests() error {
-	users, err := s.deps.Store.ListUsersPendingDeletion(time.Now().UTC())
+	users, err := s.deps.Store.ListUsersPendingDeletionLimited(time.Now().UTC(), 100)
 	if err != nil {
 		return err
 	}
+	var firstErr error
 	for _, user := range users {
-		if err := s.deps.Store.DeleteUser(user.ID); err != nil {
-			return err
+		if s.isLastActiveSuperAdmin(user) {
+			user.DeletionRequestedAt = nil
+			user.DeletionScheduledAt = nil
+			_ = s.deps.Store.UpdateUser(user)
+			continue
 		}
+		if err := s.deps.Store.DeleteUser(user.ID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	}
-	return nil
+	return firstErr
 }
 
 func (s *UserService) ExportUserDataCSV(userID, currentPassword, ip, deviceID string) ([]byte, string, error) {
+	return s.ExportUserDataCSVWithMFA(userID, currentPassword, "", "urn:mysso:acr:mfa", ip, deviceID)
+}
+
+func (s *UserService) ExportUserDataCSVWithMFA(userID, currentPassword, mfaCode, sessionACR, ip, deviceID string) ([]byte, string, error) {
 	currentPassword = strings.TrimSpace(currentPassword)
 	if currentPassword == "" {
 		return nil, "", fmt.Errorf("current password is required")
+	}
+	if allowed, _ := runtimekv.Default().AllowRateLimit("export_data_user", strings.TrimSpace(userID), 5, time.Hour); !allowed {
+		return nil, "", fmt.Errorf("too many data export requests; please try again later")
 	}
 
 	user, err := s.deps.Store.GetUser(userID)
@@ -215,15 +267,21 @@ func (s *UserService) ExportUserDataCSV(userID, currentPassword, ip, deviceID st
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return nil, "", err
 	}
+	if authutil.EffectiveUserMFAEnabled(user) {
+		if strings.TrimSpace(mfaCode) != "" {
+			if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
+				return nil, "", err
+			}
+		} else if !authutil.IsMultiFactorOrPasskeyACR(sessionACR) {
+			return nil, "", fmt.Errorf("mfa verification is required to export user data")
+		}
+	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "export_user_data"); err != nil {
 		return nil, "", err
 	}
 
 	consents := s.deps.Store.ListConsentsByUser(userID)
-	avatarURL, err := s.GetUserAvatarURL(userID)
-	if err != nil {
-		return nil, "", err
-	}
+	avatarURL := strings.TrimSpace(user.AvatarURL)
 	buffer := &bytes.Buffer{}
 	buffer.WriteString("\uFEFF")
 	writer := csv.NewWriter(buffer)

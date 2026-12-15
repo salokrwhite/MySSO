@@ -122,13 +122,17 @@ func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(sessionToken, clie
 		return "", false
 	}
 
+	candidates, err := s.deps.Store.FindAllowedGetLogoutClientsByURI(refererOrigin)
+	if err != nil {
+		return "", false
+	}
 	matchedClientID := ""
-	for _, app := range s.deps.Store.ListApps() {
+	for _, app := range candidates {
 		if appAllowsGetSessionLogout(app) && allowedGetSessionLogoutSource(app, refererOrigin) {
 			if sessionUserID != "" && !s.userHasActiveConsentForClient(sessionUserID, app.ClientID) {
 				continue
 			}
-			if matchedClientID != "" {
+			if matchedClientID != "" && matchedClientID != app.ClientID {
 				return "", false
 			}
 			matchedClientID = app.ClientID

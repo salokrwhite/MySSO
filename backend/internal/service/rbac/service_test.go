@@ -32,18 +32,53 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 		}
 	}
 
-	// Bind super admin to adminUser, then verify removing the last super admin is blocked.
+	// Verify removing the last super admin (and self-unbinding super admin even when a second super admin exists) is blocked.
 	superRole, err := st.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin)
 	if err != nil {
 		t.Fatalf("super admin role not found: %v", err)
 	}
 	superActor := rbacSvc.BuildPlatformActor(adminUser)
-	binding, err := rbacSvc.BindRole(superActor, domain.RoleScopePlatform, "", domain.RoleSubjectUser, adminUser.ID, superRole.ID)
-	if err != nil {
-		t.Fatalf("bind super admin failed: %v", err)
+	platBindings, _ := st.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{adminUser.ID})
+	var adminSuperBindingID string
+	for _, b := range platBindings {
+		if b.RoleID == superRole.ID {
+			adminSuperBindingID = b.ID
+			break
+		}
 	}
-	if err := rbacSvc.UnbindRole(superActor, domain.RoleScopePlatform, "", binding.ID); err == nil {
-		t.Fatalf("expected error when removing last super admin")
+	if adminSuperBindingID == "" {
+		b, bindErr := rbacSvc.BindRole(rbac.SystemActor(), domain.RoleScopePlatform, "", domain.RoleSubjectUser, adminUser.ID, superRole.ID)
+		if bindErr != nil {
+			t.Fatalf("bind super admin failed: %v", bindErr)
+		}
+		adminSuperBindingID = b.ID
+	}
+	if err := rbacSvc.UnbindRole(superActor, domain.RoleScopePlatform, "", adminSuperBindingID); err == nil {
+		t.Fatalf("expected error when removing own / last super admin role")
+	}
+	secondAdmin := domain.User{
+		ID:          "usr_second_super",
+		Email:       "super2@example.com",
+		DisplayName: "Second Super",
+		Role:        domain.RoleAdmin,
+		Status:      domain.UserActive,
+		CreatedAt:   time.Now().UTC(),
+	}
+	_ = st.CreateUser(secondAdmin)
+	secondBinding, err := rbacSvc.BindRole(superActor, domain.RoleScopePlatform, "", domain.RoleSubjectUser, secondAdmin.ID, superRole.ID)
+	if err != nil {
+		t.Fatalf("bind second super admin failed: %v", err)
+	}
+	// Self-unbinding MUST STILL be rejected even when 2 super admins exist!
+	if err := rbacSvc.UnbindRole(superActor, domain.RoleScopePlatform, "", adminSuperBindingID); err == nil {
+		t.Fatalf("expected self-unbinding super admin role to be blocked even with multiple super admins")
+	}
+	if err := rbacSvc.ReplaceSubjectRoles(superActor, domain.RoleScopePlatform, "", domain.RoleSubjectUser, adminUser.ID, []string{}); err == nil {
+		t.Fatalf("expected self-replacing super admin role to empty to be blocked")
+	}
+	// Admin A CAN unbind Admin B's super admin role (leaving Admin A active).
+	if err := rbacSvc.UnbindRole(superActor, domain.RoleScopePlatform, "", secondBinding.ID); err != nil {
+		t.Fatalf("expected unbinding peer super admin to succeed while one active super admin remains: %v", err)
 	}
 
 	// Create organization & department hierarchy: Root -> Engineering -> Backend.
@@ -118,7 +153,10 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 		t.Fatalf("expected 2 identities (personal + org) for invited personal user, got %d", len(identities))
 	}
 
-	// Verify managed employee account has ONLY org identity (no personal identity) and freezes on offboard.
+	// Verify managed employee account on DNS-verified domain has ONLY org identity (no personal identity) and freezes on offboard.
+	if _, err := orgSvc.AdminReplaceOrgEmailDomains(createdOrg.ID, []string{"acme.com"}, false); err != nil {
+		t.Fatalf("verify acme.com failed: %v", err)
+	}
 	managed, err := orgSvc.CreateManagedMember(createdOrg.ID, "emp1@acme.com", "Alice", "Password123!", "E001", "Engineer", "", []string{engDept.ID})
 	if err != nil {
 		t.Fatalf("create managed member failed: %v", err)

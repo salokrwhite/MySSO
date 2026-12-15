@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
@@ -78,28 +79,27 @@ func equalOrderedStrings(a, b []string) bool {
 
 func (s *Service) bumpAndRevokeTokensForApp(app domain.ClientApp) {
 	now := time.Now().UTC()
+	_ = s.store.BumpAppsAccessEpoch([]string{app.ID}, now)
 	consents, err := s.store.ListConsentsByClientID(app.ClientID, true)
-	if err != nil || len(consents) == 0 {
-		return
-	}
-	seen := make(map[string]struct{}, len(consents))
-	userIDs := make([]string, 0, len(consents))
-	for _, c := range consents {
-		uid := strings.TrimSpace(c.UserID)
-		if uid == "" {
-			continue
+	if err == nil && len(consents) > 0 {
+		seen := make(map[string]struct{}, len(consents))
+		userIDs := make([]string, 0, len(consents))
+		for _, c := range consents {
+			uid := strings.TrimSpace(c.UserID)
+			if uid == "" {
+				continue
+			}
+			if _, dup := seen[uid]; dup {
+				continue
+			}
+			seen[uid] = struct{}{}
+			userIDs = append(userIDs, uid)
 		}
-		if _, dup := seen[uid]; dup {
-			continue
+		if len(userIDs) > 0 {
+			_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, userIDs)
 		}
-		seen[uid] = struct{}{}
-		userIDs = append(userIDs, uid)
 	}
-	if len(userIDs) == 0 {
-		return
-	}
-	_ = s.store.BatchBumpAppUsersAccessVersion([]string{app.ID}, userIDs, now)
-	_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, userIDs)
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 }
 
 func (s *Service) ListOrgApps(orgID string) []domain.ClientApp {
@@ -250,6 +250,8 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 	}
 	if scopeTightened || sensitiveChanged {
 		s.bumpAndRevokeTokensForApp(existing)
+	} else {
+		runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	}
 	return existing, nil
 }
@@ -276,6 +278,7 @@ func (s *Service) ResetOrgAppSecret(orgID, appID string) (string, error) {
 	if err := s.store.UpdateApp(existing); err != nil {
 		return "", err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	return rawSecret, nil
 }
 
@@ -288,6 +291,7 @@ func (s *Service) DeleteOrgApp(orgID, appID string) error {
 	if err := s.store.DeleteApp(appID); err != nil {
 		return err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	deletePrefix := "app-icon-" + appurl.UploadOwnerScopeToken(orgID) + "__"
 	appurl.RemoveReplacedUploadedFileWithPrefix(iconToDelete, "", deletePrefix)
 	return nil

@@ -214,7 +214,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                 loading={loading}
                 dataSource={roles}
                 scroll={{ x: "max-content" }}
-                pagination={false}
+                pagination={{ pageSize: 20, showSizeChanger: true, hideOnSinglePage: true }}
                 columns={[
                   {
                     title: t("orgWorkspace.roleName"),

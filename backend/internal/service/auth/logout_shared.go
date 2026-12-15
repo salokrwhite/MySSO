@@ -56,6 +56,10 @@ func InvalidateSessionAuthStateForClients(dependencies *deps.Deps, sessionToken 
 	if err := dependencies.Store.DeleteSession(sessionToken); err != nil {
 		return domain.Session{}, false, nil
 	}
+	runtimekv.Default().PublishInvalidation("session_token", sessionToken)
+	if uid := strings.TrimSpace(session.UserID); uid != "" {
+		runtimekv.Default().PublishInvalidation("gateway_user", uid)
+	}
 
 	return session, strings.TrimSpace(session.UserID) != "", nil
 }

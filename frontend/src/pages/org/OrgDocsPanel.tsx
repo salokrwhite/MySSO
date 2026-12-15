@@ -6,8 +6,9 @@ import { useDeveloperTranslation } from "../developer/i18n";
 import type { ScopeDefinition } from "../developer/types";
 import { helpDocToMarkdown } from "../user/help/docToMarkdown";
 import { OrgDocLayout } from "./docs/OrgDocLayout";
-import { buildOrgExampleDocs } from "./docs/exampleDocs";
+import { buildOrgExampleDocs, loadOrgExampleDocById } from "./docs/exampleDocs";
 import { buildOrgManualDocs } from "./docs/manualDocs";
+import type { HelpDocItem } from "../user/help/types";
 
 type OrgDocsPanelProps = {
   orgId: string;
@@ -29,6 +30,23 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
   const isMobile = !screens.lg;
   const [messageApi, contextHolder] = message.useMessage();
   const [scopes, setScopes] = useState<ScopeDefinition[]>([]);
+  const [loadedExampleDocs, setLoadedExampleDocs] = useState<Record<string, HelpDocItem>>({});
+  const currentDocId = normalizeDocId(docPath);
+
+  useEffect(() => {
+    if (!ready || !currentDocId.startsWith("examples/")) {
+      return;
+    }
+    let active = true;
+    void loadOrgExampleDocById(currentDocId, t).then((doc) => {
+      if (active && doc) {
+        setLoadedExampleDocs((prev) => ({ ...prev, [doc.id]: doc }));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentDocId, ready, t]);
 
   useEffect(() => {
     let active = true;
@@ -57,9 +75,9 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
     }
     return [
       ...buildOrgManualDocs(scopes, t),
-      ...buildOrgExampleDocs(t, handleSelectDoc),
+      ...buildOrgExampleDocs(t, handleSelectDoc, loadedExampleDocs),
     ];
-  }, [handleSelectDoc, ready, scopes, t]);
+  }, [handleSelectDoc, loadedExampleDocs, ready, scopes, t]);
 
   if (!ready || docs.length === 0) {
     return (

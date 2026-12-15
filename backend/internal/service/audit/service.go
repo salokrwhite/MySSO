@@ -20,7 +20,10 @@ func New(dependencies *deps.Deps) *Service {
 }
 
 func (s *AuditService) Record(actorID string, role domain.Role, action, targetID string, detail map[string]any) {
-	s.deps.Store.AppendAudit(domain.AuditLog{
+	if s == nil || s.deps == nil || s.deps.Store == nil {
+		return
+	}
+	entry := domain.AuditLog{
 		ID:        uuid.NewString(),
 		ActorID:   actorID,
 		ActorRole: role,
@@ -28,5 +31,8 @@ func (s *AuditService) Record(actorID string, role domain.Role, action, targetID
 		TargetID:  targetID,
 		Detail:    detail,
 		CreatedAt: time.Now().UTC(),
+	}
+	s.deps.EnqueueAsyncTelemetry(func() {
+		s.deps.Store.AppendAudit(entry)
 	})
 }

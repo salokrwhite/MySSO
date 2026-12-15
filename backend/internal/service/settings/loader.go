@@ -1,0 +1,546 @@
+package settings
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"mysso/backend/internal/appdefaults"
+	"mysso/backend/internal/captcha"
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/service/common/authutil"
+)
+
+func (s *SettingsService) loadSystemSettingsFromStore() (SystemSettings, error) {
+	bundle, err := s.loadSystemSettingsBundleFromStore()
+	if err != nil {
+		return SystemSettings{}, err
+	}
+	return bundle.value, nil
+}
+
+func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
+	raw := fmt.Sprintf(
+		"redis:%v|%s|%s|%s|%d|%v|%s||smtp:%s|%s|%s|%s|%s|%v|%d||sms:%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
+		sys.RedisEnabled, sys.RedisAddr, sys.RedisUsername, redisPass, sys.RedisDB, sys.RedisTLSEnabled, sys.RedisKeyPrefix,
+		sys.SMTPHost, sys.SMTPPort, sys.SMTPUsername, smtpPass, sys.SMTPFrom, sys.SMTPForceSSL, sys.SMTPVerificationCodeTTLMinute,
+		sys.SMSProvider, sys.SMSTemplateProvider, sys.SMSAPIBase, sys.SMSUsername, smsPass, sys.SMSSignature,
+		sys.AliyunSMSAccessKeyID, aliyunSecret, sys.AliyunSMSEndpoint, sys.AliyunSMSRegionID, sys.AliyunSMSSignName,
+		sys.AliyunSMSLoginTemplateCode, sys.AliyunSMSBindPhoneTemplateCode,
+	)
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSettings, error) {
+	values, err := s.deps.Store.GetSettings(
+		"allow_user_registration",
+		"enable_password_login",
+		"enable_email_otp_login",
+		"enable_passkey_login",
+		"enable_phone_verification",
+		"require_phone_code_for_account_deletion",
+		"org_blocked_email_domains",
+		"enable_qr_login",
+		"app_current_version_code",
+		"app_current_version_name",
+		"app_download_url",
+		"app_force_update",
+		"site_name",
+		"site_name_en",
+		"site_browser_title",
+		"site_browser_title_en",
+		"site_logo_data_url",
+		"site_footer_text",
+		"site_icp_record_number",
+		"site_public_security_record_number",
+		"home_page_announcement_enabled",
+		"home_page_announcement_content",
+		"user_center_announcement_enabled",
+		"user_center_announcement_content",
+		"developer_announcement_enabled",
+		"developer_announcement_content",
+		"public_base_url",
+		"frontend_base_url",
+		"oidc_first_party_client_id",
+		"oidc_first_party_client_secret",
+		"oidc_first_party_scope",
+		"oidc_auto_approve_client_ids",
+		"oidc_auto_approve_redirect_hosts",
+		"allowed_countries",
+		"smtp_host",
+		"smtp_port",
+		"smtp_username",
+		"smtp_password",
+		"smtp_from",
+		"smtp_force_ssl",
+		"smtp_verification_code_ttl_minutes",
+		"smtp_verification_code_cooldown_seconds",
+		"email_verification_code_daily_limit",
+		"sms_verification_code_daily_limit",
+		"captcha_enabled",
+		"captcha_mode",
+		"captcha_ComplexOfNoiseText",
+		"captcha_ComplexOfNoiseDot",
+		"captcha_IsShowHollowLine",
+		"captcha_IsShowNoiseDot",
+		"captcha_IsShowNoiseText",
+		"captcha_IsShowSlimeLine",
+		"captcha_IsShowSineLine",
+		"captcha_CaptchaLen",
+		"captcha_ttl_seconds",
+		"captcha_image_rate_limit_per_minute",
+		"captcha_precheck_rate_limit_per_minute",
+		"captcha_target_rate_limit_per_minute",
+		"login_code_subject_template",
+		"login_code_body_template",
+		"login_code_subject_template_en",
+		"login_code_body_template_en",
+		"register_code_subject_template",
+		"register_code_body_template",
+		"register_code_subject_template_en",
+		"register_code_body_template_en",
+		"reset_password_code_subject_template",
+		"reset_password_code_body_template",
+		"reset_password_code_subject_template_en",
+		"reset_password_code_body_template_en",
+		"delete_account_code_subject_template",
+		"delete_account_code_body_template",
+		"delete_account_code_subject_template_en",
+		"delete_account_code_body_template_en",
+		"change_email_code_subject_template",
+		"change_email_code_body_template",
+		"change_email_code_subject_template_en",
+		"change_email_code_body_template_en",
+		"sms_provider",
+		"sms_template_provider",
+		"sms_api_base",
+		"sms_username",
+		"sms_password",
+		"sms_signature",
+		"sms_login_template",
+		"sms_register_template",
+		"sms_reset_password_template",
+		"sms_bind_phone_template",
+		"sms_delete_account_template",
+		"aliyun_sms_access_key_id",
+		"aliyun_sms_access_key_secret",
+		"aliyun_sms_endpoint",
+		"aliyun_sms_region_id",
+		"aliyun_sms_sign_name",
+		"aliyun_sms_login_template_code",
+		"aliyun_sms_register_template_code",
+		"aliyun_sms_reset_template_code",
+		"aliyun_sms_bind_phone_template_code",
+		"aliyun_sms_delete_template_code",
+		"risk_control_enabled",
+		"risk_phone_binding_enabled",
+		"risk_immediate_bind_probability",
+		"risk_delayed_bind_probability",
+		"risk_delayed_bind_login_count",
+		"risk_medium_threshold",
+		"risk_high_threshold",
+		"risk_critical_threshold",
+		"risk_auto_block_threshold",
+		"risk_max_failed_logins",
+		"risk_lockout_minutes",
+		"risk_score_window_days",
+		"risk_failed_login_score_weight",
+		"risk_failed_login_score_cap",
+		"risk_enable_geo_check",
+		"risk_enable_device_check",
+		"risk_enable_behavior_check",
+		"risk_enable_ip_blacklist",
+		"risk_enable_mitigation",
+		"risk_allow_block_step_up",
+		"risk_trusted_device_days",
+		"risk_mitigation_hours",
+		"risk_trusted_device_score_discount",
+		"risk_mitigation_score_discount",
+		"risk_high_risk_geo_discount",
+		"risk_new_device_discount",
+		"risk_ip_change_discount",
+		"risk_trusted_ips",
+		"risk_high_risk_countries",
+		"developer_managed_users_search_window_seconds",
+		"developer_managed_users_search_limit",
+		"log_auto_cleanup_enabled",
+		"log_audit_retention_days",
+		"log_org_audit_retention_days",
+		"log_risk_retention_days",
+		"log_send_retention_days",
+		"log_revoked_consent_retention_days",
+		"log_user_notification_retention_days",
+		"user_notification_enabled",
+		"user_notification_enabled_types",
+		"redis_enabled",
+		"redis_addr",
+		"redis_username",
+		"redis_password",
+		"redis_db",
+		"redis_tls_enabled",
+		"redis_key_prefix",
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	ttlMinutes := int(s.deps.VerificationCodeTTL().Minutes())
+	if ttlMinutes <= 0 {
+		ttlMinutes = appdefaults.DefaultVerificationCodeTTLMinutes
+	}
+	if raw := strings.TrimSpace(values["smtp_verification_code_ttl_minutes"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed > 0 {
+			ttlMinutes = parsed
+		}
+	}
+
+	cooldownSeconds := appdefaults.DefaultVerificationCodeCooldownSeconds
+	if raw := strings.TrimSpace(values["smtp_verification_code_cooldown_seconds"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
+			cooldownSeconds = parsed
+		}
+	}
+	captchaSettings := captcha.NormalizeSettings(captcha.Settings{
+		Enabled:            authutil.FallbackBoolSetting(values["captcha_enabled"], appdefaults.DefaultCaptchaEnabled),
+		Height:             appdefaults.DefaultCaptchaHeight,
+		Width:              appdefaults.DefaultCaptchaWidth,
+		Mode:               parseIntSetting(values["captcha_mode"], appdefaults.DefaultCaptchaMode),
+		ComplexOfNoiseText: parseIntSetting(values["captcha_ComplexOfNoiseText"], appdefaults.DefaultCaptchaComplexOfNoiseText),
+		ComplexOfNoiseDot:  parseIntSetting(values["captcha_ComplexOfNoiseDot"], appdefaults.DefaultCaptchaComplexOfNoiseDot),
+		IsShowHollowLine:   authutil.FallbackBoolSetting(values["captcha_IsShowHollowLine"], appdefaults.DefaultCaptchaIsShowHollowLine),
+		IsShowNoiseDot:     authutil.FallbackBoolSetting(values["captcha_IsShowNoiseDot"], appdefaults.DefaultCaptchaIsShowNoiseDot),
+		IsShowNoiseText:    authutil.FallbackBoolSetting(values["captcha_IsShowNoiseText"], appdefaults.DefaultCaptchaIsShowNoiseText),
+		IsShowSlimeLine:    authutil.FallbackBoolSetting(values["captcha_IsShowSlimeLine"], appdefaults.DefaultCaptchaIsShowSlimeLine),
+		IsShowSineLine:     authutil.FallbackBoolSetting(values["captcha_IsShowSineLine"], appdefaults.DefaultCaptchaIsShowSineLine),
+		Length:             parseIntSetting(values["captcha_CaptchaLen"], appdefaults.DefaultCaptchaLength),
+		TTL:                time.Duration(parseIntSetting(values["captcha_ttl_seconds"], appdefaults.DefaultCaptchaTTLSeconds)) * time.Second,
+	})
+
+	riskImmediateProbability := appdefaults.DefaultRiskImmediateBindProbability
+	if raw := strings.TrimSpace(values["risk_immediate_bind_probability"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 && parsed <= 100 {
+			riskImmediateProbability = parsed
+		}
+	}
+	riskDelayedProbability := appdefaults.DefaultRiskDelayedBindProbability
+	if raw := strings.TrimSpace(values["risk_delayed_bind_probability"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 && parsed <= 100 {
+			riskDelayedProbability = parsed
+		}
+	}
+	riskDelayedLoginCount := appdefaults.DefaultRiskDelayedBindLoginCount
+	if raw := strings.TrimSpace(values["risk_delayed_bind_login_count"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed > 0 {
+			riskDelayedLoginCount = parsed
+		}
+	}
+	developerManagedUsersSearchWindowSec := appdefaults.DefaultDeveloperManagedUsersSearchWindow
+	if raw := strings.TrimSpace(values["developer_managed_users_search_window_seconds"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
+			developerManagedUsersSearchWindowSec = parsed
+		}
+	}
+	developerManagedUsersSearchLimit := appdefaults.DefaultDeveloperManagedUsersSearchLimit
+	if raw := strings.TrimSpace(values["developer_managed_users_search_limit"]); raw != "" {
+		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
+			developerManagedUsersSearchLimit = parsed
+		}
+	}
+	captchaImageRateLimit := normalizeRateLimitSetting(values["captcha_image_rate_limit_per_minute"], appdefaults.DefaultCaptchaImageRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute)
+	captchaPrecheckRateLimit := normalizeRateLimitSetting(values["captcha_precheck_rate_limit_per_minute"], appdefaults.DefaultCaptchaPrecheckRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute)
+	captchaTargetRateLimit := normalizeRateLimitSetting(values["captcha_target_rate_limit_per_minute"], appdefaults.DefaultCaptchaTargetRateLimitPerMinute, appdefaults.MaxCaptchaRateLimitPerMinute)
+	emailVerificationCodeDailyLimit := normalizeRateLimitSetting(values["email_verification_code_daily_limit"], appdefaults.DefaultEmailVerificationCodeDailyLimit, appdefaults.MaxVerificationCodeDailyLimit)
+	smsVerificationCodeDailyLimit := normalizeRateLimitSetting(values["sms_verification_code_daily_limit"], appdefaults.DefaultSMSVerificationCodeDailyLimit, appdefaults.MaxVerificationCodeDailyLimit)
+
+	baseRedisCfg := s.deps.GetRedisConfig()
+	oidcFirstPartyClientSecret := strings.TrimSpace(authutil.FallbackSetting(values["oidc_first_party_client_secret"], s.deps.Cfg.OIDC.FirstPartyClientSecret))
+	smtpPassword := authutil.FallbackSetting(values["smtp_password"], s.deps.Cfg.SMTP.Password)
+	smsPassword := values["sms_password"]
+	aliyunSMSAccessKeySecret := values["aliyun_sms_access_key_secret"]
+	redisPassword := authutil.FallbackSetting(values["redis_password"], baseRedisCfg.Password)
+
+	sys := SystemSettings{
+		AllowUserRegistration:                authutil.FallbackBoolSetting(values["allow_user_registration"], appdefaults.DefaultAllowUserRegistration),
+		EnablePasswordLogin:                  authutil.FallbackBoolSetting(values["enable_password_login"], true),
+		EnableEmailOTPLogin:                  authutil.FallbackBoolSetting(values["enable_email_otp_login"], true),
+		EnablePasskeyLogin:                   authutil.FallbackBoolSetting(values["enable_passkey_login"], true),
+		EnablePhoneVerification:              authutil.FallbackBoolSetting(values["enable_phone_verification"], true),
+		RequirePhoneCodeForAccountDeletion:   authutil.FallbackBoolSetting(values["require_phone_code_for_account_deletion"], true),
+		OrgBlockedEmailDomains:               parseOrgBlockedEmailDomainsSetting(values["org_blocked_email_domains"]),
+		EnableQRLogin:                        authutil.FallbackBoolSetting(values["enable_qr_login"], false),
+		APPCurrentVersionCode:                parseIntSetting(values["app_current_version_code"], 1),
+		APPCurrentVersionName:                strings.TrimSpace(values["app_current_version_name"]),
+		APPDownloadURL:                       strings.TrimSpace(values["app_download_url"]),
+		APPForceUpdate:                       authutil.FallbackBoolSetting(values["app_force_update"], false),
+		SiteName:                             authutil.FallbackSetting(values["site_name"], appdefaults.DefaultSiteName),
+		SiteNameEN:                           strings.TrimSpace(values["site_name_en"]),
+		SiteBrowserTitle:                     strings.TrimSpace(values["site_browser_title"]),
+		SiteBrowserTitleEN:                   strings.TrimSpace(values["site_browser_title_en"]),
+		SiteLogoDataURL:                      strings.TrimSpace(values["site_logo_data_url"]),
+		SiteFooterText:                       strings.TrimSpace(values["site_footer_text"]),
+		SiteICPRecordNumber:                  strings.TrimSpace(values["site_icp_record_number"]),
+		SitePublicSecurityRecordNumber:       strings.TrimSpace(values["site_public_security_record_number"]),
+		HomePageAnnouncementEnabled:          authutil.FallbackBoolSetting(values["home_page_announcement_enabled"], appdefaults.DefaultHomePageAnnouncementEnabled),
+		HomePageAnnouncementContent:          strings.TrimSpace(values["home_page_announcement_content"]),
+		UserCenterAnnouncementEnabled:        authutil.FallbackBoolSetting(values["user_center_announcement_enabled"], appdefaults.DefaultUserCenterAnnouncementEnabled),
+		UserCenterAnnouncementContent:        strings.TrimSpace(values["user_center_announcement_content"]),
+		DeveloperAnnouncementEnabled:         authutil.FallbackBoolSetting(values["developer_announcement_enabled"], appdefaults.DefaultDeveloperAnnouncementEnabled),
+		DeveloperAnnouncementContent:         strings.TrimSpace(values["developer_announcement_content"]),
+		PublicBaseURL:                        authutil.FallbackSetting(values["public_base_url"], s.deps.Cfg.HTTP.PublicBase),
+		FrontendBaseURL:                      authutil.FallbackSetting(values["frontend_base_url"], s.deps.Cfg.HTTP.FrontendBase),
+		OIDCFirstPartyClientID:               authutil.FallbackSetting(values["oidc_first_party_client_id"], s.deps.Cfg.OIDC.FirstPartyClientID),
+		OIDCFirstPartyClientSecret:           "",
+		OIDCFirstPartyClientSecretConfigured: oidcFirstPartyClientSecret != "",
+		OIDCFirstPartyScope:                  authutil.FallbackSetting(values["oidc_first_party_scope"], s.deps.Cfg.OIDC.FirstPartyScope),
+		OIDCAutoApproveClientIDs:             strings.TrimSpace(values["oidc_auto_approve_client_ids"]),
+		OIDCAutoApproveRedirectHosts:         strings.TrimSpace(values["oidc_auto_approve_redirect_hosts"]),
+		AllowedCountries:                     parseAllowedCountriesSetting(values["allowed_countries"]),
+		SMTPHost:                             authutil.FallbackSetting(values["smtp_host"], s.deps.Cfg.SMTP.Host),
+		SMTPPort:                             authutil.FallbackSetting(values["smtp_port"], s.deps.Cfg.SMTP.Port),
+		SMTPUsername:                         authutil.FallbackSetting(values["smtp_username"], s.deps.Cfg.SMTP.Username),
+		SMTPPassword:                         "",
+		SMTPPasswordConfigured:               strings.TrimSpace(smtpPassword) != "",
+		SMTPFrom:                             authutil.FallbackSetting(values["smtp_from"], s.deps.Cfg.SMTP.From),
+		SMTPForceSSL:                         authutil.FallbackBoolSetting(values["smtp_force_ssl"], s.deps.Cfg.SMTP.ForceSSL),
+		SMTPVerificationCodeTTLMinute:        ttlMinutes,
+		SMTPVerificationCodeCooldownSecond:   cooldownSeconds,
+		EmailVerificationCodeDailyLimit:      emailVerificationCodeDailyLimit,
+		SMSVerificationCodeDailyLimit:        smsVerificationCodeDailyLimit,
+		CaptchaEnabled:                       captchaSettings.Enabled,
+		CaptchaMode:                          captchaSettings.Mode,
+		CaptchaComplexOfNoiseText:            captchaSettings.ComplexOfNoiseText,
+		CaptchaComplexOfNoiseDot:             captchaSettings.ComplexOfNoiseDot,
+		CaptchaIsShowHollowLine:              captchaSettings.IsShowHollowLine,
+		CaptchaIsShowNoiseDot:                captchaSettings.IsShowNoiseDot,
+		CaptchaIsShowNoiseText:               captchaSettings.IsShowNoiseText,
+		CaptchaIsShowSlimeLine:               captchaSettings.IsShowSlimeLine,
+		CaptchaIsShowSineLine:                captchaSettings.IsShowSineLine,
+		CaptchaLength:                        captchaSettings.Length,
+		CaptchaTTLSeconds:                    int(captchaSettings.TTL.Seconds()),
+		CaptchaImageRateLimitPerMinute:       captchaImageRateLimit,
+		CaptchaPrecheckRateLimitPerMinute:    captchaPrecheckRateLimit,
+		CaptchaTargetRateLimitPerMinute:      captchaTargetRateLimit,
+		LoginCodeSubjectTemplate:             authutil.FallbackSetting(values["login_code_subject_template"], appdefaults.DefaultLoginCodeSubjectTemplate),
+		LoginCodeBodyTemplate:                authutil.FallbackSetting(values["login_code_body_template"], appdefaults.DefaultLoginCodeBodyTemplate),
+		LoginCodeSubjectTemplateEN:           authutil.FallbackSetting(values["login_code_subject_template_en"], appdefaults.DefaultLoginCodeSubjectTemplateEN),
+		LoginCodeBodyTemplateEN:              authutil.FallbackSetting(values["login_code_body_template_en"], appdefaults.DefaultLoginCodeBodyTemplateEN),
+		RegisterCodeSubjectTemplate:          authutil.FallbackSetting(values["register_code_subject_template"], appdefaults.DefaultRegisterCodeSubjectTemplate),
+		RegisterCodeBodyTemplate:             authutil.FallbackSetting(values["register_code_body_template"], appdefaults.DefaultRegisterCodeBodyTemplate),
+		RegisterCodeSubjectTemplateEN:        authutil.FallbackSetting(values["register_code_subject_template_en"], appdefaults.DefaultRegisterCodeSubjectTemplateEN),
+		RegisterCodeBodyTemplateEN:           authutil.FallbackSetting(values["register_code_body_template_en"], appdefaults.DefaultRegisterCodeBodyTemplateEN),
+		ResetPasswordCodeSubjectTemplate:     authutil.FallbackSetting(values["reset_password_code_subject_template"], appdefaults.DefaultResetPasswordCodeSubjectTemplate),
+		ResetPasswordCodeBodyTemplate:        authutil.FallbackSetting(values["reset_password_code_body_template"], appdefaults.DefaultResetPasswordCodeBodyTemplate),
+		ResetPasswordCodeSubjectTemplateEN:   authutil.FallbackSetting(values["reset_password_code_subject_template_en"], appdefaults.DefaultResetPasswordCodeSubjectTemplateEN),
+		ResetPasswordCodeBodyTemplateEN:      authutil.FallbackSetting(values["reset_password_code_body_template_en"], appdefaults.DefaultResetPasswordCodeBodyTemplateEN),
+		DeleteAccountCodeSubjectTemplate:     authutil.FallbackSetting(values["delete_account_code_subject_template"], appdefaults.DefaultDeleteAccountCodeSubjectTemplate),
+		DeleteAccountCodeBodyTemplate:        authutil.FallbackSetting(values["delete_account_code_body_template"], appdefaults.DefaultDeleteAccountCodeBodyTemplate),
+		DeleteAccountCodeSubjectTemplateEN:   authutil.FallbackSetting(values["delete_account_code_subject_template_en"], appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN),
+		DeleteAccountCodeBodyTemplateEN:      authutil.FallbackSetting(values["delete_account_code_body_template_en"], appdefaults.DefaultDeleteAccountCodeBodyTemplateEN),
+		ChangeEmailCodeSubjectTemplate:       authutil.FallbackSetting(values["change_email_code_subject_template"], appdefaults.DefaultChangeEmailCodeSubjectTemplate),
+		ChangeEmailCodeBodyTemplate:          authutil.FallbackSetting(values["change_email_code_body_template"], appdefaults.DefaultChangeEmailCodeBodyTemplate),
+		ChangeEmailCodeSubjectTemplateEN:     authutil.FallbackSetting(values["change_email_code_subject_template_en"], appdefaults.DefaultChangeEmailCodeSubjectTemplateEN),
+		ChangeEmailCodeBodyTemplateEN:        authutil.FallbackSetting(values["change_email_code_body_template_en"], appdefaults.DefaultChangeEmailCodeBodyTemplateEN),
+		SMSProvider:                          authutil.FallbackSetting(values["sms_provider"], appdefaults.DefaultSMSProvider),
+		SMSTemplateProvider:                  authutil.FallbackSetting(values["sms_template_provider"], appdefaults.DefaultSMSTemplateProvider),
+		SMSAPIBase:                           authutil.FallbackSetting(values["sms_api_base"], appdefaults.DefaultSMSAPIBase),
+		SMSUsername:                          strings.TrimSpace(values["sms_username"]),
+		SMSPassword:                          "",
+		SMSPasswordConfigured:                strings.TrimSpace(smsPassword) != "",
+		SMSSignature:                         authutil.FallbackSetting(values["sms_signature"], appdefaults.DefaultSMSSignature),
+		SMSLoginTemplate:                     authutil.FallbackSetting(values["sms_login_template"], appdefaults.DefaultSMSLoginTemplate),
+		SMSRegisterTemplate:                  authutil.FallbackSetting(values["sms_register_template"], appdefaults.DefaultSMSRegisterTemplate),
+		SMSResetPasswordTemplate:             authutil.FallbackSetting(values["sms_reset_password_template"], appdefaults.DefaultSMSResetPasswordTemplate),
+		SMSBindPhoneTemplate:                 authutil.FallbackSetting(values["sms_bind_phone_template"], appdefaults.DefaultSMSBindPhoneTemplate),
+		SMSDeleteAccountTemplate:             authutil.FallbackSetting(values["sms_delete_account_template"], appdefaults.DefaultSMSDeleteAccountTemplate),
+		AliyunSMSAccessKeyID:                 strings.TrimSpace(values["aliyun_sms_access_key_id"]),
+		AliyunSMSAccessKeySecret:             "",
+		AliyunSMSAccessKeySecretConfigured:   strings.TrimSpace(aliyunSMSAccessKeySecret) != "",
+		AliyunSMSEndpoint:                    authutil.FallbackSetting(values["aliyun_sms_endpoint"], appdefaults.DefaultAliyunSMSEndpoint),
+		AliyunSMSRegionID:                    authutil.FallbackSetting(values["aliyun_sms_region_id"], appdefaults.DefaultAliyunSMSRegionID),
+		AliyunSMSSignName:                    authutil.FallbackSetting(values["aliyun_sms_sign_name"], appdefaults.DefaultAliyunSMSSignName),
+		AliyunSMSLoginTemplateCode:           strings.TrimSpace(values["aliyun_sms_login_template_code"]),
+		AliyunSMSRegisterTemplateCode:        strings.TrimSpace(values["aliyun_sms_register_template_code"]),
+		AliyunSMSResetTemplateCode:           strings.TrimSpace(values["aliyun_sms_reset_template_code"]),
+		AliyunSMSBindPhoneTemplateCode:       strings.TrimSpace(values["aliyun_sms_bind_phone_template_code"]),
+		AliyunSMSDeleteTemplateCode:          strings.TrimSpace(values["aliyun_sms_delete_template_code"]),
+		RiskControlEnabled:                   authutil.FallbackBoolSetting(values["risk_control_enabled"], appdefaults.DefaultRiskControlEnabled),
+		RiskPhoneBindingEnabled:              authutil.FallbackBoolSetting(values["risk_phone_binding_enabled"], appdefaults.DefaultRiskPhoneBindingEnabled),
+		RiskImmediateBindProbability:         riskImmediateProbability,
+		RiskDelayedBindProbability:           riskDelayedProbability,
+		RiskDelayedBindLoginCount:            riskDelayedLoginCount,
+		RiskMediumThreshold:                  parseIntSetting(values["risk_medium_threshold"], 30),
+		RiskHighThreshold:                    parseIntSetting(values["risk_high_threshold"], 60),
+		RiskCriticalThreshold:                parseIntSetting(values["risk_critical_threshold"], 80),
+		RiskAutoBlockThreshold:               parseIntSetting(values["risk_auto_block_threshold"], 90),
+		RiskMaxFailedLogins:                  parseIntSetting(values["risk_max_failed_logins"], 5),
+		RiskLockoutMinutes:                   parseIntSetting(values["risk_lockout_minutes"], 15),
+		RiskScoreWindowDays:                  parseIntSetting(values["risk_score_window_days"], 30),
+		RiskFailedLoginScoreWeight:           parseIntSetting(values["risk_failed_login_score_weight"], 5),
+		RiskFailedLoginScoreCap:              parseIntSetting(values["risk_failed_login_score_cap"], 30),
+		RiskEnableGeoCheck:                   authutil.FallbackBoolSetting(values["risk_enable_geo_check"], true),
+		RiskEnableDeviceCheck:                authutil.FallbackBoolSetting(values["risk_enable_device_check"], true),
+		RiskEnableBehaviorCheck:              authutil.FallbackBoolSetting(values["risk_enable_behavior_check"], true),
+		RiskEnableIPBlacklist:                authutil.FallbackBoolSetting(values["risk_enable_ip_blacklist"], true),
+		RiskEnableMitigation:                 authutil.FallbackBoolSetting(values["risk_enable_mitigation"], true),
+		RiskAllowBlockStepUp:                 authutil.FallbackBoolSetting(values["risk_allow_block_step_up"], true),
+		RiskTrustedDeviceDays:                parseIntSetting(values["risk_trusted_device_days"], 30),
+		RiskMitigationHours:                  parseIntSetting(values["risk_mitigation_hours"], 72),
+		RiskTrustedDeviceScoreDiscount:       parseIntSetting(values["risk_trusted_device_score_discount"], 20),
+		RiskMitigationScoreDiscount:          parseIntSetting(values["risk_mitigation_score_discount"], 15),
+		RiskHighRiskGeoDiscount:              parseIntSetting(values["risk_high_risk_geo_discount"], 20),
+		RiskNewDeviceDiscount:                parseIntSetting(values["risk_new_device_discount"], 10),
+		RiskIPChangeDiscount:                 parseIntSetting(values["risk_ip_change_discount"], 8),
+		RiskTrustedIPs:                       strings.TrimSpace(values["risk_trusted_ips"]),
+		RiskHighRiskCountries:                strings.TrimSpace(values["risk_high_risk_countries"]),
+		DeveloperManagedUsersSearchWindowSec: developerManagedUsersSearchWindowSec,
+		DeveloperManagedUsersSearchLimit:     developerManagedUsersSearchLimit,
+		LogAutoCleanupEnabled:                authutil.FallbackBoolSetting(values["log_auto_cleanup_enabled"], true),
+		LogAuditRetentionDays:                clampInt(parseIntSetting(values["log_audit_retention_days"], 180), 7, 3650),
+		LogOrgAuditRetentionDays:             clampInt(parseIntSetting(values["log_org_audit_retention_days"], 180), 7, 3650),
+		LogRiskRetentionDays:                 clampInt(parseIntSetting(values["log_risk_retention_days"], 90), 7, 3650),
+		LogSendRetentionDays:                 clampInt(parseIntSetting(values["log_send_retention_days"], 90), 7, 3650),
+		LogRevokedConsentRetentionDays:       clampInt(parseIntSetting(values["log_revoked_consent_retention_days"], 365), 7, 3650),
+		LogUserNotificationRetentionDays:     clampInt(parseIntSetting(values["log_user_notification_retention_days"], 90), 7, 3650),
+		UserNotificationEnabled:              authutil.FallbackBoolSetting(values["user_notification_enabled"], true),
+		UserNotificationEnabledTypes:         parseUserNotificationEnabledTypes(values["user_notification_enabled_types"]),
+		RedisEnabled:                         authutil.FallbackBoolSetting(values["redis_enabled"], baseRedisCfg.Enabled),
+		RedisAddr:                            strings.TrimSpace(authutil.FallbackSetting(values["redis_addr"], baseRedisCfg.Addr)),
+		RedisUsername:                        strings.TrimSpace(authutil.FallbackSetting(values["redis_username"], baseRedisCfg.Username)),
+		RedisPassword:                        "",
+		RedisPasswordConfigured:              strings.TrimSpace(redisPassword) != "",
+		RedisDB:                              clampInt(parseIntSetting(values["redis_db"], baseRedisCfg.DB), 0, 15),
+		RedisTLSEnabled:                      authutil.FallbackBoolSetting(values["redis_tls_enabled"], baseRedisCfg.TLSEnabled),
+		RedisKeyPrefix:                       runtimekv.SanitizeKeyPrefix(authutil.FallbackSetting(values["redis_key_prefix"], baseRedisCfg.KeyPrefix)),
+		RedisRuntimeActive:                   runtimekv.Default().IsRedisActive(),
+	}
+
+	fp := computeRuntimeDeliveryFingerprint(sys, smtpPassword, smsPassword, aliyunSMSAccessKeySecret, redisPassword)
+	return &cachedSystemSettings{
+		loadedAt:            time.Now(),
+		value:               sys,
+		rawFirstPartySecret: oidcFirstPartyClientSecret,
+		rawSMTPPassword:     smtpPassword,
+		rawSMSPassword:      smsPassword,
+		rawAliyunSecret:     aliyunSMSAccessKeySecret,
+		rawRedisPassword:    redisPassword,
+		runtimeFingerprint:  fp,
+	}, nil
+}
+
+func parseRiskListSetting(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var items []string
+	if err := json.Unmarshal([]byte(raw), &items); err == nil {
+		out := make([]string, 0, len(items))
+		for _, item := range items {
+			if item = strings.TrimSpace(item); item != "" {
+				out = append(out, item)
+			}
+		}
+		return out
+	}
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' })
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func parseOrgBlockedEmailDomainsSetting(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	var parsed []string
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	return parsed
+}
+
+func parseAllowedCountriesSetting(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}
+	}
+	return normalizeAllowedCountries(parseRiskListSetting(raw))
+}
+
+func parseUserNotificationEnabledTypes(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		out := make([]string, len(DefaultUserNotificationTypes))
+		copy(out, DefaultUserNotificationTypes)
+		return out
+	}
+	var items []string
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		out := make([]string, len(DefaultUserNotificationTypes))
+		copy(out, DefaultUserNotificationTypes)
+		return out
+	}
+	return normalizeUserNotificationTypes(items)
+}
+
+func normalizeUserNotificationTypes(items []string) []string {
+	allowed := make(map[string]struct{}, len(DefaultUserNotificationTypes))
+	for _, t := range DefaultUserNotificationTypes {
+		allowed[t] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(items))
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		k := strings.TrimSpace(item)
+		if _, ok := allowed[k]; !ok {
+			continue
+		}
+		if _, exists := seen[k]; exists {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+	}
+	return out
+}
+
+func marshalUserNotificationEnabledTypes(input []string, fallback []string) string {
+	types := input
+	if types == nil {
+		types = fallback
+	}
+	normalized := normalizeUserNotificationTypes(types)
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func normalizeAllowedCountries(items []string) []string {
+	seen := make(map[string]struct{}, len(items))
+	result := make([]string, 0, len(items))
+	for _, item := range items {
+		code := strings.ToUpper(strings.TrimSpace(item))
+		if len(code) != 2 || code[0] < 'A' || code[0] > 'Z' || code[1] < 'A' || code[1] > 'Z' {
+			continue
+		}
+		if _, exists := seen[code]; exists {
+			continue
+		}
+		seen[code] = struct{}{}
+		result = append(result, code)
+	}
+	return result
+}

@@ -69,18 +69,71 @@ type GatewayDecision struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
+type compiledGatewayPolicy struct {
+	policy        domain.GatewayPolicy
+	method        string
+	normLowerPath string
+	kind          uint8 // 0=exact, 1=prefix (/*), 2=segment wildcard
+	prefix        string
+	segments      []string
+	exactSegCount int
+}
+
 type gatewayCacheEntry struct {
-	loadedAt     time.Time
-	policies     []domain.GatewayPolicy
-	defaultDeny  bool
-	sharedSecret string
-	proxyMode    string
-	orgActive    bool
+	loadedAt         time.Time
+	policies         []domain.GatewayPolicy
+	compiledExact    map[string][]compiledGatewayPolicy
+	compiledWildcard []compiledGatewayPolicy
+	defaultDeny      bool
+	sharedSecret     string
+	proxyMode        string
+	orgActive        bool
+}
+
+func compileGatewayPolicies(policies []domain.GatewayPolicy) (map[string][]compiledGatewayPolicy, []compiledGatewayPolicy) {
+	exact := make(map[string][]compiledGatewayPolicy, len(policies))
+	wildcard := make([]compiledGatewayPolicy, 0, len(policies))
+	for _, policy := range policies {
+		if !policy.Enabled {
+			continue
+		}
+		pm := strings.ToUpper(strings.TrimSpace(policy.Method))
+		if pm == "" {
+			pm = "ANY"
+		}
+		norm := strings.ToLower(normalizeRequestPath(policy.Path))
+		cp := compiledGatewayPolicy{
+			policy:        policy,
+			method:        pm,
+			normLowerPath: norm,
+		}
+		if !strings.Contains(norm, "*") {
+			cp.kind = 0
+			exact[norm] = append(exact[norm], cp)
+			continue
+		}
+		if strings.HasSuffix(norm, "/*") && !strings.Contains(strings.TrimSuffix(norm, "/*"), "*") {
+			cp.kind = 1
+			cp.prefix = strings.TrimSuffix(norm, "/*")
+			wildcard = append(wildcard, cp)
+			continue
+		}
+		cp.kind = 2
+		cp.segments = strings.Split(strings.Trim(norm, "/"), "/")
+		for _, seg := range cp.segments {
+			if seg != "*" {
+				cp.exactSegCount++
+			}
+		}
+		wildcard = append(wildcard, cp)
+	}
+	return exact, wildcard
 }
 
 type gatewayRuntimeCache struct {
 	mu      sync.RWMutex
 	entries map[string]gatewayCacheEntry
+	sf      runtimekv.SingleFlight[gatewayCacheEntry]
 }
 
 func NormalizeGatewayProxyMode(raw string) (string, error) {
@@ -128,39 +181,53 @@ func (s *AdminService) loadGatewayEntry(orgID string) gatewayCacheEntry {
 	}
 	s.gateway.mu.RUnlock()
 
-	orgActive := true
-	if key != "" {
-		orgItem, err := s.deps.Store.GetOrganization(key)
-		orgActive = err == nil && orgItem.Status == domain.OrgStatusActive
-	}
-	policies := s.deps.Store.ListPoliciesByOrg(key)
-	denyKey, secretKey, proxyModeKey := gatewaySettingKeys(key)
-	settings, _ := s.deps.Store.GetSettings(denyKey, secretKey, proxyModeKey)
-	rawDeny, denyExists := settings[denyKey]
-	defaultDeny := true
-	if denyExists && strings.TrimSpace(rawDeny) != "" {
-		defaultDeny = strings.EqualFold(strings.TrimSpace(rawDeny), "true")
-	}
-	sharedSecret := strings.TrimSpace(settings[secretKey])
-	proxyMode, err := NormalizeGatewayProxyMode(settings[proxyModeKey])
-	if err != nil {
-		proxyMode = GatewayProxyModeNginx
-	}
+	entry, _ := s.gateway.sf.Do(key, func() (gatewayCacheEntry, error) {
+		loadTime := time.Now()
+		s.gateway.mu.RLock()
+		if cur, ok := s.gateway.entries[key]; ok && !cur.loadedAt.IsZero() && loadTime.Sub(cur.loadedAt) < gatewayCacheTTL {
+			s.gateway.mu.RUnlock()
+			return cur, nil
+		}
+		s.gateway.mu.RUnlock()
 
-	entry := gatewayCacheEntry{
-		loadedAt:     now,
-		policies:     policies,
-		defaultDeny:  defaultDeny,
-		sharedSecret: sharedSecret,
-		proxyMode:    proxyMode,
-		orgActive:    orgActive,
-	}
-	s.gateway.mu.Lock()
-	if s.gateway.entries == nil {
-		s.gateway.entries = map[string]gatewayCacheEntry{}
-	}
-	s.gateway.entries[key] = entry
-	s.gateway.mu.Unlock()
+		orgActive := true
+		if key != "" {
+			orgItem, err := s.deps.Store.GetOrganization(key)
+			orgActive = err == nil && orgItem.Status == domain.OrgStatusActive
+		}
+		policies := s.deps.Store.ListPoliciesByOrg(key)
+		denyKey, secretKey, proxyModeKey := gatewaySettingKeys(key)
+		settings, _ := s.deps.Store.GetSettings(denyKey, secretKey, proxyModeKey)
+		rawDeny, denyExists := settings[denyKey]
+		defaultDeny := true
+		if denyExists && strings.TrimSpace(rawDeny) != "" {
+			defaultDeny = strings.EqualFold(strings.TrimSpace(rawDeny), "true")
+		}
+		sharedSecret := strings.TrimSpace(settings[secretKey])
+		proxyMode, err := NormalizeGatewayProxyMode(settings[proxyModeKey])
+		if err != nil {
+			proxyMode = GatewayProxyModeNginx
+		}
+
+		compiledExact, compiledWildcard := compileGatewayPolicies(policies)
+		loaded := gatewayCacheEntry{
+			loadedAt:         loadTime,
+			policies:         policies,
+			compiledExact:    compiledExact,
+			compiledWildcard: compiledWildcard,
+			defaultDeny:      defaultDeny,
+			sharedSecret:     sharedSecret,
+			proxyMode:        proxyMode,
+			orgActive:        orgActive,
+		}
+		s.gateway.mu.Lock()
+		if s.gateway.entries == nil {
+			s.gateway.entries = map[string]gatewayCacheEntry{}
+		}
+		s.gateway.entries[key] = loaded
+		s.gateway.mu.Unlock()
+		return loaded, nil
+	})
 	return entry
 }
 
@@ -583,12 +650,13 @@ func normalizeRequestPath(rawPath string) string {
 	return cleaned
 }
 
-// matchPolicyPath returns (matched, specificityScore).
+// matchPolicyPath returns (matched, specificityScore) using case-insensitive path matching.
 // Higher score wins: exact match (10000+len) > prefix wildcard (1000+prefixLen) > segment wildcard (100+len).
 func matchPolicyPath(pattern, reqPath string) (bool, int) {
-	p := normalizeRequestPath(pattern)
+	p := strings.ToLower(normalizeRequestPath(pattern))
+	r := strings.ToLower(reqPath)
 	if !strings.Contains(p, "*") {
-		if p == reqPath {
+		if p == r {
 			return true, 10000 + len(p)
 		}
 		return false, 0
@@ -598,14 +666,14 @@ func matchPolicyPath(pattern, reqPath string) (bool, int) {
 		if prefix == "" {
 			return true, 1000
 		}
-		if reqPath == prefix || strings.HasPrefix(reqPath, prefix+"/") {
+		if r == prefix || strings.HasPrefix(r, prefix+"/") {
 			return true, 1000 + len(prefix)
 		}
 		return false, 0
 	}
 	// Segment wildcard matching (e.g. /api/*/items)
 	pSegs := strings.Split(strings.Trim(p, "/"), "/")
-	rSegs := strings.Split(strings.Trim(reqPath, "/"), "/")
+	rSegs := strings.Split(strings.Trim(r, "/"), "/")
 	if len(pSegs) != len(rSegs) {
 		return false, 0
 	}
@@ -620,6 +688,76 @@ func matchPolicyPath(pattern, reqPath string) (bool, int) {
 		exactSegs++
 	}
 	return true, 100 + exactSegs*10 + len(p)
+}
+
+func matchCompiledGatewayPolicy(entry gatewayCacheEntry, method, rawPath string) (*domain.GatewayPolicy, bool) {
+	reqMethod := strings.ToUpper(strings.TrimSpace(method))
+	if reqMethod == "" {
+		reqMethod = "GET"
+	}
+	reqLowerPath := strings.ToLower(normalizeRequestPath(rawPath))
+
+	var best *domain.GatewayPolicy
+	bestScore := -1
+	bestMethodExact := false
+
+	consider := func(cp compiledGatewayPolicy, score int) {
+		if cp.method != "ANY" && cp.method != reqMethod {
+			return
+		}
+		methodExact := cp.method == reqMethod
+		if best == nil || score > bestScore || (score == bestScore && methodExact && !bestMethodExact) {
+			copied := cp.policy
+			best = &copied
+			bestScore = score
+			bestMethodExact = methodExact
+		}
+	}
+
+	if exactList := entry.compiledExact[reqLowerPath]; len(exactList) > 0 {
+		exactScore := 10000 + len(reqLowerPath)
+		for _, cp := range exactList {
+			consider(cp, exactScore)
+		}
+		if best != nil {
+			return best, true
+		}
+	}
+
+	var reqSegs []string
+	for _, cp := range entry.compiledWildcard {
+		if cp.method != "ANY" && cp.method != reqMethod {
+			continue
+		}
+		if cp.kind == 1 {
+			if cp.prefix == "" {
+				consider(cp, 1000)
+			} else if reqLowerPath == cp.prefix || strings.HasPrefix(reqLowerPath, cp.prefix+"/") {
+				consider(cp, 1000+len(cp.prefix))
+			}
+			continue
+		}
+		if reqSegs == nil {
+			reqSegs = strings.Split(strings.Trim(reqLowerPath, "/"), "/")
+		}
+		if len(cp.segments) != len(reqSegs) {
+			continue
+		}
+		matched := true
+		for i := range cp.segments {
+			if cp.segments[i] == "*" {
+				continue
+			}
+			if cp.segments[i] != reqSegs[i] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			consider(cp, 100+cp.exactSegCount*10+len(cp.normLowerPath))
+		}
+	}
+	return best, best != nil
 }
 
 func matchGatewayPolicyFromList(policies []domain.GatewayPolicy, method, rawPath string) (*domain.GatewayPolicy, bool) {
@@ -672,10 +810,10 @@ func (s *AdminService) EvaluateGatewayRequestForOrg(orgID, method, rawPath strin
 			Reason:  "malformed request path",
 		}
 	}
-	policies, defaultDeny, _ := s.loadGatewaySnapshot(orgID)
-	policy, matched := matchGatewayPolicyFromList(policies, method, rawPath)
+	entry := s.loadGatewayEntry(orgID)
+	policy, matched := matchCompiledGatewayPolicy(entry, method, rawPath)
 	if !matched {
-		if defaultDeny {
+		if entry.defaultDeny {
 			return GatewayDecision{
 				Allowed: false,
 				Matched: false,

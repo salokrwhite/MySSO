@@ -49,24 +49,19 @@ func lookupTXTFromServer(parentCtx context.Context, serverAddr, host string) ([]
 	return resolver.LookupTXT(rCtx, host)
 }
 
+func isForbiddenPrivateDomainSuffix(domainName string) bool {
+	d := strings.ToLower(strings.TrimSpace(domainName))
+	for _, suffix := range []string{".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet"} {
+		if d == strings.TrimPrefix(suffix, ".") || strings.HasSuffix(d, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func lookupTXTWithPublicResolvers(ctx context.Context, host, expectedValue string) (bool, bool, error) {
 	var sawAnyRecord bool
 	var lastErr error
-
-	// 1. Fast path: try the local/system DNS resolver first.
-	if ctx.Err() == nil {
-		rCtx, cancel := context.WithTimeout(ctx, dnsTXTPerResolverTimeout)
-		records, err := net.DefaultResolver.LookupTXT(rCtx, host)
-		cancel()
-		if err == nil && len(records) > 0 {
-			sawAnyRecord = true
-			if txtRecordsContainValue(records, expectedValue) {
-				return true, true, nil
-			}
-		} else if err != nil {
-			lastErr = err
-		}
-	}
 
 	if ctx.Err() != nil || len(publicDNSTXTResolvers) == 0 {
 		return false, sawAnyRecord, lastErr
@@ -256,6 +251,10 @@ func (s *Service) VerifyOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmail
 		return decorateOrgEmailDomain(rec), updatedOrg, nil
 	}
 
+	if isForbiddenPrivateDomainSuffix(rec.Domain) {
+		return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("private or internal email domains cannot be verified")
+	}
+
 	host := domain.FormatOrgEmailDomainTXTHost(rec.Domain)
 	expectedValue := domain.FormatOrgEmailDomainTXTValue(rec.VerificationToken)
 	ctx, cancel := context.WithTimeout(context.Background(), dnsTXTVerifyTimeout)
@@ -265,7 +264,7 @@ func (s *Service) VerifyOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmail
 	if s.lookupTXT != nil {
 		txtRecords, lookupErr := s.lookupTXT(ctx, host)
 		if lookupErr != nil {
-			return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("DNS TXT lookup failed for %s: %v", host, lookupErr)
+			return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("DNS TXT lookup failed for %s; please verify the TXT record has propagated", host)
 		}
 		matched = txtRecordsContainValue(txtRecords, expectedValue)
 	} else {
@@ -273,7 +272,7 @@ func (s *Service) VerifyOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmail
 		var lastErr error
 		matched, sawAnyRecord, lastErr = lookupTXTWithPublicResolvers(ctx, host, expectedValue)
 		if !matched && !sawAnyRecord && lastErr != nil {
-			return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("DNS TXT lookup failed for %s: %v", host, lastErr)
+			return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("DNS TXT lookup failed for %s; please verify the TXT record has propagated to public DNS", host)
 		}
 	}
 	if !matched {

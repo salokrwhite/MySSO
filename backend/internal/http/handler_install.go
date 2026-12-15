@@ -59,6 +59,11 @@ func (s *Server) handleInstallComplete(c *gin.Context) {
 		AdminDisplayName: req.AdminDisplayName,
 		AdminPassword:    req.AdminPassword,
 	}
+	s.installMu.Lock()
+	defer s.installMu.Unlock()
+	if !s.requireInstallAccess(c) {
+		return
+	}
 	runtimeCfg, err := s.installer.Complete(payload)
 	if err != nil {
 		status := http.StatusBadRequest
@@ -103,7 +108,7 @@ func (s *Server) requireInstallAccess(c *gin.Context) bool {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "installation endpoints are disabled"})
 		return false
 	}
-	if !s.cfg.Install.AllowRemote && !isLoopbackRemoteAddr(c.Request.RemoteAddr) {
+	if !s.cfg.Install.AllowRemote && (!isLoopbackRemoteAddr(c.Request.RemoteAddr) || !isLoopbackRemoteAddr(c.ClientIP())) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "installation is restricted to local access"})
 		return false
 	}

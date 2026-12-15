@@ -46,7 +46,7 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 		pageSize = 10
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit_logs`).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs LIMIT ?) bounded`, adminLogsBoundedCountLimit).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.db.Query(`
@@ -77,27 +77,194 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 }
 
 func (s *MySQLStore) ListAuditByTarget(targetID string) []domain.AuditLog {
+	items, _, err := s.ListAuditByTargetPaginated(targetID, 1, 200)
+	if err != nil {
+		return []domain.AuditLog{}
+	}
+	return items
+}
+
+func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	var total int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs WHERE target_id = ? LIMIT ?) bounded`, targetID, adminLogsBoundedCountLimit).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.AuditLog{}, 0, nil
+	}
 	rows, err := s.db.Query(`
 		SELECT id, actor_id, actor_role, action, target_id, detail_json, created_at
 		FROM audit_logs
 		WHERE target_id = ?
 		ORDER BY created_at DESC
-	`, targetID)
+		LIMIT ? OFFSET ?
+	`, targetID, pageSize, (page-1)*pageSize)
 	if err != nil {
-		return []domain.AuditLog{}
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	items := []domain.AuditLog{}
+	items := make([]domain.AuditLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.AuditLog
 		var detail string
-		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err == nil {
-			item.Detail = parseMap(detail)
-			items = append(items, item)
+		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
+			return nil, 0, err
 		}
+		item.Detail = parseMap(detail)
+		items = append(items, item)
 	}
-	return items
+	return items, total, rows.Err()
+}
+
+func buildDeveloperAuditWhere(actorID string, targetIDs []string) (string, []any) {
+	clauses := make([]string, 0, 2)
+	args := make([]any, 0, 1+len(targetIDs))
+	if trimmedActor := strings.TrimSpace(actorID); trimmedActor != "" {
+		clauses = append(clauses, "actor_id = ?")
+		args = append(args, trimmedActor)
+	}
+	if len(targetIDs) > 0 {
+		placeholders := make([]string, len(targetIDs))
+		for i, tid := range targetIDs {
+			placeholders[i] = "?"
+			args = append(args, tid)
+		}
+		clauses = append(clauses, "target_id IN ("+strings.Join(placeholders, ",")+")")
+	}
+	if len(clauses) == 0 {
+		return "WHERE 1 = 0", nil
+	}
+	return "WHERE (" + strings.Join(clauses, " OR ") + ")", args
+}
+
+func (s *MySQLStore) ListDeveloperAuditLogsPaginated(actorID string, targetIDs []string, page, pageSize int) ([]domain.AuditLog, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 50
+	}
+	if pageSize > 500 {
+		pageSize = 500
+	}
+	whereSQL, args := buildDeveloperAuditWhere(actorID, targetIDs)
+	var total int
+	// #nosec G202 -- whereSQL uses fixed parameterized fragments.
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit_logs `+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.AuditLog{}, 0, nil
+	}
+	queryArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
+	// #nosec G202 -- whereSQL uses fixed parameterized fragments.
+	rows, err := s.db.Query(`
+		SELECT id, actor_id, actor_role, action, target_id, detail_json, created_at
+		FROM audit_logs
+		`+whereSQL+`
+		ORDER BY created_at DESC
+		LIMIT ? OFFSET ?
+	`, queryArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	items := make([]domain.AuditLog, 0, pageSize)
+	for rows.Next() {
+		var item domain.AuditLog
+		var detail string
+		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
+			return nil, 0, err
+		}
+		item.Detail = parseMap(detail)
+		items = append(items, item)
+	}
+	return items, total, rows.Err()
+}
+
+func (s *MySQLStore) FilterDeletableDeveloperAuditLogIDs(actorID string, targetIDs, logIDs []string) ([]string, error) {
+	if len(logIDs) == 0 {
+		return nil, nil
+	}
+	whereSQL, baseArgs := buildDeveloperAuditWhere(actorID, targetIDs)
+	allowed := make([]string, 0, len(logIDs))
+	for _, chunk := range chunkStrings(logIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := append([]any{}, baseArgs...)
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G202 -- placeholders and whereSQL are fixed parameterized predicates.
+		rows, err := s.db.Query(`
+			SELECT id FROM audit_logs
+			`+whereSQL+` AND id IN (`+strings.Join(placeholders, ",")+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err == nil {
+				allowed = append(allowed, id)
+			}
+		}
+		_ = rows.Close()
+	}
+	return allowed, nil
+}
+
+func (s *MySQLStore) AggregateDeveloperOAuthMetrics(clientIDs []string) (map[string]domain.AppOAuthMetrics, error) {
+	out := make(map[string]domain.AppOAuthMetrics, len(clientIDs))
+	for _, chunk := range chunkStrings(clientIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, cid := range chunk {
+			placeholders[i] = "?"
+			args = append(args, cid)
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		rows, err := s.db.Query(`
+			SELECT
+				target_id,
+				COALESCE(SUM(CASE WHEN action = 'oauth.authorize' THEN 1 ELSE 0 END), 0) AS auth_cnt,
+				COALESCE(SUM(CASE WHEN action = 'oauth.token' AND JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.grant_type')) = 'authorization_code' THEN 1 ELSE 0 END), 0) AS tok_cnt,
+				COUNT(DISTINCT CASE
+					WHEN actor_id <> '' AND (
+						action = 'oauth.authorize'
+						OR (action = 'oauth.token' AND JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.grant_type')) = 'authorization_code')
+					) THEN actor_id
+					ELSE NULL
+				END) AS active_users
+			FROM audit_logs
+			WHERE target_id IN (`+strings.Join(placeholders, ",")+`)
+			  AND action IN ('oauth.authorize', 'oauth.token')
+			GROUP BY target_id
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var cid string
+			var m domain.AppOAuthMetrics
+			if err := rows.Scan(&cid, &m.AuthorizeCount, &m.TokenCount, &m.ActiveUsers); err == nil {
+				out[cid] = m
+			}
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }
 
 func (s *MySQLStore) CountAuditLogs() (int, error) {
@@ -109,20 +276,22 @@ func (s *MySQLStore) CountAuditLogs() (int, error) {
 }
 
 func (s *MySQLStore) DeleteAuditLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		if _, err := s.db.Exec(
+			fmt.Sprintf("DELETE FROM audit_logs WHERE id IN (%s)", strings.Join(placeholders, ",")),
+			args...,
+		); err != nil {
+			return err
+		}
 	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM audit_logs WHERE id IN (%s)", strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
+	return nil
 }
 
 func (s *MySQLStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *time.Time) (int64, error) {
@@ -136,11 +305,21 @@ func (s *MySQLStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *ti
 		query += ` AND created_at <= ?`
 		args = append(args, *endAt)
 	}
-	result, err := s.db.Exec(query, args...)
-	if err != nil {
-		return 0, err
+	query += ` LIMIT 5000`
+	var total int64
+	for {
+		result, err := s.db.Exec(query, args...)
+		if err != nil {
+			return total, err
+		}
+		affected, err := result.RowsAffected()
+		total += affected
+		if err != nil || affected < 5000 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	return result.RowsAffected()
+	return total, nil
 }
 
 func (s *MySQLStore) AppendUserOperationLog(log domain.UserOperationLog) {
@@ -235,8 +414,9 @@ func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword stri
 		args = append(args, like, like)
 	}
 	var total int
+	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
 	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM send_logs `+where, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM send_logs `+where+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
@@ -311,8 +491,9 @@ func (s *MySQLStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword stri
 		args = append(args, like, like)
 	}
 	var total int
+	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
 	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM send_logs `+where, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM send_logs `+where+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
@@ -497,14 +678,28 @@ func (s *MySQLStore) GetSettings(keys ...string) (map[string]string, error) {
 }
 
 func (s *MySQLStore) UpsertSettings(values map[string]string) error {
-	for key, value := range values {
-		if _, err := s.db.Exec(`
-			INSERT INTO system_settings (setting_key, setting_value, updated_at)
-			VALUES (?, ?, UTC_TIMESTAMP())
-			ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)
-		`, key, value); err != nil {
-			return err
-		}
+	if len(values) == 0 {
+		return nil
 	}
-	return nil
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	valueTuples := make([]string, 0, len(values))
+	args := make([]any, 0, len(values)*2)
+	for key, value := range values {
+		valueTuples = append(valueTuples, "(?, ?, UTC_TIMESTAMP())")
+		args = append(args, key, value)
+	}
+	// #nosec G202 -- valueTuples contains only fixed placeholder tuples.
+	if _, err := tx.Exec(`
+		INSERT INTO system_settings (setting_key, setting_value, updated_at)
+		VALUES `+strings.Join(valueTuples, ",")+`
+		ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)
+	`, args...); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

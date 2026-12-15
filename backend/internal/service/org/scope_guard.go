@@ -17,13 +17,9 @@ func (s *Service) ResolveActorAllowedDepartments(orgID, actorUserID string) (map
 	if len(memberDepts) == 0 {
 		return directIDs, map[string]struct{}{}, nil
 	}
-	allDepts, err := s.store.ListOrgDepartments(orgID)
+	allDepts, deptByID, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return nil, nil, err
-	}
-	deptByID := make(map[string]domain.OrgDepartment, len(allDepts))
-	for _, d := range allDepts {
-		deptByID[d.ID] = d
 	}
 	directPaths := make([]string, 0, len(memberDepts))
 	for _, md := range memberDepts {
@@ -58,13 +54,9 @@ func (s *Service) validateOrgDepartmentIDs(orgID string, departmentIDs []string)
 	if len(departmentIDs) == 0 {
 		return []string{}, nil
 	}
-	allDepts, err := s.store.ListOrgDepartments(orgID)
+	_, validSet, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return nil, err
-	}
-	validSet := make(map[string]struct{}, len(allDepts))
-	for _, d := range allDepts {
-		validSet[d.ID] = struct{}{}
 	}
 	seen := make(map[string]struct{}, len(departmentIDs))
 	clean := make([]string, 0, len(departmentIDs))

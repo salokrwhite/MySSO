@@ -3,10 +3,13 @@ package deps
 import (
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
+	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/crypto"
 	"mysso/backend/internal/domain"
@@ -15,6 +18,62 @@ import (
 	"mysso/backend/internal/store"
 )
 
+type atomicMailerProxy struct {
+	ptr atomic.Pointer[notify.Mailer]
+}
+
+func (p *atomicMailerProxy) store(m notify.Mailer) {
+	if m == nil {
+		var disabled notify.Mailer = notify.DisabledMailer{}
+		p.ptr.Store(&disabled)
+		return
+	}
+	p.ptr.Store(&m)
+}
+
+func (p *atomicMailerProxy) load() notify.Mailer {
+	if loaded := p.ptr.Load(); loaded != nil && *loaded != nil {
+		return *loaded
+	}
+	return notify.DisabledMailer{}
+}
+
+func (p *atomicMailerProxy) Send(to, subject, body string) error {
+	return p.load().Send(to, subject, body)
+}
+
+func (p *atomicMailerProxy) Enabled() bool {
+	return p.load().Enabled()
+}
+
+type atomicSMSProxy struct {
+	ptr atomic.Pointer[notify.SMSSender]
+}
+
+func (p *atomicSMSProxy) store(s notify.SMSSender) {
+	if s == nil {
+		var disabled notify.SMSSender = notify.DisabledSMSSender{}
+		p.ptr.Store(&disabled)
+		return
+	}
+	p.ptr.Store(&s)
+}
+
+func (p *atomicSMSProxy) load() notify.SMSSender {
+	if loaded := p.ptr.Load(); loaded != nil && *loaded != nil {
+		return *loaded
+	}
+	return notify.DisabledSMSSender{}
+}
+
+func (p *atomicSMSProxy) Send(phone, purpose, content string, options notify.SendOptions) error {
+	return p.load().Send(phone, purpose, content, options)
+}
+
+func (p *atomicSMSProxy) Enabled() bool {
+	return p.load().Enabled()
+}
+
 type Deps struct {
 	Cfg   *config.Config
 	Store store.Store
@@ -22,6 +81,132 @@ type Deps struct {
 	Mail  notify.Mailer
 	SMS   notify.SMSSender
 	GeoIP geoip.Locator
+
+	runtimeMu       sync.RWMutex
+	mailProxy       *atomicMailerProxy
+	smsProxy        *atomicSMSProxy
+	verifyCodeTTLNs atomic.Int64
+	smsCfgSnap      atomic.Pointer[config.SMSConfig]
+	smtpCfgSnap     atomic.Pointer[config.SMTPConfig]
+	redisCfgSnap    atomic.Pointer[config.RedisConfig]
+	telemetryOnce   sync.Once
+	telemetryQueue  chan func()
+}
+
+const (
+	telemetryQueueCapacity = 8192
+	telemetryWorkerCount   = 4
+)
+
+// InitAtomicRuntime wraps Mail, SMS, and mutable delivery configs behind lock-free atomic pointers
+// and starts bounded background telemetry workers so concurrent HTTP goroutines never suffer torn
+// interface headers or block on non-critical audit/log writes.
+func (d *Deps) InitAtomicRuntime() {
+	mp := &atomicMailerProxy{}
+	mp.store(d.Mail)
+	d.mailProxy = mp
+	d.Mail = mp
+
+	sp := &atomicSMSProxy{}
+	sp.store(d.SMS)
+	d.smsProxy = sp
+	d.SMS = sp
+
+	d.telemetryOnce.Do(func() {
+		q := make(chan func(), telemetryQueueCapacity)
+		for i := 0; i < telemetryWorkerCount; i++ {
+			go func() {
+				for fn := range q {
+					if fn != nil {
+						fn()
+					}
+				}
+			}()
+		}
+		d.telemetryQueue = q
+	})
+
+	if d.Cfg != nil {
+		ttl := d.Cfg.SMTP.VerificationCodeTTL
+		if ttl <= 0 {
+			ttl = time.Duration(appdefaults.DefaultVerificationCodeTTLMinutes) * time.Minute
+		}
+		d.verifyCodeTTLNs.Store(int64(ttl))
+		smsCopy := d.Cfg.SMS
+		d.smsCfgSnap.Store(&smsCopy)
+		smtpCopy := d.Cfg.SMTP
+		d.smtpCfgSnap.Store(&smtpCopy)
+		redisCopy := d.Cfg.Redis
+		d.redisCfgSnap.Store(&redisCopy)
+	}
+}
+
+func (d *Deps) VerificationCodeTTL() time.Duration {
+	if ns := d.verifyCodeTTLNs.Load(); ns > 0 {
+		return time.Duration(ns)
+	}
+	if d.Cfg != nil && d.Cfg.SMTP.VerificationCodeTTL > 0 {
+		return d.Cfg.SMTP.VerificationCodeTTL
+	}
+	return time.Duration(appdefaults.DefaultVerificationCodeTTLMinutes) * time.Minute
+}
+
+func (d *Deps) GetSMSConfig() config.SMSConfig {
+	if snap := d.smsCfgSnap.Load(); snap != nil {
+		return *snap
+	}
+	if d.Cfg != nil {
+		d.runtimeMu.RLock()
+		cp := d.Cfg.SMS
+		d.runtimeMu.RUnlock()
+		return cp
+	}
+	return config.SMSConfig{}
+}
+
+func (d *Deps) GetRedisConfig() config.RedisConfig {
+	if snap := d.redisCfgSnap.Load(); snap != nil {
+		return *snap
+	}
+	if d.Cfg != nil {
+		d.runtimeMu.RLock()
+		cp := d.Cfg.Redis
+		d.runtimeMu.RUnlock()
+		return cp
+	}
+	return config.RedisConfig{}
+}
+
+func (d *Deps) UpdateRuntimeDelivery(smtpCfg config.SMTPConfig, smsCfg config.SMSConfig, redisCfg config.RedisConfig, mailer notify.Mailer, smsSender notify.SMSSender) {
+	if smtpCfg.VerificationCodeTTL > 0 {
+		d.verifyCodeTTLNs.Store(int64(smtpCfg.VerificationCodeTTL))
+	}
+	smtpCopy := smtpCfg
+	d.smtpCfgSnap.Store(&smtpCopy)
+	smsCopy := smsCfg
+	d.smsCfgSnap.Store(&smsCopy)
+	redisCopy := redisCfg
+	d.redisCfgSnap.Store(&redisCopy)
+
+	if d.mailProxy != nil {
+		d.mailProxy.store(mailer)
+	}
+	if d.smsProxy != nil {
+		d.smsProxy.store(smsSender)
+	}
+	if d.Cfg != nil {
+		d.runtimeMu.Lock()
+		if d.mailProxy == nil {
+			d.Mail = mailer
+		}
+		if d.smsProxy == nil {
+			d.SMS = smsSender
+		}
+		d.Cfg.SMTP = smtpCfg
+		d.Cfg.SMS = smsCfg
+		d.Cfg.Redis = redisCfg
+		d.runtimeMu.Unlock()
+	}
 }
 
 func (d *Deps) LookupUserEmailByID(userID string) string {
@@ -68,7 +253,6 @@ func RedactVerificationCodes(raw string) string {
 	if trimmed == "" {
 		return ""
 	}
-	// Run twice to handle adjacent separated 6-digit tokens cleanly.
 	for i := 0; i < 2; i++ {
 		trimmed = sixDigitOTPPattern.ReplaceAllStringFunc(trimmed, func(match string) string {
 			runes := []rune(match)
@@ -86,23 +270,44 @@ func RedactVerificationCodes(raw string) string {
 	return trimmed
 }
 
+func (d *Deps) EnqueueAsyncTelemetry(fn func()) {
+	if fn == nil {
+		return
+	}
+	if d != nil && d.telemetryQueue != nil {
+		select {
+		case d.telemetryQueue <- fn:
+			return
+		default:
+			// Fallback to synchronous execution under backpressure so zero telemetry/audit events are dropped.
+		}
+	}
+	fn()
+}
+
 func (d *Deps) AppendEmailSendLog(targetEmail, content, accountEmail string) {
-	d.Store.AppendEmailSendLog(domain.EmailSendLog{
+	entry := domain.EmailSendLog{
 		ID:           uuid.NewString(),
 		TargetEmail:  strings.TrimSpace(targetEmail),
 		Content:      RedactVerificationCodes(content),
 		AccountEmail: strings.TrimSpace(accountEmail),
 		CreatedAt:    time.Now().UTC(),
+	}
+	d.EnqueueAsyncTelemetry(func() {
+		d.Store.AppendEmailSendLog(entry)
 	})
 }
 
 func (d *Deps) AppendPhoneSendLog(targetPhone, content, accountEmail string) {
-	d.Store.AppendPhoneSendLog(domain.PhoneSendLog{
+	entry := domain.PhoneSendLog{
 		ID:           uuid.NewString(),
 		TargetPhone:  strings.TrimSpace(targetPhone),
 		Content:      RedactVerificationCodes(content),
 		AccountEmail: strings.TrimSpace(accountEmail),
 		CreatedAt:    time.Now().UTC(),
+	}
+	d.EnqueueAsyncTelemetry(func() {
+		d.Store.AppendPhoneSendLog(entry)
 	})
 }
 
@@ -112,12 +317,15 @@ func (d *Deps) AppendUserOperationLog(userID, action, targetID string, detail ma
 	if userID == "" || action == "" {
 		return
 	}
-	d.Store.AppendUserOperationLog(domain.UserOperationLog{
+	entry := domain.UserOperationLog{
 		ID:        uuid.NewString(),
 		UserID:    userID,
 		Action:    action,
 		TargetID:  strings.TrimSpace(targetID),
 		Detail:    detail,
 		CreatedAt: time.Now().UTC(),
+	}
+	d.EnqueueAsyncTelemetry(func() {
+		d.Store.AppendUserOperationLog(entry)
 	})
 }

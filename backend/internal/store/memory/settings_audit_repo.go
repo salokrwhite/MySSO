@@ -64,6 +64,124 @@ func (s *MemoryStore) ListAuditByTarget(targetID string) []domain.AuditLog {
 	return items
 }
 
+func (s *MemoryStore) ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error) {
+	all := s.ListAuditByTarget(targetID)
+	total := len(all)
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.AuditLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return slices.Clone(all[start:end]), total, nil
+}
+
+func (s *MemoryStore) ListDeveloperAuditLogsPaginated(actorID string, targetIDs []string, page, pageSize int) ([]domain.AuditLog, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tSet := make(map[string]struct{}, len(targetIDs))
+	for _, tid := range targetIDs {
+		tSet[tid] = struct{}{}
+	}
+	matched := make([]domain.AuditLog, 0)
+	for _, log := range s.auditLogs {
+		if (actorID != "" && log.ActorID == actorID) || (len(tSet) > 0 && func() bool { _, ok := tSet[log.TargetID]; return ok }()) {
+			matched = append(matched, log)
+		}
+	}
+	sort.Slice(matched, func(i, j int) bool { return matched[i].CreatedAt.After(matched[j].CreatedAt) })
+	total := len(matched)
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 50
+	}
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.AuditLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return slices.Clone(matched[start:end]), total, nil
+}
+
+func (s *MemoryStore) FilterDeletableDeveloperAuditLogIDs(actorID string, targetIDs, logIDs []string) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tSet := make(map[string]struct{}, len(targetIDs))
+	for _, tid := range targetIDs {
+		tSet[tid] = struct{}{}
+	}
+	want := make(map[string]struct{}, len(logIDs))
+	for _, id := range logIDs {
+		want[id] = struct{}{}
+	}
+	allowed := make([]string, 0, len(logIDs))
+	for _, log := range s.auditLogs {
+		if _, ok := want[log.ID]; !ok {
+			continue
+		}
+		if (actorID != "" && log.ActorID == actorID) || func() bool { _, ok := tSet[log.TargetID]; return ok }() {
+			allowed = append(allowed, log.ID)
+		}
+	}
+	return allowed, nil
+}
+
+func (s *MemoryStore) AggregateDeveloperOAuthMetrics(clientIDs []string) (map[string]domain.AppOAuthMetrics, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	type acc struct {
+		auth  int
+		tok   int
+		users map[string]struct{}
+	}
+	byCID := make(map[string]*acc, len(clientIDs))
+	for _, cid := range clientIDs {
+		byCID[cid] = &acc{users: map[string]struct{}{}}
+	}
+	for _, log := range s.auditLogs {
+		m := byCID[log.TargetID]
+		if m == nil {
+			continue
+		}
+		switch log.Action {
+		case "oauth.authorize":
+			m.auth++
+			if strings.TrimSpace(log.ActorID) != "" {
+				m.users[log.ActorID] = struct{}{}
+			}
+		case "oauth.token":
+			if gt, _ := log.Detail["grant_type"].(string); gt == "authorization_code" {
+				m.tok++
+				if strings.TrimSpace(log.ActorID) != "" {
+					m.users[log.ActorID] = struct{}{}
+				}
+			}
+		}
+	}
+	out := make(map[string]domain.AppOAuthMetrics, len(clientIDs))
+	for cid, a := range byCID {
+		out[cid] = domain.AppOAuthMetrics{
+			AuthorizeCount: a.auth,
+			TokenCount:     a.tok,
+			ActiveUsers:    len(a.users),
+		}
+	}
+	return out, nil
+}
+
 func (s *MemoryStore) DeleteAuditLogs(ids []string) error {
 	if len(ids) == 0 {
 		return nil

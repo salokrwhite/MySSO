@@ -101,12 +101,15 @@ export type StoredIdentityContext = {
 const IDENTITY_CONTEXT_KEY = "mysso_identity_context";
 const IDENTITY_SYNC_CHANNEL_NAME = "mysso_identity_sync";
 const IDENTITY_SYNC_STORAGE_KEY = "mysso_active_org_sync";
+const IDENTITY_CONTEXT_FRESH_TTL_MS = 2000;
 let inMemoryIdentityContext: StoredIdentityContext | null = null;
+let lastFetchedAtMs = 0;
 let inFlightMePromise: Promise<StoredIdentityContext> | null = null;
 
 type IdentitySyncMessage =
   | { type: "active_org_changed"; userId: string; activeOrgId: string; ts: number }
-  | { type: "identity_cleared"; userId: string; ts: number };
+  | { type: "identity_cleared"; userId: string; ts: number }
+  | { type: "context_synced"; userId: string; ctx: StoredIdentityContext; ts: number };
 
 let identityBroadcastChannel: BroadcastChannel | null = null;
 
@@ -135,9 +138,28 @@ function applyIncomingIdentitySync(msg: IdentitySyncMessage | null | undefined) 
     const current = readIdentityContext();
     if (!current || !msg.userId || current.userId === msg.userId) {
       inMemoryIdentityContext = null;
+      lastFetchedAtMs = 0;
       sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
       dispatchIdentityContextUpdated();
     }
+    return;
+  }
+  if (msg.type === "context_synced" && msg.userId && msg.ctx) {
+    const browserMeta = readBrowserSessionMeta();
+    if (browserMeta?.userId && browserMeta.userId !== msg.userId) {
+      return;
+    }
+    inMemoryIdentityContext = msg.ctx;
+    lastFetchedAtMs = Date.now();
+    try {
+      sessionStorage.setItem(
+        IDENTITY_CONTEXT_KEY,
+        JSON.stringify(sanitizeContextForStorage(msg.ctx)),
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+    dispatchIdentityContextUpdated();
     return;
   }
   if (msg.type === "active_org_changed" && msg.userId) {
@@ -259,6 +281,16 @@ export function readIdentityContext(): StoredIdentityContext | null {
   }
 }
 
+export function clearLocalIdentityContextOnly() {
+  inMemoryIdentityContext = null;
+  lastFetchedAtMs = 0;
+  try {
+    sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function persistIdentityContext(
   ctx: StoredIdentityContext | null,
   options?: { broadcast?: boolean },
@@ -266,6 +298,7 @@ export function persistIdentityContext(
   if (!ctx) {
     const prevUserId = inMemoryIdentityContext?.userId || "";
     inMemoryIdentityContext = null;
+    lastFetchedAtMs = 0;
     sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
     if (options?.broadcast !== false) {
       broadcastIdentitySync({
@@ -353,9 +386,28 @@ export type MeIdentityResponse = {
   unread_notification_count?: number;
 };
 
-export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityContext> {
+export async function fetchAndSyncIdentityContext(options?: {
+  force?: boolean;
+  broadcastToPeers?: boolean;
+}): Promise<StoredIdentityContext> {
+  if (
+    !options?.force &&
+    inMemoryIdentityContext &&
+    Date.now() - lastFetchedAtMs < IDENTITY_CONTEXT_FRESH_TTL_MS
+  ) {
+    return inMemoryIdentityContext;
+  }
   if (inFlightMePromise) {
-    return inFlightMePromise;
+    const res = await inFlightMePromise;
+    if (options?.broadcastToPeers && res.userId) {
+      broadcastIdentitySync({
+        type: "context_synced",
+        userId: res.userId,
+        ctx: sanitizeContextForStorage(res),
+        ts: Date.now(),
+      });
+    }
+    return res;
   }
   inFlightMePromise = api<MeIdentityResponse>("/me")
     .then((res) => {
@@ -376,7 +428,16 @@ export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityConte
         notifications: res.notifications || [],
         unreadNotificationCount: res.unread_notification_count ?? 0,
       };
+      lastFetchedAtMs = Date.now();
       persistIdentityContext(ctx, { broadcast: false });
+      if (options?.broadcastToPeers && ctx.userId) {
+        broadcastIdentitySync({
+          type: "context_synced",
+          userId: ctx.userId,
+          ctx: sanitizeContextForStorage(ctx),
+          ts: Date.now(),
+        });
+      }
       return ctx;
     })
     .finally(() => {

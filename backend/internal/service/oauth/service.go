@@ -24,6 +24,7 @@ type OAuthService struct {
 	risk          *riskservice.Service
 	rbac          *rbac.Service
 	authCache     *gatewayTokenAuthCache
+	secretCache   *clientSecretVerifyCache
 }
 
 type Service = OAuthService
@@ -35,6 +36,7 @@ func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *
 		settings:      settingsService,
 		accessControl: accessControlService,
 		authCache:     newGatewayTokenAuthCache(),
+		secretCache:   newClientSecretVerifyCache(),
 	}
 }
 
@@ -64,8 +66,8 @@ func (s *OAuthService) attachOrgClaims(claims map[string]any, scopes []string, u
 	if member, err := s.deps.Store.GetOrgMember(orgID, userID); err != nil || member.Status != domain.OrgMemberActive {
 		return
 	}
+	claims["org_id"] = orgItem.ID
 	if wantOrg {
-		claims["org_id"] = orgItem.ID
 		claims["org_slug"] = orgItem.Slug
 		claims["org_name"] = orgItem.Name
 		if memberDepts, err := s.deps.Store.ListOrgMemberDepartments(orgID, userID); err == nil {
@@ -171,14 +173,31 @@ func claimString(value any) string {
 	return ""
 }
 
+func (s *OAuthService) verifyAppClientSecret(app domain.ClientApp, providedSecret string) bool {
+	if s.secretCache != nil {
+		return s.secretCache.verify(app.ClientID, providedSecret, app.ClientSecret)
+	}
+	return matchesClientSecret(providedSecret, app.ClientSecret)
+}
+
 func (s *OAuthService) authenticateConfidentialClient(clientID, clientSecret string) (domain.ClientApp, error) {
+	return s.authenticateConfidentialClientWithIP(clientID, clientSecret, "")
+}
+
+func (s *OAuthService) authenticateConfidentialClientWithIP(clientID, clientSecret, ip string) (domain.ClientApp, error) {
 	clientID = strings.TrimSpace(clientID)
 	clientSecret = strings.TrimSpace(clientSecret)
+	ip = strings.TrimSpace(ip)
 	if clientID == "" || clientSecret == "" {
 		return domain.ClientApp{}, appurl.ErrInvalidClientCredentials
 	}
+	limitIdentifier := "oauth_client:" + clientID
+	if err := authutil.DefaultAttemptLimiter.Check(limitIdentifier, ip); err != nil {
+		return domain.ClientApp{}, appurl.ErrInvalidClientCredentials
+	}
 	app, err := s.deps.Store.FindAppByClientID(clientID)
-	if err != nil || app.Status != domain.AppApproved || !matchesClientSecret(clientSecret, app.ClientSecret) {
+	if err != nil || app.Status != domain.AppApproved || !s.verifyAppClientSecret(app, clientSecret) {
+		_ = authutil.DefaultAttemptLimiter.RecordFailure(limitIdentifier, ip)
 		return domain.ClientApp{}, appurl.ErrInvalidClientCredentials
 	}
 	return app, nil

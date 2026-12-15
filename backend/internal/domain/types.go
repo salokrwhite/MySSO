@@ -256,10 +256,17 @@ type ClientApp struct {
 	Scopes                 []string       `json:"scopes"`
 	Status                 AppStatus      `json:"status"`
 	AccessScope            AppAccessScope `json:"access_scope"`
-	Description            string    `json:"description"`
-	CreatedAt              time.Time `json:"created_at"`
-	UpdatedAt              time.Time `json:"updated_at"`
-	ReviewComment          string    `json:"review_comment,omitempty"`
+	AccessEpoch            int            `json:"-"`
+	Description            string         `json:"description"`
+	CreatedAt              time.Time      `json:"created_at"`
+	UpdatedAt              time.Time      `json:"updated_at"`
+	ReviewComment          string         `json:"review_comment,omitempty"`
+}
+
+type AppOAuthMetrics struct {
+	AuthorizeCount int
+	TokenCount     int
+	ActiveUsers    int
 }
 
 type Session struct {
@@ -368,6 +375,9 @@ type QRLoginChallenge struct {
 	PollNonce       string
 	IP              string
 	UserAgent       string
+	DeviceKeyID     string
+	DevicePublicKey string
+	Fingerprint     string
 	ExpiresAt       time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time

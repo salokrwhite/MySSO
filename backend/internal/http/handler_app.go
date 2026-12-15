@@ -20,7 +20,18 @@ func (s *Server) handleDeveloperApps(c *gin.Context) {
 
 func (s *Server) handleDeveloperAuditLogs(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Apps.ListDeveloperAuditLogs(user.ID)})
+	page, pageSize := parsePageParams(c, 200)
+	items, total, curPage, curSize, err := s.services.Apps.ListDeveloperAuditLogsPaginated(user.ID, page, pageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      curPage,
+		"page_size": curSize,
+	})
 }
 
 func (s *Server) handleDeveloperAnalytics(c *gin.Context) {

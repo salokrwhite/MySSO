@@ -53,6 +53,17 @@ type BatchInviteTabProps = {
   onDone: () => Promise<void>;
 };
 
+function countDeptTreeNodes(nodes: DeptTreeSelectNode[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1;
+    if (node.children && node.children.length > 0) {
+      count += countDeptTreeNodes(node.children);
+    }
+  }
+  return count;
+}
+
 export function BatchInviteTab({
   orgId,
   roleOptions,
@@ -232,7 +243,7 @@ export function BatchInviteTab({
             allowClear
             showSearch
             treeNodeFilterProp="title"
-            treeDefaultExpandAll={deptTreeData.length <= 50}
+            treeDefaultExpandAll={countDeptTreeNodes(deptTreeData) <= 50}
             style={{ width: "100%" }}
             value={departmentId}
             onChange={setDepartmentId}
@@ -409,13 +420,21 @@ export function BatchManagedImportTab({
       if (res.succeeded.length > 0) {
         await onDone();
       }
+      // Scrub plaintext initial passwords from client state immediately after submission.
       if (res.failed.length === 0) {
+        setRows([]);
         messageApi.success(
           t("orgWorkspace.batchManagedAllSuccess", {
             count: res.succeeded.length,
           }),
         );
       } else {
+        const failedSet = new Set(res.failed.map((f) => f.email.toLowerCase()));
+        setRows((prev) =>
+          prev
+            .filter((r) => failedSet.has(r.email.toLowerCase()))
+            .map((r) => ({ ...r, password: "" })),
+        );
         messageApi.warning(
           t("orgWorkspace.batchManagedPartialResult", {
             succeeded: res.succeeded.length,
@@ -484,7 +503,7 @@ export function BatchManagedImportTab({
             allowClear
             showSearch
             treeNodeFilterProp="title"
-            treeDefaultExpandAll={deptTreeData.length <= 50}
+            treeDefaultExpandAll={countDeptTreeNodes(deptTreeData) <= 50}
             style={{ width: "100%" }}
             value={defaultDeptIds}
             onChange={setDefaultDeptIds}

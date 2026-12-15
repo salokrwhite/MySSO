@@ -43,13 +43,9 @@ func (s *Service) requireDepartmentsRolesAssignable(actor rbac.ActorContext, org
 	if actor.IsOwnerOrSuper || len(departmentIDs) == 0 {
 		return nil
 	}
-	allDepts, err := s.store.ListOrgDepartments(orgID)
+	_, deptByID, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return err
-	}
-	deptByID := make(map[string]domain.OrgDepartment, len(allDepts))
-	for _, d := range allDepts {
-		deptByID[d.ID] = d
 	}
 	ancestorSet := make(map[string]struct{}, len(departmentIDs)*2)
 	for _, rawID := range departmentIDs {
@@ -101,16 +97,13 @@ func (s *Service) requireSubtreeDepartmentRolesAssignable(actor rbac.ActorContex
 	if actor.IsOwnerOrSuper {
 		return nil
 	}
-	allDepts, err := s.store.ListOrgDepartments(orgID)
+	allDepts, deptByID, err := s.rbac.ListCachedOrgDepartments(orgID)
 	if err != nil {
 		return err
 	}
 	var rootPath string
-	for _, d := range allDepts {
-		if d.ID == deptID {
-			rootPath = d.Path
-			break
-		}
+	if d, ok := deptByID[deptID]; ok {
+		rootPath = d.Path
 	}
 	subtreeIDs := []string{deptID}
 	if rootPath != "" {

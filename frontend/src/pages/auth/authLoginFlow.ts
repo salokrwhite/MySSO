@@ -11,6 +11,7 @@ import { saveAuthorizationSession } from "./oidc";
 import { authorizeAndRedirect, readAuthorizationParams, shouldAutoApproveAuthorization } from "./authorizationFlow";
 import { buildStoredSessionMeta, persistBrowserAndTabSessionMeta, persistSessionAuth } from "../../authSession";
 import {
+  clearLocalIdentityContextOnly,
   fetchAndSyncIdentityContext,
   persistIdentityContext,
   resolvePostLoginDestination,
@@ -46,7 +47,7 @@ export type LoginFlowResponse = {
   org_id?: string;
   org_slug?: string;
   entry_path?: string;
-  user: AuthFlowUser;
+  user?: AuthFlowUser;
 };
 
 type FlowContext = {
@@ -55,7 +56,7 @@ type FlowContext = {
 };
 
 export async function handleLoginSuccessResult(
-  result: { user: AuthFlowUser; entry_path?: string },
+  result: { user: AuthFlowUser; entry_path?: string; org_id?: string },
   context: FlowContext,
 ) {
   const { locationSearch, navigate } = context;
@@ -66,6 +67,7 @@ export async function handleLoginSuccessResult(
   clearAuthChallenge();
   const authenticatedAt = new Date().toISOString();
   if (hasAuthorizationContext && usesAuthorizationFlowSession) {
+    clearLocalIdentityContextOnly();
     saveAuthorizationSession(result.user.role, authenticatedAt);
   } else {
     persistIdentityContext(null);
@@ -90,7 +92,14 @@ export async function handleLoginSuccessResult(
         () => false,
       )
     ) {
-      await authorizeAndRedirect(authorizationParams);
+      let resolvedActiveOrgId = (result.org_id || "").trim();
+      if (!resolvedActiveOrgId) {
+        const syncedCtx = await fetchAndSyncIdentityContext({ force: true }).catch(
+          () => null,
+        );
+        resolvedActiveOrgId = (syncedCtx?.activeOrgId || "").trim();
+      }
+      await authorizeAndRedirect(authorizationParams, resolvedActiveOrgId);
       return true;
     }
     const prompt = searchParams.get("prompt") || "";
@@ -103,7 +112,7 @@ export async function handleLoginSuccessResult(
     return true;
   }
   const redirect = getSafeRedirect(locationSearch);
-  const identityCtx = await fetchAndSyncIdentityContext().catch(() => null);
+  const identityCtx = await fetchAndSyncIdentityContext({ force: true }).catch(() => null);
   if (result.entry_path) {
     const safeEntry = sanitizeInternalPath(result.entry_path, "");
     if (safeEntry) {
@@ -239,5 +248,15 @@ export async function handleLoginFlowResult(
     );
     return true;
   }
-  return handleLoginSuccessResult(result, context);
+  if (!result.user) {
+    throw new Error("missing authenticated user payload");
+  }
+  return handleLoginSuccessResult(
+    {
+      user: result.user,
+      entry_path: result.entry_path,
+      org_id: result.org_id,
+    },
+    context,
+  );
 }

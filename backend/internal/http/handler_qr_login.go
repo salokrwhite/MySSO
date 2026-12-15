@@ -1,7 +1,10 @@
 package http
 
 import (
+	"math"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -16,11 +19,30 @@ func (s *Server) handleCreateQRLoginChallenge(c *gin.Context) {
 		return
 	}
 	if ok, retryAfter := s.rateLimiter.allow("qr-login:create:"+c.ClientIP(), 30, time.Minute, time.Now().UTC()); !ok {
-		c.Header("Retry-After", retryAfter.Truncate(time.Second).String())
+		secs := int(math.Ceil(retryAfter.Seconds()))
+		if secs < 1 {
+			secs = 1
+		}
+		c.Header("Retry-After", strconv.Itoa(secs))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many qr login requests"})
 		return
 	}
-	result, err := s.services.Auth.CreateQRLoginChallenge(c.ClientIP(), c.GetHeader("User-Agent"))
+	var createReq struct {
+		DeviceKeyID     string `json:"device_key_id"`
+		DevicePublicKey string `json:"device_public_key"`
+		Fingerprint     string `json:"fingerprint"`
+	}
+	_ = c.ShouldBindJSON(&createReq)
+	fingerprint := strings.TrimSpace(createReq.Fingerprint)
+	if fingerprint == "" {
+		fingerprint = strings.TrimSpace(c.GetHeader("X-Device-Fingerprint"))
+	}
+	result, err := s.services.Auth.CreateQRLoginChallengeWithContext(
+		c.ClientIP(),
+		c.GetHeader("User-Agent"),
+		fingerprint,
+		deviceBindingInput(createReq.DeviceKeyID, createReq.DevicePublicKey),
+	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -98,9 +120,11 @@ func (s *Server) handleScanQRLogin(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"status":     result.Status,
-		"expires_at": result.ExpiresAt,
-		"user":       result.User,
+		"status":               result.Status,
+		"expires_at":           result.ExpiresAt,
+		"user":                 result.User,
+		"requester_ip":         result.RequesterIP,
+		"requester_user_agent": result.RequesterUserAgent,
 	})
 }
 
@@ -110,7 +134,7 @@ func (s *Server) handleConfirmQRLogin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	result, err := s.services.Auth.ConfirmQRLogin(req.ScanToken, s.extractSessionToken(c), c.ClientIP(), c.GetHeader("User-Agent"), req.Confirm, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
+	result, err := s.services.Auth.ConfirmQRLogin(req.ScanToken, s.extractSessionToken(c), c.ClientIP(), c.GetHeader("User-Agent"), req.Confirm)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return
@@ -119,8 +143,10 @@ func (s *Server) handleConfirmQRLogin(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"status":     result.Status,
-		"expires_at": result.ExpiresAt,
-		"user":       result.User,
+		"status":               result.Status,
+		"expires_at":           result.ExpiresAt,
+		"user":                 result.User,
+		"requester_ip":         result.RequesterIP,
+		"requester_user_agent": result.RequesterUserAgent,
 	})
 }

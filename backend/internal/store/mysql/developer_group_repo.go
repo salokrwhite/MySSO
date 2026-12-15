@@ -270,3 +270,59 @@ func (s *MySQLStore) ListAppIDsByGroup(groupID string) ([]string, error) {
 	}
 	return items, nil
 }
+
+func (s *MySQLStore) CountDeveloperGroupMembersByOwner(ownerUserID string) (map[string]int, error) {
+	rows, err := s.db.Query(`
+		SELECT g.id, COUNT(gm.user_id)
+		FROM org_groups g
+		LEFT JOIN org_group_members gm ON gm.group_id = g.id
+		WHERE g.owner_user_id = ? AND g.org_id = ''
+		GROUP BY g.id
+	`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int)
+	for rows.Next() {
+		var gid string
+		var cnt int
+		if err := rows.Scan(&gid, &cnt); err != nil {
+			return nil, err
+		}
+		out[gid] = cnt
+	}
+	return out, nil
+}
+
+func (s *MySQLStore) ListAppIDsByGroups(groupIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string)
+	for _, chunk := range chunkStrings(groupIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk))
+		for i, gid := range chunk {
+			placeholders[i] = "?"
+			args = append(args, gid)
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		rows, err := s.db.Query(`
+			SELECT group_id, app_id
+			FROM app_group_bindings
+			WHERE group_id IN (`+strings.Join(placeholders, ",")+`)
+			ORDER BY app_id ASC
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var gid, aid string
+			if err := rows.Scan(&gid, &aid); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			out[gid] = append(out[gid], aid)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}

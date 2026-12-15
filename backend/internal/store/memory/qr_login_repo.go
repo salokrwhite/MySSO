@@ -19,6 +19,9 @@ type qrLoginPayload struct {
 	PollNonce       string `json:"poll_nonce,omitempty"`
 	IP              string `json:"ip,omitempty"`
 	UserAgent       string `json:"user_agent,omitempty"`
+	DeviceKeyID     string `json:"device_key_id,omitempty"`
+	DevicePublicKey string `json:"device_public_key,omitempty"`
+	Fingerprint     string `json:"fingerprint,omitempty"`
 }
 
 func (s *MemoryStore) SaveQRLoginChallenge(challenge domain.QRLoginChallenge) error {
@@ -87,7 +90,10 @@ func (s *MemoryStore) UpdateQRLoginChallenge(challenge domain.QRLoginChallenge) 
 	if existing.ExpiresAt.Before(time.Now().UTC()) {
 		return ErrNotFound
 	}
-	if existing.Status != string(domain.QRLoginStatusPending) && existing.Status != string(domain.QRLoginStatusScanned) {
+	if existing.Status != string(domain.QRLoginStatusScanned) {
+		return ErrNotFound
+	}
+	if strings.TrimSpace(existing.UserID) == "" || existing.UserID != strings.TrimSpace(challenge.UserID) {
 		return ErrNotFound
 	}
 	if strings.TrimSpace(challenge.ScanToken) == "" {
@@ -163,6 +169,9 @@ func qrLoginPayloadJSON(challenge domain.QRLoginChallenge) (string, error) {
 		PollNonce:       challenge.PollNonce,
 		IP:              challenge.IP,
 		UserAgent:       challenge.UserAgent,
+		DeviceKeyID:     challenge.DeviceKeyID,
+		DevicePublicKey: challenge.DevicePublicKey,
+		Fingerprint:     challenge.Fingerprint,
 	}
 	data, err := json.Marshal(payload) // #nosec G117 -- intentionally persists short-lived QR session token for polling completion.
 	if err != nil {
@@ -198,5 +207,8 @@ func authChallengeToQRLoginChallenge(item domain.AuthChallenge) domain.QRLoginCh
 	challenge.PollNonce = payload.PollNonce
 	challenge.IP = payload.IP
 	challenge.UserAgent = payload.UserAgent
+	challenge.DeviceKeyID = payload.DeviceKeyID
+	challenge.DevicePublicKey = payload.DevicePublicKey
+	challenge.Fingerprint = payload.Fingerprint
 	return challenge
 }

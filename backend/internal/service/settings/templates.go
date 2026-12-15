@@ -7,7 +7,6 @@ import (
 
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/notify"
-	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/templateutil"
 )
 
@@ -43,7 +42,7 @@ func (s *SettingsService) SendTestSMS(senderUserID, provider, phone, content str
 	}
 	sender := s.deps.SMS
 	if provider != "" {
-		testConfig := s.deps.Cfg.SMS
+		testConfig := s.deps.GetSMSConfig()
 		testConfig.Provider = provider
 		sender = notify.NewSMSSender(testConfig)
 	}
@@ -58,58 +57,45 @@ func (s *SettingsService) SendTestSMS(senderUserID, provider, phone, content str
 }
 
 func (s *SettingsService) BuildSMSVerificationContent(purpose, phone, code string) string {
+	sys, err := s.GetSystemSettingsReadOnly()
 	template := appdefaults.DefaultSMSRegisterTemplate
-	switch strings.ToLower(strings.TrimSpace(purpose)) {
-	case "login":
-		template = appdefaults.DefaultSMSLoginTemplate
-	case "mfa_login":
-		template = appdefaults.DefaultSMSLoginTemplate
-	case "login_step_up":
-		template = appdefaults.DefaultSMSLoginTemplate
-	case "login_mfa_enrollment":
-		template = appdefaults.DefaultSMSLoginTemplate
-	case "reset_password":
-		template = appdefaults.DefaultSMSResetPasswordTemplate
-	case "change_phone":
-		template = appdefaults.DefaultSMSBindPhoneTemplate
-	case "verify_current_phone":
-		template = appdefaults.DefaultSMSBindPhoneTemplate
-	case "risk_phone_binding":
-		template = appdefaults.DefaultSMSBindPhoneTemplate
-	case "delete_account":
-		template = appdefaults.DefaultSMSDeleteAccountTemplate
-	}
+	signature := appdefaults.DefaultSMSSignature
+	ttlMinutes := int(s.deps.VerificationCodeTTL().Minutes())
 
-	if values, err := s.deps.Store.GetSettings("sms_login_template", "sms_register_template", "sms_reset_password_template", "sms_bind_phone_template", "sms_delete_account_template", "sms_signature"); err == nil {
-		switch strings.ToLower(strings.TrimSpace(purpose)) {
-		case "login":
-			template = authutil.FallbackSetting(values["sms_login_template"], appdefaults.DefaultSMSLoginTemplate)
-		case "mfa_login":
-			template = authutil.FallbackSetting(values["sms_login_template"], appdefaults.DefaultSMSLoginTemplate)
-		case "login_step_up":
-			template = authutil.FallbackSetting(values["sms_login_template"], appdefaults.DefaultSMSLoginTemplate)
-		case "login_mfa_enrollment":
-			template = authutil.FallbackSetting(values["sms_login_template"], appdefaults.DefaultSMSLoginTemplate)
-		case "reset_password":
-			template = authutil.FallbackSetting(values["sms_reset_password_template"], appdefaults.DefaultSMSResetPasswordTemplate)
-		case "change_phone":
-			template = authutil.FallbackSetting(values["sms_bind_phone_template"], appdefaults.DefaultSMSBindPhoneTemplate)
-		case "verify_current_phone":
-			template = authutil.FallbackSetting(values["sms_bind_phone_template"], appdefaults.DefaultSMSBindPhoneTemplate)
-		case "risk_phone_binding":
-			template = authutil.FallbackSetting(values["sms_bind_phone_template"], appdefaults.DefaultSMSBindPhoneTemplate)
-		case "delete_account":
-			template = authutil.FallbackSetting(values["sms_delete_account_template"], appdefaults.DefaultSMSDeleteAccountTemplate)
-		default:
-			template = authutil.FallbackSetting(values["sms_register_template"], appdefaults.DefaultSMSRegisterTemplate)
+	if err == nil && sys != nil {
+		signature = sys.SMSSignature
+		if sys.SMTPVerificationCodeTTLMinute > 0 {
+			ttlMinutes = sys.SMTPVerificationCodeTTLMinute
 		}
-		template = strings.ReplaceAll(template, "{{signature}}", authutil.FallbackSetting(values["sms_signature"], appdefaults.DefaultSMSSignature))
+		switch strings.ToLower(strings.TrimSpace(purpose)) {
+		case "login", "mfa_login", "login_step_up", "login_mfa_enrollment":
+			template = sys.SMSLoginTemplate
+		case "reset_password":
+			template = sys.SMSResetPasswordTemplate
+		case "change_phone", "verify_current_phone", "risk_phone_binding":
+			template = sys.SMSBindPhoneTemplate
+		case "delete_account":
+			template = sys.SMSDeleteAccountTemplate
+		default:
+			template = sys.SMSRegisterTemplate
+		}
 	} else {
-		template = strings.ReplaceAll(template, "{{signature}}", strings.TrimSpace(s.deps.Cfg.SMS.Signature))
+		switch strings.ToLower(strings.TrimSpace(purpose)) {
+		case "login", "mfa_login", "login_step_up", "login_mfa_enrollment":
+			template = appdefaults.DefaultSMSLoginTemplate
+		case "reset_password":
+			template = appdefaults.DefaultSMSResetPasswordTemplate
+		case "change_phone", "verify_current_phone", "risk_phone_binding":
+			template = appdefaults.DefaultSMSBindPhoneTemplate
+		case "delete_account":
+			template = appdefaults.DefaultSMSDeleteAccountTemplate
+		}
+		signature = strings.TrimSpace(s.deps.GetSMSConfig().Signature)
 	}
 
+	template = strings.ReplaceAll(template, "{{signature}}", signature)
 	template = strings.ReplaceAll(template, "{{code}}", code)
-	template = strings.ReplaceAll(template, "{{minutes}}", strconv.Itoa(int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes())))
+	template = strings.ReplaceAll(template, "{{minutes}}", strconv.Itoa(ttlMinutes))
 	template = strings.ReplaceAll(template, "{{phone}}", phone)
 	return template
 }
@@ -118,105 +104,76 @@ func (s *SettingsService) BuildVerificationEmailContent(purpose, email, country,
 	subjectTemplate := appdefaults.DefaultLoginCodeSubjectTemplate
 	bodyTemplate := appdefaults.DefaultLoginCodeBodyTemplate
 	language := verificationEmailLanguage(country)
-
-	if purpose == "login" || purpose == "mfa_login" || purpose == "login_step_up" || purpose == "login_mfa_enrollment" {
-		if values, err := s.deps.Store.GetSettings("login_code_subject_template", "login_code_body_template", "login_code_subject_template_en", "login_code_body_template_en"); err == nil {
-			if language == "en" {
-				subjectTemplate = authutil.FallbackSetting(values["login_code_subject_template_en"], appdefaults.DefaultLoginCodeSubjectTemplateEN)
-				bodyTemplate = authutil.FallbackSetting(values["login_code_body_template_en"], appdefaults.DefaultLoginCodeBodyTemplateEN)
-			} else {
-				subjectTemplate = authutil.FallbackSetting(values["login_code_subject_template"], appdefaults.DefaultLoginCodeSubjectTemplate)
-				bodyTemplate = authutil.FallbackSetting(values["login_code_body_template"], appdefaults.DefaultLoginCodeBodyTemplate)
-			}
-		} else {
-			if language == "en" {
-				subjectTemplate = appdefaults.DefaultLoginCodeSubjectTemplateEN
-				bodyTemplate = appdefaults.DefaultLoginCodeBodyTemplateEN
-			} else {
-				subjectTemplate = appdefaults.DefaultLoginCodeSubjectTemplate
-				bodyTemplate = appdefaults.DefaultLoginCodeBodyTemplate
-			}
-		}
+	sys, err := s.GetSystemSettingsReadOnly()
+	ttlMinutes := int(s.deps.VerificationCodeTTL().Minutes())
+	if err == nil && sys != nil && sys.SMTPVerificationCodeTTLMinute > 0 {
+		ttlMinutes = sys.SMTPVerificationCodeTTLMinute
 	}
 
-	if purpose == "register" {
-		if values, err := s.deps.Store.GetSettings("register_code_subject_template", "register_code_body_template", "register_code_subject_template_en", "register_code_body_template_en"); err == nil {
+	switch purpose {
+	case "login", "mfa_login", "login_step_up", "login_mfa_enrollment":
+		if err == nil && sys != nil {
 			if language == "en" {
-				subjectTemplate = authutil.FallbackSetting(values["register_code_subject_template_en"], appdefaults.DefaultRegisterCodeSubjectTemplateEN)
-				bodyTemplate = authutil.FallbackSetting(values["register_code_body_template_en"], appdefaults.DefaultRegisterCodeBodyTemplateEN)
+				subjectTemplate, bodyTemplate = sys.LoginCodeSubjectTemplateEN, sys.LoginCodeBodyTemplateEN
 			} else {
-				subjectTemplate = authutil.FallbackSetting(values["register_code_subject_template"], appdefaults.DefaultRegisterCodeSubjectTemplate)
-				bodyTemplate = authutil.FallbackSetting(values["register_code_body_template"], appdefaults.DefaultRegisterCodeBodyTemplate)
-			}
-		} else {
-			if language == "en" {
-				subjectTemplate = appdefaults.DefaultRegisterCodeSubjectTemplateEN
-				bodyTemplate = appdefaults.DefaultRegisterCodeBodyTemplateEN
-			} else {
-				subjectTemplate = appdefaults.DefaultRegisterCodeSubjectTemplate
-				bodyTemplate = appdefaults.DefaultRegisterCodeBodyTemplate
-			}
-		}
-	}
-	if purpose == "change_email" {
-		if values, err := s.deps.Store.GetSettings("change_email_code_subject_template", "change_email_code_body_template", "change_email_code_subject_template_en", "change_email_code_body_template_en"); err == nil {
-			if language == "en" {
-				subjectTemplate = authutil.FallbackSetting(values["change_email_code_subject_template_en"], appdefaults.DefaultChangeEmailCodeSubjectTemplateEN)
-				bodyTemplate = authutil.FallbackSetting(values["change_email_code_body_template_en"], appdefaults.DefaultChangeEmailCodeBodyTemplateEN)
-			} else {
-				subjectTemplate = authutil.FallbackSetting(values["change_email_code_subject_template"], appdefaults.DefaultChangeEmailCodeSubjectTemplate)
-				bodyTemplate = authutil.FallbackSetting(values["change_email_code_body_template"], appdefaults.DefaultChangeEmailCodeBodyTemplate)
+				subjectTemplate, bodyTemplate = sys.LoginCodeSubjectTemplate, sys.LoginCodeBodyTemplate
 			}
 		} else if language == "en" {
-			subjectTemplate = appdefaults.DefaultChangeEmailCodeSubjectTemplateEN
-			bodyTemplate = appdefaults.DefaultChangeEmailCodeBodyTemplateEN
-		} else {
-			subjectTemplate = appdefaults.DefaultChangeEmailCodeSubjectTemplate
-			bodyTemplate = appdefaults.DefaultChangeEmailCodeBodyTemplate
+			subjectTemplate, bodyTemplate = appdefaults.DefaultLoginCodeSubjectTemplateEN, appdefaults.DefaultLoginCodeBodyTemplateEN
 		}
-	}
-	if purpose == "reset_password" {
-		if values, err := s.deps.Store.GetSettings("reset_password_code_subject_template", "reset_password_code_body_template", "reset_password_code_subject_template_en", "reset_password_code_body_template_en"); err == nil {
+	case "register":
+		if err == nil && sys != nil {
 			if language == "en" {
-				subjectTemplate = authutil.FallbackSetting(values["reset_password_code_subject_template_en"], appdefaults.DefaultResetPasswordCodeSubjectTemplateEN)
-				bodyTemplate = authutil.FallbackSetting(values["reset_password_code_body_template_en"], appdefaults.DefaultResetPasswordCodeBodyTemplateEN)
+				subjectTemplate, bodyTemplate = sys.RegisterCodeSubjectTemplateEN, sys.RegisterCodeBodyTemplateEN
 			} else {
-				subjectTemplate = authutil.FallbackSetting(values["reset_password_code_subject_template"], appdefaults.DefaultResetPasswordCodeSubjectTemplate)
-				bodyTemplate = authutil.FallbackSetting(values["reset_password_code_body_template"], appdefaults.DefaultResetPasswordCodeBodyTemplate)
+				subjectTemplate, bodyTemplate = sys.RegisterCodeSubjectTemplate, sys.RegisterCodeBodyTemplate
 			}
+		} else if language == "en" {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultRegisterCodeSubjectTemplateEN, appdefaults.DefaultRegisterCodeBodyTemplateEN
 		} else {
-			if language == "en" {
-				subjectTemplate = appdefaults.DefaultResetPasswordCodeSubjectTemplateEN
-				bodyTemplate = appdefaults.DefaultResetPasswordCodeBodyTemplateEN
-			} else {
-				subjectTemplate = appdefaults.DefaultResetPasswordCodeSubjectTemplate
-				bodyTemplate = appdefaults.DefaultResetPasswordCodeBodyTemplate
-			}
+			subjectTemplate, bodyTemplate = appdefaults.DefaultRegisterCodeSubjectTemplate, appdefaults.DefaultRegisterCodeBodyTemplate
 		}
-	}
-	if purpose == "delete_account" {
-		if values, err := s.deps.Store.GetSettings("delete_account_code_subject_template", "delete_account_code_body_template", "delete_account_code_subject_template_en", "delete_account_code_body_template_en"); err == nil {
+	case "change_email":
+		if err == nil && sys != nil {
 			if language == "en" {
-				subjectTemplate = authutil.FallbackSetting(values["delete_account_code_subject_template_en"], appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN)
-				bodyTemplate = authutil.FallbackSetting(values["delete_account_code_body_template_en"], appdefaults.DefaultDeleteAccountCodeBodyTemplateEN)
+				subjectTemplate, bodyTemplate = sys.ChangeEmailCodeSubjectTemplateEN, sys.ChangeEmailCodeBodyTemplateEN
 			} else {
-				subjectTemplate = authutil.FallbackSetting(values["delete_account_code_subject_template"], appdefaults.DefaultDeleteAccountCodeSubjectTemplate)
-				bodyTemplate = authutil.FallbackSetting(values["delete_account_code_body_template"], appdefaults.DefaultDeleteAccountCodeBodyTemplate)
+				subjectTemplate, bodyTemplate = sys.ChangeEmailCodeSubjectTemplate, sys.ChangeEmailCodeBodyTemplate
 			}
+		} else if language == "en" {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultChangeEmailCodeSubjectTemplateEN, appdefaults.DefaultChangeEmailCodeBodyTemplateEN
 		} else {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultChangeEmailCodeSubjectTemplate, appdefaults.DefaultChangeEmailCodeBodyTemplate
+		}
+	case "reset_password":
+		if err == nil && sys != nil {
 			if language == "en" {
-				subjectTemplate = appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN
-				bodyTemplate = appdefaults.DefaultDeleteAccountCodeBodyTemplateEN
+				subjectTemplate, bodyTemplate = sys.ResetPasswordCodeSubjectTemplateEN, sys.ResetPasswordCodeBodyTemplateEN
 			} else {
-				subjectTemplate = appdefaults.DefaultDeleteAccountCodeSubjectTemplate
-				bodyTemplate = appdefaults.DefaultDeleteAccountCodeBodyTemplate
+				subjectTemplate, bodyTemplate = sys.ResetPasswordCodeSubjectTemplate, sys.ResetPasswordCodeBodyTemplate
 			}
+		} else if language == "en" {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultResetPasswordCodeSubjectTemplateEN, appdefaults.DefaultResetPasswordCodeBodyTemplateEN
+		} else {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultResetPasswordCodeSubjectTemplate, appdefaults.DefaultResetPasswordCodeBodyTemplate
+		}
+	case "delete_account":
+		if err == nil && sys != nil {
+			if language == "en" {
+				subjectTemplate, bodyTemplate = sys.DeleteAccountCodeSubjectTemplateEN, sys.DeleteAccountCodeBodyTemplateEN
+			} else {
+				subjectTemplate, bodyTemplate = sys.DeleteAccountCodeSubjectTemplate, sys.DeleteAccountCodeBodyTemplate
+			}
+		} else if language == "en" {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN, appdefaults.DefaultDeleteAccountCodeBodyTemplateEN
+		} else {
+			subjectTemplate, bodyTemplate = appdefaults.DefaultDeleteAccountCodeSubjectTemplate, appdefaults.DefaultDeleteAccountCodeBodyTemplate
 		}
 	}
 
 	replacements := map[string]string{
 		"{{code}}":    code,
-		"{{minutes}}": strconv.Itoa(int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes())),
+		"{{minutes}}": strconv.Itoa(ttlMinutes),
 		"{{email}}":   email,
 		"{{country}}": country,
 	}

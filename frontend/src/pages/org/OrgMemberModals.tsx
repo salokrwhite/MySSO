@@ -110,12 +110,14 @@ export function OrgMemberModals({
     checking: boolean;
     exists: boolean;
     isMember: boolean;
+    domainVerified: boolean;
     checked: boolean;
   }>({
     email: "",
     checking: false,
     exists: false,
     isMember: false,
+    domainVerified: true,
     checked: false,
   });
   const emailCheckSeqRef = useRef(0);
@@ -131,6 +133,7 @@ export function OrgMemberModals({
         checking: false,
         exists: false,
         isMember: false,
+        domainVerified: true,
         checked: false,
       });
       return;
@@ -142,6 +145,7 @@ export function OrgMemberModals({
         checking: false,
         exists: false,
         isMember: false,
+        domainVerified: true,
         checked: false,
       });
       return;
@@ -165,6 +169,7 @@ export function OrgMemberModals({
             checking: false,
             exists: Boolean(res.exists),
             isMember: Boolean(res.is_member),
+            domainVerified: res.domain_verified !== false,
             checked: true,
           });
         })
@@ -184,7 +189,9 @@ export function OrgMemberModals({
     };
   }, [managedOpen, orgId, watchedManagedEmail]);
 
-  const managedEmailBlocked = emailCheckState.checked && emailCheckState.exists;
+  const managedEmailBlocked =
+    emailCheckState.checked &&
+    (emailCheckState.exists || !emailCheckState.domainVerified);
   const roleOptions = useMemo(
     () =>
       roles.map((r) => ({
@@ -350,6 +357,25 @@ export function OrgMemberModals({
               style={{ marginBottom: 16 }}
               title={t("orgWorkspace.managedEmailRegisteredTitle")}
               description={t("orgWorkspace.managedEmailRegisteredDesc")}
+              action={
+                onSwitchToInvite ? (
+                  <Button
+                    size="small"
+                    type="primary"
+                    onClick={() => onSwitchToInvite(emailCheckState.email)}
+                  >
+                    {t("orgWorkspace.switchToInviteBtn")}
+                  </Button>
+                ) : null
+              }
+            />
+          ) : emailCheckState.checked && !emailCheckState.domainVerified ? (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={t("orgWorkspace.managedEmailDomainUnverifiedTitle")}
+              description={t("orgWorkspace.managedEmailDomainUnverifiedDesc")}
               action={
                 onSwitchToInvite ? (
                   <Button

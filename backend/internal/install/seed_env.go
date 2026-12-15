@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -40,6 +41,18 @@ func seedInitialData(db *sql.DB, req CompleteRequest, cfg config.Config) error {
 	}
 	if err := seedDefaultScopeDefinitions(db); err != nil {
 		return err
+	}
+	if err := seedBuiltinPlatformRoles(db); err != nil {
+		return fmt.Errorf("seed builtin platform roles: %w", err)
+	}
+	if _, err := db.Exec(`
+		INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+		SELECT ?, 'platform', '', 'user', ?, r.id, ?
+		FROM roles r
+		WHERE r.scope = 'platform' AND r.org_id = '' AND r.code = 'platform_super_admin'
+		LIMIT 1
+	`, "rb_init_"+adminID, adminID, now); err != nil {
+		return fmt.Errorf("bind initial super admin role: %w", err)
 	}
 	initialSettings := []struct {
 		key   string
@@ -187,12 +200,17 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 	envPath := filepath.Join(".env")
 	databaseURL := buildDatabaseURL(req.DB)
 	lines := map[string]string{
-		"INSTALL_ENABLED":      "false",
-		"HTTP_ADDR":            sdefault(strings.TrimSpace(cfg.HTTP.Addr), ":8080"),
-		"HTTP_TRUSTED_PROXIES": strings.Join(cfg.HTTP.TrustedProxies, ","),
-		"DEVICE_COOKIE_SECRET": cfg.HTTP.DeviceCookieSecret,
-		"DB_DRIVER":            req.DB.Driver,
-		"DATABASE_URL":         databaseURL,
+		"INSTALL_ENABLED":               "false",
+		"HTTP_ADDR":                     sdefault(strings.TrimSpace(cfg.HTTP.Addr), ":8080"),
+		"HTTP_TRUSTED_PROXIES":          strings.Join(cfg.HTTP.TrustedProxies, ","),
+		"DEVICE_COOKIE_SECRET":          cfg.HTTP.DeviceCookieSecret,
+		"DB_DRIVER":                     req.DB.Driver,
+		"DATABASE_URL":                  databaseURL,
+		"DB_MAX_OPEN_CONNS":                strconv.Itoa(positiveIntOrDefault(cfg.DB.MaxOpenConns, 100)),
+		"DB_MAX_IDLE_CONNS":                strconv.Itoa(positiveIntOrDefault(cfg.DB.MaxIdleConns, 50)),
+		"DB_CONN_MAX_IDLE_TIME_SECONDS":    strconv.Itoa(positiveIntOrDefault(cfg.DB.ConnMaxIdleTimeSeconds, 90)),
+		"DB_CONN_MAX_LIFETIME_SECONDS":     strconv.Itoa(positiveIntOrDefault(cfg.DB.ConnMaxLifetimeSeconds, 300)),
+		"ALLOW_PRIVATE_OUTBOUND_ENDPOINTS": strings.TrimSpace(os.Getenv("ALLOW_PRIVATE_OUTBOUND_ENDPOINTS")),
 	}
 	order := []string{
 		"INSTALL_ENABLED",
@@ -201,6 +219,11 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"DEVICE_COOKIE_SECRET",
 		"DB_DRIVER",
 		"DATABASE_URL",
+		"DB_MAX_OPEN_CONNS",
+		"DB_MAX_IDLE_CONNS",
+		"DB_CONN_MAX_IDLE_TIME_SECONDS",
+		"DB_CONN_MAX_LIFETIME_SECONDS",
+		"ALLOW_PRIVATE_OUTBOUND_ENDPOINTS",
 	}
 	builder := strings.Builder{}
 	for _, key := range order {
@@ -273,7 +296,20 @@ func generateEnvSecret(byteLength int) (string, error) {
 
 func buildInstallRuntimeConfig(base config.Config, req CompleteRequest) (config.Config, error) {
 	cfg := base
-	cfg.DB = req.DB
+	mergedDB := req.DB
+	if mergedDB.MaxOpenConns <= 0 {
+		mergedDB.MaxOpenConns = base.DB.MaxOpenConns
+	}
+	if mergedDB.MaxIdleConns <= 0 {
+		mergedDB.MaxIdleConns = base.DB.MaxIdleConns
+	}
+	if mergedDB.ConnMaxIdleTimeSeconds <= 0 {
+		mergedDB.ConnMaxIdleTimeSeconds = base.DB.ConnMaxIdleTimeSeconds
+	}
+	if mergedDB.ConnMaxLifetimeSeconds <= 0 {
+		mergedDB.ConnMaxLifetimeSeconds = base.DB.ConnMaxLifetimeSeconds
+	}
+	cfg.DB = mergedDB
 	cfg.HTTP.PublicBase = strings.TrimSpace(req.PublicBaseURL)
 	cfg.HTTP.FrontendBase = strings.TrimSpace(req.FrontendBaseURL)
 	cfg.OIDC.Issuer = strings.TrimSpace(req.Issuer)
@@ -352,10 +388,10 @@ func buildDatabaseURL(cfg config.DBConfig) string {
 	}
 	charset := sdefault(cfg.Charset, "utf8mb4")
 	userInfo := url.UserPassword(cfg.User, cfg.Password).String()
-	return fmt.Sprintf("mysql://%s@%s:%s/%s?charset=%s",
+	hostPort := net.JoinHostPort(strings.TrimSpace(cfg.Host), sdefault(strings.TrimSpace(cfg.Port), "3306"))
+	return fmt.Sprintf("mysql://%s@%s/%s?charset=%s",
 		userInfo,
-		cfg.Host,
-		cfg.Port,
+		hostPort,
 		url.PathEscape(cfg.Name),
 		url.QueryEscape(charset),
 	)

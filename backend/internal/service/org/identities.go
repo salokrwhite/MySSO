@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
 )
 
@@ -109,6 +110,7 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 		if err := s.store.UpdateSessionActiveOrg(sessionToken, ""); err != nil {
 			return domain.IdentityOption{}, err
 		}
+		runtimekv.Default().PublishInvalidation("session_token", sessionToken)
 		for _, id := range identities {
 			if id.Type == "personal" {
 				return id, nil
@@ -123,6 +125,7 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 				if err := s.store.UpdateSessionActiveOrg(sessionToken, ""); err != nil {
 					return domain.IdentityOption{}, err
 				}
+				runtimekv.Default().PublishInvalidation("session_token", sessionToken)
 				return id, nil
 			}
 		}
@@ -148,6 +151,7 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 	if err := s.store.UpdateSessionActiveOrg(sessionToken, orgItem.ID); err != nil {
 		return domain.IdentityOption{}, err
 	}
+	runtimekv.Default().PublishInvalidation("session_token", sessionToken)
 	for _, id := range identities {
 		if id.Type == "org" && id.OrgID == orgItem.ID {
 			return id, nil

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApartmentOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Skeleton, Space, Tabs, Typography, message } from "antd";
-import QRCode from "qrcode";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { API_BASE, ApiError, api } from "../../api/client";
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { fetchPublicSettings } from "../../publicSettings";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
@@ -375,9 +375,7 @@ export function LoginPage() {
   }, [hasAuthorizationContext, location.pathname, location.search, messageApi, t]);
 
   const siteLogoUrl = siteLogoDataUrl
-    ? (siteLogoDataUrl.startsWith("http") || siteLogoDataUrl.startsWith("data:")
-      ? siteLogoDataUrl
-      : `${backendOrigin}${siteLogoDataUrl}`)
+    ? resolveSafeImageURL(siteLogoDataUrl, backendOrigin)
     : "";
 
   const createQRLoginChallenge = useCallback(async () => {
@@ -398,6 +396,7 @@ export function LoginPage() {
         scan_token: result.scan_token,
         expires_at: result.expires_at
       });
+      const { default: QRCode } = await import("qrcode");
       setQRDataUrl(await QRCode.toDataURL(payload, { margin: 1, width: 220, errorCorrectionLevel: "M" }));
     } catch (err) {
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.loginFailed")));

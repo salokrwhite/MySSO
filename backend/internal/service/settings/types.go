@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/deps"
 )
 
@@ -208,13 +209,21 @@ type RegisterInput struct {
 }
 
 type cachedSystemSettings struct {
-	loadedAt time.Time
-	value    SystemSettings
+	loadedAt            time.Time
+	value               SystemSettings
+	rawFirstPartySecret string
+	rawSMTPPassword     string
+	rawSMSPassword      string
+	rawAliyunSecret     string
+	rawRedisPassword    string
+	runtimeFingerprint  string
 }
 
 type SettingsService struct {
-	deps  *deps.Deps
-	cache atomic.Pointer[cachedSystemSettings]
+	deps                   *deps.Deps
+	cache                  atomic.Pointer[cachedSystemSettings]
+	loadSF                 runtimekv.SingleFlight[*cachedSystemSettings]
+	lastRuntimeFingerprint atomic.Pointer[string]
 }
 
 type Service = SettingsService

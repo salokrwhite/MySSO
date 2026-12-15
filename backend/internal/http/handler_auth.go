@@ -29,7 +29,6 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"requires_deletion_confirmation": true,
 			"deletion_challenge_token":       result.DeletionChallengeToken,
 			"deletion_scheduled_at":          result.DeletionScheduledAt,
-			"user":                           result.User,
 		}, false
 	}
 	if result.RequiresPhoneBinding {
@@ -37,7 +36,6 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"requires_phone_binding":        true,
 			"phone_binding_challenge_token": result.PhoneBindingChallengeToken,
 			"phone_binding_reason":          result.PhoneBindingReason,
-			"user":                          result.User,
 		}, false
 	}
 	if result.RequiresStepUpVerification {
@@ -47,7 +45,6 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"step_up_mode":                  result.StepUpMode,
 			"masked_email_target":           result.MaskedEmailTarget,
 			"masked_phone_target":           result.MaskedPhoneTarget,
-			"user":                          result.User,
 		}
 		addRiskPayload(payload, result)
 		return payload, false
@@ -57,7 +54,6 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"requires_mfa_enrollment_setup":  true,
 			"mfa_enrollment_challenge_token": result.MFAEnrollmentChallengeToken,
 			"available_mfa_methods":          result.AvailableMFAMethods,
-			"user":                           result.User,
 		}, false
 	}
 	payload := gin.H{"user": result.User}
@@ -294,7 +290,7 @@ func (s *Server) isAllowedLegacyLogoutReturnTo(target string) bool {
 	}
 	allowedOrigins := []string{strings.TrimRight(s.cfg.HTTP.PublicBase, "/")}
 	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettings(); err == nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
 			allowedOrigins = append(allowedOrigins, strings.TrimRight(strings.TrimSpace(settings.FrontendBaseURL), "/"))
 		}
 	}

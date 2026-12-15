@@ -275,6 +275,10 @@ export function GroupMemberPickerModal({
       messageApi.warning(t("orgWorkspace.groupPasteEmptyHint"));
       return;
     }
+    if (rawList.length > 1000) {
+      messageApi.warning(t("orgWorkspace.groupCsvTooManyRows", { max: 1000 }));
+      return;
+    }
     setResolving(true);
     try {
       const res = await orgApi.resolveGroupMemberIdentifiers(
@@ -424,9 +428,11 @@ export function GroupMemberPickerModal({
                     size="small"
                     icon={<CopyOutlined />}
                     onClick={() => {
-                      void navigator.clipboard.writeText(
-                        notFoundItems.join("\n"),
-                      );
+                      const escaped = notFoundItems.map((cell) => {
+                        const s = String(cell ?? "");
+                        return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+                      });
+                      void navigator.clipboard.writeText(escaped.join("\n"));
                       messageApi.success(t("orgWorkspace.copied"));
                     }}
                   >
@@ -567,7 +573,7 @@ export function GroupMemberPickerModal({
                       allowClear
                       showSearch
                       treeNodeFilterProp="title"
-                      treeDefaultExpandAll={deptTreeData.length <= 50}
+                      treeDefaultExpandAll={departments.length <= 50}
                       placeholder={t("orgWorkspace.filterByDepartment")}
                       value={departmentId || undefined}
                       onChange={(v) => {

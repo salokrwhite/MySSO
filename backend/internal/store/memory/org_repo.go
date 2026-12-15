@@ -634,9 +634,35 @@ func (s *MemoryStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
 	return nil
 }
 
+func (s *MemoryStore) RevokePendingOrgInvitationsByEmail(orgID, email string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	if strings.TrimSpace(orgID) == "" || normalized == "" {
+		return nil
+	}
+	for k, inv := range s.orgInvitations {
+		if inv.OrgID == orgID && inv.Status == domain.OrgInvitationPending && strings.EqualFold(inv.Email, normalized) {
+			inv.Status = domain.OrgInvitationRevoked
+			s.orgInvitations[k] = inv
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, orgID, expectedEmail string, member domain.OrgMember, binding *domain.RoleBinding, departmentID string, acceptedAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	orgItem, orgExists := s.organizations[strings.TrimSpace(orgID)]
+	if !orgExists || orgItem.Status != domain.OrgStatusActive || orgItem.DeletionScheduledAt != nil {
+		return fmt.Errorf("organization is not active")
+	}
+
+	mKey := orgMemberKey(member.OrgID, member.UserID)
+	if _, exists := s.orgMembers[mKey]; exists {
+		return fmt.Errorf("user is already a member of this organization")
+	}
 
 	var invKey string
 	var inv domain.OrgInvitation
@@ -659,17 +685,17 @@ func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, orgID, expectedEma
 	inv.AcceptedAt = &acceptedAt
 	s.orgInvitations[invKey] = inv
 
+	for k, item := range s.orgInvitations {
+		if k != invKey && item.OrgID == inv.OrgID && item.Status == domain.OrgInvitationPending && strings.EqualFold(item.Email, inv.Email) {
+			item.Status = domain.OrgInvitationRevoked
+			s.orgInvitations[k] = item
+		}
+	}
+
 	if member.Status == "" {
 		member.Status = domain.OrgMemberActive
 	}
-	mKey := orgMemberKey(member.OrgID, member.UserID)
-	if existing, exists := s.orgMembers[mKey]; exists {
-		existing.Status = domain.OrgMemberActive
-		existing.UpdatedAt = acceptedAt
-		s.orgMembers[mKey] = existing
-	} else {
-		s.orgMembers[mKey] = member
-	}
+	s.orgMembers[mKey] = member
 
 	if binding != nil && strings.TrimSpace(binding.RoleID) != "" {
 		if r, ok := s.roles[binding.RoleID]; ok && r.Scope == domain.RoleScopeOrg && r.OrgID == member.OrgID {
@@ -713,9 +739,26 @@ func (s *MemoryStore) DeleteOrgInvitation(orgID, id string) error {
 }
 
 func (s *MemoryStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
+	return s.ListOrgInvitationsByOrgScopedPaged(orgID, nil, page, pageSize)
+}
+
+func (s *MemoryStore) ListOrgInvitationsByOrgScopedPaged(orgID string, allowedDeptIDs []string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
 	all, err := s.ListOrgInvitationsByOrg(orgID)
 	if err != nil {
 		return nil, 0, err
+	}
+	if allowedDeptIDs != nil {
+		allowedSet := make(map[string]struct{}, len(allowedDeptIDs))
+		for _, d := range allowedDeptIDs {
+			allowedSet[d] = struct{}{}
+		}
+		filtered := make([]domain.OrgInvitation, 0, len(all))
+		for _, inv := range all {
+			if _, ok := allowedSet[inv.DepartmentID]; ok {
+				filtered = append(filtered, inv)
+			}
+		}
+		all = filtered
 	}
 	total := len(all)
 	if page < 1 {

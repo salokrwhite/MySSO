@@ -1,6 +1,6 @@
 import { GlobalOutlined, SwapOutlined, UserOutlined } from "@ant-design/icons";
 import { Alert, Avatar, Button, Card, Checkbox, Space, Tag, Typography } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, getPreferredBackendOrigin } from "../../api/client";
@@ -20,8 +20,12 @@ import {
   type AccountLocale
 } from "../../i18n/accountLocale";
 import { withUpdatedSearch } from "../../utils/urlState";
-import { LoginPage } from "./LoginPage";
+import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { clearAuthorizationSession, getAuthorizationSession } from "./oidc";
+
+const LazyLoginPage = lazyWithRetry(() =>
+  import("./LoginPage").then((m) => ({ default: m.LoginPage })),
+);
 import { clearBrowserSessionMeta, readFirstPartySessionContext, readSessionToken, readUserRole } from "../../authSession";
 import { getRoleHomePath } from "../../roleRouting";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
@@ -64,8 +68,11 @@ export function AuthorizePage() {
     () => readIdentityContext()?.activeOrgId || "",
   );
   const [activeOrgDisplayName, setActiveOrgDisplayName] = useState("");
+  const [contextChangedNotice, setContextChangedNotice] = useState(false);
   const [autoApproveEnabled, setAutoApproveEnabled] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const interactiveGateVisibleRef = useRef(false);
+  interactiveGateVisibleRef.current = showConsent || showAccountPicker;
 
   const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const params = useMemo(
@@ -114,7 +121,13 @@ export function AuthorizePage() {
         return;
       }
       const nextOrgId = (ctx.activeOrgId || "").trim();
-      setExpectedActiveOrgId(nextOrgId);
+      setExpectedActiveOrgId((prev) => {
+        if (prev !== nextOrgId && interactiveGateVisibleRef.current) {
+          setConsentAccepted(false);
+          setContextChangedNotice(true);
+        }
+        return nextOrgId;
+      });
       const matched = (ctx.organizations || []).find(
         (o) => o.org_id === nextOrgId,
       );
@@ -271,29 +284,46 @@ export function AuthorizePage() {
     setError("");
 
     if (promptValues.has("none")) {
-      void api<PublicSettings>("/public/settings")
-        .then((settings) => {
-        if (!active) {
-          return;
-        }
-        persistSiteBranding(settings.data);
-        setSiteName(resolveSiteNameForLocale(i18n.language, settings.data?.site_name, settings.data?.site_name_en));
-        setSiteLogoDataUrl(settings.data?.site_logo_data_url?.trim() || "");
-        setSiteFooterText(settings.data?.site_footer_text || "");
-        const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
-        setAutoApproveEnabled(canAutoApprove);
-        if (!canAutoApprove) {
-          setError("consent_required");
-          setCheckingPageState(false);
-          return;
+      Promise.all([
+        api<PublicSettings>("/public/settings"),
+        fetchAndSyncIdentityContext({ force: true }),
+      ])
+        .then(([settings, syncedCtx]) => {
+          if (!active) {
+            return;
           }
-          void authorize();
+          persistSiteBranding(settings.data);
+          setSiteName(resolveSiteNameForLocale(i18n.language, settings.data?.site_name, settings.data?.site_name_en));
+          setSiteLogoDataUrl(settings.data?.site_logo_data_url?.trim() || "");
+          setSiteFooterText(settings.data?.site_footer_text || "");
+          const actOrgId = (syncedCtx.activeOrgId || "").trim();
+          setExpectedActiveOrgId(actOrgId);
+          const matchedOrg = (syncedCtx.organizations || []).find(
+            (o) => o.org_id === actOrgId,
+          );
+          setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
+          const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
+          setAutoApproveEnabled(canAutoApprove);
+          if (!canAutoApprove) {
+            setError("consent_required");
+            setCheckingPageState(false);
+            return;
+          }
+          void authorize(actOrgId);
         })
         .catch((err) => {
           if (!active) {
             return;
           }
-          setError(err instanceof Error ? err.message : "failed to load authorization settings");
+          const isUnauthorized =
+            err instanceof ApiError && err.status === 401;
+          setError(
+            isUnauthorized
+              ? "login_required"
+              : err instanceof Error
+                ? err.message
+                : "failed to load authorization settings",
+          );
           setCheckingPageState(false);
         });
 
@@ -304,7 +334,8 @@ export function AuthorizePage() {
 
     Promise.all([
       api<PublicSettings>("/public/settings"),
-      api<CurrentUserResponse>("/me")
+      api<CurrentUserResponse>("/me"),
+      fetchAndSyncIdentityContext({ force: true }).catch(() => null),
     ])
       .then(([settings, me]) => {
         if (!active) {
@@ -325,6 +356,7 @@ export function AuthorizePage() {
         });
         const actOrgId = (me.active_org_id || "").trim();
         setExpectedActiveOrgId(actOrgId);
+        setContextChangedNotice(false);
         const matchedOrg = (me.organizations || []).find(
           (o) => o.org_id === actOrgId,
         );
@@ -332,7 +364,7 @@ export function AuthorizePage() {
         const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
         setAutoApproveEnabled(canAutoApprove);
         if (canAutoApprove) {
-          void authorize();
+          void authorize(actOrgId);
           return;
         }
         const hasFirstPartySessionContext = Boolean(readFirstPartySessionContext());
@@ -343,7 +375,7 @@ export function AuthorizePage() {
           setCheckingPageState(false);
           return;
         }
-        void trySilentAuthorize();
+        void trySilentAuthorize(actOrgId);
       })
       .catch((err) => {
         if (!active) {
@@ -379,8 +411,8 @@ export function AuthorizePage() {
     i18n.language
   ]);
 
-  async function authorize() {
-    await authorizeWithPrompt(params.prompt, true);
+  async function authorize(activeOrgOverride?: string) {
+    await authorizeWithPrompt(params.prompt, true, activeOrgOverride);
   }
 
   async function requestAuthorization(
@@ -424,9 +456,10 @@ export function AuthorizePage() {
       return false;
     }
     try {
-      const latestCtx = await fetchAndSyncIdentityContext();
+      const latestCtx = await fetchAndSyncIdentityContext({ force: true });
       const nextOrgId = (latestCtx.activeOrgId || "").trim();
       setExpectedActiveOrgId(nextOrgId);
+      setContextChangedNotice(true);
       const matched = (latestCtx.organizations || []).find(
         (o) => o.org_id === nextOrgId,
       );
@@ -441,15 +474,24 @@ export function AuthorizePage() {
     return true;
   }
 
-  async function authorizeWithPrompt(prompt: string, consentAccepted = false) {
+  async function authorizeWithPrompt(
+    prompt: string,
+    consentAccepted = false,
+    activeOrgOverride?: string,
+  ) {
     if (!hasSession) {
       return;
     }
     setCheckingPageState(false);
     setAuthorizing(true);
     setError("");
+    setContextChangedNotice(false);
     try {
-      const redirectURL = await requestAuthorization(prompt, consentAccepted);
+      const redirectURL = await requestAuthorization(
+        prompt,
+        consentAccepted,
+        activeOrgOverride !== undefined ? activeOrgOverride : expectedActiveOrgId,
+      );
       clearAuthorizationSession();
       window.location.assign(redirectURL);
     } catch (err) {
@@ -474,14 +516,18 @@ export function AuthorizePage() {
     }
   }
 
-  async function trySilentAuthorize() {
+  async function trySilentAuthorize(activeOrgOverride?: string) {
     if (!hasSession) {
       return;
     }
     setAuthorizing(true);
     setError("");
     try {
-      const redirectURL = await requestAuthorization(buildSilentAuthorizationPrompt());
+      const redirectURL = await requestAuthorization(
+        buildSilentAuthorizationPrompt(),
+        false,
+        activeOrgOverride !== undefined ? activeOrgOverride : expectedActiveOrgId,
+      );
       clearAuthorizationSession();
       window.location.assign(redirectURL);
       return;
@@ -511,7 +557,11 @@ export function AuthorizePage() {
   }
 
   if (!hasSession && !promptValues.has("none")) {
-    return <LoginPage />;
+    return (
+      <Suspense fallback={null}>
+        <LazyLoginPage />
+      </Suspense>
+    );
   }
 
   if (checkingPageState) {
@@ -620,6 +670,14 @@ export function AuthorizePage() {
               ) : null}
             </Space>
           </div>
+
+          {contextChangedNotice ? (
+            <Alert
+              type="warning"
+              showIcon
+              message={t("auth.authorize.identityContextChangedNotice")}
+            />
+          ) : null}
 
           {error ? <Alert type="error" message={translateAuthorizeError(error, t)} /> : null}
 

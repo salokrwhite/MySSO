@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { MenuOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Drawer } from "antd";
+import { Alert, Button, Card, Drawer, Spin } from "antd";
 import { BatchRevokeModal } from "./components/BatchRevokeModal";
 import { EditDisplayNameModal } from "./components/EditDisplayNameModal";
 import { EditEmailModal } from "./components/EditEmailModal";
@@ -7,12 +8,16 @@ import { EditGenderModal } from "./components/EditGenderModal";
 import { EditMFAModal } from "./components/EditMFAModal";
 import { EditPasswordModal } from "./components/EditPasswordModal";
 import { EditPhoneModal } from "./components/EditPhoneModal";
-import { HelpSection } from "./components/HelpSection";
 import { PasskeyManagementModals } from "./components/PasskeyManagementModals";
 import { PrivacyActionModals } from "./components/PrivacyActionModals";
 import { UserSectionContent } from "./components/UserSectionContent";
 import { UserSidebar } from "./components/UserSidebar";
 import { useUserPageController } from "./hooks/useUserPageController";
+import { lazyWithRetry } from "../../utils/lazyWithRetry";
+
+const HelpSection = lazyWithRetry(() =>
+  import("./components/HelpSection").then((m) => ({ default: m.HelpSection })),
+);
 
 export function UserPage() {
   const controller = useUserPageController();
@@ -31,12 +36,14 @@ export function UserPage() {
         {controller.contextHolder}
         {controller.captchaModal}
         <Card className="account-content-card account-help-card" variant="borderless">
-          <HelpSection
-            siteName={controller.siteName}
-            sharedSearch={controller.sharedSearch}
-            bottomOffset={56}
-            onBackToAccount={() => controller.openSection("security")}
-          />
+          <Suspense fallback={<div style={{ padding: 48, textAlign: "center" }}><Spin /></div>}>
+            <HelpSection
+              siteName={controller.siteName}
+              sharedSearch={controller.sharedSearch}
+              bottomOffset={56}
+              onBackToAccount={() => controller.openSection("security")}
+            />
+          </Suspense>
         </Card>
         {hasFilingFooter ? (
           <div className="account-footer-note account-help-footer">

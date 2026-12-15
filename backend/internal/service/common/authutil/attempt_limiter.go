@@ -45,39 +45,42 @@ func cooldownKey(channel, target, purpose string) string {
 
 func (l *AttemptLimiter) Check(identifier, ip string) error {
 	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
-	kv := runtimekv.Default()
-	if pairKey != "" && kv.CountFailures(pairKey, defaultAttemptWindow) >= defaultMaxIdentifierFails {
+	counts := runtimekv.Default().CountFailuresMulti([]string{pairKey, idKey, ipKey}, defaultAttemptWindow)
+	if pairKey != "" && counts[0] >= defaultMaxIdentifierFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if idKey != "" && kv.CountFailures(idKey, defaultAttemptWindow) >= defaultMaxIdentifierFails*2 {
+	if idKey != "" && counts[1] >= defaultMaxIdentifierFails*2 {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if ipKey != "" && kv.CountFailures(ipKey, defaultAttemptWindow) >= defaultMaxIPFails {
+	if ipKey != "" && counts[2] >= defaultMaxIPFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
 	return nil
 }
 
+func (l *AttemptLimiter) MaxFailureCount(identifier, ip string) int {
+	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
+	counts := runtimekv.Default().CountFailuresMulti([]string{pairKey, idKey, ipKey}, defaultAttemptWindow)
+	maxCount := counts[0]
+	if counts[1] > maxCount {
+		maxCount = counts[1]
+	}
+	if counts[2]/4 > maxCount {
+		maxCount = counts[2] / 4
+	}
+	return maxCount
+}
+
 func (l *AttemptLimiter) RecordFailure(identifier, ip string) error {
 	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
-	kv := runtimekv.Default()
-	var pairCount, idCount, ipCount int
-	if pairKey != "" {
-		pairCount = kv.RecordFailure(pairKey, defaultAttemptWindow)
-	}
-	if idKey != "" {
-		idCount = kv.RecordFailure(idKey, defaultAttemptWindow)
-	}
-	if ipKey != "" {
-		ipCount = kv.RecordFailure(ipKey, defaultAttemptWindow)
-	}
-	if pairKey != "" && pairCount >= defaultMaxIdentifierFails {
+	counts := runtimekv.Default().RecordFailuresMulti([]string{pairKey, idKey, ipKey}, defaultAttemptWindow)
+	if pairKey != "" && counts[0] >= defaultMaxIdentifierFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if idKey != "" && idCount >= defaultMaxIdentifierFails*2 {
+	if idKey != "" && counts[1] >= defaultMaxIdentifierFails*2 {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if ipKey != "" && ipCount >= defaultMaxIPFails {
+	if ipKey != "" && counts[2] >= defaultMaxIPFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
 	return nil
@@ -151,7 +154,7 @@ func SessionSatisfiesOrgMFA(dataStore interface {
 		return false
 	}
 	if strings.TrimSpace(sessionACR) == "" {
-		return true
+		return false
 	}
 	return IsMultiFactorOrPasskeyACR(sessionACR)
 }

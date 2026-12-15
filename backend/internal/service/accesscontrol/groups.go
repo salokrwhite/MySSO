@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"sort"
 	"strings"
 	"time"
@@ -14,19 +15,30 @@ func (s *Service) ListDeveloperGroups(ownerUserID string) ([]DeveloperGroupView,
 	if err != nil {
 		return nil, err
 	}
+	if len(groups) == 0 {
+		return []DeveloperGroupView{}, nil
+	}
+	memberCounts, err := s.deps.Store.CountDeveloperGroupMembersByOwner(ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	groupIDs := make([]string, 0, len(groups))
+	for _, g := range groups {
+		groupIDs = append(groupIDs, g.ID)
+	}
+	appsByGroup, err := s.deps.Store.ListAppIDsByGroups(groupIDs)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]DeveloperGroupView, 0, len(groups))
 	for _, group := range groups {
-		members, err := s.deps.Store.ListDeveloperGroupMembers(group.ID)
-		if err != nil {
-			return nil, err
-		}
-		appIDs, err := s.deps.Store.ListAppIDsByGroup(group.ID)
-		if err != nil {
-			return nil, err
+		appIDs := appsByGroup[group.ID]
+		if appIDs == nil {
+			appIDs = []string{}
 		}
 		items = append(items, DeveloperGroupView{
 			DeveloperGroup: group,
-			MemberCount:    len(members),
+			MemberCount:    memberCounts[group.ID],
 			BoundAppIDs:    appIDs,
 			BoundAppCount:  len(appIDs),
 		})
@@ -91,8 +103,17 @@ func (s *Service) DeleteDeveloperGroup(ownerUserID, actorID, groupID string) err
 	if group.OwnerUserID != ownerUserID {
 		return fmt.Errorf("forbidden")
 	}
+	appIDs, _ := s.deps.Store.ListAppIDsByGroup(groupID)
 	if err := s.deps.Store.DeleteDeveloperGroup(groupID); err != nil {
 		return err
+	}
+	if len(appIDs) > 0 {
+		_ = s.deps.Store.BumpAppsAccessEpoch(appIDs, time.Now().UTC())
+		for _, appID := range appIDs {
+			if app, aErr := s.deps.Store.GetApp(appID); aErr == nil && app.ClientID != "" {
+				runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
+			}
+		}
 	}
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.group.delete", "group", groupID, "", "", groupID, map[string]any{
 		"name": group.Name,
@@ -322,6 +343,7 @@ func (s *Service) UpdateManagedUserGroups(ownerUserID, actorID, userID string, g
 			_ = s.deps.Store.RevokeRefreshTokensByUserClient(userID, app.ClientID)
 		}
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.user.groups.update", "user", userID, "", userID, "", map[string]any{
 		"group_ids": groupIDs,
 	})
@@ -444,6 +466,9 @@ func (s *Service) BatchUpdateManagedUserGroups(ownerUserID, actorID string, user
 				_ = s.deps.Store.RevokeRefreshTokensByUserClient(userID, app.ClientID)
 			}
 		}
+	}
+	for _, userID := range normalizedUserIDs {
+		runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	}
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.user.groups.batch_update", "user_batch", "", "", "", "", map[string]any{
 		"user_ids":   normalizedUserIDs,

@@ -8,13 +8,24 @@ import (
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/scopeutil"
 	"strings"
+	"sync"
 	"time"
 )
 
+const dashboardSummaryCacheTTL = 30 * time.Second
+
+type dashboardSummaryCache struct {
+	mu       sync.RWMutex
+	loadedAt time.Time
+	value    DashboardSummary
+	sf       runtimekv.SingleFlight[DashboardSummary]
+}
+
 type AdminService struct {
-	deps    *deps.Deps
-	audit   *audit.Service
-	gateway gatewayRuntimeCache
+	deps      *deps.Deps
+	audit     *audit.Service
+	gateway   gatewayRuntimeCache
+	dashboard dashboardSummaryCache
 }
 
 type Service = AdminService
@@ -122,38 +133,63 @@ type UpdateUserSecurityPolicyInput struct {
 }
 
 func (s *AdminService) GetDashboardSummary() (DashboardSummary, error) {
-	totalUsers, err := s.deps.Store.CountUsers("")
-	if err != nil {
-		return DashboardSummary{}, err
+	now := time.Now()
+	s.dashboard.mu.RLock()
+	if !s.dashboard.loadedAt.IsZero() && now.Sub(s.dashboard.loadedAt) < dashboardSummaryCacheTTL {
+		cached := s.dashboard.value
+		s.dashboard.mu.RUnlock()
+		return cached, nil
 	}
-	activeUsers, err := s.deps.Store.CountUsers(string(domain.UserActive))
-	if err != nil {
-		return DashboardSummary{}, err
-	}
-	pendingApps, err := s.deps.Store.CountApps(string(domain.AppPending))
-	if err != nil {
-		return DashboardSummary{}, err
-	}
-	approvedApps, err := s.deps.Store.CountApps(string(domain.AppApproved))
-	if err != nil {
-		return DashboardSummary{}, err
-	}
-	auditLogs, err := s.deps.Store.CountAuditLogs()
-	if err != nil {
-		return DashboardSummary{}, err
-	}
-	policies, err := s.deps.Store.CountPolicies()
-	if err != nil {
-		return DashboardSummary{}, err
-	}
-	return DashboardSummary{
-		TotalUsers:   totalUsers,
-		ActiveUsers:  activeUsers,
-		PendingApps:  pendingApps,
-		ApprovedApps: approvedApps,
-		AuditLogs:    auditLogs,
-		Policies:     policies,
-	}, nil
+	s.dashboard.mu.RUnlock()
+
+	return s.dashboard.sf.Do("summary", func() (DashboardSummary, error) {
+		loadTime := time.Now()
+		s.dashboard.mu.RLock()
+		if !s.dashboard.loadedAt.IsZero() && loadTime.Sub(s.dashboard.loadedAt) < dashboardSummaryCacheTTL {
+			cached := s.dashboard.value
+			s.dashboard.mu.RUnlock()
+			return cached, nil
+		}
+		s.dashboard.mu.RUnlock()
+
+		totalUsers, err := s.deps.Store.CountUsers("")
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		activeUsers, err := s.deps.Store.CountUsers(string(domain.UserActive))
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		pendingApps, err := s.deps.Store.CountApps(string(domain.AppPending))
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		approvedApps, err := s.deps.Store.CountApps(string(domain.AppApproved))
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		auditLogs, err := s.deps.Store.CountAuditLogs()
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		policies, err := s.deps.Store.CountPolicies()
+		if err != nil {
+			return DashboardSummary{}, err
+		}
+		summary := DashboardSummary{
+			TotalUsers:   totalUsers,
+			ActiveUsers:  activeUsers,
+			PendingApps:  pendingApps,
+			ApprovedApps: approvedApps,
+			AuditLogs:    auditLogs,
+			Policies:     policies,
+		}
+		s.dashboard.mu.Lock()
+		s.dashboard.value = summary
+		s.dashboard.loadedAt = loadTime
+		s.dashboard.mu.Unlock()
+		return summary, nil
+	})
 }
 
 func normalizePagination(page, pageSize int) (int, int) {

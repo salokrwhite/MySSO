@@ -24,7 +24,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ApiError,
@@ -73,22 +73,29 @@ export function NotificationBell() {
   const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
     readIdentityContext(),
   );
+  const inFlightReadIdsRef = useRef<Set<string>>(new Set());
 
-  const refresh = useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-    }
-    try {
-      const next = await fetchAndSyncIdentityContext();
-      setCtx(next);
-    } catch {
-      // ignore transient network failures for background bell polling
-    } finally {
+  const refresh = useCallback(
+    async (silent = false, options?: { force?: boolean; broadcastToPeers?: boolean }) => {
       if (!silent) {
-        setLoading(false);
+        setLoading(true);
       }
-    }
-  }, []);
+      try {
+        const next = await fetchAndSyncIdentityContext({
+          force: options?.force ?? !silent,
+          broadcastToPeers: options?.broadcastToPeers,
+        });
+        setCtx(next);
+      } catch {
+        // ignore transient network failures for background bell polling
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     void refresh(true);
@@ -115,6 +122,7 @@ export function NotificationBell() {
     let hideTimer: number | null = null;
     let reconnectTimer: number | null = null;
     let leaseTimer: number | null = null;
+    let pushJitterTimer: number | null = null;
     let closedDueToHidden = false;
     let unauthorizedClosed = false;
     let consecutiveErrors = 0;
@@ -135,6 +143,10 @@ export function NotificationBell() {
       if (reconnectTimer !== null) {
         window.clearTimeout(reconnectTimer);
         reconnectTimer = null;
+      }
+      if (pushJitterTimer !== null) {
+        window.clearTimeout(pushJitterTimer);
+        pushJitterTimer = null;
       }
     };
 
@@ -171,19 +183,19 @@ export function NotificationBell() {
       }
     };
 
-    const handlePushEvent = (broadcastToPeers: boolean) => {
-      if (broadcastToPeers && bc) {
-        try {
-          bc.postMessage({ type: "notification", userId, sender: tabId });
-        } catch {
-          // ignore BroadcastChannel errors
-        }
+    const handlePushEventFromLeader = () => {
+      if (pushJitterTimer !== null) {
+        return;
       }
-      void refresh(true).then(() => {
-        if (!disposed) {
-          window.dispatchEvent(new Event(IDENTITY_CONTEXT_UPDATED_EVENT));
+      const jitterMs = 150 + Math.floor(Math.random() * 450);
+      pushJitterTimer = window.setTimeout(() => {
+        pushJitterTimer = null;
+        if (disposed) {
+          return;
         }
-      });
+        // Leader fetches /me once and broadcasts the synced context to all follower tabs via BroadcastChannel (0 HTTP in followers).
+        void refresh(true, { force: true, broadcastToPeers: true });
+      }, jitterMs);
     };
 
     const handleSessionInvalidated = (broadcastToPeers: boolean) => {
@@ -210,9 +222,7 @@ export function NotificationBell() {
         ) {
           return;
         }
-        if (ev.data.type === "notification") {
-          handlePushEvent(false);
-        } else if (ev.data.type === "auth_invalidated") {
+        if (ev.data.type === "auth_invalidated") {
           handleSessionInvalidated(false);
         }
       };
@@ -260,14 +270,14 @@ export function NotificationBell() {
         } catch {
           // treat non-JSON event as standard notification refresh
         }
-        handlePushEvent(true);
+        handlePushEventFromLeader();
       });
       nextEs.onerror = () => {
         if (disposed) return;
         closeStream();
         consecutiveErrors += 1;
         if (consecutiveErrors >= 3) {
-          void fetchAndSyncIdentityContext().catch((err) => {
+          void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true }).catch((err) => {
             if (
               err instanceof ApiError &&
               (err.status === 401 || err.status === 403)
@@ -535,13 +545,21 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (!open || unreadServerIds.length === 0) return;
+    const pendingIds = unreadServerIds.filter(
+      (id) => !inFlightReadIdsRef.current.has(id),
+    );
+    if (pendingIds.length === 0) return;
+    pendingIds.forEach((id) => inFlightReadIdsRef.current.add(id));
     void api("/me/notifications/read", {
       method: "POST",
-      body: JSON.stringify({ ids: unreadServerIds }),
+      body: JSON.stringify({ ids: pendingIds }),
     })
-      .then(() => refresh(true))
+      .then(() => refresh(true, { force: true, broadcastToPeers: true }))
       .catch(() => {
         // ignore transient read-sync failure
+      })
+      .finally(() => {
+        pendingIds.forEach((id) => inFlightReadIdsRef.current.delete(id));
       });
   }, [open, refresh, unreadServerIds]);
 
@@ -550,7 +568,7 @@ export function NotificationBell() {
       await api(`/me/notifications/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      await refresh(true);
+      await refresh(true, { force: true, broadcastToPeers: true });
     } catch (err) {
       messageApi.error(
         formatOrgApiError(
@@ -568,7 +586,7 @@ export function NotificationBell() {
       await api("/me/notifications/clear-read", {
         method: "POST",
       });
-      await refresh(true);
+      await refresh(true, { force: true, broadcastToPeers: true });
       messageApi.success(
         t("notifications.clearedRead", { defaultValue: "已清空已读消息" }),
       );

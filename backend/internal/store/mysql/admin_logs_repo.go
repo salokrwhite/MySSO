@@ -45,6 +45,52 @@ func (s *MySQLStore) DeleteAllPhoneSendLogs() (int64, error) {
 	return s.chunkedHardDelete(`DELETE FROM send_logs WHERE channel = 'sms' LIMIT 5000`)
 }
 
+const adminLogsBoundedCountLimit = 50001
+
+func (s *MySQLStore) resolveUserIDsByEmailPrefix(keyword string, limit int) []string {
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	if kw == "" || limit <= 0 {
+		return nil
+	}
+	rows, err := s.db.Query(
+		`SELECT id FROM users WHERE email LIKE ? ESCAPE '\\' LIMIT ?`,
+		escapeLikePattern(kw)+"%", limit,
+	)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	ids := make([]string, 0, 8)
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func appendLogUserIDOrClause(col string, kw string, matchedUserIDs []string, extraCols []string) (string, []any) {
+	parts := make([]string, 0, len(extraCols)+2)
+	args := make([]any, 0, len(extraCols)+len(matchedUserIDs)+1)
+	parts = append(parts, col+` = ?`)
+	args = append(args, kw)
+	if len(matchedUserIDs) > 0 {
+		ph := make([]string, len(matchedUserIDs))
+		for i, uid := range matchedUserIDs {
+			ph[i] = "?"
+			args = append(args, uid)
+		}
+		parts = append(parts, col+` IN (`+strings.Join(ph, ",")+`)`)
+	}
+	like := "%" + escapeLikePattern(kw) + "%"
+	for _, c := range extraCols {
+		parts = append(parts, c+` LIKE ? ESCAPE '\\'`)
+		args = append(args, like)
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", args
+}
+
 func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error) {
 	if page <= 0 {
 		page = 1
@@ -55,16 +101,17 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 	offset := (page - 1) * pageSize
 
 	where := make([]string, 0, 2)
-	args := make([]any, 0, 4)
+	args := make([]any, 0, 8)
 	if trimmedAction := strings.TrimSpace(action); trimmedAction != "" {
 		where = append(where, `l.action = ?`)
 		args = append(args, trimmedAction)
 	}
 	kw := strings.TrimSpace(keyword)
 	if kw != "" {
-		like := "%" + escapeLikePattern(kw) + "%"
-		where = append(where, `(l.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR l.action LIKE ? ESCAPE '\\' OR l.target_id LIKE ? ESCAPE '\\')`)
-		args = append(args, like, like, like, like)
+		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
+		clause, kwArgs := appendLogUserIDOrClause("l.user_id", kw, matchedUserIDs, []string{"l.action", "l.target_id"})
+		where = append(where, clause)
+		args = append(args, kwArgs...)
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -72,36 +119,23 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 	}
 
 	var total int
-	countQuery := `SELECT COUNT(*) FROM user_operation_logs l`
-	if kw != "" {
-		countQuery += ` LEFT JOIN users u ON u.id = l.user_id`
-	}
 	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	if err := s.db.QueryRow(countQuery+whereSQL, args...).Scan(&total); err != nil {
+	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM user_operation_logs l` + whereSQL + ` LIMIT ?) bounded`
+	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
+	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminUserOperationLogItem{}, 0, nil
 	}
 
-	var listQuery string
-	if kw == "" {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at
-			FROM (SELECT id FROM user_operation_logs l` + whereSQL + ` ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?) page_ids
-			INNER JOIN user_operation_logs l ON l.id = page_ids.id
-			LEFT JOIN users u ON u.id = l.user_id
-			ORDER BY l.created_at DESC, l.id DESC`
-	} else {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at
-			FROM user_operation_logs l
-			LEFT JOIN users u ON u.id = l.user_id` + whereSQL + `
-			ORDER BY l.created_at DESC, l.id DESC
-			LIMIT ? OFFSET ?`
-	}
+	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
+	listQuery := `
+		SELECT l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at
+		FROM (SELECT id FROM user_operation_logs l` + whereSQL + ` ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?) page_ids
+		INNER JOIN user_operation_logs l ON l.id = page_ids.id
+		LEFT JOIN users u ON u.id = l.user_id
+		ORDER BY l.created_at DESC, l.id DESC`
 	listArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := s.db.Query(listQuery, listArgs...)
 	if err != nil {
@@ -166,9 +200,10 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 	}
 	kw := strings.TrimSpace(keyword)
 	if kw != "" {
-		like := "%" + escapeLikePattern(kw) + "%"
-		where = append(where, `(h.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR h.ip_address LIKE ? ESCAPE '\\' OR h.ip_city LIKE ? ESCAPE '\\')`)
-		args = append(args, like, like, like, like)
+		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
+		clause, kwArgs := appendLogUserIDOrClause("h.user_id", kw, matchedUserIDs, []string{"h.ip_address", "h.ip_city"})
+		where = append(where, clause)
+		args = append(args, kwArgs...)
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -176,38 +211,24 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 	}
 
 	var total int
-	countQuery := `SELECT COUNT(*) FROM login_history h`
-	if kw != "" {
-		countQuery += ` LEFT JOIN users u ON u.id = h.user_id`
-	}
 	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	if err := s.db.QueryRow(countQuery+whereSQL, args...).Scan(&total); err != nil {
+	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM login_history h` + whereSQL + ` LIMIT ?) bounded`
+	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
+	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminLoginHistoryItem{}, 0, nil
 	}
 
-	var listQuery string
-	if kw == "" {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city,
-			       h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at
-			FROM (SELECT id FROM login_history h` + whereSQL + ` ORDER BY h.created_at DESC, h.id DESC LIMIT ? OFFSET ?) page_ids
-			INNER JOIN login_history h ON h.id = page_ids.id
-			LEFT JOIN users u ON u.id = h.user_id
-			ORDER BY h.created_at DESC, h.id DESC`
-	} else {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city,
-			       h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at
-			FROM login_history h
-			LEFT JOIN users u ON u.id = h.user_id` + whereSQL + `
-			ORDER BY h.created_at DESC, h.id DESC
-			LIMIT ? OFFSET ?`
-	}
+	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
+	listQuery := `
+		SELECT h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city,
+		       h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at
+		FROM (SELECT id FROM login_history h` + whereSQL + ` ORDER BY h.created_at DESC, h.id DESC LIMIT ? OFFSET ?) page_ids
+		INNER JOIN login_history h ON h.id = page_ids.id
+		LEFT JOIN users u ON u.id = h.user_id
+		ORDER BY h.created_at DESC, h.id DESC`
 	listArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := s.db.Query(listQuery, listArgs...)
 	if err != nil {
@@ -266,17 +287,18 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 	}
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "unread":
-		where = append(where, `n.deleted_at IS NULL AND n.read_at IS NULL`)
+		where = append(where, `n.is_deleted = 0 AND n.is_read = 0`)
 	case "read":
-		where = append(where, `n.deleted_at IS NULL AND n.read_at IS NOT NULL`)
+		where = append(where, `n.is_deleted = 0 AND n.is_read = 1`)
 	case "deleted":
-		where = append(where, `n.deleted_at IS NOT NULL`)
+		where = append(where, `n.is_deleted = 1`)
 	}
 	kw := strings.TrimSpace(keyword)
 	if kw != "" {
-		like := "%" + escapeLikePattern(kw) + "%"
-		where = append(where, `(n.user_id LIKE ? ESCAPE '\\' OR COALESCE(u.email, '') LIKE ? ESCAPE '\\' OR n.org_name LIKE ? ESCAPE '\\' OR n.type LIKE ? ESCAPE '\\')`)
-		args = append(args, like, like, like, like)
+		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
+		clause, kwArgs := appendLogUserIDOrClause("n.user_id", kw, matchedUserIDs, []string{"n.org_name", "n.type"})
+		where = append(where, clause)
+		args = append(args, kwArgs...)
 	}
 	whereSQL := ""
 	if len(where) > 0 {
@@ -284,38 +306,24 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 	}
 
 	var total int
-	countQuery := `SELECT COUNT(*) FROM user_notifications n`
-	if kw != "" {
-		countQuery += ` LEFT JOIN users u ON u.id = n.user_id`
-	}
 	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	if err := s.db.QueryRow(countQuery+whereSQL, args...).Scan(&total); err != nil {
+	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM user_notifications n` + whereSQL + ` LIMIT ?) bounded`
+	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
+	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminUserNotificationItem{}, 0, nil
 	}
 
-	var listQuery string
-	if kw == "" {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title,
-			       COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at
-			FROM (SELECT id FROM user_notifications n` + whereSQL + ` ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?) page_ids
-			INNER JOIN user_notifications n ON n.id = page_ids.id
-			LEFT JOIN users u ON u.id = n.user_id
-			ORDER BY n.created_at DESC, n.id DESC`
-	} else {
-		// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-		listQuery = `
-			SELECT n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title,
-			       COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at
-			FROM user_notifications n
-			LEFT JOIN users u ON u.id = n.user_id` + whereSQL + `
-			ORDER BY n.created_at DESC, n.id DESC
-			LIMIT ? OFFSET ?`
-	}
+	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
+	listQuery := `
+		SELECT n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title,
+		       COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at
+		FROM (SELECT id FROM user_notifications n` + whereSQL + ` ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?) page_ids
+		INNER JOIN user_notifications n ON n.id = page_ids.id
+		LEFT JOIN users u ON u.id = n.user_id
+		ORDER BY n.created_at DESC, n.id DESC`
 	listArgs := append(append([]any{}, args...), pageSize, offset)
 	rows, err := s.db.Query(listQuery, listArgs...)
 	if err != nil {

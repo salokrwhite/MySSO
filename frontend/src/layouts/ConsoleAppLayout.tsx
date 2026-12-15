@@ -20,7 +20,7 @@ import {
   UserOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   Button,
   Drawer,
@@ -60,13 +60,19 @@ import {
 } from "../authSession";
 import { applyPreferredLocaleFromSession } from "../i18n/accountLocalePreference";
 import { DeveloperLanguageModal } from "../pages/developer/components/common/DeveloperLanguageModal";
-import { AdminLanguageModal } from "../pages/admin/components/common/AdminLanguageModal";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
 import {
   ensureDeveloperTranslationsLoaded,
   getDeveloperFallbackMessages,
   isDeveloperTranslationsLoaded,
 } from "../pages/developer/i18n";
 import { useAdminI18n } from "../pages/admin/i18n";
+
+const AdminLanguageModal = lazyWithRetry(() =>
+  import("../pages/admin/components/common/AdminLanguageModal").then((m) => ({
+    default: m.AdminLanguageModal,
+  })),
+);
 import {
   getStoredSiteName,
   persistSiteBranding,
@@ -83,8 +89,8 @@ export function ConsoleAppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
-  const { t: adminT } = useAdminI18n();
   const currentRole = readUserRole();
+  const { t: adminT } = useAdminI18n(currentRole === "admin");
   const sessionToken = readSessionToken();
   const browserSession = readBrowserSessionMeta();
   const [collapsed, setCollapsed] = useState(false);
@@ -752,12 +758,14 @@ export function ConsoleAppLayout() {
           <Outlet />
         </Content>
         {currentRole === "admin" ? (
-          <AdminLanguageModal
-            open={languageModalOpen}
-            currentLocale={accountLocale}
-            onClose={() => setLanguageModalOpen(false)}
-            onSelect={(locale) => void updateAccountLocale(locale)}
-          />
+          <Suspense fallback={null}>
+            <AdminLanguageModal
+              open={languageModalOpen}
+              currentLocale={accountLocale}
+              onClose={() => setLanguageModalOpen(false)}
+              onSelect={(locale) => void updateAccountLocale(locale)}
+            />
+          </Suspense>
         ) : currentRole === "developer" ? (
           <DeveloperLanguageModal
             open={languageModalOpen}

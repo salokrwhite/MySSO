@@ -113,21 +113,31 @@ func detectSafeAttachmentType(data []byte) (ext string, mimeType string, err err
 	if bytes.HasPrefix(data, []byte{0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c}) {
 		return "7z", "application/x-7z-compressed", nil
 	}
+	validateAttachmentImageConfig := func(label string) error {
+		cfg, _, decErr := image.DecodeConfig(bytes.NewReader(data))
+		if decErr != nil {
+			return fmt.Errorf("invalid %s image file", label)
+		}
+		if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || int64(cfg.Width)*int64(cfg.Height) > 25_000_000 {
+			return fmt.Errorf("%s image dimensions exceed limit", label)
+		}
+		return nil
+	}
 	detected := http.DetectContentType(data)
 	switch detected {
 	case "image/png":
-		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
-			return "", "", fmt.Errorf("invalid png image file")
+		if err := validateAttachmentImageConfig("png"); err != nil {
+			return "", "", err
 		}
 		return "png", "image/png", nil
 	case "image/jpeg":
-		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
-			return "", "", fmt.Errorf("invalid jpeg image file")
+		if err := validateAttachmentImageConfig("jpeg"); err != nil {
+			return "", "", err
 		}
 		return "jpg", "image/jpeg", nil
 	case "image/webp":
-		if _, _, decErr := image.DecodeConfig(bytes.NewReader(data)); decErr != nil {
-			return "", "", fmt.Errorf("invalid webp image file")
+		if err := validateAttachmentImageConfig("webp"); err != nil {
+			return "", "", err
 		}
 		return "webp", "image/webp", nil
 	default:

@@ -8,6 +8,7 @@ import { useAdminI18n } from "../../i18n";
 import { BatchActions } from "./BatchActions";
 import { AppTable } from "./AppTable";
 import { API_BASE } from "../../../../api/client";
+import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
 import { convertImageToSquareWebp } from "../../utils/imageConverter";
 import { formatDetailFieldLabel } from "../../utils/logFormat";
 import { deleteAdminAppAuditLogs, uploadAdminAppIcon } from "../../services/adminApi";
@@ -675,13 +676,7 @@ export function AppReview({
               <Avatar
                 shape="square"
                 size={64}
-                src={
-                  iconValue
-                    ? iconValue.startsWith("http")
-                      ? iconValue
-                      : `${backendOrigin}${iconValue}`
-                    : undefined
-                }
+                src={iconValue ? resolveSafeImageURL(iconValue, backendOrigin) || undefined : undefined}
                 style={{
                   borderRadius: 16,
                   border: "1px solid rgba(18, 38, 58, 0.08)",

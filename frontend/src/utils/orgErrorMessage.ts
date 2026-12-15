@@ -60,6 +60,8 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "managed account cannot join another organization": "managedCannotJoinAnotherOrg",
   "password must be at least 8 characters": "passwordTooShort",
   "email already registered; use invitation instead": "emailAlreadyRegisteredUseInvite",
+  "managed accounts can only be created under verified organization email domains; use invitation instead":
+    "managedDomainUnverifiedUseInvite",
   "only enterprise-managed accounts belonging to this organization can have their password reset": "onlyManagedResetPassword",
   "cannot remove the last organization owner": "cannotRemoveLastOrgOwner",
   "organization owner cannot be removed": "cannotRemoveOrgOwner",
@@ -128,7 +130,7 @@ export function formatOrgApiError(
     });
   }
   const boundDomainMatch = raw.match(
-    /^email domain\s+(.+?)\s+is (?:already bound|already verified and bound|currently pending verification)\s+(?:to|by) another organization$/i,
+    /^email domain\s+(.+?)\s+is (?:already bound|already verified and bound|verified and claimed|currently pending verification)\s+(?:to|by) another organization$/i,
   );
   if (boundDomainMatch?.[1]) {
     return t("orgErrors.emailDomainAlreadyBound", {

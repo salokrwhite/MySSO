@@ -176,11 +176,18 @@ func (s *MySQLStore) ListOrganizationsByUser(userID string) ([]domain.Organizati
 
 func (s *MySQLStore) ListAllOrganizationsByUser(userID string) ([]domain.Organization, error) {
 	rows, err := s.db.Query(`
-		SELECT DISTINCT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
-		FROM organizations o
-		LEFT JOIN org_members m ON m.org_id = o.id AND m.user_id = ?
-		WHERE o.owner_user_id = ? OR m.user_id IS NOT NULL
-		ORDER BY o.created_at ASC
+		SELECT id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, deletion_requested_at, deletion_scheduled_at, created_at, updated_at
+		FROM (
+			SELECT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
+			FROM organizations o
+			WHERE o.owner_user_id = ?
+			UNION
+			SELECT o.id, o.slug, o.name, o.logo_url, o.description, o.org_type, o.status, o.owner_user_id, o.settings_json, o.deletion_requested_at, o.deletion_scheduled_at, o.created_at, o.updated_at
+			FROM org_members m
+			INNER JOIN organizations o ON o.id = m.org_id
+			WHERE m.user_id = ?
+		) merged
+		ORDER BY merged.created_at ASC
 	`, userID, userID)
 	if err != nil {
 		return nil, err
@@ -246,6 +253,26 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 	if id == "" {
 		return fmt.Errorf("organization id is required")
 	}
+	// Pre-drain high-volume log, token, and group-member rows in bounded batches outside the metadata transaction
+	// so deleting a 100k-member / multi-million-log organization never hits the 10s MySQL WriteTimeout.
+	for _, drainQuery := range []string{
+		`DELETE FROM org_audit_logs WHERE org_id = ? LIMIT 5000`,
+		`DELETE FROM refresh_tokens WHERE org_id = ? LIMIT 5000`,
+		`DELETE FROM authorization_codes WHERE org_id = ? LIMIT 5000`,
+	} {
+		for {
+			res, dErr := s.db.Exec(drainQuery, id)
+			if dErr != nil {
+				break
+			}
+			affected, _ := res.RowsAffected()
+			if affected < 5000 {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

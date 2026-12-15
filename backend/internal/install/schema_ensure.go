@@ -2,181 +2,71 @@ package install
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 )
 
 func ensureUserGenderColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'gender'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE users ADD COLUMN gender VARCHAR(16) NOT NULL DEFAULT '' AFTER country`)
-	return err
+	return ensureColumn(db, "users", "gender", `ALTER TABLE users ADD COLUMN gender VARCHAR(16) NOT NULL DEFAULT '' AFTER country`)
 }
 
 func ensureUserMFAMethodColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'mfa_method'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE users ADD COLUMN mfa_method VARCHAR(32) NOT NULL DEFAULT '' AFTER mfa_enabled`)
-	return err
+	return ensureColumn(db, "users", "mfa_method", `ALTER TABLE users ADD COLUMN mfa_method VARCHAR(32) NOT NULL DEFAULT '' AFTER mfa_enabled`)
 }
 
 func ensureUserAuthVersionColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'auth_version'
-	`).Scan(&count); err != nil {
+	exists, err := columnExists(db, "users", "auth_version")
+	if err != nil {
 		return err
 	}
-	if count > 0 {
+	if exists {
 		return nil
 	}
-	if _, err := db.Exec(`ALTER TABLE users ADD COLUMN auth_version INT NOT NULL DEFAULT 1 AFTER mfa_secret`); err != nil {
+	if err := ensureColumn(db, "users", "auth_version", `ALTER TABLE users ADD COLUMN auth_version INT NOT NULL DEFAULT 1 AFTER mfa_secret`); err != nil {
 		return err
 	}
-	_, err := db.Exec(`UPDATE users SET auth_version = 1 WHERE auth_version < 1`)
+	_, err = db.Exec(`UPDATE users SET auth_version = 1 WHERE auth_version < 1`)
 	return err
 }
 
 func ensureUserFreezeReasonColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'freeze_reason'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE users ADD COLUMN freeze_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER status`)
-	return err
+	return ensureColumn(db, "users", "freeze_reason", `ALTER TABLE users ADD COLUMN freeze_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER status`)
 }
 
 func ensureUserDeletionColumns(db *sql.DB) error {
-	var requestedCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'deletion_requested_at'
-	`).Scan(&requestedCount); err != nil {
+	if err := ensureColumn(db, "users", "deletion_requested_at", `ALTER TABLE users ADD COLUMN deletion_requested_at DATETIME NULL AFTER last_device_ip`); err != nil {
 		return err
 	}
-	if requestedCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE users ADD COLUMN deletion_requested_at DATETIME NULL AFTER last_device_ip`); err != nil {
-			return err
-		}
-	}
-	var scheduledCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'deletion_scheduled_at'
-	`).Scan(&scheduledCount); err != nil {
-		return err
-	}
-	if scheduledCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE users ADD COLUMN deletion_scheduled_at DATETIME NULL AFTER deletion_requested_at`); err != nil {
-			return err
-		}
-	}
-	return nil
+	return ensureColumn(db, "users", "deletion_scheduled_at", `ALTER TABLE users ADD COLUMN deletion_scheduled_at DATETIME NULL AFTER deletion_requested_at`)
 }
 
 func ensureSessionAuthColumns(db *sql.DB) error {
-	var authenticatedAtCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'sessions' AND column_name = 'authenticated_at'
-	`).Scan(&authenticatedAtCount); err != nil {
+	exists, err := columnExists(db, "sessions", "authenticated_at")
+	if err != nil {
 		return err
 	}
-	if authenticatedAtCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN authenticated_at DATETIME NULL AFTER role`); err != nil {
+	if !exists {
+		if err := ensureColumn(db, "sessions", "authenticated_at", `ALTER TABLE sessions ADD COLUMN authenticated_at DATETIME NULL AFTER role`); err != nil {
 			return err
 		}
 		if _, err := db.Exec(`UPDATE sessions SET authenticated_at = DATE_SUB(expires_at, INTERVAL 24 HOUR) WHERE authenticated_at IS NULL`); err != nil {
 			return err
 		}
 	}
-	var acrCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'sessions' AND column_name = 'acr'
-	`).Scan(&acrCount); err != nil {
+	if err := ensureColumn(db, "sessions", "acr", `ALTER TABLE sessions ADD COLUMN acr VARCHAR(255) NOT NULL DEFAULT '' AFTER authenticated_at`); err != nil {
 		return err
 	}
-	if acrCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN acr VARCHAR(255) NOT NULL DEFAULT '' AFTER authenticated_at`); err != nil {
-			return err
-		}
-	}
-	var deviceKeyIDCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'sessions' AND column_name = 'device_key_id'
-	`).Scan(&deviceKeyIDCount); err != nil {
+	if err := ensureColumn(db, "sessions", "device_key_id", `ALTER TABLE sessions ADD COLUMN device_key_id VARCHAR(128) NOT NULL DEFAULT '' AFTER acr`); err != nil {
 		return err
 	}
-	if deviceKeyIDCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN device_key_id VARCHAR(128) NOT NULL DEFAULT '' AFTER acr`); err != nil {
-			return err
-		}
-	}
-	var devicePublicKeyCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'sessions' AND column_name = 'device_public_key'
-	`).Scan(&devicePublicKeyCount); err != nil {
-		return err
-	}
-	if devicePublicKeyCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN device_public_key TEXT NULL AFTER device_key_id`); err != nil {
-			return err
-		}
-	}
-	return nil
+	return ensureColumn(db, "sessions", "device_public_key", `ALTER TABLE sessions ADD COLUMN device_public_key TEXT NULL AFTER device_key_id`)
 }
 
 func ensureAuthorizationCodeOIDCColumns(db *sql.DB) error {
-	var authTimeCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'authorization_codes' AND column_name = 'auth_time'
-	`).Scan(&authTimeCount); err != nil {
+	if err := ensureColumn(db, "authorization_codes", "auth_time", `ALTER TABLE authorization_codes ADD COLUMN auth_time DATETIME NULL AFTER state`); err != nil {
 		return err
 	}
-	if authTimeCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE authorization_codes ADD COLUMN auth_time DATETIME NULL AFTER state`); err != nil {
-			return err
-		}
-	}
-	var acrCount int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'authorization_codes' AND column_name = 'acr'
-	`).Scan(&acrCount); err != nil {
-		return err
-	}
-	if acrCount == 0 {
-		if _, err := db.Exec(`ALTER TABLE authorization_codes ADD COLUMN acr VARCHAR(255) NOT NULL DEFAULT '' AFTER auth_time`); err != nil {
-			return err
-		}
-	}
-	return nil
+	return ensureColumn(db, "authorization_codes", "acr", `ALTER TABLE authorization_codes ADD COLUMN acr VARCHAR(255) NOT NULL DEFAULT '' AFTER auth_time`)
 }
 
 func ensureRefreshTokenRotationColumns(db *sql.DB) error {
@@ -191,15 +81,12 @@ func ensureRefreshTokenRotationColumns(db *sql.DB) error {
 	}
 	addedCreatedAt := false
 	for _, check := range checks {
-		var count int
-		if err := db.QueryRow(`
-			SELECT COUNT(*) FROM information_schema.columns
-			WHERE table_schema = DATABASE() AND table_name = 'refresh_tokens' AND column_name = ?
-		`, check.column).Scan(&count); err != nil {
+		exists, err := columnExists(db, "refresh_tokens", check.column)
+		if err != nil {
 			return err
 		}
-		if count == 0 {
-			if _, err := db.Exec(check.query); err != nil {
+		if !exists {
+			if err := ensureColumn(db, "refresh_tokens", check.column, check.query); err != nil {
 				return err
 			}
 			if check.column == "created_at" {
@@ -301,7 +188,7 @@ func ensureDeveloperAccessIndexes(db *sql.DB) error {
 		{
 			table: "org_group_members",
 			index: "idx_org_group_members_group_created",
-			query: `ALTER TABLE org_group_members ADD INDEX idx_org_group_members_group_created (group_id, created_at)`,
+			query: `ALTER TABLE org_group_members ADD INDEX idx_org_group_members_group_created (group_id, created_at, user_id)`,
 		},
 	}
 
@@ -392,19 +279,37 @@ func ensureStabilityIndexes(db *sql.DB) error {
 }
 
 func ensureIndex(db *sql.DB, tableName, indexName, createQuery string) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*)
-		FROM information_schema.statistics
-		WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?
-	`, tableName, indexName).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
+	key := strings.ToLower(tableName) + "." + strings.ToLower(indexName)
+	activeSchemaMetaMu.RLock()
+	snap := activeSchemaMeta
+	if snap != nil && snap.indexes[key] {
+		activeSchemaMetaMu.RUnlock()
 		return nil
 	}
-	_, err := db.Exec(createQuery)
-	return err
+	activeSchemaMetaMu.RUnlock()
+
+	if snap == nil {
+		var count int
+		if err := db.QueryRow(`
+			SELECT COUNT(*)
+			FROM information_schema.statistics
+			WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?
+		`, tableName, indexName).Scan(&count); err != nil {
+			return err
+		}
+		if count > 0 {
+			return nil
+		}
+	}
+	if _, err := db.Exec(createQuery); err != nil {
+		return err
+	}
+	activeSchemaMetaMu.Lock()
+	if activeSchemaMeta != nil {
+		activeSchemaMeta.indexes[key] = true
+	}
+	activeSchemaMetaMu.Unlock()
+	return nil
 }
 
 func ensureVerificationCodesTable(db *sql.DB) error {
@@ -513,12 +418,6 @@ func ensureAuthChallengeColumnsAndIndexes(db *sql.DB) error {
 			return err
 		}
 	}
-	if !hasMigrationMarker(db, "migration_auth_challenges_lookup_null_v1") {
-		if _, err := db.Exec(`UPDATE auth_challenges SET lookup_token = NULL WHERE lookup_token = ''`); err != nil {
-			return err
-		}
-		_ = setMigrationMarker(db, "migration_auth_challenges_lookup_null_v1")
-	}
 	indexes := []struct {
 		name  string
 		query string
@@ -548,11 +447,29 @@ func ensureColumn(db *sql.DB, tableName, columnName, alterQuery string) error {
 	if exists {
 		return nil
 	}
-	_, err = db.Exec(alterQuery)
-	return err
+	if _, err = db.Exec(alterQuery); err != nil {
+		return err
+	}
+	key := strings.ToLower(tableName) + "." + strings.ToLower(columnName)
+	activeSchemaMetaMu.Lock()
+	if activeSchemaMeta != nil {
+		activeSchemaMeta.columns[key] = true
+	}
+	activeSchemaMetaMu.Unlock()
+	return nil
 }
 
 func columnExists(db *sql.DB, tableName, columnName string) (bool, error) {
+	key := strings.ToLower(tableName) + "." + strings.ToLower(columnName)
+	activeSchemaMetaMu.RLock()
+	snap := activeSchemaMeta
+	if snap != nil {
+		exists := snap.columns[key]
+		activeSchemaMetaMu.RUnlock()
+		return exists, nil
+	}
+	activeSchemaMetaMu.RUnlock()
+
 	var count int
 	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM information_schema.columns
@@ -564,6 +481,16 @@ func columnExists(db *sql.DB, tableName, columnName string) (bool, error) {
 }
 
 func tableExists(db *sql.DB, tableName string) (bool, error) {
+	key := strings.ToLower(tableName)
+	activeSchemaMetaMu.RLock()
+	snap := activeSchemaMeta
+	if snap != nil {
+		exists := snap.tables[key]
+		activeSchemaMetaMu.RUnlock()
+		return exists, nil
+	}
+	activeSchemaMetaMu.RUnlock()
+
 	var count int
 	if err := db.QueryRow(`
 		SELECT COUNT(*) FROM information_schema.tables

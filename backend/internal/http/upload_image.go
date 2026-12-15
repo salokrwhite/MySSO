@@ -113,13 +113,6 @@ func normalizeUploadedImageBytes(data []byte) ([]byte, string, error) {
 		return nil, "", errors.New("image resolution exceeds limit")
 	}
 
-	if strings.EqualFold(strings.TrimSpace(format), "webp") {
-		if len(data) > maxStoredImageBytes {
-			return nil, "", errors.New("normalized image is too large")
-		}
-		return data, ".webp", nil
-	}
-
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", errors.New("invalid image file")

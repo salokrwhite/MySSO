@@ -51,6 +51,7 @@ CREATE TABLE `client_apps` (
   `scopes_json` text,
   `status` varchar(32) NOT NULL,
   `access_scope` varchar(32) NOT NULL DEFAULT 'all_users',
+  `access_epoch` int(11) NOT NULL DEFAULT '1',
   `review_comment` varchar(255) DEFAULT '',
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
@@ -71,8 +72,8 @@ CREATE TABLE `consents` (
   `revoked_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_consents_user_revoked_created_at` (`user_id`,`revoked_at`,`created_at`),
-  KEY `idx_consents_client_id` (`client_id`),
   KEY `idx_consents_client_created_at` (`client_id`,`created_at`),
+  KEY `idx_consents_client_revoked_user_created` (`client_id`,`revoked_at`,`user_id`,`created_at`),
   KEY `idx_consents_revoked_at` (`revoked_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -105,12 +106,13 @@ CREATE TABLE `org_groups` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
+  `tenant_scope_key` varchar(128) GENERATED ALWAYS AS (if((`org_id` = ''),concat('user:',`owner_user_id`),concat('org:',`org_id`))) STORED,
   `name` varchar(128) NOT NULL,
   `description` varchar(500) NOT NULL DEFAULT '',
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_org_groups_org_name` (`org_id`,`name`),
+  UNIQUE KEY `uniq_org_groups_tenant_name` (`tenant_scope_key`,`name`),
   KEY `idx_developer_groups_owner_user_id` (`owner_user_id`),
   KEY `idx_developer_groups_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -122,9 +124,8 @@ CREATE TABLE `org_group_members` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_developer_group_member` (`group_id`,`user_id`),
-  KEY `idx_developer_group_members_user_id` (`user_id`),
   KEY `idx_developer_group_members_user_group` (`user_id`,`group_id`),
-  KEY `idx_org_group_members_group_created` (`group_id`,`created_at`)
+  KEY `idx_org_group_members_group_created` (`group_id`,`created_at`,`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `app_group_bindings` (
@@ -148,7 +149,6 @@ CREATE TABLE `app_user_access_states` (
   `ban_updated_at` datetime DEFAULT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`app_id`,`user_id`),
-  KEY `idx_app_user_access_states_user_id` (`user_id`),
   KEY `idx_app_user_access_states_user_app_ban` (`user_id`,`app_id`,`ban_id`,`ban_expires_at`),
   KEY `idx_app_user_access_states_app_ban_updated_at` (`app_id`,`ban_updated_at`),
   KEY `idx_app_user_access_states_ban_expires_at` (`ban_expires_at`)
@@ -171,7 +171,6 @@ CREATE TABLE `org_audit_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_developer_access_logs_owner_created_at` (`owner_user_id`,`created_at`),
   KEY `idx_developer_access_logs_org_created_at` (`org_id`,`created_at`),
-  KEY `idx_developer_access_logs_deleted_at` (`deleted_at`),
   KEY `idx_org_audit_logs_created_at` (`created_at`),
   KEY `idx_org_audit_logs_deleted_created` (`deleted_at`,`created_at`),
   KEY `idx_org_audit_logs_org_deleted_created` (`org_id`,`deleted_at`,`created_at`)
@@ -313,7 +312,6 @@ CREATE TABLE `user_operation_logs` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_user_operation_logs_user_created_at` (`user_id`,`created_at`),
-  KEY `idx_user_operation_logs_action` (`action`),
   KEY `idx_user_operation_logs_action_created` (`action`,`created_at`),
   KEY `idx_user_operation_logs_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -444,7 +442,6 @@ CREATE TABLE `users` (
   UNIQUE KEY `email` (`email`),
   KEY `idx_users_phone` (`phone`),
   KEY `idx_users_role` (`role`),
-  KEY `idx_users_status` (`status`),
   KEY `idx_users_status_del_created` (`status`,`deletion_scheduled_at`,`created_at`),
   KEY `idx_users_org_creation_status` (`org_creation_status`,`updated_at`),
   KEY `idx_users_created_at` (`created_at`),
@@ -543,7 +540,6 @@ CREATE TABLE IF NOT EXISTS `org_members` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_org_member` (`org_id`,`user_id`),
   KEY `idx_org_members_user_id` (`user_id`),
-  KEY `idx_org_members_org_status` (`org_id`,`status`),
   KEY `idx_org_members_org_joined` (`org_id`,`joined_at`),
   KEY `idx_org_members_org_status_joined` (`org_id`,`status`,`joined_at`),
   KEY `idx_org_members_org_empno` (`org_id`,`employee_no`)
@@ -592,7 +588,6 @@ CREATE TABLE IF NOT EXISTS `org_member_departments` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_org_member_dept` (`org_id`,`user_id`,`department_id`),
-  KEY `idx_org_member_dept_user` (`org_id`,`user_id`),
   KEY `idx_org_member_dept_user_only` (`user_id`),
   KEY `idx_org_member_dept_org_dept_user` (`org_id`,`department_id`,`user_id`),
   KEY `idx_org_member_dept_dept` (`department_id`)
@@ -611,8 +606,7 @@ CREATE TABLE IF NOT EXISTS `roles` (
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_roles_scope_org_code` (`scope`,`org_id`,`code`),
-  KEY `idx_roles_scope_org` (`scope`,`org_id`)
+  UNIQUE KEY `uniq_roles_scope_org_code` (`scope`,`org_id`,`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `role_bindings` (
@@ -625,7 +619,6 @@ CREATE TABLE IF NOT EXISTS `role_bindings` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_role_binding` (`scope`,`org_id`,`subject_type`,`subject_id`,`role_id`),
-  KEY `idx_role_bindings_subject` (`scope`,`org_id`,`subject_type`,`subject_id`),
   KEY `idx_role_bindings_subject_global` (`subject_type`,`subject_id`),
   KEY `idx_role_bindings_scope_org_created` (`scope`,`org_id`,`created_at`),
   KEY `idx_role_bindings_role_id` (`role_id`)
@@ -643,12 +636,14 @@ CREATE TABLE IF NOT EXISTS `user_notifications` (
   `payload_json` text,
   `read_at` datetime DEFAULT NULL,
   `deleted_at` datetime DEFAULT NULL,
+  `is_deleted` tinyint(1) GENERATED ALWAYS AS (`deleted_at` IS NOT NULL) VIRTUAL,
+  `is_read` tinyint(1) GENERATED ALWAYS AS (`read_at` IS NOT NULL) VIRTUAL,
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_user_notif_inbox` (`user_id`,`deleted_at`,`created_at`),
   KEY `idx_user_notif_unread` (`user_id`,`deleted_at`,`read_at`),
   KEY `idx_user_notif_type_created` (`type`,`created_at`),
-  KEY `idx_user_notif_deleted_read_created` (`deleted_at`,`read_at`,`created_at`),
+  KEY `idx_user_notif_state_created` (`is_deleted`,`is_read`,`created_at`,`id`),
   KEY `idx_user_notif_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -676,6 +671,7 @@ CREATE TABLE IF NOT EXISTS `user_risk_summaries` (
   `step_up_count` int NOT NULL DEFAULT '0',
   `captcha_count` int NOT NULL DEFAULT '0',
   `max_risk_score` int NOT NULL DEFAULT '0',
+  `comprehensive_score` int NOT NULL DEFAULT '0',
   `last_risk_score` int NOT NULL DEFAULT '0',
   `last_risk_level` varchar(32) NOT NULL DEFAULT 'low',
   `last_event_type` varchar(64) NOT NULL DEFAULT '',
@@ -689,5 +685,6 @@ CREATE TABLE IF NOT EXISTS `user_risk_summaries` (
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`user_id`),
   KEY `idx_user_risk_summaries_score` (`max_risk_score`,`last_event_at`),
+  KEY `idx_user_risk_summaries_event_score` (`last_event_at`,`comprehensive_score`),
   KEY `idx_user_risk_summaries_level_score` (`last_risk_level`,`max_risk_score`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

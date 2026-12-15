@@ -13,25 +13,8 @@ import (
 )
 
 func (s *AdminService) hasAnotherActiveSuperAdmin(excludeUserID string) bool {
-	if superRole, err := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin); err == nil {
-		if bindings, bErr := s.deps.Store.ListRoleBindingsByRole(superRole.ID); bErr == nil && len(bindings) > 0 {
-			for _, b := range bindings {
-				if b.SubjectType != domain.RoleSubjectUser || b.SubjectID == excludeUserID {
-					continue
-				}
-				if u, uErr := s.deps.Store.GetUser(b.SubjectID); uErr == nil && u.Status == domain.UserActive {
-					return true
-				}
-			}
-			return false
-		}
-	}
-	for _, u := range s.deps.Store.ListUsers() {
-		if u.ID != excludeUserID && u.Role == domain.RoleAdmin && u.Status == domain.UserActive {
-			return true
-		}
-	}
-	return false
+	ok, err := s.deps.Store.HasOtherActivePlatformAdmin(excludeUserID)
+	return err == nil && ok
 }
 
 func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSuperAdmin bool) {
@@ -62,8 +45,10 @@ func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSu
 			RoleName:    superRole.Name,
 			CreatedAt:   time.Now().UTC(),
 		})
+		runtimekv.Default().PublishInvalidation("rbac_platform", "")
 	} else if !shouldHoldSuperAdmin && existingSuperBindingID != "" {
-		_ = s.deps.Store.DeleteRoleBinding(existingSuperBindingID)
+		_ = s.deps.Store.DeleteRoleBindingProtected(existingSuperBindingID, true)
+		runtimekv.Default().PublishInvalidation("rbac_platform", "")
 	}
 }
 func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool {
@@ -75,9 +60,16 @@ func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool 
 }
 
 func (s *AdminService) UpdateUserAnnouncement(adminID, userID string, enabled bool, content string) error {
+	return s.UpdateUserAnnouncementWithActor(adminID, true, userID, enabled, content)
+}
+
+func (s *AdminService) UpdateUserAnnouncementWithActor(adminID string, actorIsSuperAdmin bool, userID string, enabled bool, content string) error {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return err
+	}
+	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
+		return fmt.Errorf("forbidden: only super administrators can modify administrator announcements")
 	}
 	content = strings.TrimSpace(content)
 	if enabled && content == "" {
@@ -86,6 +78,7 @@ func (s *AdminService) UpdateUserAnnouncement(adminID, userID string, enabled bo
 	if err := s.deps.Store.UpdateUserAnnouncement(userID, enabled, content); err != nil {
 		return err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.announcement.update", userID, map[string]any{
 		"email":   user.Email,
 		"enabled": enabled,
@@ -397,11 +390,11 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 		if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 			return fmt.Errorf("forbidden: only super administrators can delete administrator accounts")
 		}
-		if user.Role == domain.RoleAdmin {
+		if user.Role == domain.RoleAdmin || s.isProtectedPlatformAdminAccount(user) {
 			if adminID == user.ID {
 				return fmt.Errorf("cannot delete your own administrator account")
 			}
-			if !s.hasAnotherActiveSuperAdmin(user.ID) {
+			if user.Role == domain.RoleAdmin && !s.hasAnotherActiveSuperAdmin(user.ID) {
 				return fmt.Errorf("cannot delete the last active super administrator")
 			}
 		}
@@ -416,6 +409,7 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 			return err
 		}
 		runtimekv.Default().PublishInvalidation("gateway_user", userID)
+		runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
 		s.audit.Record(adminID, domain.RoleAdmin, "admin.user.delete", userID, map[string]any{"email": user.Email})
 	}
 	return nil

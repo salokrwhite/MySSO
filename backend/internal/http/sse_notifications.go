@@ -2,9 +2,13 @@ package http
 
 import (
 	"encoding/json"
+	"hash/fnv"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,11 +17,24 @@ import (
 )
 
 const (
-	maxSSEConnectionsPerUser = 8
-	maxGlobalSSEConnections  = 4096
+	maxSSEConnectionsPerUser = 4
+	defaultMaxGlobalSSEConns = 8192
 	sseClientChannelBuffer   = 8
 	sseHeartbeatInterval     = 25 * time.Second
+	sseWriteTimeout          = 10 * time.Second
+	sseHubShardCount         = 64
 )
+
+var maxGlobalSSEConnections = loadMaxGlobalSSEConnections()
+
+func loadMaxGlobalSSEConnections() int64 {
+	if raw := strings.TrimSpace(os.Getenv("SSE_MAX_CONNECTIONS")); raw != "" {
+		if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed >= 64 {
+			return parsed
+		}
+	}
+	return defaultMaxGlobalSSEConns
+}
 
 type NotificationEvent struct {
 	Type      string `json:"type"`
@@ -38,15 +55,20 @@ func (c *sseClient) close() {
 	})
 }
 
-type NotificationHub struct {
+type sseHubShard struct {
 	mu      sync.RWMutex
 	clients map[string][]*sseClient
-	total   int
+}
+
+type NotificationHub struct {
+	shards [sseHubShardCount]sseHubShard
+	total  atomic.Int64
 }
 
 func newNotificationHub() *NotificationHub {
-	hub := &NotificationHub{
-		clients: make(map[string][]*sseClient),
+	hub := &NotificationHub{}
+	for i := range hub.shards {
+		hub.shards[i].clients = make(map[string][]*sseClient)
 	}
 	runtimekv.Default().SubscribeUserEvents(func(userID, action string, payload []byte) {
 		switch action {
@@ -61,50 +83,61 @@ func newNotificationHub() *NotificationHub {
 	return hub
 }
 
+func (h *NotificationHub) shardFor(userID string) *sseHubShard {
+	fnvHash := fnv.New32a()
+	_, _ = fnvHash.Write([]byte(userID))
+	return &h.shards[fnvHash.Sum32()%sseHubShardCount]
+}
+
 func (h *NotificationHub) Subscribe(userID string) (*sseClient, func()) {
 	client := &sseClient{
 		ch:   make(chan []byte, sseClientChannelBuffer),
 		done: make(chan struct{}),
 	}
 
-	h.mu.Lock()
-	list := h.clients[userID]
-	if len(list) < maxSSEConnectionsPerUser && h.total >= maxGlobalSSEConnections {
-		h.mu.Unlock()
+	sh := h.shardFor(userID)
+	sh.mu.Lock()
+	list := sh.clients[userID]
+	if len(list) < maxSSEConnectionsPerUser && h.total.Load() >= maxGlobalSSEConnections {
+		sh.mu.Unlock()
 		return nil, nil
 	}
+	var evicted []*sseClient
 	for len(list) >= maxSSEConnectionsPerUser {
 		oldest := list[0]
 		list = list[1:]
-		h.total--
-		oldest.close()
+		h.total.Add(-1)
+		evicted = append(evicted, oldest)
 	}
 	list = append(list, client)
-	h.clients[userID] = list
-	h.total++
-	h.mu.Unlock()
+	sh.clients[userID] = list
+	h.total.Add(1)
+	sh.mu.Unlock()
+
+	for _, old := range evicted {
+		old.close()
+	}
 
 	var unsubOnce sync.Once
 	unsubscribe := func() {
 		unsubOnce.Do(func() {
-			h.mu.Lock()
-			cur := h.clients[userID]
+			sh.mu.Lock()
+			cur := sh.clients[userID]
 			for i, c := range cur {
 				if c == client {
 					cur = append(cur[:i], cur[i+1:]...)
-					h.total--
+					if next := h.total.Add(-1); next < 0 {
+						h.total.Store(0)
+					}
 					break
 				}
 			}
-			if h.total < 0 {
-				h.total = 0
-			}
 			if len(cur) == 0 {
-				delete(h.clients, userID)
+				delete(sh.clients, userID)
 			} else {
-				h.clients[userID] = cur
+				sh.clients[userID] = cur
 			}
-			h.mu.Unlock()
+			sh.mu.Unlock()
 			client.close()
 		})
 	}
@@ -117,16 +150,16 @@ func (h *NotificationHub) disconnectUserLocal(userID string) {
 	if h == nil || userID == "" {
 		return
 	}
-	h.mu.Lock()
-	targets := h.clients[userID]
+	sh := h.shardFor(userID)
+	sh.mu.Lock()
+	targets := sh.clients[userID]
 	if len(targets) > 0 {
-		delete(h.clients, userID)
-		h.total -= len(targets)
-		if h.total < 0 {
-			h.total = 0
+		delete(sh.clients, userID)
+		if next := h.total.Add(-int64(len(targets))); next < 0 {
+			h.total.Store(0)
 		}
 	}
-	h.mu.Unlock()
+	sh.mu.Unlock()
 	for _, c := range targets {
 		c.close()
 	}
@@ -137,11 +170,12 @@ func (h *NotificationHub) publishLocalRaw(userID string, payload []byte) {
 	if h == nil || userID == "" || len(payload) == 0 {
 		return
 	}
-	h.mu.RLock()
-	targets := h.clients[userID]
+	sh := h.shardFor(userID)
+	sh.mu.RLock()
+	targets := sh.clients[userID]
 	copied := make([]*sseClient, len(targets))
 	copy(copied, targets)
-	h.mu.RUnlock()
+	sh.mu.RUnlock()
 
 	for _, c := range copied {
 		select {
@@ -237,13 +271,26 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 		return
 	}
 
-	_, _ = c.Writer.Write([]byte(": connected\n\n"))
-	flusher.Flush()
+	writeSSE := func(chunks ...[]byte) bool {
+		_ = rc.SetWriteDeadline(time.Now().Add(sseWriteTimeout))
+		for _, chunk := range chunks {
+			if _, err := c.Writer.Write(chunk); err != nil {
+				return false
+			}
+		}
+		flusher.Flush()
+		return true
+	}
+
+	if !writeSSE([]byte(": connected\n\n")) {
+		return
+	}
 
 	heartbeat := time.NewTicker(sseHeartbeatInterval)
 	defer heartbeat.Stop()
 
 	ctxDone := c.Request.Context().Done()
+	heartbeatTicks := 0
 	for {
 		select {
 		case <-ctxDone:
@@ -251,24 +298,28 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 		case <-client.done:
 			return
 		case payload := <-client.ch:
-			if _, err := c.Writer.Write([]byte("event: notification\ndata: ")); err != nil {
+			if !writeSSE([]byte("event: notification\ndata: "), payload, []byte("\n\n")) {
 				return
 			}
-			if _, err := c.Writer.Write(payload); err != nil {
-				return
-			}
-			if _, err := c.Writer.Write([]byte("\n\n")); err != nil {
-				return
-			}
-			flusher.Flush()
 		case <-heartbeat.C:
 			if !session.ExpiresAt.IsZero() && time.Now().UTC().After(session.ExpiresAt) {
 				return
 			}
-			if _, err := c.Writer.Write([]byte(": ping\n\n")); err != nil {
+			heartbeatTicks++
+			if heartbeatTicks%2 == 0 && s.services != nil && s.services.Auth != nil {
+				curUser, _, err := s.services.Auth.CurrentUser(sessionToken)
+				if err != nil || curUser.ID != user.ID || curUser.AuthVersion != user.AuthVersion || curUser.Status != domain.UserActive {
+					invalPayload, _ := json.Marshal(NotificationEvent{
+						Type:      "auth_invalidated",
+						CreatedAt: time.Now().UTC().Format(time.RFC3339),
+					})
+					_ = writeSSE([]byte("event: notification\ndata: "), invalPayload, []byte("\n\n"))
+					return
+				}
+			}
+			if !writeSSE([]byte(": ping\n\n")) {
 				return
 			}
-			flusher.Flush()
 		}
 	}
 }

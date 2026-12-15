@@ -53,7 +53,11 @@ func Open(cfg config.DBConfig) (*sql.DB, error) {
 	if idleSeconds <= 0 {
 		idleSeconds = 90
 	}
-	db.SetConnMaxLifetime(5 * time.Minute)
+	lifetimeSeconds := cfg.ConnMaxLifetimeSeconds
+	if lifetimeSeconds <= 0 {
+		lifetimeSeconds = 300
+	}
+	db.SetConnMaxLifetime(time.Duration(lifetimeSeconds) * time.Second)
 	db.SetConnMaxIdleTime(time.Duration(idleSeconds) * time.Second)
 	db.SetMaxOpenConns(maxOpen)
 	db.SetMaxIdleConns(maxIdle)

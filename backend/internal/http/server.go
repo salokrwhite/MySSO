@@ -16,6 +16,7 @@ import (
 	"mysso/backend/internal/captcha"
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	installsvc "mysso/backend/internal/install"
 	"mysso/backend/internal/service"
 	storemysql "mysso/backend/internal/store/mysql"
@@ -24,17 +25,15 @@ import (
 const configuredDBStartupWait = 60 * time.Second
 
 type Server struct {
-	engine               *gin.Engine
-	cfg                  config.Config
-	services             *service.Services
-	installer            *installsvc.Service
-	cleanupWorkerOnce    sync.Once
-	rateLimiter          *inMemoryRateLimiter
-	deviceReplayCache    *replayCache
-	captchaService       *captcha.Service
-	notifHub             *NotificationHub
-	logoutFrontChannelMu sync.Mutex
-	logoutFrontChannel   map[string]logoutFrontChannelEntry
+	engine            *gin.Engine
+	cfg               config.Config
+	services          *service.Services
+	installer         *installsvc.Service
+	installMu         sync.Mutex
+	cleanupWorkerOnce sync.Once
+	rateLimiter       *inMemoryRateLimiter
+	captchaService    *captcha.Service
+	notifHub          *NotificationHub
 }
 
 const sessionCookieName = "mysso_session"
@@ -93,14 +92,13 @@ func NewServer(cfg config.Config) (*Server, error) {
 	}
 	engine.MaxMultipartMemory = maxUploadImageBytes + maxUploadMultipartOverhead
 	server := &Server{
-		engine:            engine,
-		cfg:               cfg,
-		services:          services,
-		installer:         installer,
-		rateLimiter:       newInMemoryRateLimiter(),
-		deviceReplayCache: newReplayCache(50000),
-		captchaService:    captcha.NewService(cfg.HTTP.DeviceCookieSecret),
-		notifHub:          newNotificationHub(),
+		engine:         engine,
+		cfg:            cfg,
+		services:       services,
+		installer:      installer,
+		rateLimiter:    newInMemoryRateLimiter(),
+		captchaService: captcha.NewService(cfg.HTTP.DeviceCookieSecret),
+		notifHub:       newNotificationHub(),
 	}
 	_ = os.MkdirAll("uploads", 0750)
 	engine.Use(func(c *gin.Context) {
@@ -205,6 +203,7 @@ func (s *Server) registerRoutes() {
 	s.engine.GET("/oauth2/userinfo", s.handleUserInfo)
 
 	api := s.engine.Group("/api")
+	api.Use(s.guardUnsafeAPIRequests())
 	api.GET("/public/settings", s.handlePublicSettings)
 	api.POST("/public/captcha/precheck", s.handleCaptchaPrecheck)
 	api.POST("/public/captcha", s.handleCaptcha)
@@ -262,7 +261,7 @@ func (s *Server) registerRoutes() {
 	api.GET("/me/deletion-check", s.requireSession(), s.handleUserDeletionCheck)
 	api.POST("/me/delete-account", s.requireSession(), s.handleRequestAccountDeletion)
 	api.POST("/me/organizations/:orgId/leave", s.requireSession(), s.handleLeaveOrganization)
-	api.POST("/me/export-data", s.requireSession(), s.handleExportUserData)
+	api.POST("/me/export-data", s.requireSession(), s.rateLimitIP("me_export_data", 5, time.Hour), s.handleExportUserData)
 	api.POST("/me/avatar", s.requireSession(), s.handleUploadUserAvatar)
 	api.GET("/consents", s.requireSession(), s.handleConsents)
 	api.POST("/consents/:id/revoke", s.requireSession(), s.handleRevokeConsent)
@@ -456,9 +455,11 @@ func (s *Server) startCleanupWorker() {
 			defer ticker.Stop()
 			for range ticker.C {
 				if s.services != nil {
-					_ = s.services.User.CleanupRuntimeData()
-					_ = s.services.User.CleanupExpiredDeletionRequests()
-					_ = s.services.Org.CleanupExpiredDeletionRequests()
+					if _, ok := runtimekv.Default().TryAcquireLease("db_cleanup", 55*time.Second); ok {
+						_ = s.services.User.CleanupRuntimeData()
+						_ = s.services.User.CleanupExpiredDeletionRequests()
+						_ = s.services.Org.CleanupExpiredDeletionRequests()
+					}
 				}
 			}
 		}()
@@ -527,7 +528,7 @@ func (s *Server) allowedOrigins() []string {
 	publicBase := strings.TrimSpace(s.cfg.HTTP.PublicBase)
 
 	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettings(); err == nil {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil {
 			if dbFrontend := strings.TrimSpace(settings.FrontendBaseURL); dbFrontend != "" {
 				frontendBase = dbFrontend
 			}
@@ -584,6 +585,48 @@ func (s *Server) isAllowedRequestSource(raw string) bool {
 		return true
 	}
 	return false
+}
+
+func isMultipartUploadAPIPath(path string) bool {
+	p := strings.ToLower(strings.TrimSpace(path))
+	return strings.HasSuffix(p, "/avatar") ||
+		strings.HasSuffix(p, "/attachments") ||
+		strings.HasSuffix(p, "/icon") ||
+		strings.HasSuffix(p, "/logo") ||
+		strings.Contains(p, "/upload")
+}
+
+func isServerToServerGatewayPath(path string) bool {
+	p := strings.ToLower(strings.TrimSpace(path))
+	return strings.HasPrefix(p, "/api/gateway/") ||
+		(strings.HasPrefix(p, "/api/orgs/") && strings.HasSuffix(p, "/gateway/verify"))
+}
+
+func (s *Server) guardUnsafeAPIRequests() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		switch strings.ToUpper(strings.TrimSpace(c.Request.Method)) {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			c.Next()
+			return
+		}
+		path := c.Request.URL.Path
+		if isServerToServerGatewayPath(path) {
+			c.Next()
+			return
+		}
+		if s.rejectCrossSiteUnsafeRequest(c) {
+			return
+		}
+		if c.Request.ContentLength > 0 && !isMultipartUploadAPIPath(path) {
+			ct := strings.ToLower(strings.TrimSpace(c.GetHeader("Content-Type")))
+			if !strings.HasPrefix(ct, "application/json") {
+				c.AbortWithStatusJSON(http.StatusUnsupportedMediaType, gin.H{"error": "content-type must be application/json"})
+				return
+			}
+		}
+		c.Next()
+	}
 }
 
 func (s *Server) rejectCrossSiteUnsafeRequest(c *gin.Context) bool {
@@ -714,7 +757,7 @@ func (s *Server) shouldUseSecureSessionCookie(c *gin.Context) bool {
 	}
 	targets := []string{strings.TrimSpace(s.cfg.HTTP.PublicBase)}
 	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettings(); err == nil {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil {
 			targets = append(targets, strings.TrimSpace(settings.FrontendBaseURL))
 		}
 	}

@@ -89,7 +89,7 @@ export function OrgWorkspacePage() {
     }
   }, [messageApi, orgId, t]);
 
-  useEffect(() => {
+  const ensureWorkspaceActiveOrgSynced = useCallback(() => {
     if (!orgId) return;
     const currentCtx = readIdentityContext();
     if (
@@ -99,9 +99,29 @@ export function OrgWorkspacePage() {
     ) {
       void switchActiveIdentity(orgId).catch(() => undefined);
     }
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    ensureWorkspaceActiveOrgSynced();
     setOverview((prev) => (prev?.organization.id === orgId ? prev : null));
     void loadOverview();
-  }, [loadOverview, orgId]);
+  }, [ensureWorkspaceActiveOrgSynced, loadOverview, orgId]);
+
+  useEffect(() => {
+    if (!orgId || typeof window === "undefined") return;
+    const onRegainFocus = () => {
+      if (document.visibilityState === "visible") {
+        ensureWorkspaceActiveOrgSynced();
+      }
+    };
+    window.addEventListener("focus", onRegainFocus);
+    document.addEventListener("visibilitychange", onRegainFocus);
+    return () => {
+      window.removeEventListener("focus", onRegainFocus);
+      document.removeEventListener("visibilitychange", onRegainFocus);
+    };
+  }, [ensureWorkspaceActiveOrgSynced, orgId]);
 
   if (isDocsRoute) {
     return (

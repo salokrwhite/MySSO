@@ -12,6 +12,7 @@ import (
 	"mysso/backend/internal/captcha"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service"
+	"mysso/backend/internal/service/common/appurl"
 )
 
 func (s *Server) handlePublicSettings(c *gin.Context) {
@@ -45,12 +46,16 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	appDownloadURL := ""
 	appForceUpdate := false
 	allowedCountries := []string{}
+	allowUserRegistration := appdefaults.DefaultAllowUserRegistration
+	enablePhoneVerification := true
 	if s.services != nil {
-		settings, err := s.services.Settings.GetSystemSettings()
-		if err == nil && strings.TrimSpace(settings.SiteName) != "" {
+		settings, err := s.services.Settings.GetSystemSettingsReadOnly()
+		if err == nil && settings != nil && strings.TrimSpace(settings.SiteName) != "" {
 			siteName = settings.SiteName
 		}
-		if err == nil {
+		if err == nil && settings != nil {
+			allowUserRegistration = settings.AllowUserRegistration
+			enablePhoneVerification = settings.EnablePhoneVerification
 			siteNameEN = strings.TrimSpace(settings.SiteNameEN)
 			siteBrowserTitle = strings.TrimSpace(settings.SiteBrowserTitle)
 			siteBrowserTitleEN = strings.TrimSpace(settings.SiteBrowserTitleEN)
@@ -101,11 +106,11 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			"site_name_en":                            siteNameEN,
 			"site_browser_title":                      siteBrowserTitle,
 			"site_browser_title_en":                   siteBrowserTitleEN,
-			"allow_user_registration":                 s.services == nil || s.services.Settings.IsUserRegistrationAllowed(),
+			"allow_user_registration":                 allowUserRegistration,
 			"enable_password_login":                   passwordLoginEnabled,
 			"enable_email_otp_login":                  emailOTPLoginEnabled,
 			"enable_passkey_login":                    passkeyLoginEnabled,
-			"enable_phone_verification":               s.services == nil || s.services.Settings.IsPhoneVerificationEnabled(),
+			"enable_phone_verification":               enablePhoneVerification,
 			"enable_qr_login":                         qrLoginEnabled,
 			"app_current_version_code":                appCurrentVersionCode,
 			"app_current_version_name":                appCurrentVersionName,
@@ -309,7 +314,8 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.RedisKeyPrefix != nil {
 		redisKeyPrefix = *req.RedisKeyPrefix
 	}
-	if err := s.services.Settings.UpdateSystemSettings(service.SystemSettings{
+	actor := s.currentPlatformActor(c)
+	if err := s.services.Settings.UpdateSystemSettingsWithPrivilege(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
 		EnablePasswordLogin:                  enablePasswordLogin,
 		EnableEmailOTPLogin:                  enableEmailOTPLogin,
@@ -457,7 +463,11 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		RedisDB:                              redisDB,
 		RedisTLSEnabled:                      redisTLSEnabled,
 		RedisKeyPrefix:                       redisKeyPrefix,
-	}); err != nil {
+	}, actor.IsOwnerOrSuper); err != nil {
+		if errors.Is(err, appurl.ErrForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "super administrator privilege required to modify core infrastructure settings"})
+			return
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -465,6 +475,9 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 }
 
 func (s *Server) handleSendTestEmail(c *gin.Context) {
+	if !s.allowRateLimited(c, "admin_test_email:"+c.ClientIP(), 10, time.Minute) {
+		return
+	}
 	admin := c.MustGet("user").(domain.User)
 	var req testEmailRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -482,6 +495,9 @@ func (s *Server) handleSendTestEmail(c *gin.Context) {
 }
 
 func (s *Server) handleSendTestSMS(c *gin.Context) {
+	if !s.allowRateLimited(c, "admin_test_sms:"+c.ClientIP(), 10, time.Minute) {
+		return
+	}
 	admin := c.MustGet("user").(domain.User)
 	var req testSMSRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -512,6 +528,10 @@ func (s *Server) handleUploadSiteLogo(c *gin.Context) {
 }
 
 func (s *Server) handleTestRedis(c *gin.Context) {
+	if !s.currentPlatformActor(c).IsOwnerOrSuper {
+		c.JSON(http.StatusForbidden, gin.H{"error": "super administrator privilege required to test Redis configuration"})
+		return
+	}
 	if !s.allowRateLimited(c, "admin_test_redis:"+c.ClientIP(), 15, time.Minute) {
 		return
 	}

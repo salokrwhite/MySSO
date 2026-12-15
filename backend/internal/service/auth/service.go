@@ -15,11 +15,12 @@ import (
 )
 
 type AuthService struct {
-	deps     *deps.Deps
-	audit    *audit.Service
-	settings *settings.Service
-	user     interface{ CleanupExpiredDeletionRequests() error }
-	risk     *riskservice.Service
+	deps         *deps.Deps
+	audit        *audit.Service
+	settings     *settings.Service
+	user         interface{ CleanupExpiredDeletionRequests() error }
+	risk         *riskservice.Service
+	sessionCache *sessionAuthCache
 }
 
 type Service = AuthService
@@ -31,7 +32,14 @@ func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *
 	if len(riskService) > 0 {
 		riskSvc = riskService[0]
 	}
-	return &AuthService{deps: dependencies, audit: auditService, settings: settingsService, user: userService, risk: riskSvc}
+	return &AuthService{
+		deps:         dependencies,
+		audit:        auditService,
+		settings:     settingsService,
+		user:         userService,
+		risk:         riskSvc,
+		sessionCache: newSessionAuthCache(),
+	}
 }
 
 type PasswordLoginResult struct {
@@ -69,34 +77,74 @@ type RegisterResult struct {
 }
 
 func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Session, error) {
+	sessionToken = strings.TrimSpace(sessionToken)
+	if sessionToken == "" {
+		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
+	}
 	now := time.Now().UTC()
-	session, err := s.deps.Store.GetSession(sessionToken)
-	if err != nil || session.ExpiresAt.Before(now) {
-		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
+	if s.sessionCache != nil {
+		if cachedUser, cachedSess, ok := s.sessionCache.get(sessionToken, now); ok {
+			return cachedUser, cachedSess, nil
+		}
 	}
-	user, err := s.deps.Store.GetUser(session.UserID)
-	if err != nil {
-		return domain.User{}, domain.Session{}, fmt.Errorf("user not found")
-	}
-	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(now) {
-		_ = s.deps.Store.DeleteSession(sessionToken)
-		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
-	}
-	if !authutil.AllowsAuthenticatedAccess(user) {
-		_ = s.deps.Store.DeleteSession(sessionToken)
-		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
-	}
-	if user.AccountType == domain.AccountTypeManaged {
-		if _, _, err := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); err != nil {
+
+	load := func() (cachedSessionEntry, error) {
+		loadTime := time.Now().UTC()
+		session, err := s.deps.Store.GetSession(sessionToken)
+		if err != nil || session.ExpiresAt.Before(loadTime) {
+			return cachedSessionEntry{}, fmt.Errorf("session expired")
+		}
+		user, err := s.deps.Store.GetUser(session.UserID)
+		if err != nil {
+			return cachedSessionEntry{}, fmt.Errorf("user not found")
+		}
+		if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(loadTime) {
 			_ = s.deps.Store.DeleteSession(sessionToken)
-			return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
+			return cachedSessionEntry{}, fmt.Errorf("session expired")
 		}
-		if session.ActiveOrgID != user.HomeOrgID {
-			_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, user.HomeOrgID)
-			session.ActiveOrgID = user.HomeOrgID
+		if !authutil.AllowsAuthenticatedAccess(user) {
+			_ = s.deps.Store.DeleteSession(sessionToken)
+			return cachedSessionEntry{}, fmt.Errorf("session expired")
 		}
+		if user.AccountType == domain.AccountTypeManaged {
+			if _, _, err := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); err != nil {
+				_ = s.deps.Store.DeleteSession(sessionToken)
+				return cachedSessionEntry{}, fmt.Errorf("session expired")
+			}
+			if session.ActiveOrgID != user.HomeOrgID {
+				_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, user.HomeOrgID)
+				session.ActiveOrgID = user.HomeOrgID
+			}
+		}
+		return cachedSessionEntry{
+			token:    sessionToken,
+			loadedAt: loadTime,
+			user:     user,
+			session:  session,
+		}, nil
 	}
-	return user, session, nil
+
+	if s.sessionCache != nil {
+		sh := s.sessionCache.shardFor(sessionToken)
+		entry, err := sh.sf.Do(sessionToken, func() (cachedSessionEntry, error) {
+			loaded, lErr := load()
+			if lErr == nil {
+				s.sessionCache.put(sessionToken, loaded.user, loaded.session, loaded.loadedAt)
+			}
+			return loaded, lErr
+		})
+		if err != nil {
+			s.sessionCache.invalidateToken(sessionToken)
+			return domain.User{}, domain.Session{}, err
+		}
+		return entry.user, entry.session, nil
+	}
+
+	entry, err := load()
+	if err != nil {
+		return domain.User{}, domain.Session{}, err
+	}
+	return entry.user, entry.session, nil
 }
 
 func shouldMaskPublicVerificationError(err error) bool {
@@ -109,7 +157,8 @@ func shouldMaskPublicVerificationError(err error) bool {
 		"phone already bound",
 		"managed account must sign in via organization login",
 		"managed account password must be reset by organization administrator",
-		"account has been suspended by administrator":
+		"account has been suspended by administrator",
+		"email is managed by an enterprise organization":
 		return true
 	default:
 		return false

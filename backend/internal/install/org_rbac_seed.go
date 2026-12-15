@@ -100,6 +100,28 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 			return err
 		}
 	}
+
+	// Ensure every legacy/initial active platform admin (users.role = 'admin') who has no platform RBAC role binding
+	// yet is bound to role_platform_super_admin, preventing super-admin lockout when delegating roles.
+	var superRoleID string
+	if err := db.QueryRow(
+		`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
+		domain.RoleCodePlatformSuperAdmin,
+	).Scan(&superRoleID); err == nil && superRoleID != "" {
+		if _, err := db.Exec(`
+			INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
+			SELECT CONCAT('rb_boot_', u.id), 'platform', '', 'user', u.id, ?, ?
+			FROM users u
+			WHERE u.role = 'admin'
+			  AND u.status = 'active'
+			  AND NOT EXISTS (
+				SELECT 1 FROM role_bindings rb
+				WHERE rb.scope = 'platform' AND rb.org_id = '' AND rb.subject_type = 'user' AND rb.subject_id = u.id
+			  )
+		`, superRoleID, now); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

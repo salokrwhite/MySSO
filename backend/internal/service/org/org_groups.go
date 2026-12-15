@@ -7,10 +7,14 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/rbac"
 )
 
-const maxGroupResolveIdentifiers = 1000
+const (
+	maxGroupResolveIdentifiers    = 1000
+	appEpochFallbackUserThreshold = 500
+)
 
 type OrgGroupWithStats struct {
 	domain.DeveloperGroup
@@ -82,6 +86,35 @@ func (s *Service) UpdateOrgGroup(orgID, groupID, name, description string) (doma
 	return existing, nil
 }
 
+func (s *Service) invalidateOrgGroupCaches(orgID string) {
+	s.rbac.InvalidateOrgCache(orgID)
+	runtimekv.Default().PublishInvalidation("rbac_org", orgID)
+	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+}
+
+func (s *Service) bumpAppsEpochAndInvalidate(orgID string, appIDs []string) {
+	if len(appIDs) == 0 {
+		return
+	}
+	validAppIDs := make([]string, 0, len(appIDs))
+	validClientIDs := make([]string, 0, len(appIDs))
+	for _, appID := range dedupeStrings(appIDs) {
+		app, appErr := s.store.GetApp(appID)
+		if appErr != nil || app.OrgID != orgID {
+			continue
+		}
+		validAppIDs = append(validAppIDs, app.ID)
+		validClientIDs = append(validClientIDs, app.ClientID)
+	}
+	if len(validAppIDs) == 0 {
+		return
+	}
+	_ = s.store.BumpAppsAccessEpoch(validAppIDs, time.Now().UTC())
+	for _, cid := range validClientIDs {
+		runtimekv.Default().PublishInvalidation("gateway_app", cid)
+	}
+}
+
 func (s *Service) bumpAndRevokeTokensForAppIDsAndUsers(orgID string, appIDs, userIDs []string) {
 	cleanUsers := dedupeStrings(userIDs)
 	if len(cleanUsers) == 0 || len(appIDs) == 0 {
@@ -101,8 +134,22 @@ func (s *Service) bumpAndRevokeTokensForAppIDsAndUsers(orgID string, appIDs, use
 		return
 	}
 	now := time.Now().UTC()
-	_ = s.store.BatchBumpAppUsersAccessVersion(validAppIDs, cleanUsers, now)
+	if len(cleanUsers) > appEpochFallbackUserThreshold {
+		_ = s.store.BumpAppsAccessEpoch(validAppIDs, now)
+	} else {
+		_ = s.store.BatchBumpAppUsersAccessVersion(validAppIDs, cleanUsers, now)
+	}
 	_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers(validClientIDs, cleanUsers)
+	for _, cid := range validClientIDs {
+		runtimekv.Default().PublishInvalidation("gateway_app", cid)
+	}
+	if len(cleanUsers) <= appEpochFallbackUserThreshold {
+		for _, uid := range cleanUsers {
+			runtimekv.Default().PublishInvalidation("gateway_user", uid)
+		}
+	} else {
+		runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+	}
 }
 
 func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userIDs []string) {
@@ -128,12 +175,12 @@ func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID
 	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
 		return err
 	}
-	members, _ := s.store.ListDeveloperGroupMembers(groupID)
 	appIDs, _ := s.store.ListAppIDsByGroup(groupID)
 	if err := s.store.DeleteDeveloperGroup(groupID); err != nil {
 		return err
 	}
-	s.bumpAndRevokeTokensForAppIDsAndUsers(orgID, appIDs, members)
+	s.bumpAppsEpochAndInvalidate(orgID, appIDs)
+	s.invalidateOrgGroupCaches(orgID)
 	return nil
 }
 
@@ -206,65 +253,12 @@ func (s *Service) ListOrgGroupMembersPageForActor(actor rbac.ActorContext, orgID
 				return []domain.OrgGroupMemberItem{}, 0, domain.OrgGroupMemberSummary{}, nil
 			}
 		} else {
-			// Load scoped page by filtering to actor's allowed departments.
-			fullFilter := filter
-			fullFilter.Page = 1
-			fullFilter.PageSize = 10000
-			allItems, _, _, err := s.store.ListOrgGroupMembersPage(orgID, groupID, fullFilter)
-			if err != nil {
-				return nil, 0, domain.OrgGroupMemberSummary{}, err
+			allowedList := make([]string, 0, len(allowedDepts))
+			for did := range allowedDepts {
+				allowedList = append(allowedList, did)
 			}
-			allUserIDs := make([]string, 0, len(allItems))
-			for _, item := range allItems {
-				allUserIDs = append(allUserIDs, item.UserID)
-			}
-			deptMap, _ := s.store.ListOrgMemberDepartmentsByUsers(orgID, allUserIDs)
-			scoped := make([]domain.OrgGroupMemberItem, 0, len(allItems))
-			var summary domain.OrgGroupMemberSummary
-			for _, item := range allItems {
-				deptIDs := deptMap[item.UserID]
-				if deptIDs == nil {
-					deptIDs = []string{}
-				}
-				visible := item.UserID == actor.UserID
-				for _, deptID := range deptIDs {
-					if _, ok := allowedDepts[deptID]; ok {
-						visible = true
-					}
-				}
-				if !visible {
-					continue
-				}
-				item.DepartmentIDs = deptIDs
-				scoped = append(scoped, item)
-				summary.Total++
-				if item.AccountType == domain.AccountTypeManaged {
-					summary.ManagedCount++
-				} else {
-					summary.PersonalCount++
-				}
-				if item.Status == domain.OrgMemberSuspended {
-					summary.SuspendedCount++
-				}
-			}
-			page := filter.Page
-			if page < 1 {
-				page = 1
-			}
-			pageSize := filter.PageSize
-			if pageSize < 1 {
-				pageSize = 20
-			}
-			total := len(scoped)
-			start := (page - 1) * pageSize
-			if start >= total {
-				return []domain.OrgGroupMemberItem{}, total, summary, nil
-			}
-			end := start + pageSize
-			if end > total {
-				end = total
-			}
-			return scoped[start:end], total, summary, nil
+			filter.AllowedDepartmentIDs = allowedList
+			filter.IncludeSelfUserID = actor.UserID
 		}
 	}
 	items, total, summary, err := s.store.ListOrgGroupMembersPage(orgID, groupID, filter)
@@ -339,6 +333,9 @@ func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID
 	if err != nil {
 		return 0, 0, err
 	}
+	if added > 0 {
+		s.invalidateOrgGroupCaches(orgID)
+	}
 	skipped := len(candidates) - added
 	if skipped < 0 {
 		skipped = 0
@@ -365,6 +362,7 @@ func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, or
 		}
 		if len(removedIDs) > 0 {
 			s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, removedIDs)
+			s.invalidateOrgGroupCaches(orgID)
 		}
 		return len(removedIDs), nil
 	}
@@ -378,6 +376,7 @@ func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, or
 	}
 	if removedCount > 0 {
 		s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, cleaned)
+		s.invalidateOrgGroupCaches(orgID)
 	}
 	return removedCount, nil
 }
@@ -439,6 +438,9 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 		if removed > 0 {
 			s.bumpAndRevokeTokensForGroupUsers(orgID, sourceGroupID, validIDs)
 		}
+	}
+	if added > 0 || removed > 0 {
+		s.invalidateOrgGroupCaches(orgID)
 	}
 	return added, skipped, removed, nil
 }
@@ -594,8 +596,12 @@ func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID,
 	if len(toRemove) > 0 {
 		s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, toRemove)
 	}
-	if _, err := s.store.BatchAddDeveloperGroupMembers(groupID, validTarget, time.Now().UTC()); err != nil {
+	added, err := s.store.BatchAddDeveloperGroupMembers(groupID, validTarget, time.Now().UTC())
+	if err != nil {
 		return err
+	}
+	if len(toRemove) > 0 || added > 0 {
+		s.invalidateOrgGroupCaches(orgID)
 	}
 	return nil
 }

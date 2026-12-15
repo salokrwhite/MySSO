@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"sort"
 	"strings"
 	"time"
@@ -45,18 +46,15 @@ func (s *Service) UpdateAppBindings(ownerUserID, actorID, appID string, groupIDs
 	if err := s.deps.Store.ReplaceAppGroupBindings(appID, groupIDs, now); err != nil {
 		return err
 	}
+	_ = s.deps.Store.BumpAppsAccessEpoch([]string{appID}, now)
 	managedUserIDs, err := s.listManagedUserIDsForApp(ownerUserID, appID)
 	if err != nil {
 		return err
 	}
-	for _, userID := range managedUserIDs {
-		if _, err := s.deps.Store.BumpAppUserAccessVersion(appID, userID, now); err != nil {
-			return err
-		}
-		if err := s.deps.Store.RevokeRefreshTokensByUserClient(userID, app.ClientID); err != nil {
-			return err
-		}
+	if len(managedUserIDs) > 0 {
+		_ = s.deps.Store.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, managedUserIDs)
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.app.group_bindings.update", "app", appID, appID, "", "", map[string]any{
 		"group_ids": groupIDs,
 		"client_id": app.ClientID,
@@ -91,6 +89,8 @@ func (s *Service) BanAppUser(ownerUserID, actorID, appID, userID, reason string,
 	if err := s.deps.Store.RevokeRefreshTokensByUserClient(userID, app.ClientID); err != nil {
 		return domain.AppUserBan{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.app.user_ban.create", "ban", ban.ID, appID, userID, "", map[string]any{
 		"reason":     ban.Reason,
 		"expires_at": ban.ExpiresAt,
@@ -114,6 +114,8 @@ func (s *Service) UnbanAppUser(ownerUserID, actorID, appID, userID string) error
 	if err := s.deps.Store.RevokeRefreshTokensByUserClient(userID, app.ClientID); err != nil {
 		return err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.recordDeveloperAccessLog(ownerUserID, actorID, "developer.app.user_ban.delete", "ban", appID+":"+userID, appID, userID, "", map[string]any{
 		"client_id": app.ClientID,
 	})

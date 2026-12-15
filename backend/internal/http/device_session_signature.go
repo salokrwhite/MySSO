@@ -19,10 +19,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 const (
-	deviceSignatureTimestampSkew = 5 * time.Minute
+	deviceSignatureTimestampSkew = 90 * time.Second
 	headerDeviceKeyID            = "X-Device-Key-ID"
 	headerDeviceTimestamp        = "X-Device-Timestamp"
 	headerDeviceNonce            = "X-Device-Nonce"
@@ -85,7 +86,7 @@ func (s *Server) requireDeviceSessionSignature(c *gin.Context, session domain.Se
 		return false
 	}
 	replayKey := deviceSignatureReplayKey(session, keyID, nonce)
-	if s.deviceReplayCache != nil && !s.deviceReplayCache.markIfNew(replayKey, deviceSignatureTimestampSkew*2, time.Now().UTC()) {
+	if !runtimekv.Default().MarkNonceIfNew("devsig", replayKey, deviceSignatureTimestampSkew*2) {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "device signature replay detected"})
 		return false
 	}

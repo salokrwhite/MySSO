@@ -13,11 +13,27 @@ import (
 )
 
 func (s *MySQLStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
-	_, err := s.db.Exec(`
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0
+	`, code.Email, code.Purpose); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
 		VALUES (?, 'email', ?, ?, ?, ?, ?, ?, ?)
-	`, code.ID, code.Email, code.Country, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt)
-	return err
+	`, code.ID, code.Email, code.Country, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) SaveEmailVerificationCodeWithinDailyLimit(code domain.EmailVerificationCode, startAt, endAt time.Time, limit int) (bool, error) {
@@ -121,11 +137,27 @@ func (s *MySQLStore) IncrementEmailVerificationCodeAttempt(email, purpose string
 }
 
 func (s *MySQLStore) SaveSMSVerificationCode(code domain.SMSVerificationCode) error {
-	_, err := s.db.Exec(`
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0
+	`, code.Phone, code.Purpose); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
 		VALUES (?, 'sms', ?, '', ?, ?, ?, ?, ?)
-	`, code.ID, code.Phone, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt)
-	return err
+	`, code.ID, code.Phone, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) SaveSMSVerificationCodeWithinDailyLimit(code domain.SMSVerificationCode, startAt, endAt time.Time, limit int) (bool, error) {
@@ -156,11 +188,30 @@ func quotaTargetKey(target string) string {
 
 func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, country, purpose, verificationCode, id string, expiresAt time.Time, consumed bool, createdAt, startAt, endAt time.Time, limit int) (bool, error) {
 	if limit <= 0 {
-		_, err := s.db.Exec(`
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return false, err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE verification_codes
+			SET consumed = 1
+			WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0
+		`, channel, target, purpose); err != nil {
+			return false, err
+		}
+		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`, id, channel, target, country, purpose, verificationCode, expiresAt, consumed, createdAt)
-		return err == nil, err
+		`, id, channel, target, country, purpose, verificationCode, expiresAt, consumed, createdAt); err != nil {
+			return false, err
+		}
+		if err := tx.Commit(); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 
 	cst := time.FixedZone("CST", 8*3600)
@@ -206,6 +257,14 @@ func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, count
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
 		return false, nil
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0
+	`, channel, target, purpose); err != nil {
+		return false, err
 	}
 
 	if _, err := tx.ExecContext(ctx, `

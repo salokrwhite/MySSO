@@ -3,6 +3,7 @@ package user
 import (
 	"fmt"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/deps"
@@ -53,6 +54,7 @@ func (s *UserService) UpdateUserPreferredLocale(userID, preferredLocale string) 
 	if err := s.deps.Store.UpdateUser(user); err != nil {
 		return domain.User{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_preferred_locale", user.ID, map[string]any{
 		"preferred_locale": preferredLocale,
 	})
@@ -75,6 +77,7 @@ func (s *UserService) UpdateUserDisplayName(userID, displayName string) (domain.
 	if err := s.deps.Store.UpdateUser(user); err != nil {
 		return domain.User{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_display_name", user.ID, map[string]any{
 		"display_name": displayName,
 	})
@@ -97,6 +100,7 @@ func (s *UserService) UpdateUserGender(userID, gender string) (domain.User, erro
 	if err := s.deps.Store.UpdateUser(user); err != nil {
 		return domain.User{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_gender", user.ID, map[string]any{
 		"gender": normalizedGender,
 	})
@@ -124,6 +128,7 @@ func (s *UserService) UpdateUserAvatarURL(userID, avatarURL string) error {
 	if err := s.deps.Store.UpdateUserAvatar(userID, safeAvatarURL); err != nil {
 		return err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	appurl.RemoveReplacedUploadedFileWithPrefix(currentAvatarURL, safeAvatarURL, scopedPrefix)
 	s.deps.AppendUserOperationLog(userID, "user.profile.update_avatar", userID, map[string]any{
 		"previous_avatar_url": currentAvatarURL,

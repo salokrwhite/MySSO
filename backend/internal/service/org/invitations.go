@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/rbac"
 	"mysso/backend/internal/store"
 )
@@ -46,22 +47,31 @@ func (s *Service) InviteMemberForActor(actor rbac.ActorContext, orgID, inviterUs
 	if err != nil {
 		return domain.OrgInvitation{}, err
 	}
+	return s.createValidatedOrgInvitation(org, inviterUserID, email, resolvedRoleID, departmentID)
+}
 
+func (s *Service) createValidatedOrgInvitation(org domain.Organization, inviterUserID, email, resolvedRoleID, departmentID string) (domain.OrgInvitation, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" || !strings.Contains(email, "@") {
+		return domain.OrgInvitation{}, fmt.Errorf("valid email is required")
+	}
 	existingUser, findErr := s.store.FindUserByEmail(email)
 	if findErr != nil {
 		return domain.OrgInvitation{}, fmt.Errorf("user with this email does not exist")
 	}
-	if existingUser.AccountType == domain.AccountTypeManaged && existingUser.HomeOrgID != orgID {
+	if existingUser.AccountType == domain.AccountTypeManaged && existingUser.HomeOrgID != org.ID {
 		return domain.OrgInvitation{}, fmt.Errorf("managed account belonging to another organization cannot be invited")
 	}
-	if _, mErr := s.store.GetOrgMember(orgID, existingUser.ID); mErr == nil {
+	if _, mErr := s.store.GetOrgMember(org.ID, existingUser.ID); mErr == nil {
 		return domain.OrgInvitation{}, fmt.Errorf("user is already a member of this organization")
 	}
+
+	_ = s.store.RevokePendingOrgInvitationsByEmail(org.ID, email)
 
 	now := time.Now().UTC()
 	inv := domain.OrgInvitation{
 		ID:            "inv_" + uuid.NewString(),
-		OrgID:         orgID,
+		OrgID:         org.ID,
 		OrgName:       org.Name,
 		OrgSlug:       org.Slug,
 		OrgLogoURL:    org.LogoURL,
@@ -115,28 +125,15 @@ func (s *Service) ListInvitationsByOrgPagedForActor(actor rbac.ActorContext, org
 	if len(allowedDepts) == 0 {
 		return []domain.OrgInvitation{}, 0, nil
 	}
-	all, err := s.store.ListOrgInvitationsByOrg(orgID)
+	allowedDeptIDs := make([]string, 0, len(allowedDepts))
+	for did := range allowedDepts {
+		allowedDeptIDs = append(allowedDeptIDs, did)
+	}
+	items, total, err := s.store.ListOrgInvitationsByOrgScopedPaged(orgID, allowedDeptIDs, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
-	filtered := make([]domain.OrgInvitation, 0)
-	for _, inv := range all {
-		if inv.DepartmentID != "" {
-			if _, ok := allowedDepts[inv.DepartmentID]; ok {
-				filtered = append(filtered, inv)
-			}
-		}
-	}
-	total := len(filtered)
-	start := (page - 1) * pageSize
-	if start >= total {
-		return []domain.OrgInvitation{}, total, nil
-	}
-	end := start + pageSize
-	if end > total {
-		end = total
-	}
-	return maskTokens(filtered[start:end]), total, nil
+	return maskTokens(items), total, nil
 }
 
 func (s *Service) ListPendingInvitationsForUser(email string) ([]domain.OrgInvitation, error) {
@@ -283,6 +280,9 @@ func (s *Service) acceptLoadedInvitation(inv domain.OrgInvitation, user domain.U
 	if err := s.store.AcceptOrgInvitationAtomic(inv.ID, org.ID, user.Email, member, bindingPtr, inv.DepartmentID, now); err != nil {
 		return domain.Organization{}, fmt.Errorf("invitation is no longer available")
 	}
+	s.rbac.InvalidateUserCache(user.ID)
+	runtimekv.Default().PublishInvalidation("rbac_org", org.ID)
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	return org, nil
 }
 
