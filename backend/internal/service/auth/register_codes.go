@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/templateutil"
@@ -161,6 +163,12 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	}
 	var user domain.User
 	if upgradingManaged {
+		wasOrgSuspended := existingUser.FreezeSource == domain.FreezeSourceOrg
+		if previousHomeOrgID != "" {
+			if m, mErr := s.deps.Store.GetOrgMember(previousHomeOrgID, existingUser.ID); mErr == nil && m.Status == domain.OrgMemberSuspended {
+				wasOrgSuspended = true
+			}
+		}
 		user = existingUser
 		user.Country = country
 		user.EmailVerified = true
@@ -194,15 +202,24 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 			}
 			_ = s.deps.Store.DeletePasskeys(pkIDs)
 		}
+		_ = s.deps.Store.ClearUserRiskProfile(user.ID)
+		oldAvatar := strings.TrimSpace(existingUser.AvatarURL)
+		_ = s.deps.Store.UpdateUserAvatar(user.ID, "")
+		if oldAvatar != "" {
+			scopedAvatarPrefix := "user-avatar-" + appurl.UploadOwnerScopeToken(user.ID) + "__"
+			appurl.RemoveReplacedUploadedFileWithPrefix(oldAvatar, "", scopedAvatarPrefix)
+		}
 		_ = s.deps.Store.DeleteConsentsByUser(user.ID)
 		_ = s.deps.Store.DeleteUserSecurityPolicy(user.ID)
-		if previousHomeOrgID != "" && !orgdomain.IsDomainVerifiedByOrg(s.deps.Store, previousHomeOrgID, email) {
+		if previousHomeOrgID != "" && (wasOrgSuspended || !orgdomain.IsDomainVerifiedByOrg(s.deps.Store, previousHomeOrgID, email)) {
 			_ = s.deps.Store.DeleteOrgMember(previousHomeOrgID, user.ID)
+			_ = s.deps.Store.RevokeRefreshTokensByUserAndOrg(user.ID, previousHomeOrgID)
 			for _, app := range s.deps.Store.ListAppsByOrg(previousHomeOrgID) {
 				_, _ = s.deps.Store.BumpAppUserAccessVersion(app.ID, user.ID, now)
 				_ = s.deps.Store.RevokeRefreshTokensByUserClient(user.ID, app.ClientID)
 			}
 		}
+		runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	} else {
 		user = domain.User{
 			ID:              uuid.NewString(),
@@ -273,9 +290,6 @@ func (s *AuthService) SendPublicEmailVerificationCode(email, country, purpose st
 		authutil.DefaultAttemptLimiter.MarkCooldown("email", email, purposeKey, defaultCooldown)
 		return defaultCooldown, nil
 	}
-	if err == nil {
-		authutil.DefaultAttemptLimiter.MarkCooldown("email", email, purposeKey, cooldownSeconds)
-	}
 	return cooldownSeconds, err
 }
 
@@ -293,9 +307,6 @@ func (s *AuthService) SendPublicSMSVerificationCode(phone, purpose string) (int,
 	if shouldMaskPublicVerificationError(err) {
 		authutil.DefaultAttemptLimiter.MarkCooldown("sms", phone, purposeKey, defaultCooldown)
 		return defaultCooldown, nil
-	}
-	if err == nil {
-		authutil.DefaultAttemptLimiter.MarkCooldown("sms", phone, purposeKey, cooldownSeconds)
 	}
 	return cooldownSeconds, err
 }
@@ -400,10 +411,19 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
 			}
 		}
+		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("email", email, purpose, cooldownSeconds); !ok {
+			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
+		}
+	}
+	clearEmailCooldown := func() {
+		if enforceCooldown && cooldownSeconds > 0 {
+			authutil.DefaultAttemptLimiter.ClearCooldown("email", email, purpose)
+		}
 	}
 
 	code, err := authutil.GenerateNumericCode(6)
 	if err != nil {
+		clearEmailCooldown()
 		return 0, err
 	}
 	record := domain.EmailVerificationCode{
@@ -421,17 +441,21 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		startAt, endAt := settings.ChinaDayRange(now)
 		saved, err := s.deps.Store.SaveEmailVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.Email)
 		if err != nil {
+			clearEmailCooldown()
 			return 0, err
 		}
 		if !saved {
+			clearEmailCooldown()
 			return cooldownSeconds, settings.VerificationDailyLimitError(now)
 		}
 	} else if err := s.deps.Store.SaveEmailVerificationCode(record); err != nil {
+		clearEmailCooldown()
 		return 0, err
 	}
 
 	subject, body := s.settings.BuildVerificationEmailContent(purpose, email, country, code)
 	if err := s.deps.Mail.Send(email, subject, body); err != nil {
+		clearEmailCooldown()
 		return 0, err
 	}
 	s.deps.AppendEmailSendLog(email, fmt.Sprintf("主题：%s\n%s", subject, body), s.deps.LookupUserEmailByEmail(email))
@@ -500,10 +524,19 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
 			}
 		}
+		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("sms", phone, purpose, cooldownSeconds); !ok {
+			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
+		}
+	}
+	clearSMSCooldown := func() {
+		if enforceCooldown && cooldownSeconds > 0 {
+			authutil.DefaultAttemptLimiter.ClearCooldown("sms", phone, purpose)
+		}
 	}
 
 	code, err := authutil.GenerateNumericCode(6)
 	if err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 	record := domain.SMSVerificationCode{
@@ -520,12 +553,15 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 		startAt, endAt := settings.ChinaDayRange(now)
 		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)
 		if err != nil {
+			clearSMSCooldown()
 			return 0, err
 		}
 		if !saved {
+			clearSMSCooldown()
 			return cooldownSeconds, settings.VerificationDailyLimitError(now)
 		}
 	} else if err := s.deps.Store.SaveSMSVerificationCode(record); err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 
@@ -534,6 +570,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 		Code:    code,
 		Minutes: int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes()),
 	}); err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 	s.deps.AppendPhoneSendLog(phone, content, s.deps.LookupUserEmailByPhone(phone))

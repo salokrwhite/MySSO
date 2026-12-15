@@ -2,8 +2,10 @@ package consent
 
 import (
 	"fmt"
+	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/accesscontrol"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/deps"
@@ -44,10 +46,14 @@ func (s *ConsentService) RevokeConsent(userID, consentID string) error {
 		return err
 	}
 	if ownedConsent != nil && ownedConsent.ClientID != "" {
+		if app, appErr := s.deps.Store.FindAppByClientID(ownedConsent.ClientID); appErr == nil {
+			_, _ = s.deps.Store.BumpAppUserAccessVersion(app.ID, userID, time.Now().UTC())
+		}
 		if err := s.deps.Store.RevokeRefreshTokensByUserClient(userID, ownedConsent.ClientID); err != nil {
 			return err
 		}
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	s.audit.Record(userID, domain.RoleUser, "oauth.consent.revoke", consentID, nil)
 	if ownedConsent != nil {
 		s.deps.AppendUserOperationLog(userID, "oauth.consent.revoke", consentID, map[string]any{
@@ -74,11 +80,15 @@ func (s *ConsentService) BatchRevokeConsents(userID string, consentIDs []string)
 			return fmt.Errorf("consent not found")
 		}
 	}
+	now := time.Now().UTC()
 	for _, consentID := range consentIDs {
 		if err := s.deps.Store.RevokeConsent(consentID); err != nil {
 			return err
 		}
 		if clientID := owned[consentID]; clientID != "" {
+			if app, appErr := s.deps.Store.FindAppByClientID(clientID); appErr == nil {
+				_, _ = s.deps.Store.BumpAppUserAccessVersion(app.ID, userID, now)
+			}
 			if err := s.deps.Store.RevokeRefreshTokensByUserClient(userID, clientID); err != nil {
 				return err
 			}
@@ -93,5 +103,6 @@ func (s *ConsentService) BatchRevokeConsents(userID string, consentIDs []string)
 			})
 		}
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	return nil
 }

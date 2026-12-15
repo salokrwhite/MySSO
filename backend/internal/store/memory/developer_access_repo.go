@@ -474,6 +474,17 @@ func (s *MemoryStore) BumpAppUserAccessVersion(appID, userID string, updatedAt t
 	return item, nil
 }
 
+func (s *MemoryStore) BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error {
+	for _, appID := range appIDs {
+		for _, userID := range userIDs {
+			if _, err := s.BumpAppUserAccessVersion(appID, userID, updatedAt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

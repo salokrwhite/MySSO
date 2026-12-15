@@ -3,9 +3,11 @@ package notify
 import (
 	"crypto/tls"
 	"fmt"
+	"mime"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"strings"
 	"time"
 
 	"mysso/backend/internal/config"
@@ -94,9 +96,17 @@ func (m SMTPMailer) Send(to, subject, body string) error {
 		}
 	}
 
+	cleanSubject := strings.Map(func(r rune) rune {
+		if r == '\r' || r == '\n' || r == 0 {
+			return ' '
+		}
+		return r
+	}, strings.TrimSpace(subject))
+	encodedSubject := mime.QEncoding.Encode("utf-8", cleanSubject)
+
 	message := []byte("From: " + fromAddress.String() + "\r\n" +
 		"To: " + toAddress.String() + "\r\n" +
-		"Subject: " + subject + "\r\n" +
+		"Subject: " + encodedSubject + "\r\n" +
 		"MIME-Version: 1.0\r\n" +
 		"Content-Type: text/plain; charset=UTF-8\r\n\r\n" +
 		body + "\r\n")

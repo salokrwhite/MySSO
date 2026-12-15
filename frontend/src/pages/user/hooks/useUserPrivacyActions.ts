@@ -171,12 +171,12 @@ export function useUserPrivacyActions({
   async function exportUserData(values: ExportUserDataValues) {
     try {
       setExportingUserData(true);
-      const response = await exportUserDataRequest({
+      const { blob, contentDisposition } = await exportUserDataRequest({
         current_password: values.current_password.trim(),
       });
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition") || "";
-      const fileNameMatch = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const fileNameMatch = contentDisposition.match(
+        /filename\*=UTF-8''([^;]+)/i,
+      );
       const fileName = fileNameMatch
         ? decodeURIComponent(fileNameMatch[1])
         : "user-data.csv";

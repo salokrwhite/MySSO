@@ -63,3 +63,25 @@ export function resolveSafeImageURL(
     return "";
   }
 }
+
+export function resolveSafeExternalRedirectURL(
+  raw: string | null | undefined,
+): string {
+  const value = (raw || "").trim();
+  if (!value || CONTROL_CHAR_RE.test(value)) {
+    return "";
+  }
+  try {
+    const parsed = new URL(value);
+    if (
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      Boolean(parsed.username) ||
+      Boolean(parsed.password)
+    ) {
+      return "";
+    }
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}

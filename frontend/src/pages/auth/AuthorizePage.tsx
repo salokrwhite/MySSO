@@ -3,7 +3,13 @@ import { Alert, Avatar, Button, Card, Checkbox, Space, Tag, Typography } from "a
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, getPreferredBackendOrigin } from "../../api/client";
+import { ApiError, api, getPreferredBackendOrigin } from "../../api/client";
+import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
+  fetchAndSyncIdentityContext,
+  readIdentityContext,
+} from "../../identitySession";
+import { resolveSafeExternalRedirectURL } from "../../utils/safeRedirect";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
@@ -54,6 +60,9 @@ export function AuthorizePage() {
   const [appIconUrl, setAppIconUrl] = useState("");
   const [thirdPartyIconFailed, setThirdPartyIconFailed] = useState(false);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [expectedActiveOrgId, setExpectedActiveOrgId] = useState<string>(
+    () => readIdentityContext()?.activeOrgId || "",
+  );
   const [activeOrgDisplayName, setActiveOrgDisplayName] = useState("");
   const [autoApproveEnabled, setAutoApproveEnabled] = useState(false);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
@@ -99,6 +108,31 @@ export function AuthorizePage() {
   const accountLocale = normalizeAccountLocale(i18n.language);
 
   useEffect(() => {
+    const syncActiveOrgFromContext = () => {
+      const ctx = readIdentityContext();
+      if (!ctx) {
+        return;
+      }
+      const nextOrgId = (ctx.activeOrgId || "").trim();
+      setExpectedActiveOrgId(nextOrgId);
+      const matched = (ctx.organizations || []).find(
+        (o) => o.org_id === nextOrgId,
+      );
+      setActiveOrgDisplayName(matched?.name?.trim() || "");
+    };
+    window.addEventListener(
+      IDENTITY_CONTEXT_UPDATED_EVENT,
+      syncActiveOrgFromContext,
+    );
+    return () => {
+      window.removeEventListener(
+        IDENTITY_CONTEXT_UPDATED_EVENT,
+        syncActiveOrgFromContext,
+      );
+    };
+  }, []);
+
+  useEffect(() => {
     setSiteName(getStoredSiteName(i18n.language));
   }, [i18n.language]);
 
@@ -106,7 +140,7 @@ export function AuthorizePage() {
     if (showConsent) {
       setConsentAccepted(false);
     }
-  }, [showConsent, params.client_id, params.redirect_uri, params.scope]);
+  }, [showConsent, params.client_id, params.redirect_uri, params.scope, expectedActiveOrgId]);
 
   function clearLocalSession() {
     clearBrowserSessionMeta();
@@ -290,6 +324,7 @@ export function AuthorizePage() {
           avatarURL: user?.avatar_url?.trim() || ""
         });
         const actOrgId = (me.active_org_id || "").trim();
+        setExpectedActiveOrgId(actOrgId);
         const matchedOrg = (me.organizations || []).find(
           (o) => o.org_id === actOrgId,
         );
@@ -348,7 +383,11 @@ export function AuthorizePage() {
     await authorizeWithPrompt(params.prompt, true);
   }
 
-  async function requestAuthorization(prompt: string, consentAccepted = false) {
+  async function requestAuthorization(
+    prompt: string,
+    consentAccepted = false,
+    activeOrgSnapshot = expectedActiveOrgId,
+  ) {
     const result = await api<{ redirect_url?: string }>(
       "/auth/authorize",
       {
@@ -365,14 +404,41 @@ export function AuthorizePage() {
           prompt,
           max_age: params.max_age,
           acr_values: params.acr_values,
-          consent_accepted: consentAccepted
+          consent_accepted: consentAccepted,
+          expected_active_org_id: activeOrgSnapshot,
         })
       }
     );
-    if (!result.redirect_url) {
+    const safeRedirectURL = resolveSafeExternalRedirectURL(result.redirect_url);
+    if (!safeRedirectURL) {
       throw new Error("authorize failed");
     }
-    return result.redirect_url;
+    return safeRedirectURL;
+  }
+
+  async function handleIdentityContextConflict(err: unknown): Promise<boolean> {
+    if (
+      !(err instanceof ApiError) ||
+      (err.status !== 409 && err.payload?.code !== "identity_context_changed")
+    ) {
+      return false;
+    }
+    try {
+      const latestCtx = await fetchAndSyncIdentityContext();
+      const nextOrgId = (latestCtx.activeOrgId || "").trim();
+      setExpectedActiveOrgId(nextOrgId);
+      const matched = (latestCtx.organizations || []).find(
+        (o) => o.org_id === nextOrgId,
+      );
+      setActiveOrgDisplayName(matched?.name?.trim() || "");
+    } catch {
+      // ignore background refresh error
+    }
+    setConsentAccepted(false);
+    setShowAccountPicker(false);
+    setShowConsent(true);
+    setError(err.message);
+    return true;
   }
 
   async function authorizeWithPrompt(prompt: string, consentAccepted = false) {
@@ -387,6 +453,9 @@ export function AuthorizePage() {
       clearAuthorizationSession();
       window.location.assign(redirectURL);
     } catch (err) {
+      if (await handleIdentityContextConflict(err)) {
+        return;
+      }
       const message = err instanceof Error ? err.message : "authorize failed";
       if (message === "login_required" && !promptValues.has("none")) {
         navigateToLoginForNewAccount();
@@ -417,6 +486,10 @@ export function AuthorizePage() {
       window.location.assign(redirectURL);
       return;
     } catch (err) {
+      if (await handleIdentityContextConflict(err)) {
+        setCheckingPageState(false);
+        return;
+      }
       const message = err instanceof Error ? err.message : "authorize failed";
       if (message === "login_required") {
         navigateToLoginForNewAccount();

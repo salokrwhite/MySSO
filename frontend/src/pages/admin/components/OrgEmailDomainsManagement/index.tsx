@@ -61,7 +61,11 @@ export function OrgEmailDomainsManagement() {
   const isMobile = !screens.md;
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<AdminOrgEmailDomainItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [loading, setLoading] = useState(false);
+  const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [onlyBound, setOnlyBound] = useState(false);
   const [editingOrg, setEditingOrg] = useState<AdminOrgEmailDomainItem | null>(
@@ -74,16 +78,28 @@ export function OrgEmailDomainsManagement() {
     restrict_email_domain_platform_register: boolean;
   }>();
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setKeyword(keywordInput);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [keywordInput]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
+      const qs = new URLSearchParams({
+        page: String(page),
+        page_size: String(pageSize),
+      });
       if (keyword.trim()) qs.set("keyword", keyword.trim());
       if (onlyBound) qs.set("only_bound", "true");
       const res = await api<ListResponse>(
-        `/admin/org-email-domains${qs.toString() ? `?${qs.toString()}` : ""}`,
+        `/admin/org-email-domains?${qs.toString()}`,
       );
       setItems(res.items || []);
+      setTotal(typeof res.total === "number" ? res.total : (res.items || []).length);
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, adminT("admin.orgEmailDomainsLoadFailed")),
@@ -91,7 +107,7 @@ export function OrgEmailDomainsManagement() {
     } finally {
       setLoading(false);
     }
-  }, [adminT, keyword, messageApi, onlyBound, t]);
+  }, [adminT, keyword, messageApi, onlyBound, page, pageSize, t]);
 
   useEffect(() => {
     void load();
@@ -306,9 +322,12 @@ export function OrgEmailDomainsManagement() {
             allowClear
             prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={adminT("admin.orgEmailDomainsSearchPlaceholder")}
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onPressEnter={() => void load()}
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
+            onPressEnter={() => {
+              setPage(1);
+              setKeyword(keywordInput);
+            }}
             style={{ width: isMobile ? "100%" : 240 }}
           />
           <div
@@ -324,7 +343,10 @@ export function OrgEmailDomainsManagement() {
               <Switch
                 size="small"
                 checked={onlyBound}
-                onChange={(checked) => setOnlyBound(checked)}
+                onChange={(checked) => {
+                  setPage(1);
+                  setOnlyBound(checked);
+                }}
               />
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 {adminT("admin.orgEmailDomainsOnlyBound")}
@@ -354,7 +376,20 @@ export function OrgEmailDomainsManagement() {
           loading={loading}
           dataSource={items}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-          pagination={{ pageSize: 10, simple: true }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            simple: true,
+            onChange: (nextPage, nextSize) => {
+              if (nextSize && nextSize !== pageSize) {
+                setPage(1);
+                setPageSize(nextSize);
+              } else {
+                setPage(nextPage);
+              }
+            },
+          }}
           renderItem={(record) => (
             <Card
               key={record.org_id}
@@ -432,7 +467,21 @@ export function OrgEmailDomainsManagement() {
           loading={loading}
           columns={columns}
           dataSource={items}
-          pagination={{ pageSize: 15, showSizeChanger: true }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            pageSizeOptions: ["15", "30", "50", "100"],
+            onChange: (nextPage, nextSize) => {
+              if (nextSize && nextSize !== pageSize) {
+                setPage(1);
+                setPageSize(nextSize);
+              } else {
+                setPage(nextPage);
+              }
+            },
+          }}
           scroll={{ x: 760 }}
         />
       )}

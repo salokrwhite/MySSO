@@ -95,7 +95,7 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 		t.Fatalf("expected unverified managed user to be blocked from external app")
 	}
 
-	// 2. Add pending email domain acme.io; rival org cannot hijack pending claim; settings update cannot spoof unverified domain
+	// 2. Add pending email domain acme.io; rival org cannot block orgA by squatting pending claim, and gets its own distinct token
 	claim, err := orgSvc.AddOrgEmailDomain(orgA.ID, "acme.io")
 	if err != nil {
 		t.Fatalf("add org email domain: %v", err)
@@ -103,8 +103,12 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 	if claim.Status != domain.OrgEmailDomainPending || claim.VerificationToken == "" {
 		t.Fatalf("expected pending domain claim with token, got %+v", claim)
 	}
-	if _, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io"); err == nil {
-		t.Fatalf("expected rival org claim on pending domain within TTL to be rejected")
+	claimB, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io")
+	if err != nil {
+		t.Fatalf("expected concurrent pending claim by rival org not to DoS-lock domain, got: %v", err)
+	}
+	if claimB.VerificationToken == claim.VerificationToken {
+		t.Fatalf("expected distinct verification tokens across orgs")
 	}
 
 	// Mismatched DNS TXT record must fail verification
@@ -115,7 +119,7 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 		t.Fatalf("expected DNS TXT mismatch to fail verification")
 	}
 
-	// Matching DNS TXT record verifies domain and automatically marks existing managed member EmailVerified=true!
+	// Matching DNS TXT record verifies domain, purges rival org's pending claim, and marks existing managed member EmailVerified=true!
 	orgSvc.SetLookupTXTFunc(func(_ context.Context, host string) ([]string, error) {
 		if host != "_mysso-verify.acme.io" {
 			return nil, fmt.Errorf("unexpected host %s", host)
@@ -128,6 +132,12 @@ func TestDNSTXTEmailDomainOwnershipAndOptionAManagedAccountIsolation(t *testing.
 	}
 	if verifiedRec.Status != domain.OrgEmailDomainVerified || len(updatedOrg.Settings.AllowedEmailDomains) != 1 {
 		t.Fatalf("expected verified domain synced to org settings, got rec=%+v org=%+v", verifiedRec, updatedOrg.Settings)
+	}
+	if _, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io"); err == nil {
+		t.Fatalf("expected rival org claim on verified domain to be rejected")
+	}
+	if _, err := orgSvc.CreateManagedMember(orgB.ID, "hijack@acme.io", "Hijack", "Password123!", "", "", "", nil); err == nil {
+		t.Fatalf("expected rival org creating managed account on Org A verified domain to be rejected")
 	}
 
 	bobAfterVerify, _ := st.GetUser(bob.ID)

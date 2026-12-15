@@ -189,6 +189,7 @@ func ensureRefreshTokenRotationColumns(db *sql.DB) error {
 		{column: "created_at", query: `ALTER TABLE refresh_tokens ADD COLUMN created_at DATETIME NULL AFTER replaced_by_token`},
 		{column: "revoked_at", query: `ALTER TABLE refresh_tokens ADD COLUMN revoked_at DATETIME NULL AFTER revoked`},
 	}
+	addedCreatedAt := false
 	for _, check := range checks {
 		var count int
 		if err := db.QueryRow(`
@@ -201,10 +202,17 @@ func ensureRefreshTokenRotationColumns(db *sql.DB) error {
 			if _, err := db.Exec(check.query); err != nil {
 				return err
 			}
+			if check.column == "created_at" {
+				addedCreatedAt = true
+			}
 		}
 	}
-	_, err := db.Exec(`UPDATE refresh_tokens SET created_at = DATE_SUB(expires_at, INTERVAL 24 HOUR) WHERE created_at IS NULL`)
-	return err
+	if addedCreatedAt {
+		if _, err := db.Exec(`UPDATE refresh_tokens SET created_at = DATE_SUB(expires_at, INTERVAL 24 HOUR) WHERE created_at IS NULL`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func ensureCleanupIndexes(db *sql.DB) error {
@@ -505,8 +513,11 @@ func ensureAuthChallengeColumnsAndIndexes(db *sql.DB) error {
 			return err
 		}
 	}
-	if _, err := db.Exec(`UPDATE auth_challenges SET lookup_token = NULL WHERE lookup_token = ''`); err != nil {
-		return err
+	if !hasMigrationMarker(db, "migration_auth_challenges_lookup_null_v1") {
+		if _, err := db.Exec(`UPDATE auth_challenges SET lookup_token = NULL WHERE lookup_token = ''`); err != nil {
+			return err
+		}
+		_ = setMigrationMarker(db, "migration_auth_challenges_lookup_null_v1")
 	}
 	indexes := []struct {
 		name  string
@@ -762,13 +773,8 @@ func seedDefaultScopeDefinitions(db *sql.DB) error {
 	}
 	for _, item := range items {
 		if _, err := db.Exec(`
-			INSERT INTO scope_definitions (scope_key, display_name, description, enabled, developer_selectable, is_system, updated_at)
+			INSERT IGNORE INTO scope_definitions (scope_key, display_name, description, enabled, developer_selectable, is_system, updated_at)
 			VALUES (?, ?, ?, 1, ?, 1, ?)
-			ON DUPLICATE KEY UPDATE
-				display_name = VALUES(display_name),
-				description = VALUES(description),
-				is_system = VALUES(is_system),
-				updated_at = VALUES(updated_at)
 		`, item.key, item.displayName, item.description, item.developerSelectable, now); err != nil {
 			return err
 		}

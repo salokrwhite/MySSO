@@ -94,8 +94,16 @@ func (s *Service) isFirstPartyClientID(clientID string) bool {
 }
 
 func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now time.Time) (string, string, *time.Time, *time.Time, error) {
-	orgID := strings.TrimSpace(app.OrgID)
 	user, userErr := s.deps.Store.GetUser(userID)
+	return s.evaluateUserAppAccessWithLoadedUser(app, userID, user, userErr, now)
+}
+
+func (s *Service) EvaluateLoadedUserAppAccess(app domain.ClientApp, user domain.User, now time.Time) (string, string, *time.Time, *time.Time, error) {
+	return s.evaluateUserAppAccessWithLoadedUser(app, user.ID, user, nil, now)
+}
+
+func (s *Service) evaluateUserAppAccessWithLoadedUser(app domain.ClientApp, userID string, user domain.User, userErr error, now time.Time) (string, string, *time.Time, *time.Time, error) {
+	orgID := strings.TrimSpace(app.OrgID)
 	if userErr == nil && user.AccountType == domain.AccountTypeManaged {
 		if _, _, mOrgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); mOrgErr != nil {
 			restrictedAt := now
@@ -126,7 +134,7 @@ func (s *Service) EvaluateUserAppAccess(app domain.ClientApp, userID string, now
 			restrictedAt := member.UpdatedAt
 			return ConsentAccessStatusBanned, "organization membership is suspended", &restrictedAt, nil, nil
 		}
-		if orgItem.Settings.RequireMFA && userErr == nil && !authutil.EffectiveUserMFAEnabled(user) && user.Role != domain.RoleAdmin {
+		if orgItem.Settings.RequireMFA && userErr == nil && !authutil.UserHasMFAOrPasskey(s.deps.Store, user) {
 			restrictedAt := now
 			return ConsentAccessStatusRestricted, "organization requires multi-factor authentication (MFA) to be enabled", &restrictedAt, nil, nil
 		}
@@ -219,12 +227,30 @@ func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID
 	if err != nil {
 		return err
 	}
-	if err := s.EnsureAppAccessAllowed(clientID, session.UserID, now); err != nil {
+	status, reason, _, _, err := s.EvaluateUserAppAccess(app, session.UserID, now)
+	if err != nil {
 		return err
 	}
+	switch status {
+	case ConsentAccessStatusBanned:
+		if reason != "" {
+			return fmt.Errorf("application access banned: %s", reason)
+		}
+		return fmt.Errorf("application access banned")
+	case ConsentAccessStatusRestricted:
+		if reason != "" {
+			return fmt.Errorf("application access restricted: %s", reason)
+		}
+		return fmt.Errorf("application access restricted")
+	}
 	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
-		if orgItem, orgErr := s.deps.Store.GetOrganization(orgID); orgErr == nil && orgItem.Settings.RestrictAppLoginToOrg {
-			if strings.TrimSpace(session.ActiveOrgID) != orgID {
+		if orgItem, orgErr := s.deps.Store.GetOrganization(orgID); orgErr == nil {
+			if orgItem.Settings.RequireMFA {
+				if user, uErr := s.deps.Store.GetUser(session.UserID); uErr == nil && !authutil.SessionSatisfiesOrgMFA(s.deps.Store, user, session.ACR) {
+					return fmt.Errorf("application access restricted: organization requires multi-factor authentication (MFA)")
+				}
+			}
+			if orgItem.Settings.RestrictAppLoginToOrg && strings.TrimSpace(session.ActiveOrgID) != orgID {
 				return fmt.Errorf("application access restricted: organization identity is required")
 			}
 		}

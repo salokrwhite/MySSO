@@ -271,6 +271,13 @@ export function UserPage() {
         open={controller.editingEmail}
         saving={controller.savingEmail}
         sendingCode={controller.sendingEmailCode}
+        requiresCurrentCode={Boolean(controller.user?.mfa_enabled)}
+        currentMFAMethod={controller.user?.mfa_method}
+        sendingCurrentCode={controller.sendingCurrentMFACode}
+        currentCodeRemainingSeconds={controller.currentMFACodeRemainingSeconds}
+        onSendCurrentCode={(currentPassword) => {
+          void controller.sendCurrentMFACode(currentPassword);
+        }}
         onSave={(values) => {
           void controller.saveEmail(values);
         }}
@@ -278,7 +285,11 @@ export function UserPage() {
           void controller.sendEmailChangeCode(email);
         }}
         onCancel={() => {
-          if (controller.savingEmail || controller.sendingEmailCode) {
+          if (
+            controller.savingEmail ||
+            controller.sendingEmailCode ||
+            controller.sendingCurrentMFACode
+          ) {
             return;
           }
           controller.setEditingEmail(false);
@@ -293,6 +304,18 @@ export function UserPage() {
           saving={controller.savingPhone}
           sendingCurrentPhoneCode={controller.sendingCurrentPhoneCode}
           sendingNewPhoneCode={controller.sendingNewPhoneCode}
+          requiresCurrentMFACode={Boolean(
+            controller.user?.mfa_enabled &&
+              controller.user?.mfa_method !== "sms",
+          )}
+          currentMFAMethod={controller.user?.mfa_method}
+          sendingCurrentMFACode={controller.sendingCurrentMFACode}
+          currentMFACodeRemainingSeconds={
+            controller.currentMFACodeRemainingSeconds
+          }
+          onSendCurrentMFACode={(currentPassword) => {
+            void controller.sendCurrentMFACode(currentPassword);
+          }}
           onSave={(values) => {
             void controller.savePhone(values);
           }}
@@ -306,7 +329,8 @@ export function UserPage() {
             if (
               controller.savingPhone ||
               controller.sendingCurrentPhoneCode ||
-              controller.sendingNewPhoneCode
+              controller.sendingNewPhoneCode ||
+              controller.sendingCurrentMFACode
             ) {
               return;
             }
@@ -318,11 +342,18 @@ export function UserPage() {
       <EditPasswordModal
         open={controller.editingPassword}
         saving={controller.savingPassword}
+        requiresCurrentCode={Boolean(controller.user?.mfa_enabled)}
+        currentMFAMethod={controller.user?.mfa_method}
+        sendingCurrentCode={controller.sendingCurrentMFACode}
+        currentCodeRemainingSeconds={controller.currentMFACodeRemainingSeconds}
+        onSendCurrentCode={(currentPassword) => {
+          void controller.sendCurrentMFACode(currentPassword);
+        }}
         onSave={(values) => {
           void controller.savePassword(values);
         }}
         onCancel={() => {
-          if (controller.savingPassword) {
+          if (controller.savingPassword || controller.sendingCurrentMFACode) {
             return;
           }
           controller.setEditingPassword(false);
@@ -336,6 +367,10 @@ export function UserPage() {
         requiresCurrentCode={Boolean(controller.user?.mfa_enabled)}
         sendingCurrentCode={controller.sendingCurrentMFACode}
         currentCodeRemainingSeconds={controller.currentMFACodeRemainingSeconds}
+        sendingTargetCode={controller.sendingTargetMFACode}
+        getTargetCodeRemainingSeconds={
+          controller.getTargetMFACodeRemainingSeconds
+        }
         hasEmail={Boolean(controller.user?.email)}
         hasPhone={Boolean(controller.user?.phone)}
         currentMethod={controller.user?.mfa_method}
@@ -345,10 +380,14 @@ export function UserPage() {
         onSendCurrentCode={(currentPassword) => {
           void controller.sendCurrentMFACode(currentPassword);
         }}
+        onSendTargetCode={(currentPassword, method) => {
+          void controller.sendTargetMFACode(currentPassword, method);
+        }}
         onCancel={() => {
           if (
             controller.savingMFA ||
-            controller.sendingCurrentMFACode
+            controller.sendingCurrentMFACode ||
+            controller.sendingTargetMFACode
           ) {
             return;
           }

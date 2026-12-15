@@ -23,12 +23,14 @@ type SystemSettingsPanelProps = {
   rateLimitForm: FormInstance<SystemSettings>;
   logRetentionForm: FormInstance<SystemSettings>;
   notificationForm: FormInstance<SystemSettings>;
+  redisForm: FormInstance<SystemSettings>;
   scopes: ScopeDefinition[];
   savingSettings: boolean;
   savingScopeKey?: string;
   deletingScopeKey?: string;
   testingEmail: boolean;
   testingSMS: boolean;
+  testingRedis: boolean;
   testEmail: string;
   setTestEmail: (value: string) => void;
   testSMSProvider: string;
@@ -53,12 +55,14 @@ type SystemSettingsPanelProps = {
   onSaveRateLimit: () => void;
   onSaveLogRetention: () => void;
   onSaveNotifications: () => void;
+  onSaveRedis: () => void;
   onSaveScope: (scope: ScopeDefinition) => void;
   onDeleteScope: (key: string) => void;
   onUploadSiteLogo: (file: File) => void;
   onClearSiteLogo: () => void;
   onSendTestEmail: () => void;
   onSendTestSMS: () => void;
+  onTestRedis: () => void;
 };
 
 export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
@@ -109,12 +113,14 @@ export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
         rateLimitForm={props.rateLimitForm}
         logRetentionForm={props.logRetentionForm}
         notificationForm={props.notificationForm}
+        redisForm={props.redisForm}
         scopes={props.scopes}
         savingSettings={props.savingSettings}
         savingScopeKey={props.savingScopeKey}
         deletingScopeKey={props.deletingScopeKey}
         testingEmail={props.testingEmail}
         testingSMS={props.testingSMS}
+        testingRedis={props.testingRedis}
         testEmail={props.testEmail}
         setTestEmail={props.setTestEmail}
         testSMSProvider={props.testSMSProvider}
@@ -139,12 +145,14 @@ export function SystemSettingsPanel(props: SystemSettingsPanelProps) {
         onSaveRateLimit={props.onSaveRateLimit}
         onSaveLogRetention={props.onSaveLogRetention}
         onSaveNotifications={props.onSaveNotifications}
+        onSaveRedis={props.onSaveRedis}
         onSaveScope={props.onSaveScope}
         onDeleteScope={props.onDeleteScope}
         onUploadSiteLogo={props.onUploadSiteLogo}
         onClearSiteLogo={props.onClearSiteLogo}
         onSendTestEmail={props.onSendTestEmail}
         onSendTestSMS={props.onSendTestSMS}
+        onTestRedis={props.onTestRedis}
         />
       </div>
     </Card>

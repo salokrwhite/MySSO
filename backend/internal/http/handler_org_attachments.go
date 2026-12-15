@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"hash/fnv"
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -35,6 +37,16 @@ const (
 )
 
 var safeOrgAttachmentIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{8,120}\.(pdf|png|jpg|webp|zip|rar|7z)$`)
+
+var orgAttachmentUploadStripes [64]sync.Mutex
+
+func lockOrgAttachmentUser(userID string) func() {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(strings.TrimSpace(userID)))
+	mu := &orgAttachmentUploadStripes[h.Sum32()%64]
+	mu.Lock()
+	return mu.Unlock
+}
 
 func sanitizeAttachmentDisplayName(raw string) string {
 	base := filepath.Base(strings.TrimSpace(raw))
@@ -235,6 +247,8 @@ func (s *Server) handleUploadOrgApplicationAttachment(c *gin.Context) {
 	if !s.allowRateLimited(c, "org_attachment_upload:"+user.ID, 10, 10*time.Minute) {
 		return
 	}
+	unlock := lockOrgAttachmentUser(user.ID)
+	defer unlock()
 	if quotaErr := enforceUserOrgAttachmentStorageQuota(user); quotaErr != nil {
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": quotaErr.Error()})
 		return
@@ -350,8 +364,8 @@ func (s *Server) handleDownloadOrgApplicationAttachment(c *gin.Context) {
 	}
 
 	isOwner := strings.HasPrefix(attachmentID, orgAttachmentOwnerPrefix(user.ID))
-	isReviewer := user.Role == domain.RoleAdmin
-	if !isOwner && !isReviewer {
+	isReviewer := false
+	if !isOwner {
 		_, platformPerms := s.services.RBAC.ResolvePlatformRolesAndPermissions(user)
 		for _, p := range platformPerms {
 			if p == domain.PermPlatformWildcard || p == domain.PermPlatformOrgsRead || p == domain.PermPlatformOrgsWrite {
@@ -371,9 +385,52 @@ func (s *Server) handleDownloadOrgApplicationAttachment(c *gin.Context) {
 		return
 	}
 
-	downloadName := sanitizeAttachmentDisplayName(c.Query("name"))
+	var storedDisplayName string
+	if isOwner {
+		if user.OrgCreationApplication != nil {
+			for _, att := range user.OrgCreationApplication.Attachments {
+				if strings.TrimSpace(att.ID) == attachmentID {
+					storedDisplayName = att.Name
+					break
+				}
+			}
+		}
+	} else {
+		// Reviewer download: verify attachment is referenced by an actual stored application and use its DB filename.
+		referenced := false
+		if apps, listErr := s.services.Org.ListOrgCreationApplications(""); listErr == nil {
+			for _, applicant := range apps {
+				if applicant.OrgCreationApplication == nil {
+					continue
+				}
+				for _, att := range applicant.OrgCreationApplication.Attachments {
+					if strings.TrimSpace(att.ID) == attachmentID {
+						referenced = true
+						storedDisplayName = att.Name
+						break
+					}
+				}
+				if referenced {
+					break
+				}
+			}
+		}
+		if !referenced {
+			c.JSON(http.StatusNotFound, gin.H{"error": "attachment file not found"})
+			return
+		}
+	}
+
+	actualExt := strings.ToLower(filepath.Ext(attachmentID))
+	rawDownloadName := storedDisplayName
+	if rawDownloadName == "" && isOwner {
+		rawDownloadName = c.Query("name")
+	}
+	downloadName := sanitizeAttachmentDisplayName(rawDownloadName)
 	if downloadName == "attachment" {
 		downloadName = attachmentID
+	} else if strings.ToLower(filepath.Ext(downloadName)) != actualExt {
+		downloadName += actualExt
 	}
 	contentType := mime.TypeByExtension(filepath.Ext(attachmentID))
 	if contentType == "" {

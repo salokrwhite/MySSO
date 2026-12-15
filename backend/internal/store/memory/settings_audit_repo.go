@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -183,6 +184,35 @@ func (s *MemoryStore) ListEmailSendLogs() []domain.EmailSendLog {
 	return slices.Clone(s.emailSendLogs)
 }
 
+func (s *MemoryStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	filtered := make([]domain.EmailSendLog, 0, len(s.emailSendLogs))
+	for _, item := range s.emailSendLogs {
+		if kw != "" && !strings.Contains(strings.ToLower(item.TargetEmail), kw) && !strings.Contains(strings.ToLower(item.AccountEmail), kw) {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	total := len(filtered)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.EmailSendLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return slices.Clone(filtered[start:end]), total, nil
+}
+
 func (s *MemoryStore) DeleteEmailSendLogs(ids []string) error {
 	if len(ids) == 0 {
 		return nil
@@ -216,6 +246,35 @@ func (s *MemoryStore) ListPhoneSendLogs() []domain.PhoneSendLog {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return slices.Clone(s.phoneSendLogs)
+}
+
+func (s *MemoryStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	filtered := make([]domain.PhoneSendLog, 0, len(s.phoneSendLogs))
+	for _, item := range s.phoneSendLogs {
+		if kw != "" && !strings.Contains(strings.ToLower(item.TargetPhone), kw) && !strings.Contains(strings.ToLower(item.AccountEmail), kw) {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	total := len(filtered)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.PhoneSendLog{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return slices.Clone(filtered[start:end]), total, nil
 }
 
 func (s *MemoryStore) DeletePhoneSendLogs(ids []string) error {

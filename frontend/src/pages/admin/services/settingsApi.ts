@@ -134,3 +134,25 @@ export async function sendTestSMS(
     sessionToken,
   );
 }
+
+export async function testRedisConnection(
+  sessionToken: string,
+  input: {
+    redis_addr: string;
+    redis_username?: string;
+    redis_password?: string;
+    redis_clear_password?: boolean;
+    redis_db?: number;
+    redis_tls_enabled?: boolean;
+    redis_key_prefix?: string;
+  },
+) {
+  return api<{ ok: boolean; latency_ms: number }>(
+    "/admin/system-settings/test-redis",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+    sessionToken,
+  );
+}

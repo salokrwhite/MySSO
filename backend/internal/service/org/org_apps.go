@@ -79,10 +79,11 @@ func equalOrderedStrings(a, b []string) bool {
 func (s *Service) bumpAndRevokeTokensForApp(app domain.ClientApp) {
 	now := time.Now().UTC()
 	consents, err := s.store.ListConsentsByClientID(app.ClientID, true)
-	if err != nil {
+	if err != nil || len(consents) == 0 {
 		return
 	}
 	seen := make(map[string]struct{}, len(consents))
+	userIDs := make([]string, 0, len(consents))
 	for _, c := range consents {
 		uid := strings.TrimSpace(c.UserID)
 		if uid == "" {
@@ -92,9 +93,13 @@ func (s *Service) bumpAndRevokeTokensForApp(app domain.ClientApp) {
 			continue
 		}
 		seen[uid] = struct{}{}
-		_, _ = s.store.BumpAppUserAccessVersion(app.ID, uid, now)
-		_ = s.store.RevokeRefreshTokensByUserClient(uid, app.ClientID)
+		userIDs = append(userIDs, uid)
 	}
+	if len(userIDs) == 0 {
+		return
+	}
+	_ = s.store.BatchBumpAppUsersAccessVersion([]string{app.ID}, userIDs, now)
+	_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, userIDs)
 }
 
 func (s *Service) ListOrgApps(orgID string) []domain.ClientApp {
@@ -109,7 +114,8 @@ func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL st
 	if name == "" {
 		return domain.ClientApp{}, "", fmt.Errorf("application name is required")
 	}
-	safeIconURL, err := validateSafeImageAssetURL(iconURL)
+	scopedIconPrefix := "app-icon-" + appurl.UploadOwnerScopeToken(orgID) + "__"
+	safeIconURL, err := appurl.ValidateSafeImageAssetURLForOwner(iconURL, scopedIconPrefix)
 	if err != nil {
 		return domain.ClientApp{}, "", err
 	}
@@ -167,9 +173,14 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 	if err != nil || existing.OrgID != orgID {
 		return domain.ClientApp{}, fmt.Errorf("application not found in organization")
 	}
-	safeIconURL, err := validateSafeImageAssetURL(iconURL)
-	if err != nil {
-		return domain.ClientApp{}, err
+	scopedIconPrefix := "app-icon-" + appurl.UploadOwnerScopeToken(orgID) + "__"
+	safeIconURL := existing.IconURL
+	if strings.TrimSpace(iconURL) != strings.TrimSpace(existing.IconURL) {
+		var iErr error
+		safeIconURL, iErr = appurl.ValidateSafeImageAssetURLForOwner(iconURL, scopedIconPrefix)
+		if iErr != nil {
+			return domain.ClientApp{}, iErr
+		}
 	}
 
 	targetRedirectURIs := existing.RedirectURIs
@@ -217,7 +228,7 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 
 	scopeTightened := appAccessScopeBreadth(nextAccessScope) < appAccessScopeBreadth(prevAccessScope)
 
-	appurl.RemoveReplacedUploadedFile(existing.IconURL, safeIconURL)
+	appurl.RemoveReplacedUploadedFileWithPrefix(existing.IconURL, safeIconURL, scopedIconPrefix)
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		existing.Name = trimmed
 	}
@@ -277,7 +288,8 @@ func (s *Service) DeleteOrgApp(orgID, appID string) error {
 	if err := s.store.DeleteApp(appID); err != nil {
 		return err
 	}
-	appurl.RemoveReplacedUploadedFile(iconToDelete, "")
+	deletePrefix := "app-icon-" + appurl.UploadOwnerScopeToken(orgID) + "__"
+	appurl.RemoveReplacedUploadedFileWithPrefix(iconToDelete, "", deletePrefix)
 	return nil
 }
 

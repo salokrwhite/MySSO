@@ -2,6 +2,7 @@ export type SaveEmailValues = {
   email: string;
   code: string;
   current_password: string;
+  current_mfa_code?: string;
 };
 
 export type SavePhoneValues = {
@@ -9,17 +10,20 @@ export type SavePhoneValues = {
   phone: string;
   code: string;
   current_password: string;
+  current_mfa_code?: string;
 };
 
 export type SavePasswordValues = {
   current_password: string;
   new_password: string;
+  current_mfa_code?: string;
 };
 
 export type SaveMFAValues = {
   method?: "email" | "sms";
   current_password: string;
   current_mfa_code?: string;
+  target_mfa_code?: string;
 };
 
 export type PasskeyValues = {

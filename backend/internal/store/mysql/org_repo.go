@@ -112,8 +112,9 @@ func (s *MySQLStore) ListOrganizations(page, pageSize int, keyword, statusFilter
 	whereParts := []string{"1 = 1"}
 	args := []any{}
 	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
-		whereParts = append(whereParts, "(LOWER(name) LIKE ? OR LOWER(slug) LIKE ?)")
-		args = append(args, "%"+kw+"%", "%"+kw+"%")
+		escaped := "%" + escapeLikePattern(kw) + "%"
+		whereParts = append(whereParts, `(name LIKE ? ESCAPE '\\' OR slug LIKE ? ESCAPE '\\')`)
+		args = append(args, escaped, escaped)
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
 		whereParts = append(whereParts, "status = ?")
@@ -277,7 +278,7 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		{`DELETE FROM org_audit_logs WHERE org_id = ?`, []any{id}},
 		// Organization gateway policies & gateway config
 		{`DELETE FROM gateway_policies WHERE org_id = ?`, []any{id}},
-		{`DELETE FROM system_settings WHERE setting_key IN (?, ?)`, []any{"org_gateway_default_deny:" + id, "org_gateway_shared_secret:" + id}},
+		{`DELETE FROM system_settings WHERE setting_key IN (?, ?, ?)`, []any{"org_gateway_default_deny:" + id, "org_gateway_shared_secret:" + id, "org_gateway_proxy_mode:" + id}},
 		// Departments, invitations, members
 		{`DELETE FROM org_member_departments WHERE org_id = ?`, []any{id}},
 		{`DELETE FROM org_departments WHERE org_id = ?`, []any{id}},
@@ -364,9 +365,11 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 	}
 	whereParts := []string{"m.org_id = ?"}
 	args := []any{orgID}
+	hasKeyword := false
 	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
+		hasKeyword = true
 		escaped := "%" + escapeLikePattern(kw) + "%"
-		whereParts = append(whereParts, `(LOWER(u.email) LIKE ? ESCAPE '\\' OR LOWER(u.display_name) LIKE ? ESCAPE '\\' OR LOWER(m.employee_no) LIKE ? ESCAPE '\\')`)
+		whereParts = append(whereParts, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR m.employee_no LIKE ? ESCAPE '\\')`)
 		args = append(args, escaped, escaped, escaped)
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
@@ -374,25 +377,119 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 		args = append(args, st)
 	}
 	if deptID := strings.TrimSpace(departmentID); deptID != "" {
-		whereParts = append(whereParts, `EXISTS (
-			SELECT 1 FROM org_member_departments md
-			INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = md.org_id
-			LEFT JOIN org_departments root_d ON root_d.id = ? AND root_d.org_id = m.org_id
-			WHERE md.org_id = m.org_id AND md.user_id = m.user_id
-			  AND (d.id = ? OR (root_d.path IS NOT NULL AND root_d.path <> '' AND LEFT(d.path, CHAR_LENGTH(root_d.path) + 1) = CONCAT(root_d.path, '/')))
-		)`)
-		args = append(args, deptID, deptID)
+		var deptPath string
+		if err := s.db.QueryRow(`SELECT path FROM org_departments WHERE id = ? AND org_id = ? LIMIT 1`, deptID, orgID).Scan(&deptPath); err == nil && strings.TrimSpace(deptPath) != "" {
+			whereParts = append(whereParts, `EXISTS (
+				SELECT 1 FROM org_member_departments md
+				INNER JOIN org_departments d ON d.id = md.department_id AND d.org_id = md.org_id
+				WHERE md.org_id = m.org_id AND md.user_id = m.user_id
+				  AND (d.id = ? OR d.path LIKE ? ESCAPE '\\')
+			)`)
+			args = append(args, deptID, escapeLikePattern(deptPath)+"/%")
+		} else {
+			whereParts = append(whereParts, "1 = 0")
+		}
 	}
 	where := " WHERE " + strings.Join(whereParts, " AND ")
 
 	var total int
+	countSQL := `SELECT COUNT(*) FROM org_members m`
+	if hasKeyword {
+		countSQL += ` LEFT JOIN users u ON u.id = m.user_id`
+	}
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM org_members m LEFT JOIN users u ON u.id = m.user_id`+where, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRow(countSQL+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.OrgMember{}, 0, nil
 	}
 	queryArgs := append([]any{}, args...)
 	queryArgs = append(queryArgs, pageSize, (page-1)*pageSize)
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
+	rows, err := s.db.Query(`
+		SELECT m.id, m.org_id, m.user_id, m.status, m.employee_no, m.title, m.joined_at, m.updated_at,
+		       COALESCE(u.email, ''), COALESCE(u.phone, ''), COALESCE(u.display_name, ''), COALESCE(u.account_type, 'personal'), COALESCE(u.status, 'active')
+		FROM org_members m
+		LEFT JOIN users u ON u.id = m.user_id`+where+`
+		ORDER BY m.joined_at DESC
+		LIMIT ? OFFSET ?
+	`, queryArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	items := []domain.OrgMember{}
+	for rows.Next() {
+		var m domain.OrgMember
+		if err := rows.Scan(
+			&m.ID, &m.OrgID, &m.UserID, &m.Status, &m.EmployeeNo, &m.Title, &m.JoinedAt, &m.UpdatedAt,
+			&m.Email, &m.Phone, &m.DisplayName, &m.AccountType, &m.UserStatus,
+		); err == nil {
+			items = append(items, m)
+		}
+	}
+	return items, total, nil
+}
+
+func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	whereParts := []string{"m.org_id = ?"}
+	args := []any{orgID}
+
+	hasKeyword := false
+	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
+		hasKeyword = true
+		escaped := "%" + escapeLikePattern(kw) + "%"
+		whereParts = append(whereParts, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR m.employee_no LIKE ? ESCAPE '\\')`)
+		args = append(args, escaped, escaped, escaped)
+	}
+	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
+		whereParts = append(whereParts, "m.status = ?")
+		args = append(args, st)
+	}
+
+	var scopeClauses []string
+	if selfID := strings.TrimSpace(includeSelfUserID); selfID != "" {
+		scopeClauses = append(scopeClauses, "m.user_id = ?")
+		args = append(args, selfID)
+	}
+	if len(allowedDepartmentIDs) > 0 {
+		ph := make([]string, len(allowedDepartmentIDs))
+		for i, did := range allowedDepartmentIDs {
+			ph[i] = "?"
+			args = append(args, did)
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		scopeClauses = append(scopeClauses, `EXISTS (SELECT 1 FROM org_member_departments md WHERE md.org_id = m.org_id AND md.user_id = m.user_id AND md.department_id IN (`+strings.Join(ph, ",")+`))`)
+	}
+	if len(scopeClauses) == 0 {
+		return []domain.OrgMember{}, 0, nil
+	}
+	whereParts = append(whereParts, "("+strings.Join(scopeClauses, " OR ")+")")
+	where := " WHERE " + strings.Join(whereParts, " AND ")
+
+	var total int
+	countSQL := `SELECT COUNT(*) FROM org_members m`
+	if hasKeyword {
+		countSQL += ` LEFT JOIN users u ON u.id = m.user_id`
+	}
+	// #nosec G202 -- fixed SQL fragments with bound parameters.
+	if err := s.db.QueryRow(countSQL+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.OrgMember{}, 0, nil
+	}
+	queryArgs := append([]any{}, args...)
+	queryArgs = append(queryArgs, pageSize, (page-1)*pageSize)
+	// #nosec G202 -- fixed SQL fragments with bound parameters.
 	rows, err := s.db.Query(`
 		SELECT m.id, m.org_id, m.user_id, m.status, m.employee_no, m.title, m.joined_at, m.updated_at,
 		       COALESCE(u.email, ''), COALESCE(u.phone, ''), COALESCE(u.display_name, ''), COALESCE(u.account_type, 'personal'), COALESCE(u.status, 'active')

@@ -5,7 +5,6 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/appurl"
-	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/templateutil"
 	riskservice "mysso/backend/internal/service/risk"
@@ -31,13 +30,11 @@ func (s *UserService) SetRiskService(risk *riskservice.Service) {
 }
 
 func (s *UserService) GetUserAnnouncement(userID string) (bool, string, error) {
-	values, err := s.deps.Store.GetSettings(domain.UserAnnouncementEnabledKey(userID), domain.UserAnnouncementContentKey(userID))
+	u, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return false, "", err
 	}
-	enabled := authutil.FallbackBoolSetting(values[domain.UserAnnouncementEnabledKey(userID)], false)
-	content := strings.TrimSpace(values[domain.UserAnnouncementContentKey(userID)])
-	return enabled, content, nil
+	return u.AnnouncementEnabled, strings.TrimSpace(u.AnnouncementContent), nil
 }
 
 func (s *UserService) UpdateUserPreferredLocale(userID, preferredLocale string) (domain.User, error) {
@@ -110,28 +107,27 @@ func (s *UserService) UpdateUserGender(userID, gender string) (domain.User, erro
 }
 
 func (s *UserService) GetUserAvatarURL(userID string) (string, error) {
-	values, err := s.deps.Store.GetSettings(templateutil.UserAvatarSettingKey(userID))
+	u, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(values[templateutil.UserAvatarSettingKey(userID)]), nil
+	return strings.TrimSpace(u.AvatarURL), nil
 }
 
 func (s *UserService) UpdateUserAvatarURL(userID, avatarURL string) error {
-	settingKey := templateutil.UserAvatarSettingKey(userID)
-	values, err := s.deps.Store.GetSettings(settingKey)
+	scopedPrefix := "user-avatar-" + appurl.UploadOwnerScopeToken(userID) + "__"
+	safeAvatarURL, err := appurl.ValidateSafeImageAssetURLForOwner(avatarURL, scopedPrefix)
 	if err != nil {
 		return err
 	}
-	currentAvatarURL := strings.TrimSpace(values[settingKey])
-	avatarURL = strings.TrimSpace(avatarURL)
-	if err := s.deps.Store.UpsertSettings(map[string]string{settingKey: avatarURL}); err != nil {
+	currentAvatarURL, _ := s.GetUserAvatarURL(userID)
+	if err := s.deps.Store.UpdateUserAvatar(userID, safeAvatarURL); err != nil {
 		return err
 	}
-	appurl.RemoveReplacedUploadedFile(currentAvatarURL, avatarURL)
+	appurl.RemoveReplacedUploadedFileWithPrefix(currentAvatarURL, safeAvatarURL, scopedPrefix)
 	s.deps.AppendUserOperationLog(userID, "user.profile.update_avatar", userID, map[string]any{
 		"previous_avatar_url": currentAvatarURL,
-		"avatar_url":          avatarURL,
+		"avatar_url":          safeAvatarURL,
 	})
 	return nil
 }

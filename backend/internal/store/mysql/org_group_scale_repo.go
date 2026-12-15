@@ -68,7 +68,7 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 
 	if kw := strings.TrimSpace(filter.Keyword); kw != "" {
 		like := "%" + escapeLikePattern(strings.ToLower(kw)) + "%"
-		where = append(where, `(LOWER(u.email) LIKE ? ESCAPE '\\' OR LOWER(u.display_name) LIKE ? ESCAPE '\\' OR LOWER(om.employee_no) LIKE ? ESCAPE '\\')`)
+		where = append(where, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR om.employee_no LIKE ? ESCAPE '\\')`)
 		args = append(args, like, like, like)
 	}
 	if acct := strings.TrimSpace(filter.AccountType); acct == string(domain.AccountTypeManaged) || acct == string(domain.AccountTypePersonal) {
@@ -240,16 +240,92 @@ func (s *MySQLStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs []
 }
 
 func (s *MySQLStore) RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error) {
-	res, err := s.db.Exec(`
+	ids, err := s.RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID)
+	return len(ids), err
+}
+
+func (s *MySQLStore) RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	rows, err := tx.Query(`
+		SELECT gm.user_id
+		FROM org_group_members gm
+		INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
+		WHERE gm.group_id = ? AND om.status = 'suspended'
+		FOR UPDATE
+	`, orgID, groupID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for rows.Next() {
+		var uid string
+		if scanErr := rows.Scan(&uid); scanErr != nil {
+			_ = rows.Close()
+			return nil, scanErr
+		}
+		ids = append(ids, uid)
+	}
+	_ = rows.Close()
+	if len(ids) == 0 {
+		return []string{}, nil
+	}
+	if _, err := tx.Exec(`
 		DELETE gm FROM org_group_members gm
 		INNER JOIN org_members om ON om.org_id = ? AND om.user_id = gm.user_id
 		WHERE gm.group_id = ? AND om.status = 'suspended'
-	`, orgID, groupID)
-	if err != nil {
-		return 0, err
+	`, orgID, groupID); err != nil {
+		return nil, err
 	}
-	affected, _ := res.RowsAffected()
-	return int(affected), nil
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+func (s *MySQLStore) ListUserGroupIDsByOrgUsers(orgID string, userIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string)
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	for start := 0; start < len(userIDs); start += orgGroupSQLBatchSize {
+		end := start + orgGroupSQLBatchSize
+		if end > len(userIDs) {
+			end = len(userIDs)
+		}
+		chunk := userIDs[start:end]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, orgID)
+		for i, uid := range chunk {
+			placeholders[i] = "?"
+			args[i] = uid
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		rows, err := s.db.Query(`
+			SELECT gm.user_id, gm.group_id
+			FROM org_group_members gm
+			INNER JOIN org_groups g ON g.id = gm.group_id
+			WHERE g.org_id = ? AND gm.user_id IN (`+strings.Join(placeholders, ",")+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var uid, gid string
+			if scanErr := rows.Scan(&uid, &gid); scanErr != nil {
+				_ = rows.Close()
+				return nil, scanErr
+			}
+			out[uid] = append(out[uid], gid)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
 }
 
 func (s *MySQLStore) ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error) {
@@ -410,7 +486,7 @@ func (s *MySQLStore) FindOrgMembersByIdentifiers(orgID string, identifiers []str
 			FROM org_members om
 			INNER JOIN users u ON u.id = om.user_id
 			WHERE om.org_id = ?
-			  AND (LOWER(u.email) IN (%s) OR (om.employee_no <> '' AND LOWER(om.employee_no) IN (%s)))
+			  AND (u.email IN (%s) OR (om.employee_no <> '' AND om.employee_no IN (%s)))
 		`, strings.Join(emailPH, ","), strings.Join(empPH, ","))
 		rows, err := s.db.Query(query, args...)
 		if err != nil {

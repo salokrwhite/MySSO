@@ -209,6 +209,66 @@ func (s *MemoryStore) UpdateUserOrgCreationApplication(userID string, canCreateO
 	return nil
 }
 
+func (s *MemoryStore) GetUsersByIDs(ids []string) (map[string]domain.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]domain.User, len(ids))
+	for _, id := range ids {
+		if u, ok := s.users[id]; ok {
+			out[id] = u
+		}
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) UpdateUserAvatar(userID, avatarURL string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	u.AvatarURL = strings.TrimSpace(avatarURL)
+	s.users[userID] = u
+	return nil
+}
+
+func (s *MemoryStore) UpdateUserAnnouncement(userID string, enabled bool, content string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	u.AnnouncementEnabled = enabled
+	u.AnnouncementContent = strings.TrimSpace(content)
+	s.users[userID] = u
+	return nil
+}
+
+func (s *MemoryStore) MarkManagedOrgUsersEmailVerifiedByDomains(orgID string, domains []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	domainSet := make(map[string]struct{}, len(domains))
+	for _, d := range domains {
+		if norm := strings.ToLower(strings.TrimSpace(d)); norm != "" {
+			domainSet[norm] = struct{}{}
+		}
+	}
+	if len(domainSet) == 0 {
+		return nil
+	}
+	for id, u := range s.users {
+		if u.AccountType == domain.AccountTypeManaged && u.HomeOrgID == orgID && !u.EmailVerified {
+			if _, ok := domainSet[domain.ExtractEmailDomain(u.Email)]; ok {
+				u.EmailVerified = true
+				s.users[id] = u
+			}
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -405,9 +465,6 @@ func (s *MemoryStore) DeleteUser(id string) error {
 		filteredOperationLogs = append(filteredOperationLogs, log)
 	}
 	s.userOperationLogs = filteredOperationLogs
-	delete(s.settings, "user_avatar_"+id)
-	delete(s.settings, domain.UserAnnouncementEnabledKey(id))
-	delete(s.settings, domain.UserAnnouncementContentKey(id))
 	delete(s.userSecurityPolicies, id)
 	return nil
 }

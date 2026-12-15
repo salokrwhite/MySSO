@@ -15,6 +15,7 @@ type RegisterInput = settings.RegisterInput
 type VerificationCooldownError = settings.VerificationCooldownError
 type DeviceBindingInput = settings.DeviceBindingInput
 type SystemSettings = settings.SystemSettings
+type TestRedisInput = settings.TestRedisInput
 type LogoutResult = oauth.LogoutResult
 type CreateUserInput = admin.CreateUserInput
 type UpdateUserInput = admin.UpdateUserInput

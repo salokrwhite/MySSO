@@ -38,9 +38,25 @@ func Open(cfg config.DBConfig) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	maxOpen := cfg.MaxOpenConns
+	if maxOpen <= 0 {
+		maxOpen = 100
+	}
+	maxIdle := cfg.MaxIdleConns
+	if maxIdle <= 0 {
+		maxIdle = 50
+	}
+	if maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	idleSeconds := cfg.ConnMaxIdleTimeSeconds
+	if idleSeconds <= 0 {
+		idleSeconds = 90
+	}
 	db.SetConnMaxLifetime(5 * time.Minute)
-	db.SetMaxOpenConns(10)
-	db.SetMaxIdleConns(10)
+	db.SetConnMaxIdleTime(time.Duration(idleSeconds) * time.Second)
+	db.SetMaxOpenConns(maxOpen)
+	db.SetMaxIdleConns(maxIdle)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
 		return nil, err

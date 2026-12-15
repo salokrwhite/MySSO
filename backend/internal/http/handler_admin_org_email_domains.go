@@ -22,16 +22,22 @@ type adminOrgEmailDomainItem struct {
 func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 	keyword := strings.ToLower(strings.TrimSpace(c.Query("keyword")))
 	onlyBound := strings.EqualFold(strings.TrimSpace(c.Query("only_bound")), "true") || strings.TrimSpace(c.Query("only_bound")) == "1"
+	page, pageSize := parsePageParams(c, 50)
 
 	orgs, _, err := s.services.Org.ListOrganizations(1, 5000, "", "")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	allDomainMap, err := s.services.Org.ListAllOrgEmailDomainsGrouped()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
-	items := make([]adminOrgEmailDomainItem, 0, len(orgs))
+	allItems := make([]adminOrgEmailDomainItem, 0, len(orgs))
 	for _, o := range orgs {
-		records, _ := s.services.Org.ListOrgEmailDomains(o.ID)
+		records := allDomainMap[o.ID]
 		if records == nil {
 			records = []domain.OrgEmailDomain{}
 		}
@@ -60,7 +66,7 @@ func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 				continue
 			}
 		}
-		items = append(items, adminOrgEmailDomainItem{
+		allItems = append(allItems, adminOrgEmailDomainItem{
 			OrgID:                               o.ID,
 			OrgName:                             o.Name,
 			OrgSlug:                             o.Slug,
@@ -72,9 +78,22 @@ func (s *Server) handleAdminListOrgEmailDomains(c *gin.Context) {
 		})
 	}
 
+	total := len(allItems)
+	start := (page - 1) * pageSize
+	items := []adminOrgEmailDomainItem{}
+	if start < total {
+		end := start + pageSize
+		if end > total {
+			end = total
+		}
+		items = allItems[start:end]
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"items":           items,
-		"total":           len(items),
+		"total":           total,
+		"page":            page,
+		"page_size":       pageSize,
 		"blocked_domains": s.services.Settings.GetOrgBlockedEmailDomains(),
 	})
 }

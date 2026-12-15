@@ -250,8 +250,8 @@ func clampPageSize(value int) int {
 	if value < 1 {
 		return 20
 	}
-	if value > 200 {
-		return 200
+	if value > 100 {
+		return 100
 	}
 	return value
 }

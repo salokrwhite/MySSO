@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/rbac"
 )
 
@@ -47,12 +48,20 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "not an active member of this organization"})
 			return
 		}
-		if orgItem.Settings.RequireMFA && !user.MFAEnabled {
-			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
-				"error": "organization requires multi-factor authentication (MFA) to be enabled",
-				"code":  "org_mfa_required",
-			})
-			return
+		if orgItem.Settings.RequireMFA {
+			sessionACR := ""
+			if sessVal, ok := c.Get("session"); ok {
+				if typedSess, valid := sessVal.(domain.Session); valid {
+					sessionACR = typedSess.ACR
+				}
+			}
+			if !authutil.SessionSatisfiesOrgMFA(s.services.Passkey, user, sessionACR) {
+				c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
+					"error": "organization requires multi-factor authentication (MFA) to be enabled",
+					"code":  "org_mfa_required",
+				})
+				return
+			}
 		}
 		actor := s.services.RBAC.BuildOrgActor(orgItem, user.ID)
 		if !rbac.HasAnyPermission(actor.Perms, required...) {

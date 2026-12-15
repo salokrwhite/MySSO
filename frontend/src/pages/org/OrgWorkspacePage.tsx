@@ -1,5 +1,5 @@
 import { Button, Card, Result, Spin, message } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -7,19 +7,43 @@ import {
   readIdentityContext,
   switchActiveIdentity,
 } from "../../identitySession";
-import { OrgAppsPanel } from "./OrgAppsPanel";
-import { OrgAuditPanel } from "./OrgAuditPanel";
-import { OrgDepartmentsPanel } from "./OrgDepartmentsPanel";
-import { OrgDocsPanel } from "./OrgDocsPanel";
-import { OrgGroupsPanel } from "./OrgGroupsPanel";
-import { OrgMembersPanel } from "./OrgMembersPanel";
+import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { OrgOverviewPanel } from "./OrgOverviewPanel";
-import { OrgRolesPanel } from "./OrgRolesPanel";
-import { OrgSettingsPanel } from "./OrgSettingsPanel";
-import { GatewayPoliciesManagement } from "../admin/components/GatewayPolicies";
 import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import type { OrgOverviewResponse } from "./types";
+
+const OrgAppsPanel = lazyWithRetry(() =>
+  import("./OrgAppsPanel").then((m) => ({ default: m.OrgAppsPanel })),
+);
+const OrgAuditPanel = lazyWithRetry(() =>
+  import("./OrgAuditPanel").then((m) => ({ default: m.OrgAuditPanel })),
+);
+const OrgDepartmentsPanel = lazyWithRetry(() =>
+  import("./OrgDepartmentsPanel").then((m) => ({
+    default: m.OrgDepartmentsPanel,
+  })),
+);
+const OrgDocsPanel = lazyWithRetry(() =>
+  import("./OrgDocsPanel").then((m) => ({ default: m.OrgDocsPanel })),
+);
+const OrgGroupsPanel = lazyWithRetry(() =>
+  import("./OrgGroupsPanel").then((m) => ({ default: m.OrgGroupsPanel })),
+);
+const OrgMembersPanel = lazyWithRetry(() =>
+  import("./OrgMembersPanel").then((m) => ({ default: m.OrgMembersPanel })),
+);
+const OrgRolesPanel = lazyWithRetry(() =>
+  import("./OrgRolesPanel").then((m) => ({ default: m.OrgRolesPanel })),
+);
+const OrgSettingsPanel = lazyWithRetry(() =>
+  import("./OrgSettingsPanel").then((m) => ({ default: m.OrgSettingsPanel })),
+);
+const GatewayPoliciesManagement = lazyWithRetry(() =>
+  import("../admin/components/GatewayPolicies").then((m) => ({
+    default: m.GatewayPoliciesManagement,
+  })),
+);
 
 const SECTION_READ_PERMISSIONS: Record<string, string> = {
   apps: "org.apps:read",
@@ -83,7 +107,15 @@ export function OrgWorkspacePage() {
     return (
       <>
         {contextHolder}
-        <OrgDocsPanel orgId={orgId} docPath={docSplat || "quickstart"} />
+        <Suspense
+          fallback={
+            <div style={{ textAlign: "center", padding: 64 }}>
+              <Spin />
+            </div>
+          }
+        >
+          <OrgDocsPanel orgId={orgId} docPath={docSplat || "quickstart"} />
+        </Suspense>
       </>
     );
   }
@@ -125,51 +157,59 @@ export function OrgWorkspacePage() {
   return (
     <>
       {contextHolder}
-      {section === "apps" ? (
-        <OrgAppsPanel
-          orgId={orgId}
-          canWrite={hasOrgPermission(perms, "org.apps:write")}
-        />
-      ) : section === "gateway-policies" ? (
-        <GatewayPoliciesManagement
-          scopes={[]}
-          apiPrefix={`/orgs/${orgId}`}
-          verifyPath={`/api/orgs/${orgId}/gateway/verify`}
-          canWrite={hasOrgPermission(perms, "org.gateway:write")}
-        />
-      ) : section === "members" ? (
-        <OrgMembersPanel
-          orgId={orgId}
-          ownerUserId={overview?.organization.owner_user_id || ""}
-          canWrite={hasOrgPermission(perms, "org.members:write")}
-        />
-      ) : section === "departments" ? (
-        <OrgDepartmentsPanel
-          orgId={orgId}
-          canWrite={hasOrgPermission(perms, "org.departments:write")}
-        />
-      ) : section === "groups" ? (
-        <OrgGroupsPanel
-          orgId={orgId}
-          canWrite={hasOrgPermission(perms, "org.groups:write")}
-        />
-      ) : section === "roles" ? (
-        <OrgRolesPanel
-          orgId={orgId}
-          canWrite={hasOrgPermission(perms, "org.roles:write")}
-        />
-      ) : section === "audit" ? (
-        <OrgAuditPanel orgId={orgId} />
-      ) : section === "settings" ? (
-        <OrgSettingsPanel
-          orgId={orgId}
-          organization={overview?.organization || null}
-          canWrite={hasOrgPermission(perms, "org.settings:write")}
-          onUpdated={loadOverview}
-        />
-      ) : (
-        <OrgOverviewPanel orgId={orgId} overview={overview} />
-      )}
+      <Suspense
+        fallback={
+          <div style={{ textAlign: "center", padding: 64 }}>
+            <Spin />
+          </div>
+        }
+      >
+        {section === "apps" ? (
+          <OrgAppsPanel
+            orgId={orgId}
+            canWrite={hasOrgPermission(perms, "org.apps:write")}
+          />
+        ) : section === "gateway-policies" ? (
+          <GatewayPoliciesManagement
+            scopes={[]}
+            apiPrefix={`/orgs/${orgId}`}
+            verifyPath={`/api/orgs/${orgId}/gateway/verify`}
+            canWrite={hasOrgPermission(perms, "org.gateway:write")}
+          />
+        ) : section === "members" ? (
+          <OrgMembersPanel
+            orgId={orgId}
+            ownerUserId={overview?.organization.owner_user_id || ""}
+            canWrite={hasOrgPermission(perms, "org.members:write")}
+          />
+        ) : section === "departments" ? (
+          <OrgDepartmentsPanel
+            orgId={orgId}
+            canWrite={hasOrgPermission(perms, "org.departments:write")}
+          />
+        ) : section === "groups" ? (
+          <OrgGroupsPanel
+            orgId={orgId}
+            canWrite={hasOrgPermission(perms, "org.groups:write")}
+          />
+        ) : section === "roles" ? (
+          <OrgRolesPanel
+            orgId={orgId}
+            canWrite={hasOrgPermission(perms, "org.roles:write")}
+          />
+        ) : section === "audit" ? (
+          <OrgAuditPanel orgId={orgId} />
+        ) : section === "settings" ? (
+          <OrgSettingsPanel
+            orgId={orgId}
+            organization={overview?.organization || null}
+            canWrite={hasOrgPermission(perms, "org.settings:write")}
+            onUpdated={loadOverview}
+          />
+        ) : (
+          <OrgOverviewPanel orgId={orgId} overview={overview} />
+        )}
+      </Suspense>
     </>
   );
 }

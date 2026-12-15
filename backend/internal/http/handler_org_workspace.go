@@ -13,7 +13,7 @@ import (
 func (s *Server) handleOrgOverview(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	perms := c.MustGet("org_permissions").([]string)
-	_, totalMembers, _ := s.services.Org.ListMembers(orgItem.ID, 1, 1, "", "all", "")
+	totalMembers := s.services.Org.CountMembers(orgItem.ID)
 	depts, _ := s.services.Org.ListDepartments(orgItem.ID)
 	groups, _ := s.services.Org.ListOrgGroups(orgItem.ID)
 	apps := s.services.Org.ListOrgApps(orgItem.ID)
@@ -192,7 +192,7 @@ func (s *Server) handleOrgListGroupMembers(c *gin.Context) {
 		AccountType:  c.Query("account_type"),
 		Status:       c.Query("status"),
 	}
-	items, total, summary, err := s.services.Org.ListOrgGroupMembersPage(orgItem.ID, groupID, filter)
+	items, total, summary, err := s.services.Org.ListOrgGroupMembersPageForActor(s.currentOrgActor(c), orgItem.ID, groupID, filter)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -219,7 +219,8 @@ func (s *Server) handleOrgBatchAddGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	added, skipped, err := s.services.Org.BatchAddOrgGroupMembers(
+	added, skipped, err := s.services.Org.BatchAddOrgGroupMembersForActor(
+		s.currentOrgActor(c),
 		orgItem.ID,
 		groupID,
 		req.UserIDs,
@@ -250,7 +251,7 @@ func (s *Server) handleOrgBatchRemoveGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	removed, err := s.services.Org.BatchRemoveOrgGroupMembers(orgItem.ID, groupID, req.UserIDs, req.RemoveSuspended)
+	removed, err := s.services.Org.BatchRemoveOrgGroupMembersForActor(s.currentOrgActor(c), orgItem.ID, groupID, req.UserIDs, req.RemoveSuspended)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -279,7 +280,8 @@ func (s *Server) handleOrgBatchTransferGroupMembers(c *gin.Context) {
 	if mode != "copy" {
 		mode = "move"
 	}
-	added, skipped, removed, err := s.services.Org.BatchTransferOrgGroupMembers(
+	added, skipped, removed, err := s.services.Org.BatchTransferOrgGroupMembersForActor(
+		s.currentOrgActor(c),
 		orgItem.ID,
 		groupID,
 		req.TargetGroupID,
@@ -310,7 +312,7 @@ func (s *Server) handleOrgResolveGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	matched, notFound, err := s.services.Org.ResolveOrgGroupMemberIdentifiers(orgItem.ID, groupID, req.Identifiers)
+	matched, notFound, err := s.services.Org.ResolveOrgGroupMemberIdentifiersForActor(s.currentOrgActor(c), orgItem.ID, groupID, req.Identifiers)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -328,7 +330,7 @@ func (s *Server) handleOrgCheckGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	existing, err := s.services.Org.CheckOrgGroupMembership(orgItem.ID, groupID, req.UserIDs)
+	existing, err := s.services.Org.CheckOrgGroupMembershipForActor(s.currentOrgActor(c), orgItem.ID, groupID, req.UserIDs)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -387,7 +389,7 @@ func (s *Server) handleOrgReplaceGroupMembers(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ReplaceOrgGroupMembers(orgItem.ID, groupID, req.UserIDs); err != nil {
+	if err := s.services.Org.ReplaceOrgGroupMembersForActor(s.currentOrgActor(c), orgItem.ID, groupID, req.UserIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -399,7 +401,7 @@ func (s *Server) handleOrgDeleteGroup(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	groupID := c.Param("groupId")
-	if err := s.services.Org.DeleteOrgGroup(orgItem.ID, groupID); err != nil {
+	if err := s.services.Org.DeleteOrgGroupForActor(s.currentOrgActor(c), orgItem.ID, groupID); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

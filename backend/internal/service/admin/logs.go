@@ -32,8 +32,20 @@ func (s *AdminService) ListEmailSendLogs() []domain.EmailSendLog {
 	return s.deps.Store.ListEmailSendLogs()
 }
 
+func (s *AdminService) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, int, int, error) {
+	page, pageSize = normalizePagination(page, pageSize)
+	items, total, err := s.deps.Store.ListEmailSendLogsPaginated(page, pageSize, keyword)
+	return items, total, page, pageSize, err
+}
+
 func (s *AdminService) ListPhoneSendLogs() []domain.PhoneSendLog {
 	return s.deps.Store.ListPhoneSendLogs()
+}
+
+func (s *AdminService) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, int, int, error) {
+	page, pageSize = normalizePagination(page, pageSize)
+	items, total, err := s.deps.Store.ListPhoneSendLogsPaginated(page, pageSize, keyword)
+	return items, total, page, pageSize, err
 }
 
 func (s *AdminService) DeleteEmailSendLogs(adminID string, logIDs []string) error {

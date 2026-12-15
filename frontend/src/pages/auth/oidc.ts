@@ -72,27 +72,16 @@ function prunePendingMap(raw: Record<string, PendingAuthorization>): Record<stri
 function getStorage() {
   const merged: Record<string, PendingAuthorization> = {};
   try {
-    const legacy = JSON.parse(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
-    Object.assign(merged, legacy);
-  } catch {
-    // Ignore sessionStorage read errors
-  }
-  try {
-    const current = JSON.parse(localStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
+    const current = JSON.parse(sessionStorage.getItem(PENDING_AUTH_STORAGE_KEY) || "{}") as Record<string, PendingAuthorization>;
     Object.assign(merged, current);
   } catch {
-    // Ignore localStorage read errors
+    // Ignore sessionStorage read errors
   }
   return prunePendingMap(merged);
 }
 
 function setStorage(value: Record<string, PendingAuthorization>) {
   const pruned = prunePendingMap(value);
-  try {
-    localStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(pruned));
-  } catch {
-    // Fallback to sessionStorage if localStorage is unavailable
-  }
   try {
     sessionStorage.setItem(PENDING_AUTH_STORAGE_KEY, JSON.stringify(pruned));
   } catch {

@@ -39,6 +39,9 @@ func (s *Service) InviteMemberForActor(actor rbac.ActorContext, orgID, inviterUs
 	if err := s.requireMemberWriteScope(actor, orgID, "", targetDepts, true); err != nil {
 		return domain.OrgInvitation{}, err
 	}
+	if err := s.requireDepartmentsRolesAssignable(actor, orgID, targetDepts); err != nil {
+		return domain.OrgInvitation{}, err
+	}
 	resolvedRoleID, err := s.resolveAssignableMemberRoleID(actor, orgID, roleID)
 	if err != nil {
 		return domain.OrgInvitation{}, err
@@ -277,7 +280,7 @@ func (s *Service) acceptLoadedInvitation(inv domain.OrgInvitation, user domain.U
 			}
 		}
 	}
-	if err := s.store.AcceptOrgInvitationAtomic(inv.ID, user.Email, member, bindingPtr, inv.DepartmentID, now); err != nil {
+	if err := s.store.AcceptOrgInvitationAtomic(inv.ID, org.ID, user.Email, member, bindingPtr, inv.DepartmentID, now); err != nil {
 		return domain.Organization{}, fmt.Errorf("invitation is no longer available")
 	}
 	return org, nil

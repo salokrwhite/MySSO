@@ -3,6 +3,7 @@ package auth
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
@@ -19,10 +20,6 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 	riskOptions PasswordLoginRiskOptions,
 	binding ...settings.DeviceBindingInput,
 ) (PasswordLoginResult, domain.Organization, error) {
-	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
-		return PasswordLoginResult{}, domain.Organization{}, err
-	}
-
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	orgSlug = strings.ToLower(strings.TrimSpace(orgSlug))
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -85,6 +82,9 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 		}
 		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("invalid credentials")
 	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
+		return PasswordLoginResult{}, domain.Organization{}, fmt.Errorf("invalid credentials")
+	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {
 		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
 			return PasswordLoginResult{}, domain.Organization{}, limitErr
@@ -114,7 +114,7 @@ func (s *AuthService) OrgPasswordLoginWithRisk(
 
 	s.resetAuthAttempt(attempt)
 	if authutil.EffectiveUserMFAEnabled(user) {
-		challenge, err := s.createMFALoginChallengeWithRisk(user, targetOrg.ID, verifyMFACaptcha, clientRisk)
+		challenge, err := s.createMFALoginChallengeWithPrimary(user, targetOrg.ID, "urn:mysso:acr:password", verifyMFACaptcha, clientRisk)
 		if err != nil {
 			return PasswordLoginResult{}, domain.Organization{}, err
 		}

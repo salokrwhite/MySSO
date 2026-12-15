@@ -1,8 +1,9 @@
-import { Button, Checkbox, Form, Select } from "antd";
+import { Button, Card, Checkbox, Form, Select } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
 import { SettingsCard } from "../../common/SettingsCard";
+import { ALL_COUNTRY_CODES, getCountries } from "../../../../../utils/countries";
 
 type SessionSettingsProps = {
   form: FormInstance<SystemSettings>;
@@ -12,11 +13,23 @@ type SessionSettingsProps = {
 };
 
 export function SessionSettings({ form, initialValues, saving, onSave }: SessionSettingsProps) {
-  const { t } = useAdminI18n();
+  const { t, locale } = useAdminI18n();
+  const allCountryOptions = getCountries(locale).map((item) => ({
+    label: `${item.label} (${item.value})`,
+    value: item.value
+  }));
+
+  const resolvedInitialValues = {
+    ...initialValues,
+    allowed_countries:
+      Array.isArray(initialValues.allowed_countries) && initialValues.allowed_countries.length > 0
+        ? initialValues.allowed_countries
+        : [...ALL_COUNTRY_CODES]
+  };
 
   return (
     <SettingsCard title={t("admin.userSessions")}>
-      <Form form={form} layout="vertical" initialValues={initialValues}>
+      <Form form={form} layout="vertical" initialValues={resolvedInitialValues}>
         <Form.Item
           name="allow_user_registration"
           valuePropName="checked"
@@ -78,6 +91,36 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
             placeholder={t("admin.orgBlockedEmailDomainsPlaceholder")}
           />
         </Form.Item>
+        <Card
+          size="small"
+          style={{ marginBottom: 16 }}
+          title={t("admin.allowedCountriesRegions")}
+          extra={
+            <Button
+              size="small"
+              onClick={() => form.setFieldValue("allowed_countries", [...ALL_COUNTRY_CODES])}
+            >
+              {t("admin.selectAll")}
+            </Button>
+          }
+        >
+          <Form.Item
+            label={t("admin.selectableCountriesRegionsForRegistration")}
+            name="allowed_countries"
+            rules={[{ required: true, type: "array", min: 1, message: t("admin.pleaseSelectAtLeastOneCountryRegion") }]}
+            extra={t("admin.frontendDropdownsWillOnlyDisplay")}
+            style={{ marginBottom: 0 }}
+          >
+            <Select
+              mode="multiple"
+              showSearch
+              optionFilterProp="label"
+              placeholder={t("admin.searchCountryRegionNameOr")}
+              options={allCountryOptions}
+              maxTagCount="responsive"
+            />
+          </Form.Item>
+        </Card>
         <Button type="primary" onClick={onSave} loading={saving}>
           {t("admin.saveUserSessionSettings")}
         </Button>

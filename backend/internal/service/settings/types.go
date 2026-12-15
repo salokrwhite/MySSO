@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -153,6 +154,16 @@ type SystemSettings struct {
 	LogUserNotificationRetentionDays     int      `json:"log_user_notification_retention_days"`
 	UserNotificationEnabled              bool     `json:"user_notification_enabled"`
 	UserNotificationEnabledTypes         []string `json:"user_notification_enabled_types"`
+	RedisEnabled                         bool     `json:"redis_enabled"`
+	RedisAddr                            string   `json:"redis_addr"`
+	RedisUsername                        string   `json:"redis_username"`
+	RedisPassword                        string   `json:"redis_password"`
+	RedisPasswordConfigured              bool     `json:"redis_password_configured"`
+	RedisClearPassword                   bool     `json:"redis_clear_password,omitempty"`
+	RedisDB                              int      `json:"redis_db"`
+	RedisTLSEnabled                      bool     `json:"redis_tls_enabled"`
+	RedisKeyPrefix                       string   `json:"redis_key_prefix"`
+	RedisRuntimeActive                   bool     `json:"redis_runtime_active"`
 }
 
 type VerificationCooldownError struct {
@@ -196,8 +207,14 @@ type RegisterInput struct {
 	Device            DeviceBindingInput
 }
 
+type cachedSystemSettings struct {
+	loadedAt time.Time
+	value    SystemSettings
+}
+
 type SettingsService struct {
-	deps *deps.Deps
+	deps  *deps.Deps
+	cache atomic.Pointer[cachedSystemSettings]
 }
 
 type Service = SettingsService

@@ -191,6 +191,20 @@ export type PhoneSendLog = {
   created_at: string;
 };
 
+export type EmailSendLogListResponse = {
+  items: EmailSendLog[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+export type PhoneSendLogListResponse = {
+  items: PhoneSendLog[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
 export type AdminUserOperationLogItem = {
   id: string;
   user_id: string;
@@ -339,9 +353,12 @@ export type Policy = {
   updated_at?: string;
 };
 
+export type GatewayProxyMode = "nginx" | "traefik_caddy";
+
 export type GatewayConfig = {
   default_deny: boolean;
   shared_secret_configured: boolean;
+  proxy_mode?: GatewayProxyMode;
 };
 
 export type ScopeDefinition = {
@@ -498,6 +515,16 @@ export type SystemSettings = {
   log_user_notification_retention_days: number;
   user_notification_enabled: boolean;
   user_notification_enabled_types: string[];
+  redis_enabled: boolean;
+  redis_addr: string;
+  redis_username: string;
+  redis_password: string;
+  redis_password_configured: boolean;
+  redis_clear_password?: boolean;
+  redis_db: number;
+  redis_tls_enabled: boolean;
+  redis_key_prefix: string;
+  redis_runtime_active?: boolean;
 };
 
 export type SettingsTabKey =
@@ -513,6 +540,7 @@ export type SettingsTabKey =
   | "logRetention"
   | "notifications"
   | "email"
+  | "redis"
   | "scope";
 
 export type AdminPageType =

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/apps"
 	"mysso/backend/internal/service/common/appurl"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,9 +22,14 @@ func (s *AdminService) DeleteApp(adminID, appID string) error {
 	if err != nil {
 		return err
 	}
+	if apps.IsProtectedFirstPartyApp(s.deps, app) {
+		return fmt.Errorf("built-in first-party application cannot be deleted")
+	}
 	if err := s.deps.Store.DeleteApp(appID); err != nil {
 		return err
 	}
+	appurl.RemoveReplacedUploadedFileWithPrefix(app.IconURL, "", "app-icon-")
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.app.delete", appID, map[string]any{
 		"name":      app.Name,
 		"client_id": app.ClientID,
@@ -41,7 +48,11 @@ func (s *AdminService) CreateApp(
 	postLogoutRedirectURIs,
 	scopes []string,
 ) (domain.ClientApp, error) {
-	scopes, err := apps.New(s.deps, s.audit).ValidateRequestedScopes(scopes, false)
+	safeIconURL, err := appurl.ValidateSafeImageAssetURLForOwner(iconURL, "app-icon-admin__")
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopes(scopes, false)
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
@@ -57,7 +68,7 @@ func (s *AdminService) CreateApp(
 	app := domain.ClientApp{
 		ID:                     uuid.NewString(),
 		Name:                   strings.TrimSpace(name),
-		IconURL:                strings.TrimSpace(iconURL),
+		IconURL:                safeIconURL,
 		OwnerUserID:            adminID,
 		ClientID:               "app_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 		ClientSecret:           "",
@@ -96,6 +107,16 @@ func (s *AdminService) UpdateApp(
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
+	if apps.IsProtectedFirstPartyApp(s.deps, app) {
+		return domain.ClientApp{}, fmt.Errorf("built-in first-party application cannot be modified here")
+	}
+	safeIconURL := app.IconURL
+	if strings.TrimSpace(iconURL) != strings.TrimSpace(app.IconURL) {
+		safeIconURL, err = appurl.ValidateSafeImageAssetURLForOwner(iconURL, "app-icon-admin__")
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
+	}
 	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopes(scopes, false)
 	if err != nil {
 		return domain.ClientApp{}, err
@@ -109,9 +130,20 @@ func (s *AdminService) UpdateApp(
 		return domain.ClientApp{}, err
 	}
 	before := app
+	scopesNarrowed := false
+	for _, oldScope := range before.Scopes {
+		if !slices.Contains(scopes, oldScope) {
+			scopesNarrowed = true
+			break
+		}
+	}
 	app.Name = strings.TrimSpace(name)
-	appurl.RemoveReplacedUploadedFile(app.IconURL, iconURL)
-	app.IconURL = strings.TrimSpace(iconURL)
+	deletePrefix := "app-icon-admin__"
+	if !strings.Contains(app.IconURL, "__") {
+		deletePrefix = "app-icon-"
+	}
+	appurl.RemoveReplacedUploadedFileWithPrefix(app.IconURL, safeIconURL, deletePrefix)
+	app.IconURL = safeIconURL
 	app.Description = strings.TrimSpace(description)
 	app.RedirectURIs = redirectURIs
 	app.PostLogoutRedirectURIs = postLogoutRedirectURIs
@@ -121,6 +153,11 @@ func (s *AdminService) UpdateApp(
 	app.UpdatedAt = time.Now().UTC()
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
+	}
+	if scopesNarrowed {
+		apps.BumpAndRevokeTokensForApp(s.deps.Store, app)
+	} else {
+		runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.app.update", app.ID, map[string]any{
 		"changes": appurl.BuildAppChangeDetails(before, app),
@@ -133,7 +170,7 @@ func (s *AdminService) ResetAdminOwnedAppSecret(adminID, appID string) (domain.C
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
-	if app.OwnerUserID != adminID {
+	if app.OwnerUserID != adminID || apps.IsProtectedFirstPartyApp(s.deps, app) {
 		return domain.ClientApp{}, appurl.ErrForbidden
 	}
 	if app.Status != domain.AppApproved {
@@ -149,6 +186,7 @@ func (s *AdminService) ResetAdminOwnedAppSecret(adminID, appID string) (domain.C
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(adminID, domain.RoleAdmin, action, app.ID, nil)
 	return app, nil
 }
@@ -158,7 +196,7 @@ func (s *AdminService) SetAdminOwnedAppDisabled(adminID, appID string, disabled 
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
-	if app.OwnerUserID != adminID {
+	if app.OwnerUserID != adminID || apps.IsProtectedFirstPartyApp(s.deps, app) {
 		return domain.ClientApp{}, appurl.ErrForbidden
 	}
 	before := app
@@ -170,6 +208,11 @@ func (s *AdminService) SetAdminOwnedAppDisabled(adminID, appID string, disabled 
 	app.UpdatedAt = time.Now().UTC()
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
+	}
+	if disabled {
+		apps.BumpAndRevokeTokensForApp(s.deps.Store, app)
+	} else {
+		runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	}
 	action := "admin.app.disable"
 	if !disabled {

@@ -5,11 +5,11 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"fmt"
 	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 func (s *MySQLStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
@@ -145,6 +145,15 @@ func (s *MySQLStore) SaveSMSVerificationCodeWithinDailyLimit(code domain.SMSVeri
 	)
 }
 
+func quotaTargetKey(target string) string {
+	cleaned := strings.ToLower(strings.TrimSpace(target))
+	if len(cleaned) <= 180 {
+		return cleaned
+	}
+	sum := sha256.Sum256([]byte(cleaned))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, country, purpose, verificationCode, id string, expiresAt time.Time, consumed bool, createdAt, startAt, endAt time.Time, limit int) (bool, error) {
 	if limit <= 0 {
 		_, err := s.db.Exec(`
@@ -154,59 +163,61 @@ func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, count
 		return err == nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	cst := time.FixedZone("CST", 8*3600)
+	dayDate := startAt.In(cst).Format("2006-01-02")
+	targetKey := quotaTargetKey(target)
+
+	// Fast-path rejection via Redis daily quota when Redis is active (DB remains authoritative below).
+	if runtimekv.Default().IsRedisActive() {
+		ttl := time.Until(endAt)
+		if ttl <= 0 {
+			ttl = 24 * time.Hour
+		}
+		if allowed, fromRedis := runtimekv.Default().AllowDailyQuota(channel+":"+dayDate+":"+targetKey, limit, ttl); fromRedis && !allowed {
+			return false, nil
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, err := s.db.Conn(ctx)
+
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	defer conn.Close()
+	defer func() { _ = tx.Rollback() }()
 
-	lockName := verificationDailyLimitLockName(channel, target, startAt)
-	acquired, err := acquireMySQLLock(ctx, conn, lockName, 5)
-	if err != nil {
-		return false, err
-	}
-	if !acquired {
-		return false, fmt.Errorf("verification daily limit lock timeout")
-	}
-	defer releaseMySQLLock(ctx, conn, lockName)
-
-	var count int
-	if err := conn.QueryRowContext(ctx, `
-		SELECT COUNT(*)
+	if _, err := tx.ExecContext(ctx, `
+		INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
+		SELECT ?, ?, ?, COUNT(*), ?
 		FROM verification_codes
 		WHERE channel = ? AND target = ? AND created_at >= ? AND created_at < ?
-	`, channel, target, startAt, endAt).Scan(&count); err != nil {
+	`, channel, targetKey, dayDate, createdAt, channel, target, startAt, endAt); err != nil {
 		return false, err
 	}
-	if count >= limit {
+
+	res, err := tx.ExecContext(ctx, `
+		UPDATE verification_daily_quotas
+		SET send_count = send_count + 1, updated_at = ?
+		WHERE channel = ? AND target = ? AND day_date = ? AND send_count < ?
+	`, createdAt, channel, targetKey, dayDate, limit)
+	if err != nil {
+		return false, err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
 		return false, nil
 	}
-	if _, err := conn.ExecContext(ctx, `
+
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, id, channel, target, country, purpose, verificationCode, expiresAt, consumed, createdAt); err != nil {
 		return false, err
 	}
-	return true, nil
-}
-
-func acquireMySQLLock(ctx context.Context, conn *sql.Conn, name string, timeoutSeconds int) (bool, error) {
-	var acquired sql.NullInt64
-	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK(?, ?)`, name, timeoutSeconds).Scan(&acquired); err != nil {
+	if err := tx.Commit(); err != nil {
 		return false, err
 	}
-	return acquired.Valid && acquired.Int64 == 1, nil
-}
-
-func releaseMySQLLock(ctx context.Context, conn *sql.Conn, name string) {
-	_, _ = conn.ExecContext(ctx, `SELECT RELEASE_LOCK(?)`, name)
-}
-
-func verificationDailyLimitLockName(channel, target string, startAt time.Time) string {
-	sum := sha256.Sum256([]byte(channel + ":" + target + ":" + startAt.Format("20060102")))
-	return fmt.Sprintf("mysso:vcode:%s:%s", channel, hex.EncodeToString(sum[:])[:32])
+	return true, nil
 }
 
 func (s *MySQLStore) CountSMSVerificationCodes(phone string, startAt, endAt time.Time) (int, error) {
@@ -306,6 +317,7 @@ func (s *MySQLStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) e
 		UserID:        challenge.UserID,
 		Channel:       challenge.Method,
 		Target:        challenge.Target,
+		ACR:           challenge.PrimaryACR,
 		PayloadJSON:   payload,
 		ExpiresAt:     challenge.ExpiresAt,
 		CreatedAt:     challenge.CreatedAt,
@@ -328,6 +340,7 @@ func (s *MySQLStore) GetMFALoginChallenge(token string) (domain.MFALoginChalleng
 		Token:          item.Token,
 		UserID:         item.UserID,
 		TargetOrgID:    payload.TargetOrgID,
+		PrimaryACR:     item.ACR,
 		Method:         item.Channel,
 		Target:         item.Target,
 		RiskClientJSON: payload.RiskClientJSON,

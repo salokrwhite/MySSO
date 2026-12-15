@@ -191,7 +191,7 @@ export function OrgRoleModals({
               <TreeSelect
                 showSearch
                 treeNodeFilterProp="title"
-                treeDefaultExpandAll
+                treeDefaultExpandAll={deptTreeData.length <= 50}
                 treeData={deptTreeData}
               />
             ) : bindSubjectType === "user" ? (

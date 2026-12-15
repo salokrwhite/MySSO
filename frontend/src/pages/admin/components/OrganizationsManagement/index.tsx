@@ -14,8 +14,9 @@ import {
   Tag,
   Typography,
   message,
+  Spin,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../../../api/client";
@@ -42,26 +43,55 @@ export function OrganizationsManagement() {
   const [users, setUsers] = useState<
     Array<{ id: string; email: string; display_name?: string }>
   >([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
+  const userSearchTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pendingAppCount, setPendingAppCount] = useState(0);
   const [form] = Form.useForm();
 
+  const searchUsers = useCallback((kw: string) => {
+    if (userSearchTimerRef.current !== null) {
+      window.clearTimeout(userSearchTimerRef.current);
+    }
+    userSearchTimerRef.current = window.setTimeout(() => {
+      setSearchingUsers(true);
+      const qs = new URLSearchParams({
+        page: "1",
+        page_size: "20",
+      });
+      if (kw.trim()) {
+        qs.set("email", kw.trim());
+      }
+      void api<{
+        items: Array<{ id: string; email: string; display_name?: string }>;
+      }>(`/admin/users?${qs.toString()}`)
+        .then((res) => setUsers(res.items || []))
+        .catch(() => setUsers([]))
+        .finally(() => setSearchingUsers(false));
+    }, 300);
+  }, []);
+
+  useEffect(() => {
+    if (modalOpen) {
+      searchUsers("");
+    }
+    return () => {
+      if (userSearchTimerRef.current !== null) {
+        window.clearTimeout(userSearchTimerRef.current);
+      }
+    };
+  }, [modalOpen, searchUsers]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [oRes, uRes] = await Promise.all([
-        api<{ items: OrganizationItem[]; total: number }>(
-          `/admin/organizations?page=${page}&page_size=20&keyword=${encodeURIComponent(keyword)}`,
-        ),
-        api<{
-          items: Array<{ id: string; email: string; display_name?: string }>;
-        }>("/admin/users?page=1&page_size=200").catch(() => ({ items: [] })),
-      ]);
+      const oRes = await api<{ items: OrganizationItem[]; total: number }>(
+        `/admin/organizations?page=${page}&page_size=20&keyword=${encodeURIComponent(keyword)}`,
+      );
       setItems(oRes.items || []);
       setTotal(oRes.total || 0);
-      setUsers(uRes.items || []);
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -309,7 +339,9 @@ export function OrganizationsManagement() {
             <Select
               allowClear
               showSearch
-              optionFilterProp="label"
+              filterOption={false}
+              onSearch={searchUsers}
+              notFoundContent={searchingUsers ? <Spin size="small" /> : null}
               options={users.map((u) => ({
                 value: u.id,
                 label: u.display_name ? `${u.display_name} (${u.email})` : u.email,

@@ -13,12 +13,12 @@ import {
 import { useState } from "react";
 import { API_BASE, api } from "../../../../api/client";
 import { useAdminI18n } from "../../i18n";
-import type { ScopeDefinition } from "../../types";
+import type { GatewayProxyMode, ScopeDefinition } from "../../types";
 
 type GatewayIntegrationModalProps = {
   open: boolean;
   defaultTab: "snippets" | "simulate";
-  sharedSecretConfigured: boolean;
+  proxyMode: GatewayProxyMode;
   scopes: ScopeDefinition[];
   apiPrefix?: string;
   verifyPath?: string;
@@ -36,7 +36,7 @@ type SimulationDecision = {
 export function GatewayIntegrationModal({
   open,
   defaultTab,
-  sharedSecretConfigured,
+  proxyMode,
   scopes,
   apiPrefix = "/admin",
   verifyPath = "/api/gateway/verify",
@@ -56,7 +56,7 @@ export function GatewayIntegrationModal({
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const verifyURL = `${backendOrigin}${verifyPath}`;
 
-  const nginxSnippet = `# 1. Internal auth subrequest to MySSO
+  const nginxSnippet = `# 1. Internal auth subrequest to MySSO (requires Proxy Mode = Nginx)
 location = /_mysso_auth {
     internal;
     proxy_pass ${verifyURL};
@@ -64,11 +64,8 @@ location = /_mysso_auth {
     proxy_set_header Content-Length "";
     proxy_set_header Authorization $http_authorization;
     proxy_set_header X-Original-Method $request_method;
-    proxy_set_header X-Original-URI $request_uri;${
-      sharedSecretConfigured
-        ? '\n    proxy_set_header X-Gateway-Secret "YOUR_GATEWAY_SHARED_SECRET";'
-        : ""
-    }
+    proxy_set_header X-Original-URI $request_uri;
+    proxy_set_header X-Gateway-Secret "YOUR_GATEWAY_SHARED_SECRET";
 }
 
 # 2. Protected upstream API route
@@ -88,16 +85,20 @@ location /api/protected/ {
     proxy_pass http://your-upstream-service:9000;
 }`;
 
-  const traefikSnippet = `http:
+  const traefikSnippet = `# Requires Proxy Mode = Traefik / Caddy
+# Never place X-Gateway-Secret in authRequestHeaders; inject it via customRequestHeaders middleware!
+http:
   middlewares:
+    mysso-gateway-secret:
+      headers:
+        customRequestHeaders:
+          X-Gateway-Secret: "YOUR_GATEWAY_SHARED_SECRET"
     mysso-forward-auth:
       forwardAuth:
         address: "${verifyURL}"
-        trustForwardHeader: true
+        trustForwardHeader: false
         authRequestHeaders:
-          - "Authorization"${
-            sharedSecretConfigured ? '\n          - "X-Gateway-Secret"' : ""
-          }
+          - "Authorization"
         authResponseHeaders:
           - "X-MySSO-User-Id"
           - "X-MySSO-Email"
@@ -288,9 +289,23 @@ location /api/protected/ {
             type="info"
             showIcon
             message={t("admin.gatewayVerifyEndpointTitle")}
-            description={t("admin.gatewayVerifyEndpointDesc", {
-              url: verifyURL,
-            })}
+            description={
+              <div>
+                <div>
+                  {t("admin.gatewayVerifyEndpointDesc", {
+                    url: verifyURL,
+                  })}
+                </div>
+                <div style={{ marginTop: 4 }}>
+                  {t("admin.gatewayCurrentProxyModeNotice", {
+                    mode:
+                      proxyMode === "traefik_caddy"
+                        ? t("admin.gatewayProxyModeTraefikCaddy")
+                        : t("admin.gatewayProxyModeNginx"),
+                  })}
+                </div>
+              </div>
+            }
           />
           <div>
             <div

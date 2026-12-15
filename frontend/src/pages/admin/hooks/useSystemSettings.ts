@@ -5,7 +5,12 @@ import { API_BASE } from "../../../api/client";
 import { mergePublicSettingsCache } from "../../../publicSettings";
 import { ALL_COUNTRY_CODES } from "../../../utils/countries";
 import { useAdminI18n, type AdminTranslationKey } from "../i18n";
-import { sendTestEmail as sendTestEmailRequest, sendTestSMS as sendTestSMSRequest, updateSystemSettings } from "../services/adminApi";
+import {
+  sendTestEmail as sendTestEmailRequest,
+  sendTestSMS as sendTestSMSRequest,
+  testRedisConnection as testRedisConnectionRequest,
+  updateSystemSettings,
+} from "../services/adminApi";
 import { convertImageToWebp, uploadSiteLogo } from "../utils/imageConverter";
 import type { SettingsTabKey, SystemSettings } from "../types";
 
@@ -24,6 +29,7 @@ export function useSystemSettings(
   const [savingSettings, setSavingSettings] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [testingSMS, setTestingSMS] = useState(false);
+  const [testingRedis, setTestingRedis] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testSMSProvider, setTestSMSProvider] = useState(settings.sms_provider || "disabled");
   const [testSMSPhone, setTestSMSPhone] = useState("");
@@ -40,6 +46,7 @@ export function useSystemSettings(
   const [rateLimitForm] = Form.useForm<SystemSettings>();
   const [logRetentionForm] = Form.useForm<SystemSettings>();
   const [notificationForm] = Form.useForm<SystemSettings>();
+  const [redisForm] = Form.useForm<SystemSettings>();
 
   const siteLogoFieldValue = Form.useWatch("site_logo_data_url", siteForm);
   const smsProviderFieldValue = Form.useWatch("sms_provider", smsForm);
@@ -73,7 +80,13 @@ export function useSystemSettings(
       return;
     }
     if (activeSettingsTab === "session") {
-      sessionForm.setFieldsValue(settings);
+      sessionForm.setFieldsValue({
+        ...settings,
+        allowed_countries:
+          Array.isArray(settings.allowed_countries) && settings.allowed_countries.length > 0
+            ? settings.allowed_countries
+            : [...ALL_COUNTRY_CODES],
+      });
       return;
     }
     if (activeSettingsTab === "appVersion") {
@@ -108,21 +121,23 @@ export function useSystemSettings(
       notificationForm.setFieldsValue(settings);
       return;
     }
+    if (activeSettingsTab === "redis") {
+      redisForm.setFieldsValue({
+        ...settings,
+        redis_password: "",
+        redis_clear_password: false,
+      });
+      return;
+    }
     if (activeSettingsTab === "verification") {
       verificationForm.setFieldsValue(settings);
       return;
     }
     if (activeSettingsTab === "intl") {
-      intlForm.setFieldsValue({
-        ...settings,
-        allowed_countries:
-          Array.isArray(settings.allowed_countries) && settings.allowed_countries.length > 0
-            ? settings.allowed_countries
-            : [...ALL_COUNTRY_CODES],
-      });
+      intlForm.setFieldsValue(settings);
       return;
     }
-  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, notificationForm, pageType, rateLimitForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
+  }, [activeSettingsTab, announcementForm, appVersionForm, intlForm, logRetentionForm, notificationForm, pageType, rateLimitForm, redisForm, riskForm, settings, siteForm, smtpForm, verificationForm, sessionForm, smsForm]);
 
   const saveSystemSettings = useCallback(
     async (values: Partial<SystemSettings>, successKey: AdminTranslationKey) => {
@@ -142,7 +157,12 @@ export function useSystemSettings(
           sms_password_configured: settings.sms_password_configured || Boolean(nextSettings.sms_password),
           aliyun_sms_access_key_secret: "",
           aliyun_sms_access_key_secret_configured:
-            settings.aliyun_sms_access_key_secret_configured || Boolean(nextSettings.aliyun_sms_access_key_secret)
+            settings.aliyun_sms_access_key_secret_configured || Boolean(nextSettings.aliyun_sms_access_key_secret),
+          redis_password: "",
+          redis_clear_password: false,
+          redis_password_configured: nextSettings.redis_clear_password
+            ? false
+            : settings.redis_password_configured || Boolean(nextSettings.redis_password),
         };
         setSettings(sanitizedSettings);
         localStorage.setItem("site_name", nextSettings.site_name);
@@ -238,7 +258,6 @@ export function useSystemSettings(
 
   const saveIntlSettings = useCallback(async () => {
     const values = await intlForm.validateFields([
-      "allowed_countries",
       "login_code_subject_template",
       "login_code_body_template",
       "login_code_subject_template_en",
@@ -261,9 +280,6 @@ export function useSystemSettings(
       "change_email_code_body_template_en"
     ]);
     await saveSystemSettings(values, "admin.internationalizationSettingsSaved");
-    if (Array.isArray(values.allowed_countries)) {
-      mergePublicSettingsCache({ allowed_countries: values.allowed_countries });
-    }
   }, [intlForm, saveSystemSettings]);
 
   const saveSMSSettings = useCallback(async () => {
@@ -280,6 +296,7 @@ export function useSystemSettings(
       "enable_phone_verification",
       "require_phone_code_for_account_deletion",
       "org_blocked_email_domains",
+      "allowed_countries",
       "enable_qr_login",
     ]);
     if (
@@ -300,6 +317,7 @@ export function useSystemSettings(
       enable_passkey_login: values.enable_passkey_login,
       enable_phone_verification: values.enable_phone_verification,
       enable_qr_login: values.enable_qr_login,
+      ...(Array.isArray(values.allowed_countries) ? { allowed_countries: values.allowed_countries } : {}),
     });
   }, [messageApi, saveSystemSettings, sessionForm, t]);
 
@@ -391,6 +409,20 @@ export function useSystemSettings(
     await saveSystemSettings(values, "admin.notificationSettingsSaved");
   }, [notificationForm, saveSystemSettings]);
 
+  const saveRedisSettings = useCallback(async () => {
+    const values = await redisForm.validateFields([
+      "redis_enabled",
+      "redis_addr",
+      "redis_username",
+      "redis_password",
+      "redis_clear_password",
+      "redis_db",
+      "redis_tls_enabled",
+      "redis_key_prefix",
+    ]);
+    await saveSystemSettings(values, "admin.redisSettingsSaved");
+  }, [redisForm, saveSystemSettings]);
+
   const handleSiteLogoUpload = useCallback(
     async (file: File) => {
       setError(undefined);
@@ -430,13 +462,43 @@ export function useSystemSettings(
     setError(undefined);
     try {
       await sendTestSMSRequest(sessionToken, testSMSProvider, testSMSPhone, testSMSContent);
-      messageApi.success("测试短信已发送");
+      messageApi.success(t("admin.testSmsSent"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "测试短信发送失败");
+      setError(err instanceof Error ? err.message : t("admin.testSmsFailed"));
     } finally {
       setTestingSMS(false);
     }
-  }, [messageApi, sessionToken, setError, testSMSContent, testSMSPhone, testSMSProvider]);
+  }, [messageApi, sessionToken, setError, t, testSMSContent, testSMSPhone, testSMSProvider]);
+
+  const testRedis = useCallback(async () => {
+    setTestingRedis(true);
+    setError(undefined);
+    try {
+      const values = await redisForm.validateFields([
+        "redis_addr",
+        "redis_username",
+        "redis_password",
+        "redis_clear_password",
+        "redis_db",
+        "redis_tls_enabled",
+        "redis_key_prefix",
+      ]);
+      const res = await testRedisConnectionRequest(sessionToken, {
+        redis_addr: values.redis_addr || "",
+        redis_username: values.redis_username || "",
+        redis_password: values.redis_password || "",
+        redis_clear_password: Boolean(values.redis_clear_password),
+        redis_db: typeof values.redis_db === "number" ? values.redis_db : 0,
+        redis_tls_enabled: Boolean(values.redis_tls_enabled),
+        redis_key_prefix: values.redis_key_prefix || "mysso:",
+      });
+      messageApi.success(t("admin.redisTestSuccess", { ms: res.latency_ms }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("admin.redisTestFailed"));
+    } finally {
+      setTestingRedis(false);
+    }
+  }, [messageApi, redisForm, sessionToken, setError, t]);
 
   return {
     backendOrigin,
@@ -445,6 +507,7 @@ export function useSystemSettings(
     savingSettings,
     testingEmail,
     testingSMS,
+    testingRedis,
     testEmail,
     setTestEmail,
     testSMSProvider,
@@ -465,6 +528,7 @@ export function useSystemSettings(
     rateLimitForm,
     logRetentionForm,
     notificationForm,
+    redisForm,
     siteLogoFieldValue,
     smsProviderFieldValue,
     smsTemplateProviderFieldValue,
@@ -480,9 +544,11 @@ export function useSystemSettings(
     saveRateLimitSettings,
     saveLogRetentionSettings,
     saveNotificationSettings,
+    saveRedisSettings,
     handleSiteLogoUpload,
     clearSiteLogo,
     sendTestEmail,
-    sendTestSMS
+    sendTestSMS,
+    testRedis
   };
 }

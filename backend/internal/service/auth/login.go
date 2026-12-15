@@ -15,9 +15,6 @@ import (
 const timingSafeDummyBcryptHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
 func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo, riskOptions PasswordLoginRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
-		return PasswordLoginResult{}, err
-	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	password = strings.TrimSpace(password)
 	attempt := authAttemptAuditContext{
@@ -47,6 +44,9 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 	if user.AccountType == domain.AccountTypeManaged {
 		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
 	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
+		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
+	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {
 		if limitErr := s.failAuthAttempt(attempt, "user_status_"+string(user.Status)); limitErr != nil {
 			return PasswordLoginResult{}, limitErr
@@ -55,7 +55,7 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 	}
 	s.resetAuthAttempt(attempt)
 	if authutil.EffectiveUserMFAEnabled(user) {
-		challenge, err := s.createMFALoginChallengeWithRisk(user, "", verifyMFACaptcha, clientRisk)
+		challenge, err := s.createMFALoginChallengeWithPrimary(user, "", "urn:mysso:acr:password", verifyMFACaptcha, clientRisk)
 		if err != nil {
 			return PasswordLoginResult{}, err
 		}
@@ -68,6 +68,19 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 		}, nil
 	}
 	return s.continuePostAuthenticationWithRiskOptions(user, ip, "password", "urn:mysso:acr:password", clientRisk, postAuthRiskOptions{RiskCaptchaSatisfied: riskOptions.CaptchaSatisfied, RiskCaptchaAllowed: true}, binding...)
+}
+
+func resolveCompletedMFAAuthContext(primaryACR string) (loginMethod string, finalACR string) {
+	switch strings.TrimSpace(primaryACR) {
+	case "urn:mysso:acr:email-otp":
+		return "email_otp", "urn:mysso:acr:email-otp+mfa"
+	case "urn:mysso:acr:sms-otp":
+		return "sms_otp", "urn:mysso:acr:sms-otp+mfa"
+	case "urn:mysso:acr:qr-login":
+		return "qr_login", "urn:mysso:acr:qr-login+mfa"
+	default:
+		return "password", "urn:mysso:acr:password+mfa"
+	}
 }
 
 func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
@@ -118,13 +131,11 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	}
 	_ = s.deps.Store.DeleteMFALoginChallenge(challenge.Token)
 	s.resetAuthAttempt(attempt)
-	return s.continuePostAuthenticationWithRiskOptions(user, ip, "password", "urn:mysso:acr:password+mfa", decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{TargetOrgID: challenge.TargetOrgID}, binding...)
+	loginMethod, finalACR := resolveCompletedMFAAuthContext(challenge.PrimaryACR)
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, loginMethod, finalACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
 func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
-		return PasswordLoginResult{}, err
-	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	attempt := authAttemptAuditContext{
 		Kind:       "email_otp_login",
@@ -154,6 +165,12 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 	if user.AccountType == domain.AccountTypeManaged {
 		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
 	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
+		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
+	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
 	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
 		return PasswordLoginResult{}, err
 	}
@@ -164,15 +181,25 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid otp code")
 	}
 	s.resetAuthAttempt(attempt)
+	if authutil.EffectiveUserMFAEnabled(user) {
+		challenge, err := s.createMFALoginChallengeWithPrimary(user, "", "urn:mysso:acr:email-otp", nil, clientRisk)
+		if err != nil {
+			return PasswordLoginResult{}, err
+		}
+		return PasswordLoginResult{
+			RequiresMFA:    true,
+			ChallengeToken: challenge.Token,
+			MFAMethod:      challenge.Method,
+			MaskedTarget:   maskMFATarget(challenge.Method, challenge.Target),
+			User:           user,
+		}, nil
+	}
 	return s.continuePostAuthenticationWithRisk(user, ip, "email_otp", "urn:mysso:acr:email-otp", clientRisk, binding...)
 }
 
 func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	if !s.settings.IsPhoneVerificationEnabled() {
 		return PasswordLoginResult{}, fmt.Errorf("phone verification is disabled")
-	}
-	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
-		return PasswordLoginResult{}, err
 	}
 	phone = strings.TrimSpace(phone)
 	attempt := authAttemptAuditContext{
@@ -206,6 +233,9 @@ func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string,
 		}
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
+		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+	}
 	if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
 		return PasswordLoginResult{}, err
 	}
@@ -216,6 +246,19 @@ func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string,
 		return PasswordLoginResult{}, loginBlockedByUserStatus(user, "invalid otp code")
 	}
 	s.resetAuthAttempt(attempt)
+	if authutil.EffectiveUserMFAEnabled(user) {
+		challenge, err := s.createMFALoginChallengeWithPrimary(user, "", "urn:mysso:acr:sms-otp", nil, clientRisk)
+		if err != nil {
+			return PasswordLoginResult{}, err
+		}
+		return PasswordLoginResult{
+			RequiresMFA:    true,
+			ChallengeToken: challenge.Token,
+			MFAMethod:      challenge.Method,
+			MaskedTarget:   maskMFATarget(challenge.Method, challenge.Target),
+			User:           user,
+		}, nil
+	}
 	return s.continuePostAuthenticationWithRisk(user, ip, "sms_otp", "urn:mysso:acr:sms-otp", clientRisk, binding...)
 }
 
@@ -346,6 +389,10 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 }
 
 func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, targetOrgID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
+	return s.createMFALoginChallengeWithPrimary(user, targetOrgID, "urn:mysso:acr:password", verifyMFACaptcha, clientRisk)
+}
+
+func (s *AuthService) createMFALoginChallengeWithPrimary(user domain.User, targetOrgID, primaryACR string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
 	method, target, err := resolveMFAMethodAndTarget(user)
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
@@ -358,11 +405,15 @@ func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, targetOr
 	if _, err := s.sendMFALoginCode(method, target); err != nil {
 		return domain.MFALoginChallenge{}, err
 	}
+	if strings.TrimSpace(primaryACR) == "" {
+		primaryACR = "urn:mysso:acr:password"
+	}
 	challenge := domain.MFALoginChallenge{
 		Token:          uuid.NewString(),
 		UserID:         user.ID,
 		Method:         method,
 		Target:         target,
+		PrimaryACR:     strings.TrimSpace(primaryACR),
 		RiskClientJSON: encodeRiskClient(clientRisk),
 		TargetOrgID:    strings.TrimSpace(targetOrgID),
 		ExpiresAt:      time.Now().UTC().Add(10 * time.Minute),

@@ -216,25 +216,55 @@ func (s *MySQLStore) AppendEmailSendLog(log domain.EmailSendLog) {
 }
 
 func (s *MySQLStore) ListEmailSendLogs() []domain.EmailSendLog {
+	items, _, _ := s.ListEmailSendLogsPaginated(1, 200, "")
+	return items
+}
+
+func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 200 {
+		pageSize = 20
+	}
+	where := `WHERE channel = 'email'`
+	args := []any{}
+	if kw := strings.TrimSpace(keyword); kw != "" {
+		like := "%" + escapeLikePattern(kw) + "%"
+		where += ` AND (target LIKE ? ESCAPE '\\' OR account_email LIKE ? ESCAPE '\\')`
+		args = append(args, like, like)
+	}
+	var total int
+	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM send_logs `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.EmailSendLog{}, 0, nil
+	}
+	listArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
+	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
 	rows, err := s.db.Query(`
 		SELECT id, target, content, account_email, created_at
 		FROM send_logs
-		WHERE channel = 'email'
+		`+where+`
 		ORDER BY created_at DESC
-	`)
+		LIMIT ? OFFSET ?
+	`, listArgs...)
 	if err != nil {
-		return []domain.EmailSendLog{}
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	items := []domain.EmailSendLog{}
+	items := make([]domain.EmailSendLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.EmailSendLog
-		if err := rows.Scan(&item.ID, &item.TargetEmail, &item.Content, &item.AccountEmail, &item.CreatedAt); err == nil {
-			items = append(items, item)
+		if err := rows.Scan(&item.ID, &item.TargetEmail, &item.Content, &item.AccountEmail, &item.CreatedAt); err != nil {
+			return nil, 0, err
 		}
+		items = append(items, item)
 	}
-	return items
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) DeleteEmailSendLogs(ids []string) error {
@@ -262,25 +292,55 @@ func (s *MySQLStore) AppendPhoneSendLog(log domain.PhoneSendLog) {
 }
 
 func (s *MySQLStore) ListPhoneSendLogs() []domain.PhoneSendLog {
+	items, _, _ := s.ListPhoneSendLogsPaginated(1, 200, "")
+	return items
+}
+
+func (s *MySQLStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 || pageSize > 200 {
+		pageSize = 20
+	}
+	where := `WHERE channel = 'sms'`
+	args := []any{}
+	if kw := strings.TrimSpace(keyword); kw != "" {
+		like := "%" + escapeLikePattern(kw) + "%"
+		where += ` AND (target LIKE ? ESCAPE '\\' OR account_email LIKE ? ESCAPE '\\')`
+		args = append(args, like, like)
+	}
+	var total int
+	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM send_logs `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	if total == 0 {
+		return []domain.PhoneSendLog{}, 0, nil
+	}
+	listArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
+	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
 	rows, err := s.db.Query(`
 		SELECT id, target, content, account_email, created_at
 		FROM send_logs
-		WHERE channel = 'sms'
+		`+where+`
 		ORDER BY created_at DESC
-	`)
+		LIMIT ? OFFSET ?
+	`, listArgs...)
 	if err != nil {
-		return []domain.PhoneSendLog{}
+		return nil, 0, err
 	}
 	defer rows.Close()
 
-	items := []domain.PhoneSendLog{}
+	items := make([]domain.PhoneSendLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.PhoneSendLog
-		if err := rows.Scan(&item.ID, &item.TargetPhone, &item.Content, &item.AccountEmail, &item.CreatedAt); err == nil {
-			items = append(items, item)
+		if err := rows.Scan(&item.ID, &item.TargetPhone, &item.Content, &item.AccountEmail, &item.CreatedAt); err != nil {
+			return nil, 0, err
 		}
+		items = append(items, item)
 	}
-	return items
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) DeletePhoneSendLogs(ids []string) error {

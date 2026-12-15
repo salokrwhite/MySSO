@@ -24,6 +24,48 @@ func (s *Service) CanUserCreateOrganization(user domain.User) bool {
 	return false
 }
 
+func (s *Service) CanUsersCreateOrganization(users []domain.User) map[string]bool {
+	out := make(map[string]bool, len(users))
+	if len(users) == 0 {
+		return out
+	}
+	needRBAC := make([]string, 0)
+	for _, u := range users {
+		if u.AccountType == domain.AccountTypeManaged {
+			out[u.ID] = false
+			continue
+		}
+		if u.CanCreateOrg || u.Role == domain.RoleAdmin {
+			out[u.ID] = true
+			continue
+		}
+		needRBAC = append(needRBAC, u.ID)
+	}
+	if len(needRBAC) == 0 {
+		return out
+	}
+	roles, rErr := s.store.ListRoles(domain.RoleScopePlatform, "")
+	bindings, bErr := s.store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, needRBAC)
+	if rErr != nil || bErr != nil || len(bindings) == 0 {
+		return out
+	}
+	grantingRoleIDs := make(map[string]struct{})
+	for _, r := range roles {
+		for _, p := range r.Permissions {
+			if p == domain.PermPlatformWildcard || p == domain.PermPlatformOrgsWrite {
+				grantingRoleIDs[r.ID] = struct{}{}
+				break
+			}
+		}
+	}
+	for _, b := range bindings {
+		if _, ok := grantingRoleIDs[b.RoleID]; ok {
+			out[b.SubjectID] = true
+		}
+	}
+	return out
+}
+
 func (s *Service) SubmitOrgCreationApplication(
 	user domain.User,
 	orgName, entityType, contactName, contactInfo, purpose, materialNote string,

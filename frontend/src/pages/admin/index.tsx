@@ -1,22 +1,79 @@
-import { Space } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Space, Spin } from "antd";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
+import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { getSettingsTabs } from "./constants";
-import { AppReview } from "./components/AppReview";
-import { AuditLogsPanel } from "./components/AuditLogs";
 import { Dashboard } from "./components/Dashboard";
-import { DeveloperAccessLogsPanel } from "./components/DeveloperAccessLogs";
-import { UserOperationLogsPanel } from "./components/UserOperationLogs";
-import { LoginHistoryPanel } from "./components/LoginHistory";
-import { NotificationLogsPanel } from "./components/NotificationLogs";
-import { GatewayPoliciesManagement } from "./components/GatewayPolicies";
-import { OrganizationsManagement } from "./components/OrganizationsManagement";
-import { OrgEmailDomainsManagement } from "./components/OrgEmailDomainsManagement";
-import { RiskLogsPanel } from "./components/RiskLogs";
-import { RolesManagement } from "./components/RolesManagement";
-import { EmailSendLogsPanel, PhoneSendLogsPanel } from "./components/SendLogs";
-import { SystemSettingsPanel } from "./components/SystemSettings";
-import { UserManagement } from "./components/UserManagement";
+
+const AppReview = lazyWithRetry(() =>
+  import("./components/AppReview").then((m) => ({ default: m.AppReview })),
+);
+const AuditLogsPanel = lazyWithRetry(() =>
+  import("./components/AuditLogs").then((m) => ({ default: m.AuditLogsPanel })),
+);
+const DeveloperAccessLogsPanel = lazyWithRetry(() =>
+  import("./components/DeveloperAccessLogs").then((m) => ({
+    default: m.DeveloperAccessLogsPanel,
+  })),
+);
+const UserOperationLogsPanel = lazyWithRetry(() =>
+  import("./components/UserOperationLogs").then((m) => ({
+    default: m.UserOperationLogsPanel,
+  })),
+);
+const LoginHistoryPanel = lazyWithRetry(() =>
+  import("./components/LoginHistory").then((m) => ({
+    default: m.LoginHistoryPanel,
+  })),
+);
+const NotificationLogsPanel = lazyWithRetry(() =>
+  import("./components/NotificationLogs").then((m) => ({
+    default: m.NotificationLogsPanel,
+  })),
+);
+const GatewayPoliciesManagement = lazyWithRetry(() =>
+  import("./components/GatewayPolicies").then((m) => ({
+    default: m.GatewayPoliciesManagement,
+  })),
+);
+const OrganizationsManagement = lazyWithRetry(() =>
+  import("./components/OrganizationsManagement").then((m) => ({
+    default: m.OrganizationsManagement,
+  })),
+);
+const OrgEmailDomainsManagement = lazyWithRetry(() =>
+  import("./components/OrgEmailDomainsManagement").then((m) => ({
+    default: m.OrgEmailDomainsManagement,
+  })),
+);
+const RiskLogsPanel = lazyWithRetry(() =>
+  import("./components/RiskLogs").then((m) => ({ default: m.RiskLogsPanel })),
+);
+const RolesManagement = lazyWithRetry(() =>
+  import("./components/RolesManagement").then((m) => ({
+    default: m.RolesManagement,
+  })),
+);
+const EmailSendLogsPanel = lazyWithRetry(() =>
+  import("./components/SendLogs").then((m) => ({
+    default: m.EmailSendLogsPanel,
+  })),
+);
+const PhoneSendLogsPanel = lazyWithRetry(() =>
+  import("./components/SendLogs").then((m) => ({
+    default: m.PhoneSendLogsPanel,
+  })),
+);
+const SystemSettingsPanel = lazyWithRetry(() =>
+  import("./components/SystemSettings").then((m) => ({
+    default: m.SystemSettingsPanel,
+  })),
+);
+const UserManagement = lazyWithRetry(() =>
+  import("./components/UserManagement").then((m) => ({
+    default: m.UserManagement,
+  })),
+);
 import { useAdminData } from "./hooks/useAdminData";
 import { useAuditLogActions } from "./hooks/useAuditLogActions";
 import { useAppReview } from "./hooks/useAppReview";
@@ -82,6 +139,12 @@ export function AdminPage() {
   const [userIDKeyword, setUserIDKeyword] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState("all");
   const [appNameKeyword, setAppNameKeyword] = useState("");
+  const [emailSendLogPage, setEmailSendLogPage] = useState(1);
+  const [emailSendLogPageSize, setEmailSendLogPageSize] = useState(10);
+  const [emailSendLogKeyword, setEmailSendLogKeyword] = useState("");
+  const [phoneSendLogPage, setPhoneSendLogPage] = useState(1);
+  const [phoneSendLogPageSize, setPhoneSendLogPageSize] = useState(10);
+  const [phoneSendLogKeyword, setPhoneSendLogKeyword] = useState("");
   const settingsTabs = useMemo(() => getSettingsTabs(t), [t]);
 
   const pageType = useMemo<AdminPageType>(() => {
@@ -207,6 +270,25 @@ export function AdminPage() {
     ],
   );
 
+  const sendLogsQuery = useMemo(
+    () => ({
+      emailPage: emailSendLogPage,
+      emailPageSize: emailSendLogPageSize,
+      emailKeyword: emailSendLogKeyword,
+      phonePage: phoneSendLogPage,
+      phonePageSize: phoneSendLogPageSize,
+      phoneKeyword: phoneSendLogKeyword,
+    }),
+    [
+      emailSendLogKeyword,
+      emailSendLogPage,
+      emailSendLogPageSize,
+      phoneSendLogKeyword,
+      phoneSendLogPage,
+      phoneSendLogPageSize,
+    ],
+  );
+
   const {
     users,
     usersTotal,
@@ -223,7 +305,9 @@ export function AdminPage() {
     riskAccountSummariesTotal,
     riskStats,
     emailSendLogs,
+    emailSendLogsTotal,
     phoneSendLogs,
+    phoneSendLogsTotal,
     policies,
     scopes,
     settings,
@@ -240,6 +324,7 @@ export function AdminPage() {
     auditLogsQuery,
     developerAccessLogsQuery,
     riskLogsQuery,
+    sendLogsQuery,
   );
 
   const ensureCurrentPageLoaded = useCallback(() => load(), [load]);
@@ -579,6 +664,13 @@ export function AdminPage() {
   return (
     <Space direction="vertical" size={20} style={{ width: "100%" }}>
       {systemSettings.contextHolder}
+      <Suspense
+        fallback={
+          <div style={{ textAlign: "center", padding: 64 }}>
+            <Spin />
+          </div>
+        }
+      >
 
       {pageType === "dashboard" ? (
         <Dashboard
@@ -805,6 +897,20 @@ export function AdminPage() {
       {pageType === "emailSendLogs" ? (
         <EmailSendLogsPanel
           logs={emailSendLogs}
+          totalCount={emailSendLogsTotal}
+          currentPage={emailSendLogPage}
+          pageSize={emailSendLogPageSize}
+          keyword={emailSendLogKeyword}
+          onPageChange={(page, pageSize) => {
+            setEmailSendLogPage(page);
+            setEmailSendLogPageSize(pageSize);
+            setSelectedEmailSendLogIds([]);
+          }}
+          onKeywordChange={(kw) => {
+            setEmailSendLogKeyword(kw);
+            setEmailSendLogPage(1);
+            setSelectedEmailSendLogIds([]);
+          }}
           selectedLogIds={selectedEmailSendLogIds}
           setSelectedLogIds={setSelectedEmailSendLogIds}
           deletingLogs={deletingEmailSendLogs}
@@ -819,6 +925,20 @@ export function AdminPage() {
       {pageType === "phoneSendLogs" ? (
         <PhoneSendLogsPanel
           logs={phoneSendLogs}
+          totalCount={phoneSendLogsTotal}
+          currentPage={phoneSendLogPage}
+          pageSize={phoneSendLogPageSize}
+          keyword={phoneSendLogKeyword}
+          onPageChange={(page, pageSize) => {
+            setPhoneSendLogPage(page);
+            setPhoneSendLogPageSize(pageSize);
+            setSelectedPhoneSendLogIds([]);
+          }}
+          onKeywordChange={(kw) => {
+            setPhoneSendLogKeyword(kw);
+            setPhoneSendLogPage(1);
+            setSelectedPhoneSendLogIds([]);
+          }}
           selectedLogIds={selectedPhoneSendLogIds}
           setSelectedLogIds={setSelectedPhoneSendLogIds}
           deletingLogs={deletingPhoneSendLogs}
@@ -848,12 +968,14 @@ export function AdminPage() {
           rateLimitForm={systemSettings.rateLimitForm}
           logRetentionForm={systemSettings.logRetentionForm}
           notificationForm={systemSettings.notificationForm}
+          redisForm={systemSettings.redisForm}
           scopes={scopes}
           savingSettings={systemSettings.savingSettings}
           savingScopeKey={savingScopeKey}
           deletingScopeKey={deletingScopeKey}
           testingEmail={systemSettings.testingEmail}
           testingSMS={systemSettings.testingSMS}
+          testingRedis={systemSettings.testingRedis}
           testEmail={systemSettings.testEmail}
           setTestEmail={systemSettings.setTestEmail}
           testSMSProvider={systemSettings.testSMSProvider}
@@ -887,6 +1009,7 @@ export function AdminPage() {
           onSaveRateLimit={() => void systemSettings.saveRateLimitSettings()}
           onSaveLogRetention={() => void systemSettings.saveLogRetentionSettings()}
           onSaveNotifications={() => void systemSettings.saveNotificationSettings()}
+          onSaveRedis={() => void systemSettings.saveRedisSettings()}
           onSaveScope={(scope) => void saveScope(scope)}
           onDeleteScope={(key) => void deleteScope(key)}
           onUploadSiteLogo={(file) =>
@@ -895,6 +1018,7 @@ export function AdminPage() {
           onClearSiteLogo={systemSettings.clearSiteLogo}
           onSendTestEmail={() => void systemSettings.sendTestEmail()}
           onSendTestSMS={() => void systemSettings.sendTestSMS()}
+          onTestRedis={() => void systemSettings.testRedis()}
         />
       ) : null}
       {pageType === "organizations" ? <OrganizationsManagement /> : null}
@@ -903,6 +1027,7 @@ export function AdminPage() {
       {pageType === "gatewayPolicies" ? (
         <GatewayPoliciesManagement scopes={scopes} />
       ) : null}
+      </Suspense>
     </Space>
   );
 }

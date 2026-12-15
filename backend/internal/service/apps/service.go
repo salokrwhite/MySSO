@@ -2,20 +2,21 @@ package apps
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/security"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/scopeutil"
+	"mysso/backend/internal/store"
 )
 
 type AppsService struct {
@@ -50,6 +51,51 @@ type DeveloperAnalyticsResult struct {
 	Apps    []DeveloperAnalyticsAppItem `json:"apps"`
 }
 
+func IsProtectedFirstPartyApp(d *deps.Deps, app domain.ClientApp) bool {
+	if strings.TrimSpace(app.OwnerUserID) == appdefaults.FirstPartyClientOwnerID {
+		return true
+	}
+	clientID := strings.TrimSpace(app.ClientID)
+	if clientID == "" {
+		return false
+	}
+	if d != nil && d.Cfg != nil && clientID == strings.TrimSpace(d.Cfg.OIDC.FirstPartyClientID) {
+		return true
+	}
+	if d != nil && d.Store != nil {
+		if vals, err := d.Store.GetSettings("oidc_first_party_client_id"); err == nil {
+			if configured := strings.TrimSpace(vals["oidc_first_party_client_id"]); configured != "" && clientID == configured {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func BumpAndRevokeTokensForApp(st store.Store, app domain.ClientApp) {
+	if st == nil || strings.TrimSpace(app.ClientID) == "" {
+		return
+	}
+	now := time.Now().UTC()
+	consents, err := st.ListConsentsByClientID(app.ClientID, true)
+	if err == nil {
+		seen := make(map[string]struct{}, len(consents))
+		for _, c := range consents {
+			uid := strings.TrimSpace(c.UserID)
+			if uid == "" {
+				continue
+			}
+			if _, dup := seen[uid]; dup {
+				continue
+			}
+			seen[uid] = struct{}{}
+			_, _ = st.BumpAppUserAccessVersion(app.ID, uid, now)
+			_ = st.RevokeRefreshTokensByUserClient(uid, app.ClientID)
+		}
+	}
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
+}
+
 func (s *AppsService) CreateDeveloperApp(
 	ownerID,
 	name,
@@ -61,7 +107,12 @@ func (s *AppsService) CreateDeveloperApp(
 	postLogoutRedirectURIs,
 	scopes []string,
 ) (domain.ClientApp, error) {
-	scopes, err := s.ValidateRequestedScopes(scopes, true)
+	scopedIconPrefix := "app-icon-" + appurl.UploadOwnerScopeToken(ownerID) + "__"
+	safeIconURL, err := appurl.ValidateSafeImageAssetURLForOwner(iconURL, scopedIconPrefix)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	scopes, err = s.ValidateRequestedScopes(scopes, true)
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
@@ -77,7 +128,7 @@ func (s *AppsService) CreateDeveloperApp(
 	app := domain.ClientApp{
 		ID:                     uuid.NewString(),
 		Name:                   strings.TrimSpace(name),
-		IconURL:                strings.TrimSpace(iconURL),
+		IconURL:                safeIconURL,
 		OwnerUserID:            ownerID,
 		ClientID:               "app_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 		ClientSecret:           "",
@@ -115,8 +166,16 @@ func (s *AppsService) UpdateDeveloperApp(
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
-	if app.OwnerUserID != actorID {
+	if app.OwnerUserID != actorID || IsProtectedFirstPartyApp(s.deps, app) {
 		return domain.ClientApp{}, appurl.ErrForbidden
+	}
+	scopedIconPrefix := "app-icon-" + appurl.UploadOwnerScopeToken(actorID) + "__"
+	safeIconURL := app.IconURL
+	if strings.TrimSpace(iconURL) != strings.TrimSpace(app.IconURL) {
+		safeIconURL, err = appurl.ValidateSafeImageAssetURLForOwner(iconURL, scopedIconPrefix)
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
 	}
 	scopes, err = s.ValidateRequestedScopes(scopes, true)
 	if err != nil {
@@ -131,9 +190,9 @@ func (s *AppsService) UpdateDeveloperApp(
 		return domain.ClientApp{}, err
 	}
 	before := app
-	appurl.RemoveReplacedUploadedFile(app.IconURL, iconURL)
+	appurl.RemoveReplacedUploadedFileWithPrefix(app.IconURL, safeIconURL, scopedIconPrefix)
 	app.Name = strings.TrimSpace(name)
-	app.IconURL = strings.TrimSpace(iconURL)
+	app.IconURL = safeIconURL
 	app.Description = strings.TrimSpace(description)
 	app.RedirectURIs = redirectURIs
 	app.PostLogoutRedirectURIs = postLogoutRedirectURIs
@@ -146,6 +205,7 @@ func (s *AppsService) UpdateDeveloperApp(
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
 	}
+	BumpAndRevokeTokensForApp(s.deps.Store, app)
 	s.audit.Record(actorID, domain.RoleDeveloper, "developer.app.update", app.ID, map[string]any{
 		"changes": appurl.BuildAppChangeDetails(before, app),
 	})
@@ -157,7 +217,7 @@ func (s *AppsService) ResetAppSecret(actorID, appID string) (domain.ClientApp, e
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
-	if app.OwnerUserID != actorID {
+	if app.OwnerUserID != actorID || IsProtectedFirstPartyApp(s.deps, app) {
 		return domain.ClientApp{}, appurl.ErrForbidden
 	}
 	if app.Status != domain.AppApproved {
@@ -177,54 +237,20 @@ func (s *AppsService) ResetAppSecret(actorID, appID string) (domain.ClientApp, e
 	return app, nil
 }
 
-func (s *AppsService) MigrateLegacyClientSecrets() error {
-	for _, app := range s.deps.Store.ListApps() {
-		secret := strings.TrimSpace(app.ClientSecret)
-		if secret == "" || security.LooksLikeBcryptHash(secret) {
-			continue
-		}
-		if err := s.deps.Store.UpdateApp(app); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *AppsService) MigrateAppOAuthURLs() error {
-	for _, app := range s.deps.Store.ListApps() {
-		sanitizedRedirects, sanitizedPostLogout, sanitizedFrontChannel := appurl.SanitizeStoredAppOAuthURLs(
-			app.RedirectURIs,
-			app.PostLogoutRedirectURIs,
-			app.FrontChannelLogoutURI,
-		)
-		if slices.Equal(app.RedirectURIs, sanitizedRedirects) &&
-			slices.Equal(app.PostLogoutRedirectURIs, sanitizedPostLogout) &&
-			strings.TrimSpace(app.FrontChannelLogoutURI) == sanitizedFrontChannel {
-			continue
-		}
-		app.RedirectURIs = sanitizedRedirects
-		app.PostLogoutRedirectURIs = sanitizedPostLogout
-		app.FrontChannelLogoutURI = sanitizedFrontChannel
-		app.UpdatedAt = time.Now().UTC()
-		if err := s.deps.Store.UpdateApp(app); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (s *AppsService) DeleteDeveloperApp(actorID, appID string) error {
 	app, err := s.deps.Store.GetApp(appID)
 	if err != nil {
 		return err
 	}
-	if app.OwnerUserID != actorID {
+	if app.OwnerUserID != actorID || IsProtectedFirstPartyApp(s.deps, app) {
 		return appurl.ErrForbidden
 	}
-	appurl.RemoveReplacedUploadedFile(app.IconURL, "")
+	scopedIconPrefix := "app-icon-" + appurl.UploadOwnerScopeToken(actorID) + "__"
+	appurl.RemoveReplacedUploadedFileWithPrefix(app.IconURL, "", scopedIconPrefix)
 	if err := s.deps.Store.DeleteApp(appID); err != nil {
 		return err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(actorID, domain.RoleDeveloper, "developer.app.delete", appID, map[string]any{
 		"name":      app.Name,
 		"client_id": app.ClientID,
@@ -237,6 +263,9 @@ func (s *AppsService) ReviewApp(adminID, appID string, approved bool, comment st
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
+	if IsProtectedFirstPartyApp(s.deps, app) {
+		return domain.ClientApp{}, fmt.Errorf("built-in first-party application cannot be modified here")
+	}
 	if approved {
 		app.Status = domain.AppApproved
 	} else {
@@ -246,6 +275,11 @@ func (s *AppsService) ReviewApp(adminID, appID string, approved bool, comment st
 	app.UpdatedAt = time.Now().UTC()
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
+	}
+	if !approved {
+		BumpAndRevokeTokensForApp(s.deps.Store, app)
+	} else {
+		runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	}
 	action := "admin.app.reject"
 	if approved {

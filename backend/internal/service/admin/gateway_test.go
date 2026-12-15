@@ -73,31 +73,41 @@ func TestGatewayPolicyMatchingPriority(t *testing.T) {
 func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 	svc := newTestAdminService()
 
-	// Secure by default: uninitialized gateway defaults to default_deny=true
+	// Secure by default: uninitialized gateway defaults to default_deny=true and fail-closed secret
 	decision := svc.EvaluateGatewayRequest("GET", "/api/unmatched/route", map[string]any{"sub": "u1"})
 	if decision.Allowed || decision.Matched {
 		t.Fatalf("expected secure default deny on uninitialized gateway, got %+v", decision)
 	}
+	if ok, configured := svc.VerifyGatewaySecretWithStatus(""); ok || configured {
+		t.Fatalf("expected unconfigured gateway secret to fail closed (ok=false, configured=false)")
+	}
+	if _, err := svc.UpdateGatewayConfig("admin-1", false, ""); err == nil {
+		t.Fatalf("expected saving gateway config without initial shared secret to fail")
+	}
+	if _, err := svc.UpdateGatewayConfig("admin-1", false, "short-secret"); err == nil {
+		t.Fatalf("expected <16 char shared secret to be rejected")
+	}
 
-	// Explicitly allow unmatched routes when admin saves default_deny=false
-	cfg, err := svc.UpdateGatewayConfig("admin-1", false, "", false)
+	// Explicitly allow unmatched routes when admin saves default_deny=false with >=16 char secret
+	const validSecret = "top-secret-gateway-key-1234"
+	cfg, err := svc.UpdateGatewayConfigWithMode("", "admin-1", false, "nginx", validSecret)
 	if err != nil {
 		t.Fatalf("update gateway config to allow: %v", err)
 	}
-	if cfg.DefaultDeny {
-		t.Fatalf("expected default_deny=false after update, got %+v", cfg)
+	if cfg.DefaultDeny || !cfg.SharedSecretConfigured || cfg.ProxyMode != GatewayProxyModeNginx {
+		t.Fatalf("expected default_deny=false, secret configured, proxy_mode=nginx, got %+v", cfg)
 	}
 	decision = svc.EvaluateGatewayRequest("GET", "/api/unmatched/route", map[string]any{"sub": "u1"})
 	if !decision.Allowed || decision.Matched {
 		t.Fatalf("expected allow after explicit default_deny=false, got %+v", decision)
 	}
 
-	// Switch back to default deny (whitelist mode) + set shared secret
-	cfg, err = svc.UpdateGatewayConfig("admin-1", true, "top-secret-key", false)
+	// Switch back to default deny (whitelist mode) + proxy_mode=traefik_caddy without re-entering secret
+	cfg, err = svc.UpdateGatewayConfigWithMode("", "admin-1", true, "traefik_caddy", "")
 	if err != nil {
-		t.Fatalf("update gateway config: %v", err)
+		t.Fatalf("update gateway config preserving secret: %v", err)
 	}
-	if !cfg.DefaultDeny || !cfg.SharedSecretConfigured {
+	if !cfg.DefaultDeny || !cfg.SharedSecretConfigured || cfg.ProxyMode != GatewayProxyModeTraefikCaddy {
 		t.Fatalf("unexpected gateway config: %+v", cfg)
 	}
 
@@ -106,23 +116,62 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 		t.Fatalf("expected default deny, got %+v", decision)
 	}
 
-	if ok, auth := svc.VerifyGatewaySecretWithStatus("wrong"); ok || auth {
-		t.Fatalf("expected wrong secret to fail")
+	if ok, configured := svc.VerifyGatewaySecretWithStatus("wrong"); ok || !configured {
+		t.Fatalf("expected wrong secret to fail with configured=true")
 	}
-	if ok, auth := svc.VerifyGatewaySecretWithStatus("top-secret-key"); !ok || !auth {
-		t.Fatalf("expected valid secret to pass with secretAuthenticated=true")
+	if ok, configured := svc.VerifyGatewaySecretWithStatus(validSecret); !ok || !configured {
+		t.Fatalf("expected valid secret to pass with configured=true")
 	}
 
-	// Clear secret
-	cfg, err = svc.UpdateGatewayConfig("admin-1", false, "", true)
+	// Strict ProxyMode header isolation (prevent X-Original-* vs X-Forwarded-* cross-header spoofing)
+	if _, _, err := ExtractForwardedTarget("nginx", "GET", "", "POST", "/api/admin/users", "GET"); err == nil {
+		t.Fatalf("expected nginx mode without X-Original-URI to fail even when X-Forwarded-Uri is spoofed")
+	}
+	if m, u, err := ExtractForwardedTarget("nginx", "DELETE", "/api/orders/1", "GET", "/api/public", "GET"); err != nil || m != "DELETE" || u != "/api/orders/1" {
+		t.Fatalf("unexpected nginx target extraction: m=%s u=%s err=%v", m, u, err)
+	}
+	if _, _, err := ExtractForwardedTarget("traefik_caddy", "POST", "/api/public", "GET", "", "GET"); err == nil {
+		t.Fatalf("expected traefik_caddy mode without X-Forwarded-Uri to fail even when X-Original-URI is spoofed")
+	}
+	if m, u, err := ExtractForwardedTarget("traefik_caddy", "GET", "/api/public", "PUT", "/api/orders/2", "GET"); err != nil || m != "PUT" || u != "/api/orders/2" {
+		t.Fatalf("unexpected traefik_caddy target extraction: m=%s u=%s err=%v", m, u, err)
+	}
+}
+
+func TestGatewaySecretRotationAndHashAtRest(t *testing.T) {
+	st := memory.NewStore()
+	svc := New(&deps.Deps{Store: st}, nil)
+
+	// Generate initial random secret via CSPRNG
+	cfg1, secret1, err := svc.RotateGatewaySecretForOrg("", "admin-1")
 	if err != nil {
-		t.Fatalf("clear gateway secret: %v", err)
+		t.Fatalf("first rotate gateway secret: %v", err)
 	}
-	if cfg.SharedSecretConfigured || cfg.DefaultDeny {
-		t.Fatalf("expected cleared secret and default_deny=false, got %+v", cfg)
+	if !cfg1.SharedSecretConfigured || len(secret1) < 32 {
+		t.Fatalf("expected >=32 char generated secret and configured=true, got cfg=%+v len=%d", cfg1, len(secret1))
 	}
-	if ok, auth := svc.VerifyGatewaySecretWithStatus(""); !ok || auth {
-		t.Fatalf("expected empty secret to pass with secretAuthenticated=false when unconfigured")
+	// Stored value in settings must be a SHA-256 digest, never plaintext
+	stored, _ := st.GetSettings(settingGatewaySharedSecret)
+	if stored[settingGatewaySharedSecret] == secret1 || stored[settingGatewaySharedSecret] == "" {
+		t.Fatalf("expected hashed secret at rest, got %q", stored[settingGatewaySharedSecret])
+	}
+	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret1); !ok || !configured {
+		t.Fatalf("expected generated secret1 to verify")
+	}
+
+	// Rotate again: secret1 must be immediately invalidated, only secret2 works
+	_, secret2, err := svc.RotateGatewaySecretForOrg("", "admin-1")
+	if err != nil {
+		t.Fatalf("second rotate gateway secret: %v", err)
+	}
+	if secret2 == secret1 {
+		t.Fatalf("expected distinct secret on rotation")
+	}
+	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret1); ok || !configured {
+		t.Fatalf("expected previous secret1 to be immediately revoked after rotation")
+	}
+	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret2); !ok || !configured {
+		t.Fatalf("expected new secret2 to verify")
 	}
 }
 
@@ -153,16 +202,16 @@ func TestGatewayOrgMultiTenantIsolation(t *testing.T) {
 	}
 
 	// Independent secrets & default-deny modes
-	if _, err := svc.UpdateGatewayConfigForOrg("org-a", "user-a", true, "secret-a", false); err != nil {
+	if _, err := svc.UpdateGatewayConfigForOrg("org-a", "user-a", true, "secret-org-a-12345678"); err != nil {
 		t.Fatalf("update org-a config: %v", err)
 	}
-	if _, err := svc.UpdateGatewayConfigForOrg("org-b", "user-b", false, "secret-b", false); err != nil {
+	if _, err := svc.UpdateGatewayConfigForOrg("org-b", "user-b", false, "secret-org-b-12345678"); err != nil {
 		t.Fatalf("update org-b config: %v", err)
 	}
-	if !svc.VerifyGatewaySecretForOrg("org-a", "secret-a") || svc.VerifyGatewaySecretForOrg("org-a", "secret-b") {
+	if !svc.VerifyGatewaySecretForOrg("org-a", "secret-org-a-12345678") || svc.VerifyGatewaySecretForOrg("org-a", "secret-org-b-12345678") {
 		t.Fatalf("org-a secret isolation failed")
 	}
-	if !svc.VerifyGatewaySecretForOrg("org-b", "secret-b") || svc.VerifyGatewaySecretForOrg("org-b", "secret-a") {
+	if !svc.VerifyGatewaySecretForOrg("org-b", "secret-org-b-12345678") || svc.VerifyGatewaySecretForOrg("org-b", "secret-org-a-12345678") {
 		t.Fatalf("org-b secret isolation failed")
 	}
 
@@ -216,7 +265,7 @@ func TestGatewayCrossTenantTokenIsolationAndPathNormalization(t *testing.T) {
 	}
 
 	// Path traversal and encoded-slash bypass tests
-	_, _ = svc.UpdateGatewayConfigForOrg("org-b", "u-shared", false, "sec", false)
+	_, _ = svc.UpdateGatewayConfigForOrg("org-b", "u-shared", false, "secret-org-b-12345678")
 	_, err := svc.UpsertGatewayPolicyForOrg("org-b", "u-shared", domain.GatewayPolicy{
 		ID:      "p-admin",
 		Name:    "Protect Admin",
@@ -256,5 +305,18 @@ func TestGatewayCrossTenantTokenIsolationAndPathNormalization(t *testing.T) {
 	decCleanQuery := svc.EvaluateGatewayRequestForOrg("org-b", "GET", "/api/public/items?next=%2Fdashboard", map[string]any{"scope": "openid"})
 	if !decCleanQuery.Allowed || decCleanQuery.PolicyID != "p-public" {
 		t.Fatalf("expected clean path with %%2F in query parameter to pass, got %+v", decCleanQuery)
+	}
+
+	// Matrix parameter (;) and double URL encoding (%252f / %2e) MUST be rejected outright even when default_deny=false
+	for _, malicious := range []string{
+		"/api/public/..;/admin/users",
+		"/api/admin;v=1/users",
+		"/api/admin%252fusers",
+		"/api/public/%2e%2e/admin/users",
+	} {
+		dec := svc.EvaluateGatewayRequestForOrg("org-b", "GET", malicious, map[string]any{"scope": "admin.full"})
+		if dec.Allowed {
+			t.Fatalf("expected malicious path %q to be rejected, got %+v", malicious, dec)
+		}
 	}
 }

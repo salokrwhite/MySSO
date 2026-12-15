@@ -22,7 +22,8 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api } from "../../../api/client";
+import { api, getPreferredBackendOrigin } from "../../../api/client";
+import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import { formatBuiltinRoleLabel } from "../../../utils/roleDisplay";
 import { formatOrgApiError } from "../../../utils/orgErrorMessage";
 import {
@@ -329,7 +330,12 @@ export function OrganizationsSection() {
                     >
                       <Avatar
                         size={42}
-                        src={item.logo_url || undefined}
+                        src={
+                          resolveSafeImageURL(
+                            item.logo_url,
+                            getPreferredBackendOrigin(),
+                          ) || undefined
+                        }
                         icon={<ApartmentOutlined />}
                         style={{
                           backgroundColor: isSuspended ? "#8c8c8c" : "#0f766e",

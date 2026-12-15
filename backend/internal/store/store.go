@@ -37,11 +37,15 @@ type UserStore interface {
 	FindUserByEmail(email string) (domain.User, error)
 	FindUserByPhone(phone string) (domain.User, error)
 	GetUser(id string) (domain.User, error)
+	GetUsersByIDs(ids []string) (map[string]domain.User, error)
 	ListUsers() []domain.User
 	ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error)
 	ListOrgCreationApplications(statusFilter string) ([]domain.User, error)
 	CountUsers(statusFilter string) (int, error)
 	UpdateUser(user domain.User) error
+	UpdateUserAvatar(userID, avatarURL string) error
+	UpdateUserAnnouncement(userID string, enabled bool, content string) error
+	MarkManagedOrgUsersEmailVerifiedByDomains(orgID string, domains []string) error
 	UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error
 	UpdateUserAndInvalidateAuth(user domain.User) error
 	DeleteUser(id string) error
@@ -82,6 +86,7 @@ type VerificationStore interface {
 
 type PasskeyStore interface {
 	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
+	CountPasskeysByUsers(userIDs []string) (map[string]int, error)
 	ListAllPasskeys() []domain.Passkey
 	GetPasskeyByID(id string) (domain.Passkey, error)
 	GetPasskeyByCredentialID(credentialID string) (domain.Passkey, error)
@@ -166,6 +171,7 @@ type OAuthStore interface {
 	ConsumeAuthorizationCode(value, clientID, redirectURI, expectedCodeChallenge string) (domain.AuthorizationCode, error)
 	SaveConsent(consent domain.Consent) error
 	ListConsentsByUser(userID string) []domain.Consent
+	ListConsentsByUsers(userIDs []string) (map[string][]domain.Consent, error)
 	ListConsentsByClientID(clientID string, includeRevoked bool) ([]domain.Consent, error)
 	RevokeConsent(id string) error
 	DeleteConsentsByUser(userID string) error
@@ -175,6 +181,8 @@ type OAuthStore interface {
 	RevokeRefreshToken(value string) error
 	RevokeRefreshTokensByUser(userID string) error
 	RevokeRefreshTokensByUserClient(userID, clientID string) error
+	BatchRevokeRefreshTokensForClientsAndUsers(clientIDs, userIDs []string) error
+	RevokeRefreshTokensByUserAndOrg(userID, orgID string) error
 	RevokeRefreshTokensByOrg(orgID string) error
 }
 
@@ -193,12 +201,14 @@ type DeveloperAccessStore interface {
 	BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
 	BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error)
 	RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error)
+	RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error)
 	ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error)
 	FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]string, error)
 	ListOrgMemberUserIDsByDepartment(orgID, departmentID string, includeSub bool) ([]string, error)
 	FindOrgMembersByIdentifiers(orgID string, identifiers []string) ([]domain.OrgMember, error)
 	ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error)
 	ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error)
+	ListUserGroupIDsByOrgUsers(orgID string, userIDs []string) (map[string][]string, error)
 	ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error)
 	ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error
 	ListAppIDsByGroup(groupID string) ([]string, error)
@@ -211,6 +221,7 @@ type DeveloperAccessStore interface {
 	DeleteAppUserBan(appID, userID string) error
 	GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error)
 	BumpAppUserAccessVersion(appID, userID string, updatedAt time.Time) (domain.AppUserAccessVersion, error)
+	BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error
 	AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error
 	ListDeveloperAccessLogs(ownerUserID string, includeDeleted bool) ([]domain.DeveloperAccessLog, error)
 	ListDeveloperAccessLogsPaginated(ownerUserID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
@@ -233,9 +244,11 @@ type AuditSettingsStore interface {
 	DeleteUserOperationLogs(userID string, startAt, endAt *time.Time) (int64, error)
 	AppendEmailSendLog(log domain.EmailSendLog)
 	ListEmailSendLogs() []domain.EmailSendLog
+	ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error)
 	DeleteEmailSendLogs(ids []string) error
 	AppendPhoneSendLog(log domain.PhoneSendLog)
 	ListPhoneSendLogs() []domain.PhoneSendLog
+	ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error)
 	DeletePhoneSendLogs(ids []string) error
 	DeleteAllAuditLogs() (int64, error)
 	HardDeleteAllDeveloperAccessLogs() (int64, error)
@@ -311,6 +324,7 @@ type OrganizationStore interface {
 	UpsertOrgMember(member domain.OrgMember) error
 	GetOrgMember(orgID, userID string) (domain.OrgMember, error)
 	ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error)
+	ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error)
 	ListOrgMembersByUser(userID string) ([]domain.OrgMember, error)
 	DeleteOrgMember(orgID, userID string) error
 	CreateOrgInvitation(inv domain.OrgInvitation) error
@@ -321,7 +335,7 @@ type OrganizationStore interface {
 	ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error)
 	UpdateOrgInvitationStatus(id string, status domain.OrgInvitationStatus, acceptedAt *time.Time) error
 	RevokePendingOrgInvitationsByOrg(orgID string) error
-	AcceptOrgInvitationAtomic(invID, orgID string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error
+	AcceptOrgInvitationAtomic(invID, orgID, expectedEmail string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error
 	DeleteOrgInvitation(orgID, id string) error
 	BatchDeleteOrgInvitations(orgID string, ids []string) (int64, error)
 	CreateOrgDepartment(dept domain.OrgDepartment) error
@@ -333,9 +347,11 @@ type OrganizationStore interface {
 	DeleteOrgDepartment(orgID, id string) error
 	ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error
 	ListOrgMemberDepartments(orgID, userID string) ([]domain.OrgMemberDepartment, error)
+	ListOrgMemberDepartmentsByUsers(orgID string, userIDs []string) (map[string][]string, error)
 	ListOrgEmailDomains(orgID string) ([]domain.OrgEmailDomain, error)
 	ListAllOrgEmailDomains() ([]domain.OrgEmailDomain, error)
 	GetOrgEmailDomain(domainName string) (domain.OrgEmailDomain, error)
+	GetOrgEmailDomainByOrg(orgID, domainName string) (domain.OrgEmailDomain, error)
 	CreateOrgEmailDomain(item domain.OrgEmailDomain) error
 	MarkOrgEmailDomainVerified(orgID, domainName string, verifiedAt time.Time) error
 	DeleteOrgEmailDomain(orgID, domainName string) error

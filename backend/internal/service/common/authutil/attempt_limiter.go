@@ -3,89 +3,25 @@ package authutil
 import (
 	"fmt"
 	"strings"
-	"sync"
 	"time"
+
+	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 const (
-	defaultAttemptWindow        = 15 * time.Minute
-	defaultMaxIdentifierFails   = 8
-	defaultMaxIPFails           = 40
-	defaultAttemptLimiterMaxKey = 20000
+	defaultAttemptWindow      = 15 * time.Minute
+	defaultMaxIdentifierFails = 8
+	defaultMaxIPFails         = 40
 )
 
-type AttemptLimiter struct {
-	mu        sync.Mutex
-	failures  map[string][]time.Time
-	cooldowns map[string]time.Time
-	lastGC    time.Time
-}
+type AttemptLimiter struct{}
 
 func NewAttemptLimiter() *AttemptLimiter {
-	return &AttemptLimiter{
-		failures:  make(map[string][]time.Time),
-		cooldowns: make(map[string]time.Time),
-	}
+	return &AttemptLimiter{}
 }
 
 var DefaultAttemptLimiter = NewAttemptLimiter()
-
-func (l *AttemptLimiter) gcLocked(now time.Time) {
-	cutoff := now.Add(-defaultAttemptWindow)
-	for k, tsList := range l.failures {
-		idx := 0
-		for idx < len(tsList) && tsList[idx].Before(cutoff) {
-			idx++
-		}
-		if idx >= len(tsList) {
-			delete(l.failures, k)
-		} else if idx > 0 {
-			l.failures[k] = append([]time.Time{}, tsList[idx:]...)
-		}
-	}
-	for k, until := range l.cooldowns {
-		if !until.After(now) {
-			delete(l.cooldowns, k)
-		}
-	}
-	l.lastGC = now
-}
-
-func (l *AttemptLimiter) countRecentLocked(key string, cutoff time.Time) int {
-	if key == "" {
-		return 0
-	}
-	tsList := l.failures[key]
-	if len(tsList) == 0 {
-		return 0
-	}
-	idx := 0
-	for idx < len(tsList) && tsList[idx].Before(cutoff) {
-		idx++
-	}
-	if idx > 0 {
-		if idx >= len(tsList) {
-			delete(l.failures, key)
-			return 0
-		}
-		tsList = append([]time.Time{}, tsList[idx:]...)
-		l.failures[key] = tsList
-	}
-	return len(tsList)
-}
-
-func (l *AttemptLimiter) appendFailureLocked(key string, now time.Time) {
-	if key == "" {
-		return
-	}
-	if len(l.failures) >= defaultAttemptLimiterMaxKey && l.failures[key] == nil {
-		l.gcLocked(now)
-		if len(l.failures) >= defaultAttemptLimiterMaxKey {
-			return
-		}
-	}
-	l.failures[key] = append(l.failures[key], now)
-}
 
 func attemptKeys(identifier, ip string) (idKey, pairKey, ipKey string) {
 	normID := strings.ToLower(strings.TrimSpace(identifier))
@@ -103,49 +39,45 @@ func attemptKeys(identifier, ip string) (idKey, pairKey, ipKey string) {
 	return idKey, pairKey, ipKey
 }
 
-func (l *AttemptLimiter) Check(identifier, ip string) error {
-	now := time.Now().UTC()
-	cutoff := now.Add(-defaultAttemptWindow)
-	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
+func cooldownKey(channel, target, purpose string) string {
+	return strings.ToLower(strings.TrimSpace(channel)) + ":" + HashValue(strings.ToLower(strings.TrimSpace(target))) + ":" + strings.ToLower(strings.TrimSpace(purpose))
+}
 
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now.Sub(l.lastGC) > defaultAttemptWindow {
-		l.gcLocked(now)
-	}
-	if pairKey != "" && l.countRecentLocked(pairKey, cutoff) >= defaultMaxIdentifierFails {
+func (l *AttemptLimiter) Check(identifier, ip string) error {
+	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
+	kv := runtimekv.Default()
+	if pairKey != "" && kv.CountFailures(pairKey, defaultAttemptWindow) >= defaultMaxIdentifierFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if idKey != "" && l.countRecentLocked(idKey, cutoff) >= defaultMaxIdentifierFails*2 {
+	if idKey != "" && kv.CountFailures(idKey, defaultAttemptWindow) >= defaultMaxIdentifierFails*2 {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if ipKey != "" && l.countRecentLocked(ipKey, cutoff) >= defaultMaxIPFails {
+	if ipKey != "" && kv.CountFailures(ipKey, defaultAttemptWindow) >= defaultMaxIPFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
 	return nil
 }
 
 func (l *AttemptLimiter) RecordFailure(identifier, ip string) error {
-	now := time.Now().UTC()
-	cutoff := now.Add(-defaultAttemptWindow)
 	idKey, pairKey, ipKey := attemptKeys(identifier, ip)
-
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now.Sub(l.lastGC) > defaultAttemptWindow {
-		l.gcLocked(now)
+	kv := runtimekv.Default()
+	var pairCount, idCount, ipCount int
+	if pairKey != "" {
+		pairCount = kv.RecordFailure(pairKey, defaultAttemptWindow)
 	}
-	l.appendFailureLocked(idKey, now)
-	l.appendFailureLocked(pairKey, now)
-	l.appendFailureLocked(ipKey, now)
-
-	if pairKey != "" && l.countRecentLocked(pairKey, cutoff) >= defaultMaxIdentifierFails {
+	if idKey != "" {
+		idCount = kv.RecordFailure(idKey, defaultAttemptWindow)
+	}
+	if ipKey != "" {
+		ipCount = kv.RecordFailure(ipKey, defaultAttemptWindow)
+	}
+	if pairKey != "" && pairCount >= defaultMaxIdentifierFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if idKey != "" && l.countRecentLocked(idKey, cutoff) >= defaultMaxIdentifierFails*2 {
+	if idKey != "" && idCount >= defaultMaxIdentifierFails*2 {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
-	if ipKey != "" && l.countRecentLocked(ipKey, cutoff) >= defaultMaxIPFails {
+	if ipKey != "" && ipCount >= defaultMaxIPFails {
 		return fmt.Errorf("too many failed attempts, please try again later")
 	}
 	return nil
@@ -153,43 +85,73 @@ func (l *AttemptLimiter) RecordFailure(identifier, ip string) error {
 
 func (l *AttemptLimiter) Reset(identifier, ip string) {
 	idKey, pairKey, _ := attemptKeys(identifier, ip)
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	keys := make([]string, 0, 2)
 	if pairKey != "" {
-		delete(l.failures, pairKey)
+		keys = append(keys, pairKey)
 	}
 	if idKey != "" {
-		delete(l.failures, idKey)
+		keys = append(keys, idKey)
+	}
+	if len(keys) > 0 {
+		runtimekv.Default().ResetFailures(keys...)
 	}
 }
 
 func (l *AttemptLimiter) RemainingCooldownSeconds(channel, target, purpose string) int {
-	key := strings.ToLower(strings.TrimSpace(channel)) + ":" + HashValue(strings.ToLower(strings.TrimSpace(target))) + ":" + strings.ToLower(strings.TrimSpace(purpose))
-	now := time.Now().UTC()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	until, ok := l.cooldowns[key]
-	if !ok || !until.After(now) {
-		delete(l.cooldowns, key)
-		return 0
-	}
-	rem := int(until.Sub(now).Seconds())
-	if rem < 1 {
-		rem = 1
-	}
-	return rem
+	return runtimekv.Default().RemainingCooldownSeconds(cooldownKey(channel, target, purpose))
 }
 
 func (l *AttemptLimiter) MarkCooldown(channel, target, purpose string, cooldownSeconds int) {
 	if cooldownSeconds <= 0 {
 		return
 	}
-	key := strings.ToLower(strings.TrimSpace(channel)) + ":" + HashValue(strings.ToLower(strings.TrimSpace(target))) + ":" + strings.ToLower(strings.TrimSpace(purpose))
-	now := time.Now().UTC()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if len(l.cooldowns) >= defaultAttemptLimiterMaxKey {
-		l.gcLocked(now)
+	runtimekv.Default().MarkCooldown(cooldownKey(channel, target, purpose), cooldownSeconds)
+}
+
+func (l *AttemptLimiter) ReserveCooldown(channel, target, purpose string, cooldownSeconds int) (bool, int) {
+	if cooldownSeconds <= 0 {
+		return true, 0
 	}
-	l.cooldowns[key] = now.Add(time.Duration(cooldownSeconds) * time.Second)
+	return runtimekv.Default().ReserveCooldown(cooldownKey(channel, target, purpose), cooldownSeconds)
+}
+
+func (l *AttemptLimiter) ClearCooldown(channel, target, purpose string) {
+	runtimekv.Default().ClearCooldown(cooldownKey(channel, target, purpose))
+}
+
+func IsMultiFactorOrPasskeyACR(acr string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(acr))
+	return strings.Contains(trimmed, "+mfa") || strings.Contains(trimmed, "passkey")
+}
+
+func UserHasMFAOrPasskey(dataStore interface {
+	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
+}, user domain.User) bool {
+	if !SupportsUserMFA(user) {
+		return true
+	}
+	if EffectiveUserMFAEnabled(user) {
+		return true
+	}
+	if dataStore != nil && strings.TrimSpace(user.ID) != "" {
+		if items, err := dataStore.ListPasskeysByUser(user.ID); err == nil && len(items) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func SessionSatisfiesOrgMFA(dataStore interface {
+	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
+}, user domain.User, sessionACR string) bool {
+	if !SupportsUserMFA(user) {
+		return true
+	}
+	if !UserHasMFAOrPasskey(dataStore, user) {
+		return false
+	}
+	if strings.TrimSpace(sessionACR) == "" {
+		return true
+	}
+	return IsMultiFactorOrPasskeyACR(sessionACR)
 }

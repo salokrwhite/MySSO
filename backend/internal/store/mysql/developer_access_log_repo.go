@@ -114,6 +114,44 @@ func (s *MySQLStore) BumpAppUserAccessVersion(appID, userID string, updatedAt ti
 	return s.GetAppUserAccessVersion(appID, userID)
 }
 
+func (s *MySQLStore) BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error {
+	if len(appIDs) == 0 || len(userIDs) == 0 {
+		return nil
+	}
+	for _, rawAppID := range appIDs {
+		appID := strings.TrimSpace(rawAppID)
+		if appID == "" {
+			continue
+		}
+		for _, userChunk := range chunkStrings(userIDs, defaultSQLInBatchSize) {
+			placeholders := make([]string, 0, len(userChunk))
+			args := make([]any, 0, len(userChunk)*3)
+			for _, rawUID := range userChunk {
+				uid := strings.TrimSpace(rawUID)
+				if uid == "" {
+					continue
+				}
+				placeholders = append(placeholders, "(?, ?, 2, ?)")
+				args = append(args, appID, uid, updatedAt)
+			}
+			if len(placeholders) == 0 {
+				continue
+			}
+			// #nosec G202 -- placeholders only contain fixed "(?, ?, 2, ?)" tuples.
+			if _, err := s.db.Exec(`
+				INSERT INTO app_user_access_states (app_id, user_id, access_version, updated_at)
+				VALUES `+strings.Join(placeholders, ",")+`
+				ON DUPLICATE KEY UPDATE
+					access_version = access_version + 1,
+					updated_at = VALUES(updated_at)
+			`, args...); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *MySQLStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
 	_, err := s.db.Exec(`
 		INSERT INTO org_audit_logs (id, owner_user_id, org_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)

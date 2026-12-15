@@ -4,10 +4,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"mysso/backend/internal/store"
 )
+
+var lastOrphanAttachmentCleanupUnix atomic.Int64
 
 func (s *UserService) CleanupRuntimeData() error {
 	now := time.Now().UTC()
@@ -70,7 +73,11 @@ func (s *UserService) CleanupRuntimeData() error {
 		plan.UserNotificationBefore = now.Add(-time.Duration(userNotificationDays) * 24 * time.Hour)
 	}
 	err := s.deps.Store.CleanupRuntimeData(plan)
-	s.cleanupOrphanOrgAttachments(now)
+	nowUnix := now.Unix()
+	lastUnix := lastOrphanAttachmentCleanupUnix.Load()
+	if nowUnix-lastUnix >= 3600 && lastOrphanAttachmentCleanupUnix.CompareAndSwap(lastUnix, nowUnix) {
+		s.cleanupOrphanOrgAttachments(now)
+	}
 	return err
 }
 

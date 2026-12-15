@@ -103,6 +103,9 @@ func (s *AuthService) loadPhoneBindingChallenge(challengeToken string) (domain.P
 	if err != nil {
 		return domain.PhoneBindingChallenge{}, domain.User{}, fmt.Errorf("user not found")
 	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		return domain.PhoneBindingChallenge{}, domain.User{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
+	}
 	return challenge, user, nil
 }
 

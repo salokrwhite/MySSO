@@ -23,12 +23,19 @@ type OAuthService struct {
 	accessControl *accesscontrol.Service
 	risk          *riskservice.Service
 	rbac          *rbac.Service
+	authCache     *gatewayTokenAuthCache
 }
 
 type Service = OAuthService
 
 func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, accessControlService *accesscontrol.Service) *Service {
-	return &OAuthService{deps: dependencies, audit: auditService, settings: settingsService, accessControl: accessControlService}
+	return &OAuthService{
+		deps:          dependencies,
+		audit:         auditService,
+		settings:      settingsService,
+		accessControl: accessControlService,
+		authCache:     newGatewayTokenAuthCache(),
+	}
 }
 
 func (s *OAuthService) SetRiskService(riskService *riskservice.Service) {

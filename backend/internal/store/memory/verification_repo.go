@@ -273,6 +273,7 @@ func (s *MemoryStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) 
 		UserID:        challenge.UserID,
 		Channel:       challenge.Method,
 		Target:        challenge.Target,
+		ACR:           challenge.PrimaryACR,
 		PayloadJSON:   payload,
 		ExpiresAt:     challenge.ExpiresAt,
 		CreatedAt:     challenge.CreatedAt,
@@ -297,6 +298,7 @@ func (s *MemoryStore) GetMFALoginChallenge(token string) (domain.MFALoginChallen
 	return domain.MFALoginChallenge{
 		Token:          item.Token,
 		UserID:         item.UserID,
+		PrimaryACR:     item.ACR,
 		Method:         item.Channel,
 		Target:         item.Target,
 		RiskClientJSON: payload.RiskClientJSON,

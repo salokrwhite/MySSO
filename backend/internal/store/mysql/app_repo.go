@@ -182,7 +182,6 @@ func (s *MySQLStore) DeleteApp(id string) error {
 		{query: `DELETE FROM authorization_codes WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM refresh_tokens WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM consents WHERE client_id = ?`, args: []any{clientID}},
-		{query: `DELETE FROM audit_logs WHERE target_id = ?`, args: []any{id}},
 		{query: `DELETE FROM client_apps WHERE id = ?`, args: []any{id}},
 	}
 	for _, stmt := range statements {

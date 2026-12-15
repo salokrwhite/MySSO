@@ -13,6 +13,14 @@ import (
 )
 
 func (s *Server) handleInstallStatus(c *gin.Context) {
+	if s.services != nil {
+		c.JSON(http.StatusOK, installsvc.Status{
+			Installed:    true,
+			ConfiguredDB: true,
+			Step:         "complete",
+		})
+		return
+	}
 	c.JSON(http.StatusOK, s.installer.Status())
 }
 
@@ -87,7 +95,7 @@ func (s *Server) handleInstallComplete(c *gin.Context) {
 }
 
 func (s *Server) requireInstallAccess(c *gin.Context) bool {
-	if s.installer.Status().Installed {
+	if s.services != nil || s.installer.Status().Installed {
 		c.AbortWithStatus(http.StatusNotFound)
 		return false
 	}

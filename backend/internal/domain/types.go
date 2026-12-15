@@ -85,6 +85,7 @@ type User struct {
 	EmailUnverified        bool                    `json:"-"`
 	Phone                  string                  `json:"phone"`
 	DisplayName            string                  `json:"display_name"`
+	AvatarURL              string                  `json:"avatar_url,omitempty"`
 	Password               string                  `json:"-"`
 	Role                   Role                    `json:"role"`
 	AccountType            AccountType             `json:"account_type"`
@@ -94,10 +95,13 @@ type User struct {
 	Status                 UserStatus              `json:"status"`
 	FreezeReason           string                  `json:"freeze_reason,omitempty"`
 	FreezeSource           string                  `json:"freeze_source,omitempty"`
-	MFAEnabled          bool       `json:"mfa_enabled"`
-	MFAMethod           string     `json:"mfa_method,omitempty"`
-	MFASecret           string     `json:"-"`
-	AuthVersion         int        `json:"-"`
+	MFAEnabled             bool                    `json:"mfa_enabled"`
+	MFAMethod              string                  `json:"mfa_method,omitempty"`
+	MFASecret              string                  `json:"-"`
+	AnnouncementEnabled    bool                    `json:"-"`
+	AnnouncementContent    string                  `json:"-"`
+	SecurityPolicy         *UserSecurityPolicy     `json:"-"`
+	AuthVersion            int                     `json:"-"`
 	LastLoginAt         *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt           time.Time  `json:"created_at"`
 	LastDeviceIP        string     `json:"last_device_ip,omitempty"`
@@ -373,6 +377,7 @@ type MFALoginChallenge struct {
 	Token          string
 	UserID         string
 	TargetOrgID    string
+	PrimaryACR     string
 	Method         string
 	Target         string
 	RiskClientJSON string
@@ -412,6 +417,8 @@ type RefreshToken struct {
 	OrgID           string     `json:"org_id,omitempty"`
 	ClientID        string     `json:"client_id"`
 	Scopes          []string   `json:"scopes"`
+	AuthTime        time.Time  `json:"auth_time,omitempty"`
+	ACR             string     `json:"acr,omitempty"`
 	RotatedFrom     string     `json:"rotated_from,omitempty"`
 	ReplacedByToken string     `json:"replaced_by_token,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`

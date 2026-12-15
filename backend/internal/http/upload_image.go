@@ -61,7 +61,11 @@ func (s *Server) storeUploadedImage(c *gin.Context, fileField string, filePrefix
 		return "", err
 	}
 
-	filename := filePrefix + "-" + strings.ReplaceAll(uuid.NewString(), "-", "") + extension
+	separator := "-"
+	if strings.HasSuffix(filePrefix, "__") || strings.HasSuffix(filePrefix, "-") {
+		separator = ""
+	}
+	filename := filePrefix + separator + strings.ReplaceAll(uuid.NewString(), "-", "") + extension
 	targetPath := filepath.Join("uploads", filename)
 	if err := os.WriteFile(targetPath, normalizedData, 0600); err != nil {
 		return "", err

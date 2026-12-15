@@ -163,12 +163,23 @@ func formatSafeEnvValue(key, raw string) (string, error) {
 	}
 	needsQuote := strings.HasPrefix(raw, " ") ||
 		strings.HasSuffix(raw, " ") ||
-		strings.ContainsAny(raw, "#\"'\t")
+		strings.ContainsAny(raw, "#\"'\t$\\")
 	if !needsQuote {
 		return raw, nil
 	}
+	// Single-quoted values in godotenv suppress $VAR expansion and have no trailing-backslash escape bug.
+	if !strings.Contains(raw, "'") {
+		return "'" + raw + "'", nil
+	}
+	// Fallback when literal single quote is present: reject unescaped variable tokens or trailing odd hazard;
+	// append no trailing backslash hazard because every '\' becomes '\\', and avoid godotenv's prevChar=='\\' bug
+	// when value ends with '\' by rejecting trailing backslash on values that also contain single quotes.
+	if strings.HasSuffix(raw, `\`) {
+		return "", fmt.Errorf("configuration value for %s cannot combine single quotes with a trailing backslash", key)
+	}
 	escaped := strings.ReplaceAll(raw, `\`, `\\`)
 	escaped = strings.ReplaceAll(escaped, `"`, `\"`)
+	escaped = strings.ReplaceAll(escaped, `$`, `\$`)
 	return `"` + escaped + `"`, nil
 }
 
@@ -176,114 +187,20 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 	envPath := filepath.Join(".env")
 	databaseURL := buildDatabaseURL(req.DB)
 	lines := map[string]string{
-		"INSTALL_ENABLED":                     "false",
-		"HTTP_ADDR":                           sdefault(strings.TrimSpace(cfg.HTTP.Addr), ":8080"),
-		"HTTP_TRUSTED_PROXIES":                strings.Join(cfg.HTTP.TrustedProxies, ","),
-		"PUBLIC_BASE_URL":                     req.PublicBaseURL,
-		"FRONTEND_BASE_URL":                   cfg.HTTP.FrontendBase,
-		"DEVICE_COOKIE_SECRET":                cfg.HTTP.DeviceCookieSecret,
-		"OIDC_ISSUER":                         req.Issuer,
-		"OIDC_AUTH_CODE_TTL_MINUTES":          "5",
-		"OIDC_ACCESS_TOKEN_TTL_MINUTES":       "15",
-		"OIDC_REFRESH_TOKEN_TTL_HOURS":        "24",
-		"OIDC_SIGNING_KEY_ID":                 sdefault(strings.TrimSpace(cfg.OIDC.DefaultSigningKeyID), "default-rsa-key"),
-		"OIDC_SIGNING_PRIVATE_KEY_PATH":       sdefault(strings.TrimSpace(cfg.OIDC.SigningPrivateKeyPath), "data/oidc_signing_key.pem"),
-		"OIDC_SIGNING_PRIVATE_KEY_PEM":        "",
-		"OIDC_ADDITIONAL_VERIFY_KEY_IDS":      strings.Join(cfg.OIDC.AdditionalVerifyKeyIDs, ","),
-		"OIDC_ADDITIONAL_VERIFY_KEY_PATHS":    strings.Join(cfg.OIDC.AdditionalVerifyKeyPaths, ","),
-		"OIDC_DEFAULT_AUDIENCE":               sdefault(strings.TrimSpace(cfg.OIDC.DefaultAudience), "mysso-resource"),
-		"OIDC_FIRST_PARTY_CLIENT_ID":          cfg.OIDC.FirstPartyClientID,
-		"OIDC_FIRST_PARTY_CLIENT_SECRET":      cfg.OIDC.FirstPartyClientSecret,
-		"OIDC_FIRST_PARTY_SCOPE":              cfg.OIDC.FirstPartyScope,
-		"OIDC_AUTO_APPROVE_CLIENT_IDS":        strings.Join(cfg.OIDC.AutoApproveClientIDs, ","),
-		"OIDC_AUTO_APPROVE_REDIRECT_HOSTS":    strings.Join(cfg.OIDC.AutoApproveHosts, ","),
-		"DB_DRIVER":                           req.DB.Driver,
-		"DATABASE_URL":                        databaseURL,
-		"SMTP_HOST":                           "",
-		"SMTP_PORT":                           appdefaults.DefaultSMTPPort,
-		"SMTP_USERNAME":                       "",
-		"SMTP_PASSWORD":                       "",
-		"SMTP_FROM":                           "",
-		"SMTP_FORCE_SSL":                      "false",
-		"SMTP_VERIFICATION_CODE_TTL_MINUTES":  strconv.Itoa(appdefaults.DefaultVerificationCodeTTLMinutes),
-		"SMS_PROVIDER":                        appdefaults.DefaultSMSProvider,
-		"SMS_TEMPLATE_PROVIDER":               appdefaults.DefaultSMSTemplateProvider,
-		"SMS_API_BASE":                        appdefaults.DefaultSMSAPIBase,
-		"SMS_USERNAME":                        "",
-		"SMS_PASSWORD":                        "",
-		"SMS_SIGNATURE":                       appdefaults.DefaultSMSSignature,
-		"SMS_LOGIN_TEMPLATE":                  appdefaults.DefaultSMSLoginTemplate,
-		"SMS_REGISTER_TEMPLATE":               appdefaults.DefaultSMSRegisterTemplate,
-		"SMS_RESET_PASSWORD_TEMPLATE":         appdefaults.DefaultSMSResetPasswordTemplate,
-		"SMS_BIND_PHONE_TEMPLATE":             appdefaults.DefaultSMSBindPhoneTemplate,
-		"SMS_DELETE_ACCOUNT_TEMPLATE":         appdefaults.DefaultSMSDeleteAccountTemplate,
-		"ALIYUN_SMS_ACCESS_KEY_ID":            "",
-		"ALIYUN_SMS_ACCESS_KEY_SECRET":        "",
-		"ALIYUN_SMS_ENDPOINT":                 appdefaults.DefaultAliyunSMSEndpoint,
-		"ALIYUN_SMS_REGION_ID":                appdefaults.DefaultAliyunSMSRegionID,
-		"ALIYUN_SMS_SIGN_NAME":                appdefaults.DefaultAliyunSMSSignName,
-		"ALIYUN_SMS_LOGIN_TEMPLATE_CODE":      appdefaults.DefaultAliyunSMSLoginTemplateCode,
-		"ALIYUN_SMS_REGISTER_TEMPLATE_CODE":   appdefaults.DefaultAliyunSMSRegisterTemplateCode,
-		"ALIYUN_SMS_RESET_TEMPLATE_CODE":      appdefaults.DefaultAliyunSMSResetTemplateCode,
-		"ALIYUN_SMS_BIND_PHONE_TEMPLATE_CODE": appdefaults.DefaultAliyunSMSBindPhoneTemplateCode,
-		"ALIYUN_SMS_DELETE_TEMPLATE_CODE":     appdefaults.DefaultAliyunSMSDeleteTemplateCode,
-		"IP2REGION_IPV4_XDB":                  sdefault(strings.TrimSpace(cfg.Risk.IP2RegionIPv4Path), "data/geoip/ip2region_v4.xdb"),
-		"IP2REGION_IPV6_XDB":                  sdefault(strings.TrimSpace(cfg.Risk.IP2RegionIPv6Path), "data/geoip/ip2region_v6.xdb"),
+		"INSTALL_ENABLED":      "false",
+		"HTTP_ADDR":            sdefault(strings.TrimSpace(cfg.HTTP.Addr), ":8080"),
+		"HTTP_TRUSTED_PROXIES": strings.Join(cfg.HTTP.TrustedProxies, ","),
+		"DEVICE_COOKIE_SECRET": cfg.HTTP.DeviceCookieSecret,
+		"DB_DRIVER":            req.DB.Driver,
+		"DATABASE_URL":         databaseURL,
 	}
 	order := []string{
 		"INSTALL_ENABLED",
 		"HTTP_ADDR",
 		"HTTP_TRUSTED_PROXIES",
-		"PUBLIC_BASE_URL",
-		"FRONTEND_BASE_URL",
 		"DEVICE_COOKIE_SECRET",
-		"OIDC_ISSUER",
-		"OIDC_AUTH_CODE_TTL_MINUTES",
-		"OIDC_ACCESS_TOKEN_TTL_MINUTES",
-		"OIDC_REFRESH_TOKEN_TTL_HOURS",
-		"OIDC_SIGNING_KEY_ID",
-		"OIDC_SIGNING_PRIVATE_KEY_PATH",
-		"OIDC_SIGNING_PRIVATE_KEY_PEM",
-		"OIDC_ADDITIONAL_VERIFY_KEY_IDS",
-		"OIDC_ADDITIONAL_VERIFY_KEY_PATHS",
-		"OIDC_DEFAULT_AUDIENCE",
-		"OIDC_FIRST_PARTY_CLIENT_ID",
-		"OIDC_FIRST_PARTY_CLIENT_SECRET",
-		"OIDC_FIRST_PARTY_SCOPE",
-		"OIDC_AUTO_APPROVE_CLIENT_IDS",
-		"OIDC_AUTO_APPROVE_REDIRECT_HOSTS",
 		"DB_DRIVER",
 		"DATABASE_URL",
-		"SMTP_HOST",
-		"SMTP_PORT",
-		"SMTP_USERNAME",
-		"SMTP_PASSWORD",
-		"SMTP_FROM",
-		"SMTP_FORCE_SSL",
-		"SMTP_VERIFICATION_CODE_TTL_MINUTES",
-		"SMS_PROVIDER",
-		"SMS_TEMPLATE_PROVIDER",
-		"SMS_API_BASE",
-		"SMS_USERNAME",
-		"SMS_PASSWORD",
-		"SMS_SIGNATURE",
-		"SMS_LOGIN_TEMPLATE",
-		"SMS_REGISTER_TEMPLATE",
-		"SMS_RESET_PASSWORD_TEMPLATE",
-		"SMS_BIND_PHONE_TEMPLATE",
-		"SMS_DELETE_ACCOUNT_TEMPLATE",
-		"ALIYUN_SMS_ACCESS_KEY_ID",
-		"ALIYUN_SMS_ACCESS_KEY_SECRET",
-		"ALIYUN_SMS_ENDPOINT",
-		"ALIYUN_SMS_REGION_ID",
-		"ALIYUN_SMS_SIGN_NAME",
-		"ALIYUN_SMS_LOGIN_TEMPLATE_CODE",
-		"ALIYUN_SMS_REGISTER_TEMPLATE_CODE",
-		"ALIYUN_SMS_RESET_TEMPLATE_CODE",
-		"ALIYUN_SMS_BIND_PHONE_TEMPLATE_CODE",
-		"ALIYUN_SMS_DELETE_TEMPLATE_CODE",
-		"IP2REGION_IPV4_XDB",
-		"IP2REGION_IPV6_XDB",
 	}
 	builder := strings.Builder{}
 	for _, key := range order {
@@ -297,6 +214,13 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		builder.WriteString("\n")
 	}
 	return os.WriteFile(envPath, []byte(builder.String()), 0600)
+}
+
+func positiveIntOrDefault(val, fallback int) int {
+	if val <= 0 {
+		return fallback
+	}
+	return val
 }
 
 func ensureSigningKeyMaterial(cfg *config.Config) error {

@@ -567,7 +567,7 @@ export function GroupMemberPickerModal({
                       allowClear
                       showSearch
                       treeNodeFilterProp="title"
-                      treeDefaultExpandAll
+                      treeDefaultExpandAll={deptTreeData.length <= 50}
                       placeholder={t("orgWorkspace.filterByDepartment")}
                       value={departmentId || undefined}
                       onChange={(v) => {

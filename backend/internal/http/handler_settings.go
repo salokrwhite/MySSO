@@ -234,6 +234,7 @@ func (s *Server) handleGetSystemSettings(c *gin.Context) {
 	settings.SMTPPassword = ""
 	settings.SMSPassword = ""
 	settings.AliyunSMSAccessKeySecret = ""
+	settings.RedisPassword = ""
 	c.JSON(http.StatusOK, gin.H{"data": settings})
 }
 
@@ -283,6 +284,30 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	userNotificationEnabledTypes := currentSettings.UserNotificationEnabledTypes
 	if req.UserNotificationEnabledTypes != nil {
 		userNotificationEnabledTypes = append([]string{}, (*req.UserNotificationEnabledTypes)...)
+	}
+	redisEnabled := currentSettings.RedisEnabled
+	if req.RedisEnabled != nil {
+		redisEnabled = *req.RedisEnabled
+	}
+	redisAddr := currentSettings.RedisAddr
+	if req.RedisAddr != nil {
+		redisAddr = *req.RedisAddr
+	}
+	redisUsername := currentSettings.RedisUsername
+	if req.RedisUsername != nil {
+		redisUsername = *req.RedisUsername
+	}
+	redisDB := currentSettings.RedisDB
+	if req.RedisDB != nil {
+		redisDB = *req.RedisDB
+	}
+	redisTLSEnabled := currentSettings.RedisTLSEnabled
+	if req.RedisTLSEnabled != nil {
+		redisTLSEnabled = *req.RedisTLSEnabled
+	}
+	redisKeyPrefix := currentSettings.RedisKeyPrefix
+	if req.RedisKeyPrefix != nil {
+		redisKeyPrefix = *req.RedisKeyPrefix
 	}
 	if err := s.services.Settings.UpdateSystemSettings(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
@@ -424,6 +449,14 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		LogUserNotificationRetentionDays:     req.LogUserNotificationRetentionDays,
 		UserNotificationEnabled:              userNotificationEnabled,
 		UserNotificationEnabledTypes:         userNotificationEnabledTypes,
+		RedisEnabled:                         redisEnabled,
+		RedisAddr:                            redisAddr,
+		RedisUsername:                        redisUsername,
+		RedisPassword:                        req.RedisPassword,
+		RedisClearPassword:                   req.RedisClearPassword,
+		RedisDB:                              redisDB,
+		RedisTLSEnabled:                      redisTLSEnabled,
+		RedisKeyPrefix:                       redisKeyPrefix,
 	}); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -476,4 +509,32 @@ func (s *Server) handleUploadSiteLogo(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: url}})
+}
+
+func (s *Server) handleTestRedis(c *gin.Context) {
+	if !s.allowRateLimited(c, "admin_test_redis:"+c.ClientIP(), 15, time.Minute) {
+		return
+	}
+	var req testRedisRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	latencyMs, err := s.services.Settings.TestRedisConnection(service.TestRedisInput{
+		Addr:          req.Addr,
+		Username:      req.Username,
+		Password:      req.Password,
+		ClearPassword: req.ClearPassword,
+		DB:            req.DB,
+		TLSEnabled:    req.TLSEnabled,
+		KeyPrefix:     req.KeyPrefix,
+	})
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"ok":         true,
+		"latency_ms": latencyMs,
+	})
 }

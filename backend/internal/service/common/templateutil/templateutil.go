@@ -53,7 +53,3 @@ func DeriveDisplayName(email string) string {
 	}
 	return parts[0]
 }
-
-func UserAvatarSettingKey(userID string) string {
-	return "user_avatar_" + strings.TrimSpace(userID)
-}

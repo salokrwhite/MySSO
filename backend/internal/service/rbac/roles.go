@@ -212,15 +212,59 @@ func (s *Service) ListBindings(scope domain.RoleScope, orgID string) ([]domain.R
 	if err != nil {
 		return nil, err
 	}
+	if len(bindings) == 0 {
+		return bindings, nil
+	}
+
+	userIDs := make([]string, 0)
+	hasGroups := false
+	hasDepts := false
+	for _, b := range bindings {
+		switch b.SubjectType {
+		case domain.RoleSubjectUser:
+			userIDs = append(userIDs, b.SubjectID)
+		case domain.RoleSubjectGroup:
+			hasGroups = true
+		case domain.RoleSubjectDepartment:
+			hasDepts = true
+		}
+	}
+
+	usersMap, _ := s.store.GetUsersByIDs(userIDs)
+	orgMemberSet := map[string]struct{}{}
+	if scope == domain.RoleScopeOrg && len(userIDs) > 0 {
+		if validMembers, fErr := s.store.FilterOrgMemberUserIDs(orgID, userIDs); fErr == nil {
+			for _, uid := range validMembers {
+				orgMemberSet[uid] = struct{}{}
+			}
+		}
+	}
+	groupNames := map[string]string{}
+	if hasGroups && scope == domain.RoleScopeOrg {
+		if groups, gErr := s.store.ListDeveloperGroupsByOrg(orgID); gErr == nil {
+			for _, g := range groups {
+				groupNames[g.ID] = g.Name
+			}
+		}
+	}
+	deptNames := map[string]string{}
+	if hasDepts && scope == domain.RoleScopeOrg {
+		if depts, dErr := s.store.ListOrgDepartments(orgID); dErr == nil {
+			for _, d := range depts {
+				deptNames[d.ID] = d.Name
+			}
+		}
+	}
+
 	for i := range bindings {
 		switch bindings[i].SubjectType {
 		case domain.RoleSubjectUser:
 			if scope == domain.RoleScopeOrg {
-				if _, mErr := s.store.GetOrgMember(orgID, bindings[i].SubjectID); mErr != nil {
+				if _, isMember := orgMemberSet[bindings[i].SubjectID]; !isMember {
 					continue
 				}
 			}
-			if u, err := s.store.GetUser(bindings[i].SubjectID); err == nil {
+			if u, ok := usersMap[bindings[i].SubjectID]; ok {
 				if strings.TrimSpace(u.DisplayName) != "" {
 					bindings[i].SubjectName = fmt.Sprintf("%s (%s)", u.DisplayName, u.Email)
 				} else {
@@ -228,12 +272,16 @@ func (s *Service) ListBindings(scope domain.RoleScope, orgID string) ([]domain.R
 				}
 			}
 		case domain.RoleSubjectGroup:
-			if g, err := s.store.GetDeveloperGroup(bindings[i].SubjectID); err == nil && (scope != domain.RoleScopeOrg || g.OrgID == orgID) {
-				bindings[i].SubjectName = g.Name
+			if name, ok := groupNames[bindings[i].SubjectID]; ok {
+				bindings[i].SubjectName = name
+			} else if scope != domain.RoleScopeOrg {
+				if g, gErr := s.store.GetDeveloperGroup(bindings[i].SubjectID); gErr == nil {
+					bindings[i].SubjectName = g.Name
+				}
 			}
 		case domain.RoleSubjectDepartment:
-			if d, err := s.store.GetOrgDepartment(bindings[i].SubjectID); err == nil && (scope != domain.RoleScopeOrg || d.OrgID == orgID) {
-				bindings[i].SubjectName = d.Name
+			if name, ok := deptNames[bindings[i].SubjectID]; ok {
+				bindings[i].SubjectName = name
 			}
 		}
 	}
@@ -263,7 +311,49 @@ func (s *Service) ValidateRoleAssignable(actor ActorContext, scope domain.RoleSc
 	return role, nil
 }
 
+func (s *Service) syncUserLegacyAdminRole(userID string) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return
+	}
+	superRole, err := s.store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin)
+	if err != nil {
+		return
+	}
+	bindings, err := s.store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{userID})
+	if err != nil {
+		return
+	}
+	hasSuper := false
+	for _, b := range bindings {
+		if b.RoleID == superRole.ID {
+			hasSuper = true
+			break
+		}
+	}
+	user, err := s.store.GetUser(userID)
+	if err != nil {
+		return
+	}
+	if hasSuper && user.Role != domain.RoleAdmin {
+		user.Role = domain.RoleAdmin
+		user.MFAEnabled = false
+		user.MFAMethod = ""
+		user.MFASecret = ""
+		user.AuthVersion++
+		_ = s.store.UpdateUserAndInvalidateAuth(user)
+	} else if !hasSuper && user.Role == domain.RoleAdmin {
+		user.Role = domain.RoleUser
+		user.AuthVersion++
+		_ = s.store.UpdateUserAndInvalidateAuth(user)
+	}
+}
+
 func (s *Service) BindRole(actor ActorContext, scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID, roleID string) (domain.RoleBinding, error) {
+	subjectID = strings.TrimSpace(subjectID)
+	if !actor.IsOwnerOrSuper && subjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID == subjectID {
+		return domain.RoleBinding{}, fmt.Errorf("forbidden: cannot modify your own role bindings")
+	}
 	role, err := s.store.GetRole(roleID)
 	if err != nil {
 		return domain.RoleBinding{}, err
@@ -282,7 +372,7 @@ func (s *Service) BindRole(actor ActorContext, scope domain.RoleScope, orgID str
 		Scope:       scope,
 		OrgID:       orgID,
 		SubjectType: subjectType,
-		SubjectID:   strings.TrimSpace(subjectID),
+		SubjectID:   subjectID,
 		RoleID:      roleID,
 		RoleCode:    role.Code,
 		RoleName:    role.Name,
@@ -290,6 +380,9 @@ func (s *Service) BindRole(actor ActorContext, scope domain.RoleScope, orgID str
 	}
 	if err := s.store.CreateRoleBinding(binding); err != nil {
 		return domain.RoleBinding{}, err
+	}
+	if scope == domain.RoleScopePlatform && subjectType == domain.RoleSubjectUser {
+		s.syncUserLegacyAdminRole(subjectID)
 	}
 	return binding, nil
 }
@@ -308,6 +401,9 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 	}
 	if target == nil {
 		return store.ErrNotFound
+	}
+	if !actor.IsOwnerOrSuper && target.SubjectType == domain.RoleSubjectUser && actor.UserID != "" && actor.UserID == target.SubjectID {
+		return fmt.Errorf("forbidden: cannot modify your own role bindings")
 	}
 	if role, rErr := s.store.GetRole(target.RoleID); rErr == nil {
 		if err := s.validateRoleAssignableByActor(actor, scope, role); err != nil {
@@ -337,7 +433,13 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 			return fmt.Errorf("cannot remove the last super administrator or organization owner")
 		}
 	}
-	return s.store.DeleteRoleBinding(bindingID)
+	if err := s.store.DeleteRoleBinding(bindingID); err != nil {
+		return err
+	}
+	if scope == domain.RoleScopePlatform && target.SubjectType == domain.RoleSubjectUser {
+		s.syncUserLegacyAdminRole(target.SubjectID)
+	}
+	return nil
 }
 
 func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, roleIDs []string) error {
@@ -448,5 +550,11 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 			CreatedAt:   now,
 		})
 	}
-	return s.store.ReplaceRoleBindingsBySubject(scope, orgID, subjectType, subjectID, nextBindings)
+	if err := s.store.ReplaceRoleBindingsBySubject(scope, orgID, subjectType, subjectID, nextBindings); err != nil {
+		return err
+	}
+	if scope == domain.RoleScopePlatform && subjectType == domain.RoleSubjectUser {
+		s.syncUserLegacyAdminRole(subjectID)
+	}
+	return nil
 }

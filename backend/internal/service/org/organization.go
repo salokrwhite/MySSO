@@ -2,32 +2,18 @@ package org
 
 import (
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/rbac"
 )
 
 func validateSafeImageAssetURL(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return "", nil
-	}
-	if strings.HasPrefix(trimmed, "/uploads/") && !strings.HasPrefix(trimmed, "//") && !strings.Contains(trimmed, `\`) && !strings.Contains(trimmed, "..") {
-		return trimmed, nil
-	}
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Host == "" {
-		return "", fmt.Errorf("invalid image url")
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", fmt.Errorf("image url must use http or https")
-	}
-	return trimmed, nil
+	return appurl.ValidateSafeImageAssetURLForOwner(raw, "app-icon-")
 }
 
 func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoURL string, orgType domain.OrganizationType) (domain.Organization, error) {
@@ -45,6 +31,9 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 	}
 	if owner.Status != domain.UserActive {
 		return domain.Organization{}, fmt.Errorf("owner user must be active")
+	}
+	if owner.AccountType == domain.AccountTypeManaged {
+		return domain.Organization{}, fmt.Errorf("managed enterprise account cannot own an organization")
 	}
 	normalizedSlug := sanitizeSlug(slug, name)
 	if !slugPattern.MatchString(normalizedSlug) {
@@ -154,9 +143,14 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		_ = s.store.RevokeRefreshTokensByOrg(orgID)
 		_ = s.store.ClearSessionsActiveOrgByOrg(orgID)
 	}
+	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
 	return existing, nil
 }
 
 func (s *Service) DeleteOrganization(orgID string) error {
-	return s.store.DeleteOrganization(orgID)
+	if err := s.store.DeleteOrganization(orgID); err != nil {
+		return err
+	}
+	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+	return nil
 }

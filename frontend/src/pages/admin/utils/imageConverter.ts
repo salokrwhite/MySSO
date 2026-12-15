@@ -1,4 +1,4 @@
-import { API_BASE } from "../../../api/client";
+import { api } from "../../../api/client";
 
 export async function convertImageToWebp(file: File): Promise<string> {
   const imageUrl = URL.createObjectURL(file);
@@ -58,47 +58,33 @@ export async function convertImageToSquareWebp(file: File, size: number): Promis
 }
 
 export async function uploadSiteLogo(dataUrl: string, _sessionToken?: string): Promise<string> {
-  const response = await fetch(`${API_BASE}/admin/system-settings/site-logo`, {
-    method: "POST",
-    credentials: "include",
-    body: (() => {
-      const formData = new FormData();
-      const [meta, base64] = dataUrl.split(",", 2);
-      const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      formData.append("file", new File([bytes], "site-logo.webp", { type: mime }));
-      return formData;
-    })()
-  });
-
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({ error: response.statusText }));
-    throw new Error(payload.error || "图标上传失败");
-  }
-
-  const payload = (await response.json()) as { data?: { url?: string } };
-  return payload.data?.url || "";
+  const formData = new FormData();
+  const [meta, base64] = dataUrl.split(",", 2);
+  const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  formData.append("file", new File([bytes], "site-logo.webp", { type: mime }));
+  const payload = await api<{ data?: { url?: string } }>(
+    "/admin/system-settings/site-logo",
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  return payload?.data?.url || "";
 }
 
 export async function uploadDeveloperAppIcon(dataUrl: string, _sessionToken?: string): Promise<string> {
-  const response = await fetch(`${API_BASE}/developer/apps/icon`, {
-    method: "POST",
-    credentials: "include",
-    body: (() => {
-      const formData = new FormData();
-      const [meta, base64] = dataUrl.split(",", 2);
-      const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      formData.append("file", new File([bytes], "app-icon.webp", { type: mime }));
-      return formData;
-    })()
-  });
-
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({ error: response.statusText }));
-    throw new Error(payload.error || "应用图标上传失败");
-  }
-
-  const payload = (await response.json()) as { data?: { url?: string } };
-  return payload.data?.url || "";
+  const formData = new FormData();
+  const [meta, base64] = dataUrl.split(",", 2);
+  const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  formData.append("file", new File([bytes], "app-icon.webp", { type: mime }));
+  const payload = await api<{ data?: { url?: string } }>(
+    "/developer/apps/icon",
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  return payload?.data?.url || "";
 }

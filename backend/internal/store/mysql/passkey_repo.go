@@ -65,6 +65,37 @@ func (s *MySQLStore) ListPasskeysByUser(userID string) ([]domain.Passkey, error)
 	return items, nil
 }
 
+func (s *MySQLStore) CountPasskeysByUsers(userIDs []string) (map[string]int, error) {
+	out := make(map[string]int)
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	for _, chunk := range chunkStrings(userIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		rows, err := s.db.Query(`SELECT user_id, COUNT(*) FROM passkeys WHERE user_id IN (`+strings.Join(placeholders, ",")+`) GROUP BY user_id`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var uid string
+			var cnt int
+			if scanErr := rows.Scan(&uid, &cnt); scanErr != nil {
+				_ = rows.Close()
+				return nil, scanErr
+			}
+			out[uid] = cnt
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
 func (s *MySQLStore) ListAllPasskeys() []domain.Passkey {
 	rows, err := s.db.Query(`
 		SELECT id, user_id, name, credential_id, credential_json, sign_count, aaguid, transports_json, last_used_at, created_at, updated_at

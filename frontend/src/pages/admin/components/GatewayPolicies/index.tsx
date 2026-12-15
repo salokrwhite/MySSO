@@ -1,17 +1,22 @@
 import {
   CodeOutlined,
+  CopyOutlined,
   DeleteOutlined,
+  KeyOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
 import {
+  Alert,
   Button,
   Card,
   Form,
   Grid,
   Input,
+  Modal,
   Popconfirm,
+  Select,
   Space,
   Switch,
   Table,
@@ -22,7 +27,12 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../../api/client";
 import { useAdminI18n } from "../../i18n";
-import type { GatewayConfig, Policy, ScopeDefinition } from "../../types";
+import type {
+  GatewayConfig,
+  GatewayProxyMode,
+  Policy,
+  ScopeDefinition,
+} from "../../types";
 import { GatewayIntegrationModal } from "./GatewayIntegrationModal";
 import {
   GatewayPolicyDrawer,
@@ -63,9 +73,12 @@ export function GatewayPoliciesManagement({
   const [config, setConfig] = useState<GatewayConfig>({
     default_deny: false,
     shared_secret_configured: false,
+    proxy_mode: "nginx",
   });
   const [loading, setLoading] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [rotatingSecret, setRotatingSecret] = useState(false);
+  const [generatedSecret, setGeneratedSecret] = useState("");
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [togglingId, setTogglingId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -78,6 +91,7 @@ export function GatewayPoliciesManagement({
   const [policyForm] = Form.useForm<GatewayPolicyFormValues>();
   const [configForm] = Form.useForm<{
     default_deny: boolean;
+    proxy_mode: GatewayProxyMode;
     shared_secret?: string;
   }>();
 
@@ -100,13 +114,21 @@ export function GatewayPoliciesManagement({
           : Promise.resolve(null),
       ]);
       setPolicies(pRes.items || []);
-      const nextCfg = cRes.config || {
-        default_deny: false,
-        shared_secret_configured: false,
+      const nextCfg: GatewayConfig = {
+        default_deny: Boolean(cRes.config?.default_deny),
+        shared_secret_configured: Boolean(
+          cRes.config?.shared_secret_configured,
+        ),
+        proxy_mode:
+          cRes.config?.proxy_mode === "traefik_caddy"
+            ? "traefik_caddy"
+            : "nginx",
       };
       setConfig(nextCfg);
       configForm.setFieldsValue({
         default_deny: nextCfg.default_deny,
+        proxy_mode:
+          nextCfg.proxy_mode === "traefik_caddy" ? "traefik_caddy" : "nginx",
         shared_secret: "",
       });
       if (sRes) {
@@ -126,10 +148,46 @@ export function GatewayPoliciesManagement({
 
   useEffect(() => {
     void load();
+    return () => {
+      setGeneratedSecret("");
+    };
   }, [load]);
+
+  async function handleRotateSecret() {
+    setRotatingSecret(true);
+    try {
+      const res = await api<{
+        config: GatewayConfig;
+        generated_secret: string;
+      }>(`${apiPrefix}/gateway-config/rotate-secret`, {
+        method: "POST",
+      });
+      setConfig(res.config);
+      configForm.setFieldValue("shared_secret", "");
+      setGeneratedSecret(res.generated_secret || "");
+      messageApi.success(t("admin.gatewaySecretRotated"));
+    } catch (err) {
+      messageApi.error(
+        err instanceof Error ? err.message : t("admin.saveFailed"),
+      );
+    } finally {
+      setRotatingSecret(false);
+    }
+  }
+
+  async function handleCopyGeneratedSecret() {
+    if (!generatedSecret) return;
+    try {
+      await navigator.clipboard.writeText(generatedSecret);
+      messageApi.success(t("admin.gatewaySecretCopied"));
+    } catch {
+      messageApi.error(t("admin.gatewayCopySecretFailed"));
+    }
+  }
 
   async function handleSaveConfig(values: {
     default_deny: boolean;
+    proxy_mode: GatewayProxyMode;
     shared_secret?: string;
   }) {
     setSavingConfig(true);
@@ -138,36 +196,14 @@ export function GatewayPoliciesManagement({
         method: "PUT",
         body: JSON.stringify({
           default_deny: Boolean(values.default_deny),
+          proxy_mode:
+            values.proxy_mode === "traefik_caddy" ? "traefik_caddy" : "nginx",
           shared_secret: values.shared_secret || "",
-          clear_secret: false,
         }),
       });
       setConfig(res.config);
       configForm.setFieldValue("shared_secret", "");
       messageApi.success(t("admin.gatewayConfigSaved"));
-    } catch (err) {
-      messageApi.error(
-        err instanceof Error ? err.message : t("admin.saveFailed"),
-      );
-    } finally {
-      setSavingConfig(false);
-    }
-  }
-
-  async function handleClearSecret() {
-    setSavingConfig(true);
-    try {
-      const res = await api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`, {
-        method: "PUT",
-        body: JSON.stringify({
-          default_deny: config.default_deny,
-          shared_secret: "",
-          clear_secret: true,
-        }),
-      });
-      setConfig(res.config);
-      configForm.setFieldValue("shared_secret", "");
-      messageApi.success(t("admin.gatewaySecretCleared"));
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
@@ -257,16 +293,25 @@ export function GatewayPoliciesManagement({
         style={{ borderRadius: 16 }}
         title={t("admin.gatewaySecurityConfig")}
         extra={
-          <Tag color={config.shared_secret_configured ? "green" : "default"}>
+          <Tag color={config.shared_secret_configured ? "green" : "red"}>
             {config.shared_secret_configured
               ? t("admin.gatewaySecretConfigured")
-              : t("admin.gatewaySecretUnconfigured")}
+              : t("admin.gatewaySecretRequiredTag")}
           </Tag>
         }
       >
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
           {t("admin.gatewaySecurityConfigDesc")}
         </Typography.Paragraph>
+        {!config.shared_secret_configured ? (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={t("admin.gatewaySecretMandatoryTitle")}
+            description={t("admin.gatewaySecretMandatoryDesc")}
+          />
+        ) : null}
         <Form
           form={configForm}
           layout="vertical"
@@ -275,7 +320,7 @@ export function GatewayPoliciesManagement({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
               gap: 16,
               alignItems: "start",
             }}
@@ -293,9 +338,45 @@ export function GatewayPoliciesManagement({
               />
             </Form.Item>
             <Form.Item
+              name="proxy_mode"
+              label={t("admin.gatewayProxyModeLabel")}
+              extra={t("admin.gatewayProxyModeHint")}
+              rules={[{ required: true }]}
+            >
+              <Select
+                disabled={!canWrite}
+                options={[
+                  {
+                    value: "nginx",
+                    label: t("admin.gatewayProxyModeNginx"),
+                  },
+                  {
+                    value: "traefik_caddy",
+                    label: t("admin.gatewayProxyModeTraefikCaddy"),
+                  },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item
               name="shared_secret"
               label={t("admin.gatewaySharedSecretLabel")}
               extra={t("admin.gatewaySharedSecretHint")}
+              rules={[
+                {
+                  validator: async (_, value: string | undefined) => {
+                    const trimmed = (value || "").trim();
+                    if (!trimmed) {
+                      if (!config.shared_secret_configured) {
+                        throw new Error(t("admin.gatewaySharedSecretMinError"));
+                      }
+                      return;
+                    }
+                    if (trimmed.length < 16) {
+                      throw new Error(t("admin.gatewaySharedSecretMinError"));
+                    }
+                  },
+                },
+              ]}
             >
               <Input.Password
                 disabled={!canWrite}
@@ -315,14 +396,28 @@ export function GatewayPoliciesManagement({
               </Button>
               {config.shared_secret_configured ? (
                 <Popconfirm
-                  title={t("admin.gatewayClearSecretConfirm")}
-                  onConfirm={() => void handleClearSecret()}
+                  title={t("admin.gatewayRotateSecretConfirmTitle")}
+                  description={t("admin.gatewayRotateSecretConfirmDesc")}
+                  okText={t("admin.gatewayRotateSecretConfirmOk")}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void handleRotateSecret()}
                 >
-                  <Button danger loading={savingConfig}>
-                    {t("admin.gatewayClearSecret")}
+                  <Button
+                    icon={<KeyOutlined />}
+                    loading={rotatingSecret}
+                  >
+                    {t("admin.gatewayGenerateRandomSecret")}
                   </Button>
                 </Popconfirm>
-              ) : null}
+              ) : (
+                <Button
+                  icon={<KeyOutlined />}
+                  loading={rotatingSecret}
+                  onClick={() => void handleRotateSecret()}
+                >
+                  {t("admin.gatewayGenerateRandomSecret")}
+                </Button>
+              )}
             </Space>
           ) : null}
         </Form>
@@ -547,12 +642,47 @@ export function GatewayPoliciesManagement({
       <GatewayIntegrationModal
         open={integrationModalOpen}
         defaultTab={integrationDefaultTab}
-        sharedSecretConfigured={config.shared_secret_configured}
+        proxyMode={
+          config.proxy_mode === "traefik_caddy" ? "traefik_caddy" : "nginx"
+        }
         scopes={loadedScopes}
         apiPrefix={apiPrefix}
         verifyPath={verifyPath}
         onClose={() => setIntegrationModalOpen(false)}
       />
+
+      <Modal
+        open={Boolean(generatedSecret)}
+        title={t("admin.gatewayGeneratedSecretModalTitle")}
+        onCancel={() => setGeneratedSecret("")}
+        destroyOnHidden
+        footer={[
+          <Button
+            key="copy"
+            type="primary"
+            icon={<CopyOutlined />}
+            onClick={() => void handleCopyGeneratedSecret()}
+          >
+            {t("admin.gatewayCopySecret")}
+          </Button>,
+          <Button key="close" onClick={() => setGeneratedSecret("")}>
+            {t("admin.gatewayCloseModal")}
+          </Button>,
+        ]}
+      >
+        <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <Alert
+            type="warning"
+            showIcon
+            message={t("admin.gatewayGeneratedSecretOneTimeNotice")}
+          />
+          <Input.TextArea
+            value={generatedSecret}
+            readOnly
+            autoSize={{ minRows: 2, maxRows: 3 }}
+          />
+        </Space>
+      </Modal>
     </Space>
   );
 }

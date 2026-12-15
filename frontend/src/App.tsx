@@ -101,7 +101,6 @@ function RouteLoadingFallback() {
 }
 import { withUpdatedSearch } from "./utils/urlState";
 import {
-  clearLegacyOIDCTokens,
   performFullLogout,
   readBrowserSessionMeta,
   readSessionToken,
@@ -164,6 +163,25 @@ function RedirectToLoginPreservingSearch() {
 
 function RequireSingleBrowserAccount() {
   const location = useLocation();
+  const [, setSessionEpoch] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setSessionEpoch((prev) => prev + 1);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        bump();
+      }
+    };
+    window.addEventListener("storage", bump);
+    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, bump);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("storage", bump);
+      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, bump);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   const browserSession = readBrowserSessionMeta();
   const tabSession = readTabSessionMeta();
 
@@ -298,10 +316,6 @@ export function App() {
   const brandingLocale = currentRole === "admin" ? "zh-CN" : i18n.language;
   const activeDirection = isAdminRoute ? "ltr" : getLocaleDirection(i18n.language);
   const [antdLocale, setAntdLocale] = useState<Locale>(() => getInitialAntdLocale());
-
-  useEffect(() => {
-    clearLegacyOIDCTokens();
-  }, []);
 
   useEffect(() => {
     let cancelled = false;

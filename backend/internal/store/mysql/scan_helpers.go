@@ -9,15 +9,16 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), phone, display_name, password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, COALESCE(freeze_source, ''), mfa_enabled, mfa_method, mfa_secret, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at`
+const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), phone, display_name, COALESCE(avatar_url, ''), password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, COALESCE(freeze_source, ''), mfa_enabled, mfa_method, mfa_secret, COALESCE(announcement_enabled, 0), COALESCE(announcement_content, ''), security_policy_json, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at`
 
 func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error) {
 	var item domain.User
 	var orgCreationAppJSON sql.NullString
+	var securityPolicyJSON sql.NullString
 	var lastLoginAt sql.NullTime
 	var deletionRequestedAt sql.NullTime
 	var deletionScheduledAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.EmailVerified, &item.Phone, &item.DisplayName, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.CanCreateOrg, &orgCreationAppJSON, &item.Status, &item.FreezeReason, &item.FreezeSource, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.EmailVerified, &item.Phone, &item.DisplayName, &item.AvatarURL, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.CanCreateOrg, &orgCreationAppJSON, &item.Status, &item.FreezeReason, &item.FreezeSource, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &item.AnnouncementEnabled, &item.AnnouncementContent, &securityPolicyJSON, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.User{}, ErrNotFound
 		}
@@ -30,6 +31,16 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error)
 		var app domain.OrgCreationApplication
 		if err := json.Unmarshal([]byte(orgCreationAppJSON.String), &app); err == nil && strings.TrimSpace(app.Status) != "" {
 			item.OrgCreationApplication = &app
+		}
+	}
+	if securityPolicyJSON.Valid && strings.TrimSpace(securityPolicyJSON.String) != "" {
+		var policy domain.UserSecurityPolicy
+		if err := json.Unmarshal([]byte(securityPolicyJSON.String), &policy); err == nil {
+			policy.UserID = item.ID
+			if policy.LoginStepUpMode == "" {
+				policy.LoginStepUpMode = domain.LoginStepUpModeNone
+			}
+			item.SecurityPolicy = &policy
 		}
 	}
 	if lastLoginAt.Valid {

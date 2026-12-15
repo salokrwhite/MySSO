@@ -95,12 +95,6 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 	services.Admin = admin.New(dependencies, services.Audit)
 	services.Consent = consent.New(dependencies, services.Audit, services.AccessControl)
 	_ = services.RBAC.EnsureBuiltinPlatformRoles()
-	if err := services.Apps.MigrateLegacyClientSecrets(); err != nil {
-		return nil, err
-	}
-	if err := services.Apps.MigrateAppOAuthURLs(); err != nil {
-		return nil, err
-	}
 	return services, nil
 }
 

@@ -16,6 +16,10 @@ import {
   type StoredIdentityContext,
 } from "../../identitySession";
 import { buildSearchString, withUpdatedSearch } from "../../utils/urlState";
+import {
+  resolveSafeImageURL,
+  sanitizeInternalPath,
+} from "../../utils/safeRedirect";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
@@ -95,7 +99,11 @@ export function SelectIdentityPage() {
         if (!active) return;
         setCtx(nextCtx);
         if (nextCtx.identities.length === 1) {
-          navigate(`${nextCtx.identities[0].entry_path}${sharedSearch}`, {
+          const safeEntry = sanitizeInternalPath(
+            nextCtx.identities[0].entry_path,
+            "/me",
+          );
+          navigate(`${safeEntry}${sharedSearch}`, {
             replace: true,
           });
         }
@@ -136,7 +144,11 @@ export function SelectIdentityPage() {
             ? "platform_admin"
             : "";
       const chosen = await switchActiveIdentity(targetOrgId);
-      navigate(`${chosen.entry_path || item.entry_path}${sharedSearch}`, {
+      const safeEntry = sanitizeInternalPath(
+        chosen.entry_path || item.entry_path,
+        "/me",
+      );
+      navigate(`${safeEntry}${sharedSearch}`, {
         replace: true,
       });
     } catch (err) {
@@ -148,11 +160,7 @@ export function SelectIdentityPage() {
     }
   }
 
-  const siteLogoUrl = siteLogoDataUrl
-    ? siteLogoDataUrl.startsWith("http") || siteLogoDataUrl.startsWith("data:")
-      ? siteLogoDataUrl
-      : `${backendOrigin}${siteLogoDataUrl}`
-    : "";
+  const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
 
   return (
     <div className="center-page auth-entry-page auth-entry-page--glass">
@@ -246,7 +254,10 @@ export function SelectIdentityPage() {
                     >
                       <Avatar
                         size={42}
-                        src={item.logo_url || undefined}
+                        src={
+                          resolveSafeImageURL(item.logo_url, backendOrigin) ||
+                          undefined
+                        }
                         icon={icon}
                         style={{
                           backgroundColor:

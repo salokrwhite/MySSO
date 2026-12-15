@@ -59,12 +59,6 @@ func NewServer(cfg config.Config) (*Server, error) {
 	}
 	var services *service.Services
 	if status.Installed {
-		if err := cfg.ValidateInstalledSecrets(); err != nil {
-			if db != nil {
-				_ = db.Close()
-			}
-			return nil, err
-		}
 		if db == nil {
 			var err error
 			db, err = storemysql.Open(cfg.DB)
@@ -73,6 +67,10 @@ func NewServer(cfg config.Config) (*Server, error) {
 			}
 		}
 		if err := installsvc.ApplyRuntimeSettings(db, &cfg); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		if err := cfg.ValidateInstalledSecrets(); err != nil {
 			_ = db.Close()
 			return nil, err
 		}
@@ -87,7 +85,12 @@ func NewServer(cfg config.Config) (*Server, error) {
 		_ = db.Close()
 	}
 	engine := gin.Default()
-	_ = engine.SetTrustedProxies(trustedProxies(cfg.HTTP.TrustedProxies))
+	if err := engine.SetTrustedProxies(trustedProxies(cfg.HTTP.TrustedProxies)); err != nil {
+		if db != nil {
+			_ = db.Close()
+		}
+		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	}
 	engine.MaxMultipartMemory = maxUploadImageBytes + maxUploadMultipartOverhead
 	server := &Server{
 		engine:            engine,
@@ -167,7 +170,16 @@ func applySecurityHeaders(c *gin.Context) {
 	headers.Set("Content-Security-Policy", "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'")
 }
 
-func (s *Server) Run() error { return s.engine.Run(s.cfg.HTTP.Addr) }
+func (s *Server) Run() error {
+	srv := &http.Server{
+		Addr:              s.cfg.HTTP.Addr,
+		Handler:           s.engine,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	return srv.ListenAndServe()
+}
 
 func (s *Server) registerRoutes() {
 	s.engine.Static("/uploads", "./uploads")
@@ -198,9 +210,9 @@ func (s *Server) registerRoutes() {
 	api.POST("/public/captcha", s.handleCaptcha)
 	api.GET("/public/scopes", s.handlePublicScopes)
 	api.GET("/public/apps/:client_id", s.handlePublicAppByClientID)
-	api.GET("/install/status", s.handleInstallStatus)
-	api.POST("/install/validate-db", s.handleInstallValidateDB)
-	api.POST("/install/complete", s.handleInstallComplete)
+	api.GET("/install/status", s.rateLimitIP("install_api", 30, time.Minute), s.handleInstallStatus)
+	api.POST("/install/validate-db", s.rateLimitIP("install_api", 30, time.Minute), s.handleInstallValidateDB)
+	api.POST("/install/complete", s.rateLimitIP("install_api", 30, time.Minute), s.handleInstallComplete)
 	api.POST("/auth/login", s.rateLimitIP("auth_login", 30, time.Minute), s.handleLogin)
 	api.POST("/auth/org-login", s.rateLimitIP("auth_org_login", 30, time.Minute), s.handleOrgLogin)
 	api.POST("/auth/passkey/login/options", s.rateLimitIP("auth_passkey_opt", 30, time.Minute), s.handlePreparePasskeyLogin)
@@ -241,7 +253,7 @@ func (s *Server) registerRoutes() {
 	api.POST("/me/passkeys/register/verify", s.requireSession(), s.handleCompletePasskeyRegistration)
 	api.DELETE("/me/passkeys/:id", s.requireSession(), s.handleDeletePasskey)
 	api.POST("/me/phone-code", s.requireSession(), s.handleSendProfileSMSCode)
-	api.POST("/me/email-verification/send", s.requireSession(), s.handleSendCurrentEmailVerificationCode)
+	api.POST("/me/email-verification/send", s.requireSession(), s.rateLimitIP("me_email_verify_send", 10, time.Minute), s.handleSendCurrentEmailVerificationCode)
 	api.POST("/me/email-verification/confirm", s.requireSession(), s.handleConfirmCurrentEmailVerification)
 	api.POST("/me/mfa/code", s.requireSession(), s.handleSendCurrentMFACode)
 	api.PUT("/me/profile", s.requireSession(), s.handleUpdateProfile)
@@ -337,6 +349,7 @@ func (s *Server) registerRoutes() {
 	orgGroup.POST("/gateway-policies/simulate", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleOrgSimulateGatewayPolicy)
 	orgGroup.GET("/gateway-config", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleOrgGetGatewayConfig)
 	orgGroup.PUT("/gateway-config", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgUpdateGatewayConfig)
+	orgGroup.POST("/gateway-config/rotate-secret", s.requireOrgPermission(domain.PermOrgGatewayWrite), s.handleOrgRotateGatewaySecret)
 	orgGroup.GET("/gateway-scopes", s.requireOrgPermission(domain.PermOrgGatewayRead), s.handleDeveloperScopes)
 
 	admin := api.Group("/admin", s.requireSession())
@@ -366,7 +379,7 @@ func (s *Server) registerRoutes() {
 	admin.GET("/users/:id/security-policy", s.requirePlatformPermission(domain.PermPlatformUsersRead), s.handleGetUserSecurityPolicy)
 	admin.PUT("/users/:id/security-policy", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleUpdateUserSecurityPolicy)
 	admin.GET("/users/:id/operation-logs", s.requirePlatformPermission(domain.PermPlatformUsersRead), s.handleUserOperationLogs)
-	admin.POST("/users/:id/operation-logs/delete", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleDeleteUserOperationLogs)
+	admin.POST("/users/:id/operation-logs/delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteUserOperationLogs)
 	admin.POST("/users/:id/freeze", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleFreezeUser)
 	admin.POST("/users/:id/announcement", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleUpdateUserAnnouncement)
 	admin.POST("/users/batch-freeze", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleBatchFreezeUsers)
@@ -379,7 +392,7 @@ func (s *Server) registerRoutes() {
 	admin.POST("/apps/:id/reset-secret", s.requirePlatformPermission(domain.PermPlatformAppsWrite), s.handleResetAdminAppSecret)
 	admin.POST("/apps/:id/disabled", s.requirePlatformPermission(domain.PermPlatformAppsReview, domain.PermPlatformAppsWrite), s.handleSetAdminAppDisabled)
 	admin.GET("/apps/:id/audit-logs", s.requirePlatformPermission(domain.PermPlatformAppsRead), s.handleAppAuditLogs)
-	admin.POST("/apps/:id/audit-logs/delete", s.requirePlatformPermission(domain.PermPlatformAppsWrite), s.handleDeleteAppAuditLogs)
+	admin.POST("/apps/:id/audit-logs/delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteAppAuditLogs)
 	admin.DELETE("/apps/:id", s.requirePlatformPermission(domain.PermPlatformAppsWrite), s.handleDeleteApp)
 	admin.POST("/apps/batch-delete", s.requirePlatformPermission(domain.PermPlatformAppsWrite), s.handleBatchDeleteApps)
 	admin.GET("/audit-logs", s.requirePlatformPermission(domain.PermPlatformAuditRead), s.handleAuditLogs)
@@ -410,6 +423,7 @@ func (s *Server) registerRoutes() {
 	admin.POST("/gateway-policies/simulate", s.requirePlatformPermission(domain.PermPlatformSettingsRead), s.handleAdminSimulateGatewayPolicy)
 	admin.GET("/gateway-config", s.requirePlatformPermission(domain.PermPlatformSettingsRead), s.handleAdminGetGatewayConfig)
 	admin.PUT("/gateway-config", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleAdminUpdateGatewayConfig)
+	admin.POST("/gateway-config/rotate-secret", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleAdminRotateGatewaySecret)
 	admin.GET("/scopes", s.requirePlatformPermission(domain.PermPlatformSettingsRead), s.handleAdminScopes)
 	admin.POST("/scopes", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleUpsertScope)
 	admin.PUT("/scopes/:key", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleUpsertScope)
@@ -419,6 +433,7 @@ func (s *Server) registerRoutes() {
 	admin.POST("/system-settings/site-logo", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleUploadSiteLogo)
 	admin.POST("/system-settings/test-email", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleSendTestEmail)
 	admin.POST("/system-settings/test-sms", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleSendTestSMS)
+	admin.POST("/system-settings/test-redis", s.requirePlatformPermission(domain.PermPlatformSettingsWrite), s.handleTestRedis)
 	admin.GET("/risk/events", s.requirePlatformPermission(domain.PermPlatformRiskRead), s.handleAdminRiskEvents)
 	admin.POST("/risk/events/delete", s.requirePlatformPermission(domain.PermPlatformRiskWrite), s.handleAdminDeleteRiskEvents)
 	admin.GET("/risk/account-summaries", s.requirePlatformPermission(domain.PermPlatformRiskRead), s.handleAdminRiskAccountSummaries)
@@ -508,17 +523,23 @@ func (s *Server) isAllowedOrigin(origin string) bool {
 }
 
 func (s *Server) allowedOrigins() []string {
-	candidates := []string{
-		strings.TrimSpace(s.cfg.HTTP.FrontendBase),
-		strings.TrimSpace(s.cfg.HTTP.PublicBase),
-	}
+	frontendBase := strings.TrimSpace(s.cfg.HTTP.FrontendBase)
+	publicBase := strings.TrimSpace(s.cfg.HTTP.PublicBase)
 
 	if s.services != nil && s.services.Settings != nil {
 		if settings, err := s.services.Settings.GetSystemSettings(); err == nil {
-			candidates = append(candidates,
-				strings.TrimSpace(settings.FrontendBaseURL),
-			)
+			if dbFrontend := strings.TrimSpace(settings.FrontendBaseURL); dbFrontend != "" {
+				frontendBase = dbFrontend
+			}
+			if dbPublic := strings.TrimSpace(settings.PublicBaseURL); dbPublic != "" {
+				publicBase = dbPublic
+			}
 		}
+	}
+
+	candidates := []string{
+		frontendBase,
+		publicBase,
 	}
 
 	allowed := make([]string, 0, len(candidates))

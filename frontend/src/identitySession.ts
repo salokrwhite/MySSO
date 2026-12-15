@@ -99,7 +99,96 @@ export type StoredIdentityContext = {
 };
 
 const IDENTITY_CONTEXT_KEY = "mysso_identity_context";
+const IDENTITY_SYNC_CHANNEL_NAME = "mysso_identity_sync";
+const IDENTITY_SYNC_STORAGE_KEY = "mysso_active_org_sync";
 let inMemoryIdentityContext: StoredIdentityContext | null = null;
+let inFlightMePromise: Promise<StoredIdentityContext> | null = null;
+
+type IdentitySyncMessage =
+  | { type: "active_org_changed"; userId: string; activeOrgId: string; ts: number }
+  | { type: "identity_cleared"; userId: string; ts: number };
+
+let identityBroadcastChannel: BroadcastChannel | null = null;
+
+function getIdentityBroadcastChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return null;
+  }
+  if (!identityBroadcastChannel) {
+    try {
+      identityBroadcastChannel = new BroadcastChannel(IDENTITY_SYNC_CHANNEL_NAME);
+      identityBroadcastChannel.onmessage = (event: MessageEvent<IdentitySyncMessage>) => {
+        applyIncomingIdentitySync(event.data);
+      };
+    } catch {
+      identityBroadcastChannel = null;
+    }
+  }
+  return identityBroadcastChannel;
+}
+
+function applyIncomingIdentitySync(msg: IdentitySyncMessage | null | undefined) {
+  if (!msg || typeof window === "undefined") {
+    return;
+  }
+  if (msg.type === "identity_cleared") {
+    const current = readIdentityContext();
+    if (!current || !msg.userId || current.userId === msg.userId) {
+      inMemoryIdentityContext = null;
+      sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+      dispatchIdentityContextUpdated();
+    }
+    return;
+  }
+  if (msg.type === "active_org_changed" && msg.userId) {
+    const current = readIdentityContext();
+    if (current && current.userId === msg.userId && current.activeOrgId !== msg.activeOrgId) {
+      const updated: StoredIdentityContext = {
+        ...current,
+        activeOrgId: msg.activeOrgId,
+      };
+      inMemoryIdentityContext = updated;
+      try {
+        sessionStorage.setItem(
+          IDENTITY_CONTEXT_KEY,
+          JSON.stringify(sanitizeContextForStorage(updated)),
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+      dispatchIdentityContextUpdated();
+    }
+  }
+}
+
+function broadcastIdentitySync(msg: IdentitySyncMessage) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    getIdentityBroadcastChannel()?.postMessage(msg);
+  } catch {
+    // ignore BroadcastChannel errors
+  }
+  try {
+    localStorage.setItem(IDENTITY_SYNC_STORAGE_KEY, JSON.stringify(msg));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+if (typeof window !== "undefined") {
+  getIdentityBroadcastChannel();
+  window.addEventListener("storage", (event) => {
+    if (event.key === IDENTITY_SYNC_STORAGE_KEY && event.newValue) {
+      try {
+        applyIncomingIdentitySync(JSON.parse(event.newValue) as IdentitySyncMessage);
+      } catch {
+        // ignore malformed storage message
+      }
+    }
+  });
+}
 
 function sanitizeContextForStorage(
   ctx: StoredIdentityContext,
@@ -149,13 +238,10 @@ export function readIdentityContext(): StoredIdentityContext | null {
       ) {
         inMemoryIdentityContext = null;
         sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
-        localStorage.removeItem(IDENTITY_CONTEXT_KEY);
         return null;
       }
       return inMemoryIdentityContext;
     }
-    // Clean up any legacy localStorage persistence
-    localStorage.removeItem(IDENTITY_CONTEXT_KEY);
     const raw = sessionStorage.getItem(IDENTITY_CONTEXT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredIdentityContext;
@@ -173,14 +259,25 @@ export function readIdentityContext(): StoredIdentityContext | null {
   }
 }
 
-export function persistIdentityContext(ctx: StoredIdentityContext | null) {
-  localStorage.removeItem(IDENTITY_CONTEXT_KEY);
+export function persistIdentityContext(
+  ctx: StoredIdentityContext | null,
+  options?: { broadcast?: boolean },
+) {
   if (!ctx) {
+    const prevUserId = inMemoryIdentityContext?.userId || "";
     inMemoryIdentityContext = null;
     sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+    if (options?.broadcast !== false) {
+      broadcastIdentitySync({
+        type: "identity_cleared",
+        userId: prevUserId,
+        ts: Date.now(),
+      });
+    }
     dispatchIdentityContextUpdated();
     return;
   }
+  const prevActiveOrgId = inMemoryIdentityContext?.activeOrgId;
   inMemoryIdentityContext = ctx;
   try {
     sessionStorage.setItem(
@@ -190,7 +287,24 @@ export function persistIdentityContext(ctx: StoredIdentityContext | null) {
   } catch {
     // ignore storage quota errors
   }
+  if (
+    options?.broadcast &&
+    ctx.userId &&
+    prevActiveOrgId !== undefined &&
+    prevActiveOrgId !== ctx.activeOrgId
+  ) {
+    broadcastIdentitySync({
+      type: "active_org_changed",
+      userId: ctx.userId,
+      activeOrgId: ctx.activeOrgId || "",
+      ts: Date.now(),
+    });
+  }
   dispatchIdentityContextUpdated();
+}
+
+export function getActiveOrgId(): string {
+  return (readIdentityContext()?.activeOrgId || "").trim();
 }
 
 export function hasPlatformPermission(
@@ -240,24 +354,35 @@ export type MeIdentityResponse = {
 };
 
 export async function fetchAndSyncIdentityContext(): Promise<StoredIdentityContext> {
-  const res = await api<MeIdentityResponse>("/me");
-  const ctx: StoredIdentityContext = {
-    userId: res.user?.id || "",
-    accountType: res.user?.account_type || "personal",
-    homeOrgId: res.user?.home_org_id || "",
-    canCreateOrg: Boolean(res.can_create_org ?? res.user?.can_create_org),
-    orgCreationApplication:
-      res.org_creation_application ?? res.user?.org_creation_application ?? null,
-    activeOrgId: res.active_org_id || "",
-    platformPermissions: res.platform_permissions || [],
-    organizations: res.organizations || [],
-    identities: res.identities || [],
-    pendingInvitations: res.pending_invitations || [],
-    notifications: res.notifications || [],
-    unreadNotificationCount: res.unread_notification_count ?? 0,
-  };
-  persistIdentityContext(ctx);
-  return ctx;
+  if (inFlightMePromise) {
+    return inFlightMePromise;
+  }
+  inFlightMePromise = api<MeIdentityResponse>("/me")
+    .then((res) => {
+      const ctx: StoredIdentityContext = {
+        userId: res.user?.id || "",
+        accountType: res.user?.account_type || "personal",
+        homeOrgId: res.user?.home_org_id || "",
+        canCreateOrg: Boolean(res.can_create_org ?? res.user?.can_create_org),
+        orgCreationApplication:
+          res.org_creation_application ??
+          res.user?.org_creation_application ??
+          null,
+        activeOrgId: res.active_org_id || "",
+        platformPermissions: res.platform_permissions || [],
+        organizations: res.organizations || [],
+        identities: res.identities || [],
+        pendingInvitations: res.pending_invitations || [],
+        notifications: res.notifications || [],
+        unreadNotificationCount: res.unread_notification_count ?? 0,
+      };
+      persistIdentityContext(ctx, { broadcast: false });
+      return ctx;
+    })
+    .finally(() => {
+      inFlightMePromise = null;
+    });
+  return inFlightMePromise;
 }
 
 export async function switchActiveIdentity(
@@ -270,12 +395,24 @@ export async function switchActiveIdentity(
       body: JSON.stringify({ org_id: targetOrgId }),
     },
   );
+  const nextActiveOrgId = res.active_org_id || "";
   const current = readIdentityContext();
   if (current) {
-    persistIdentityContext({
-      ...current,
-      activeOrgId: res.active_org_id || "",
-    });
+    persistIdentityContext(
+      {
+        ...current,
+        activeOrgId: nextActiveOrgId,
+      },
+      { broadcast: false },
+    );
+    if (current.userId) {
+      broadcastIdentitySync({
+        type: "active_org_changed",
+        userId: current.userId,
+        activeOrgId: nextActiveOrgId,
+        ts: Date.now(),
+      });
+    }
   }
   return res.identity;
 }
@@ -293,7 +430,7 @@ export function resolvePostLoginPath(
           item.org_slug?.toLowerCase() === requested),
     );
     if (matched) {
-      return matched.entry_path;
+      return sanitizeInternalPath(matched.entry_path, "/me");
     }
   }
   const activeOrgId = (ctx.activeOrgId || "").trim();
@@ -302,14 +439,14 @@ export function resolvePostLoginPath(
       (item) => item.type === "org" && item.org_id === activeOrgId,
     );
     if (matchedActive) {
-      return matchedActive.entry_path;
+      return sanitizeInternalPath(matchedActive.entry_path, "/me");
     }
   }
   if (ctx.identities.length > 1) {
     return "/select-identity";
   }
   if (ctx.identities.length === 1) {
-    return ctx.identities[0].entry_path;
+    return sanitizeInternalPath(ctx.identities[0].entry_path, "/me");
   }
   if (ctx.accountType === "managed") {
     return ctx.homeOrgId ? `/org/${ctx.homeOrgId}/overview` : "/select-identity";

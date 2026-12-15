@@ -7,6 +7,7 @@ import { InternationalizationSettings } from "./settings-panels/Internationaliza
 import { LogRetentionSettings } from "./settings-panels/LogRetentionSettings";
 import { NotificationSettings } from "./settings-panels/NotificationSettings";
 import { RateLimitSettings } from "./settings-panels/RateLimitSettings";
+import { RedisSettings } from "./settings-panels/RedisSettings";
 import { RiskControlSettings } from "./settings-panels/RiskControlSettings";
 import { ScopeSettings } from "./settings-panels/ScopeSettings";
 import { SessionSettings } from "./settings-panels/SessionSettings";
@@ -29,12 +30,14 @@ type SettingsTabContentProps = {
   rateLimitForm: FormInstance<SystemSettings>;
   logRetentionForm: FormInstance<SystemSettings>;
   notificationForm: FormInstance<SystemSettings>;
+  redisForm: FormInstance<SystemSettings>;
   scopes: ScopeDefinition[];
   savingSettings: boolean;
   savingScopeKey?: string;
   deletingScopeKey?: string;
   testingEmail: boolean;
   testingSMS: boolean;
+  testingRedis: boolean;
   testEmail: string;
   setTestEmail: (value: string) => void;
   testSMSProvider: string;
@@ -59,12 +62,14 @@ type SettingsTabContentProps = {
   onSaveRateLimit: () => void;
   onSaveLogRetention: () => void;
   onSaveNotifications: () => void;
+  onSaveRedis: () => void;
   onSaveScope: (scope: ScopeDefinition) => void;
   onDeleteScope: (key: string) => void;
   onUploadSiteLogo: (file: File) => void;
   onClearSiteLogo: () => void;
   onSendTestEmail: () => void;
   onSendTestSMS: () => void;
+  onTestRedis: () => void;
 };
 
 export function SettingsTabContent(props: SettingsTabContentProps) {
@@ -214,6 +219,19 @@ export function SettingsTabContent(props: SettingsTabContentProps) {
         initialValues={props.settings}
         saving={props.savingSettings}
         onSave={props.onSaveNotifications}
+      />
+    );
+  }
+
+  if (props.tabKey === "redis") {
+    return (
+      <RedisSettings
+        form={props.redisForm}
+        initialValues={props.settings}
+        saving={props.savingSettings}
+        testingRedis={props.testingRedis}
+        onSave={props.onSaveRedis}
+        onTest={props.onTestRedis}
       />
     );
   }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/orgdomain"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
@@ -147,7 +148,7 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 	if challenge.Status != domain.QRLoginStatusPending && challenge.Status != domain.QRLoginStatusScanned {
 		return QRLoginStatusResult{}, fmt.Errorf("qr login challenge is not confirmable")
 	}
-	user, _, err := s.CurrentUser(sessionToken)
+	user, confirmingSession, err := s.CurrentUser(sessionToken)
 	if err != nil {
 		return QRLoginStatusResult{}, err
 	}
@@ -180,15 +181,35 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 		opts.TargetOrgID = orgItem.ID
 		opts.ForceOrgMFA = orgItem.Settings.RequireMFA
 	}
-	flow, err := s.continuePostAuthenticationWithRiskOptions(
-		user,
-		targetIP,
-		"qr_login",
-		"urn:mysso:acr:qr-login",
-		riskservice.ClientInfo{ClientType: "web", UserAgent: strings.TrimSpace(challenge.UserAgent)},
-		opts,
-		binding...,
-	)
+	clientRisk := riskservice.ClientInfo{ClientType: "web", UserAgent: strings.TrimSpace(challenge.UserAgent)}
+	qrACR := "urn:mysso:acr:qr-login"
+	if authutil.IsMultiFactorOrPasskeyACR(confirmingSession.ACR) {
+		qrACR = "urn:mysso:acr:qr-login+mfa"
+	}
+	var flow PasswordLoginResult
+	if authutil.EffectiveUserMFAEnabled(user) && !authutil.IsMultiFactorOrPasskeyACR(confirmingSession.ACR) {
+		mfaChallenge, mfaErr := s.createMFALoginChallengeWithPrimary(user, opts.TargetOrgID, "urn:mysso:acr:qr-login", nil, clientRisk)
+		if mfaErr != nil {
+			return QRLoginStatusResult{}, mfaErr
+		}
+		flow = PasswordLoginResult{
+			RequiresMFA:    true,
+			ChallengeToken: mfaChallenge.Token,
+			MFAMethod:      mfaChallenge.Method,
+			MaskedTarget:   maskMFATarget(mfaChallenge.Method, mfaChallenge.Target),
+			User:           user,
+		}
+	} else {
+		flow, err = s.continuePostAuthenticationWithRiskOptions(
+			user,
+			targetIP,
+			"qr_login",
+			qrACR,
+			clientRisk,
+			opts,
+			binding...,
+		)
+	}
 	if err != nil {
 		return QRLoginStatusResult{}, err
 	}

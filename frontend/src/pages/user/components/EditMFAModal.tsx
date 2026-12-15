@@ -6,6 +6,7 @@ type MFAFormValues = {
   method?: "email" | "sms";
   current_password: string;
   current_mfa_code?: string;
+  target_mfa_code?: string;
 };
 
 type EditMFAModalProps = {
@@ -18,8 +19,11 @@ type EditMFAModalProps = {
   requiresCurrentCode: boolean;
   sendingCurrentCode: boolean;
   currentCodeRemainingSeconds: number;
+  sendingTargetCode?: boolean;
+  getTargetCodeRemainingSeconds?: (method: "email" | "sms") => number;
   onSave: (values: MFAFormValues) => void;
   onSendCurrentCode: (currentPassword: string) => void;
+  onSendTargetCode?: (currentPassword: string, method: "email" | "sms") => void;
   onCancel: () => void;
 };
 
@@ -33,13 +37,25 @@ export function EditMFAModal({
   requiresCurrentCode,
   sendingCurrentCode,
   currentCodeRemainingSeconds,
+  sendingTargetCode = false,
+  getTargetCodeRemainingSeconds,
   onSave,
   onSendCurrentCode,
+  onSendTargetCode,
   onCancel
 }: EditMFAModalProps) {
   const { t } = useTranslation();
   const [form] = Form.useForm<MFAFormValues>();
+  const selectedMethod = Form.useWatch("method", form);
   const currentCodeSendable = requiresCurrentCode && (currentMethod === "email" || currentMethod === "sms");
+  const requiresTargetCode =
+    mode === "enable" &&
+    Boolean(selectedMethod) &&
+    (!requiresCurrentCode || selectedMethod !== currentMethod);
+  const targetRemainingSeconds =
+    selectedMethod && getTargetCodeRemainingSeconds
+      ? getTargetCodeRemainingSeconds(selectedMethod)
+      : 0;
   const modalTitle = t(mode === "enable" ? "security.mfaTitleEnable" : "security.mfaTitleDisable");
   const modalHint = t(mode === "enable" ? "security.mfaHintEnable" : "security.mfaHintDisable");
   const currentMFAHint =
@@ -63,7 +79,8 @@ export function EditMFAModal({
                   : undefined
             : undefined,
         current_password: "",
-        current_mfa_code: ""
+        current_mfa_code: "",
+        target_mfa_code: ""
       });
       return;
     }
@@ -128,14 +145,72 @@ export function EditMFAModal({
             </>
           ) : null}
           {mode === "enable" ? (
-            <Form.Item name="method" label={t("security.mfaMethod")} rules={[{ required: true }]}>
-              <Radio.Group>
-                <Space direction="vertical" size={12}>
-                  {hasEmail ? <Radio value="email">{t("security.mfaMethodEmail")}</Radio> : null}
-                  {hasPhone ? <Radio value="sms">{t("security.mfaMethodSMS")}</Radio> : null}
-                </Space>
-              </Radio.Group>
-            </Form.Item>
+            <>
+              <Form.Item name="method" label={t("security.mfaMethod")} rules={[{ required: true }]}>
+                <Radio.Group
+                  onChange={() => {
+                    form.setFieldValue("target_mfa_code", "");
+                  }}
+                >
+                  <Space direction="vertical" size={12}>
+                    {hasEmail ? <Radio value="email">{t("security.mfaMethodEmail")}</Radio> : null}
+                    {hasPhone ? <Radio value="sms">{t("security.mfaMethodSMS")}</Radio> : null}
+                  </Space>
+                </Radio.Group>
+              </Form.Item>
+              {requiresTargetCode && selectedMethod ? (
+                <Form.Item
+                  name="target_mfa_code"
+                  label={
+                    selectedMethod === "sms"
+                      ? t("security.smsCode")
+                      : t("security.emailCode")
+                  }
+                  rules={[
+                    {
+                      required: true,
+                      message:
+                        selectedMethod === "sms"
+                          ? t("security.smsCodePlaceholder")
+                          : t("security.emailCodePlaceholder"),
+                    },
+                  ]}
+                >
+                  <Space.Compact style={{ width: "100%" }}>
+                    <Input
+                      placeholder={
+                        selectedMethod === "sms"
+                          ? t("security.smsCodePlaceholder")
+                          : t("security.emailCodePlaceholder")
+                      }
+                    />
+                    <Button
+                      loading={sendingTargetCode}
+                      disabled={targetRemainingSeconds > 0}
+                      onClick={() => {
+                        void form
+                          .validateFields(["current_password"])
+                          .then((values) => {
+                            onSendTargetCode?.(
+                              values.current_password,
+                              selectedMethod,
+                            );
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {targetRemainingSeconds > 0
+                        ? `${targetRemainingSeconds}s`
+                        : t(
+                            selectedMethod === "sms"
+                              ? "auth.sendPhoneOtpCode"
+                              : "auth.sendOtpCode",
+                          )}
+                    </Button>
+                  </Space.Compact>
+                </Form.Item>
+              ) : null}
+            </>
           ) : null}
         </Form>
       </Space>

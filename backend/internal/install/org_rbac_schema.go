@@ -191,32 +191,41 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 		}
 	}
 
-	// Backfill freeze_source for legacy frozen accounts idempotently.
-	_, _ = db.Exec(`
-		UPDATE users
-		SET freeze_source = CASE
-			WHEN freeze_reason IN ('Suspended by organization administrator', 'Offboarded from organization', 'Organization deleted') THEN 'org'
-			ELSE 'platform'
-		END
-		WHERE status = 'frozen' AND freeze_source = ''
-	`)
+	// Backfill freeze_source for legacy frozen accounts once.
+	if !hasMigrationMarker(db, "migration_users_freeze_source_v1") {
+		_, _ = db.Exec(`
+			UPDATE users
+			SET freeze_source = CASE
+				WHEN freeze_reason IN ('Suspended by organization administrator', 'Offboarded from organization', 'Organization deleted') THEN 'org'
+				ELSE 'platform'
+			END
+			WHERE status = 'frozen' AND freeze_source = ''
+		`)
+		_ = setMigrationMarker(db, "migration_users_freeze_source_v1")
+	}
 	return nil
 }
 
 func ensureOrgEmailDomainsTable(db *sql.DB) error {
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS org_email_domains (
-			domain VARCHAR(255) NOT NULL,
+			domain VARCHAR(191) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
 			verification_token VARCHAR(128) NOT NULL,
 			status VARCHAR(32) NOT NULL DEFAULT 'pending',
+			verified_domain VARCHAR(191) NULL,
 			verified_at DATETIME NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (domain),
+			PRIMARY KEY (org_id, domain),
+			UNIQUE KEY uniq_org_email_domains_verified (verified_domain),
+			KEY idx_org_email_domains_domain (domain),
 			KEY idx_org_email_domains_org_status (org_id, status)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 	`); err != nil {
+		return err
+	}
+	if err := ensureOrgEmailDomainsMultiOrgPendingSchema(db); err != nil {
 		return err
 	}
 
@@ -266,9 +275,9 @@ func ensureOrgEmailDomainsTable(db *sql.DB) error {
 			}
 			tok := strings.ReplaceAll(uuid.NewString(), "-", "") + strings.ReplaceAll(uuid.NewString(), "-", "")
 			_, _ = db.Exec(`
-				INSERT IGNORE INTO org_email_domains (domain, org_id, verification_token, status, verified_at, created_at, updated_at)
-				VALUES (?, ?, ?, 'verified', ?, ?, ?)
-			`, d, item.orgID, tok, now, now, now)
+				INSERT IGNORE INTO org_email_domains (domain, org_id, verification_token, status, verified_domain, verified_at, created_at, updated_at)
+				VALUES (?, ?, ?, 'verified', ?, ?, ?, ?)
+			`, d, item.orgID, tok, d, now, now, now)
 		}
 	}
 

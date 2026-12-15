@@ -16,7 +16,7 @@ import {
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { API_BASE, api } from "../../../../api/client";
+import { api, apiBlob } from "../../../../api/client";
 import { useAdminI18n } from "../../i18n";
 import type { OrgCreationApplication } from "../../../../identitySession";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
@@ -47,7 +47,36 @@ export function OrgCreationApplicationsTab({
   const [rejectTarget, setRejectTarget] =
     useState<AdminOrgCreationApplicationItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [rejectForm] = Form.useForm<{ comment: string }>();
+
+  async function handleDownloadAttachment(id: string, fallbackName: string) {
+    setDownloadingId(id);
+    try {
+      const { blob, contentDisposition } = await apiBlob(
+        `/org-creation-applications/attachments/${encodeURIComponent(id)}?name=${encodeURIComponent(fallbackName)}`,
+        { timeout_ms: 30000 },
+      );
+      const match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const fileName = match
+        ? decodeURIComponent(match[1])
+        : fallbackName || "attachment";
+      const objectUrl = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(objectUrl);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.loadingFailed")),
+      );
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -365,9 +394,10 @@ export function OrgCreationApplicationsTab({
                       <Button
                         size="small"
                         icon={<DownloadOutlined />}
-                        href={`${API_BASE}/org-creation-applications/attachments/${encodeURIComponent(att.id)}?name=${encodeURIComponent(att.name)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        loading={downloadingId === att.id}
+                        onClick={() =>
+                          void handleDownloadAttachment(att.id, att.name)
+                        }
                       >
                         {t("orgApplication.downloadAttachment")}
                       </Button>

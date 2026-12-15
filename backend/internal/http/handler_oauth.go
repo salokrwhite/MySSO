@@ -128,6 +128,14 @@ func (s *Server) handleSessionAuthorize(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	if req.ExpectedActiveOrgID != nil && strings.TrimSpace(*req.ExpectedActiveOrgID) != strings.TrimSpace(session.ActiveOrgID) {
+		c.JSON(http.StatusConflict, gin.H{
+			"error":         "active identity context changed in another tab, please confirm authorization again",
+			"code":          "identity_context_changed",
+			"active_org_id": strings.TrimSpace(session.ActiveOrgID),
+		})
+		return
+	}
 	redirectURL, err := s.buildAuthorizeRedirectURL(c, session, req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -174,11 +182,19 @@ func (s *Server) handleToken(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	clientID, clientSecret := oauthClientCredentials(c)
-	if ok, retryAfter := s.rateLimiter.allow("oauth-token:"+c.ClientIP()+":"+clientID, 60, time.Minute, time.Now().UTC()); !ok {
+	now := time.Now().UTC()
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_token:"+c.ClientIP(), 120, time.Minute, now); !ok {
 		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many token requests"})
 		return
+	}
+	clientID, clientSecret := oauthClientCredentials(c)
+	if clientID != "" && s.services != nil && s.services.OAuth != nil && s.services.OAuth.ClientExists(clientID) {
+		if ok, retryAfter := s.rateLimiter.allow("oauth-token:"+c.ClientIP()+":"+clientID, 60, time.Minute, now); !ok {
+			c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many token requests"})
+			return
+		}
 	}
 	var (
 		result map[string]any
@@ -316,7 +332,7 @@ func (s *Server) handleOIDCLogout(c *gin.Context) {
 
 	sessionToken := s.extractSessionToken(c)
 	if c.Request.Method == http.MethodGet && strings.TrimSpace(sessionToken) != "" && idTokenHint == "" {
-		resolvedClientID, ok := s.services.OAuth.ResolveAllowedGetSessionLogoutClientID(clientID, idTokenHint, postLogoutRedirectURI, c.GetHeader("Referer"))
+		resolvedClientID, ok := s.services.OAuth.ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, c.GetHeader("Referer"))
 		if !ok {
 			c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "GET logout requires id_token_hint; use POST for browser session logout"})
 			return
@@ -331,7 +347,9 @@ func (s *Server) handleOIDCLogout(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	s.clearSessionCookie(c)
+	if result.SessionInvalidated || strings.TrimSpace(sessionToken) == "" {
+		s.clearSessionCookie(c)
+	}
 	c.Redirect(http.StatusFound, s.buildLogoutBridgeURL(result))
 }
 

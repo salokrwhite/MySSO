@@ -14,6 +14,7 @@ import i18n, {
   type AccountLocale,
 } from "../../../i18n/accountLocale";
 import { clearAllSessionMeta, readBrowserSessionMeta, readSessionToken } from "../../../authSession";
+import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import { fetchAndSyncIdentityContext } from "../../../identitySession";
 import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 import {
@@ -137,6 +138,7 @@ export function useUserPageController() {
   const [mfaAction, setMFAAction] = useState<"enable" | "disable">("enable");
   const [savingMFA, setSavingMFA] = useState(false);
   const [sendingCurrentMFACode, setSendingCurrentMFACode] = useState(false);
+  const [sendingTargetMFACode, setSendingTargetMFACode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [createPasskeyForm] = Form.useForm<PasskeyValues>();
@@ -174,6 +176,23 @@ export function useUserPageController() {
     remainingSeconds: currentMFACodeRemainingSeconds,
     startCooldown: startCurrentMFACodeCooldown,
   } = useEmailCodeCooldown(currentMFAChallengeTarget, "mfa_login");
+
+  const targetEmailMFAChallengeTarget = (user?.email || "").trim().toLowerCase();
+  const targetSMSMFAChallengeTarget = (user?.phone || "").trim().toLowerCase();
+  const {
+    remainingSeconds: targetEmailMFACodeRemainingSeconds,
+    startCooldown: startTargetEmailMFACodeCooldown,
+  } = useEmailCodeCooldown(targetEmailMFAChallengeTarget, "mfa_login");
+  const {
+    remainingSeconds: targetSMSMFACodeRemainingSeconds,
+    startCooldown: startTargetSMSMFACodeCooldown,
+  } = useEmailCodeCooldown(targetSMSMFAChallengeTarget, "mfa_login");
+
+  function getTargetMFACodeRemainingSeconds(method: "email" | "sms") {
+    return method === "sms"
+      ? targetSMSMFACodeRemainingSeconds
+      : targetEmailMFACodeRemainingSeconds;
+  }
 
   const privacyActions = useUserPrivacyActions({
     sessionToken,
@@ -272,12 +291,7 @@ export function useUserPageController() {
 
   const avatarUrl = useMemo(() => {
     const raw = user ? user.avatar_url || "" : cachedAvatarPath;
-    if (!raw) {
-      return "";
-    }
-    return raw.startsWith("http")
-      ? raw
-      : `${backendOrigin}${raw}`;
+    return resolveSafeImageURL(raw, backendOrigin);
   }, [backendOrigin, cachedAvatarPath, user]);
 
   const genderLabel = useMemo(() => {
@@ -732,14 +746,15 @@ export function useUserPageController() {
         email: values.email.trim(),
         code: values.code.trim(),
         current_password: values.current_password.trim(),
+        current_mfa_code: values.current_mfa_code?.trim() || "",
       });
       setUser(result.user);
       updateUserOverviewCache(result.user, sessionToken);
       setEditingEmail(false);
       messageApi.success(t("common.profileUpdated"));
-      void fetchAndSyncIdentityContext().then(() => {
-        window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
-      });
+      window.setTimeout(() => {
+        void redirectToLogin();
+      }, 800);
     } catch (err) {
       const translated = translateAccountError(
         err instanceof Error ? err.message : t("common.profileUpdateFailed"),
@@ -761,11 +776,15 @@ export function useUserPageController() {
         code: values.code.trim(),
         current_phone_code: values.current_phone_code?.trim() || "",
         current_password: values.current_password.trim(),
+        current_mfa_code: values.current_mfa_code?.trim() || "",
       });
       setUser(result.user);
       updateUserOverviewCache(result.user, sessionToken);
       setEditingPhone(false);
       messageApi.success(t("common.profileUpdated"));
+      window.setTimeout(() => {
+        void redirectToLogin();
+      }, 800);
     } catch (err) {
       setError(
         translateAccountError(
@@ -784,6 +803,7 @@ export function useUserPageController() {
       setError(undefined);
       await updateUserPassword(sessionToken, {
         current_password: values.current_password.trim(),
+        current_mfa_code: values.current_mfa_code?.trim() || "",
         new_password: values.new_password.trim(),
       });
       setEditingPassword(false);
@@ -851,6 +871,68 @@ export function useUserPageController() {
     }
   }
 
+  async function sendTargetMFACode(
+    currentPassword: string,
+    targetMethod: "email" | "sms",
+  ) {
+    if (!user) {
+      return;
+    }
+    const targetIdentifier =
+      targetMethod === "sms"
+        ? targetSMSMFAChallengeTarget
+        : targetEmailMFAChallengeTarget;
+    if (!targetIdentifier) {
+      messageApi.error(
+        t(targetMethod === "sms" ? "errors.phoneNotBound" : "errors.emailNotBound"),
+      );
+      return;
+    }
+    const startTargetCooldown =
+      targetMethod === "sms"
+        ? startTargetSMSMFACodeCooldown
+        : startTargetEmailMFACodeCooldown;
+    try {
+      setSendingTargetMFACode(true);
+      setLastEmailCodeTarget(targetIdentifier, "mfa_login");
+      const captchaPayload = await requestCaptcha({
+        flow: "current_mfa",
+        purpose: "mfa_login",
+        target: user.id,
+      });
+      const result = await sendCurrentMFACodeRequest(sessionToken, {
+        current_password: currentPassword.trim(),
+        method: targetMethod,
+        ...captchaPayload,
+      });
+      startTargetCooldown(
+        Number(result.cooldown_seconds || 0),
+        targetIdentifier,
+      );
+      messageApi.success(
+        targetMethod === "sms"
+          ? t("auth.sendPhoneOtpCodeSuccess")
+          : t("auth.sendOtpCodeSuccess"),
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
+        if (retryAfterSeconds > 0) {
+          startTargetCooldown(retryAfterSeconds, targetIdentifier);
+          return;
+        }
+      }
+      messageApi.error(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
+    } finally {
+      setSendingTargetMFACode(false);
+    }
+  }
+
   async function saveMFA(values: SaveMFAValues) {
     try {
       setSavingMFA(true);
@@ -859,6 +941,7 @@ export function useUserPageController() {
         method: mfaAction === "enable" ? values.method || "email" : "",
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code?.trim() || "",
+        target_mfa_code: values.target_mfa_code?.trim() || "",
       });
       setUser(result.user);
       updateUserOverviewCache(result.user, sessionToken);
@@ -1026,7 +1109,9 @@ export function useUserPageController() {
     mfaAction,
     savingMFA,
     sendingCurrentMFACode,
+    sendingTargetMFACode,
     currentMFACodeRemainingSeconds,
+    getTargetMFACodeRemainingSeconds,
     creatingPasskey,
     savingPasskey,
     deletingPasskey,
@@ -1065,6 +1150,7 @@ export function useUserPageController() {
     savePassword,
     toggleMFA,
     sendCurrentMFACode,
+    sendTargetMFACode,
     saveMFA,
     addPasskey,
     removePasskey,

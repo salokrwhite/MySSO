@@ -161,6 +161,29 @@ func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 		existing.Name = trimmed
 	}
 	existing.SortOrder = sortOrder
+	parentChanged := parentID != existing.ParentID
+	if parentChanged && !actor.IsOwnerOrSuper {
+		if err := s.requireSubtreeDepartmentRolesAssignable(actor, orgID, existing.ID); err != nil {
+			return domain.OrgDepartment{}, err
+		}
+		if existing.ParentID != "" {
+			if err := s.requireDepartmentsRolesAssignable(actor, orgID, []string{existing.ParentID}); err != nil {
+				return domain.OrgDepartment{}, err
+			}
+		}
+		if parentID != "" {
+			if err := s.requireDepartmentsRolesAssignable(actor, orgID, []string{parentID}); err != nil {
+				return domain.OrgDepartment{}, err
+			}
+		}
+	}
+	if !parentChanged {
+		existing.UpdatedAt = time.Now().UTC()
+		if err := s.store.UpdateOrgDepartment(existing); err != nil {
+			return domain.OrgDepartment{}, err
+		}
+		return existing, nil
+	}
 	oldPath := existing.Path
 	newPath := "/" + existing.ID
 	if parentID != "" {
@@ -213,6 +236,9 @@ func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 		}
 	}
 
+	if err := s.requireSubtreeDepartmentRolesAssignable(actor, orgID, deptID); err != nil {
+		return err
+	}
 	all, err := s.store.ListOrgDepartments(orgID)
 	if err != nil {
 		return err

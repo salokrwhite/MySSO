@@ -13,8 +13,8 @@ import (
 
 const (
 	PendingOrgEmailDomainClaimTTL = 72 * time.Hour
-	dnsTXTVerifyTimeout           = 30 * time.Second
-	dnsTXTPerResolverTimeout      = 5 * time.Second
+	dnsTXTVerifyTimeout           = 5 * time.Second
+	dnsTXTPerResolverTimeout      = 2 * time.Second
 )
 
 // Priority order: AliDNS -> Tencent DNSPod -> Cloudflare -> Google (followed by system default).
@@ -42,7 +42,7 @@ func lookupTXTFromServer(parentCtx context.Context, serverAddr, host string) ([]
 	resolver := &net.Resolver{
 		PreferGo: true,
 		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			dialer := net.Dialer{Timeout: 3 * time.Second}
+			dialer := net.Dialer{Timeout: dnsTXTPerResolverTimeout}
 			return dialer.DialContext(ctx, network, serverAddr)
 		},
 	}
@@ -53,23 +53,7 @@ func lookupTXTWithPublicResolvers(ctx context.Context, host, expectedValue strin
 	var sawAnyRecord bool
 	var lastErr error
 
-	for _, addr := range publicDNSTXTResolvers {
-		if ctx.Err() != nil {
-			break
-		}
-		records, err := lookupTXTFromServer(ctx, addr, host)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		if len(records) > 0 {
-			sawAnyRecord = true
-			if txtRecordsContainValue(records, expectedValue) {
-				return true, true, nil
-			}
-		}
-	}
-
+	// 1. Fast path: try the local/system DNS resolver first.
 	if ctx.Err() == nil {
 		rCtx, cancel := context.WithTimeout(ctx, dnsTXTPerResolverTimeout)
 		records, err := net.DefaultResolver.LookupTXT(rCtx, host)
@@ -79,8 +63,62 @@ func lookupTXTWithPublicResolvers(ctx context.Context, host, expectedValue strin
 			if txtRecordsContainValue(records, expectedValue) {
 				return true, true, nil
 			}
-		} else if err != nil && lastErr == nil {
+		} else if err != nil {
 			lastErr = err
+		}
+	}
+
+	if ctx.Err() != nil || len(publicDNSTXTResolvers) == 0 {
+		return false, sawAnyRecord, lastErr
+	}
+
+	// 2. Concurrent fallback across public resolvers; cancel immediately on first match.
+	type resolverResult struct {
+		matched bool
+		sawAny  bool
+		err     error
+	}
+	qCtx, qCancel := context.WithCancel(ctx)
+	defer qCancel()
+
+	resCh := make(chan resolverResult, len(publicDNSTXTResolvers))
+	for _, addr := range publicDNSTXTResolvers {
+		serverAddr := addr
+		go func() {
+			records, err := lookupTXTFromServer(qCtx, serverAddr, host)
+			if err != nil {
+				resCh <- resolverResult{err: err}
+				return
+			}
+			if len(records) > 0 {
+				resCh <- resolverResult{
+					matched: txtRecordsContainValue(records, expectedValue),
+					sawAny:  true,
+				}
+				return
+			}
+			resCh <- resolverResult{}
+		}()
+	}
+
+	for range publicDNSTXTResolvers {
+		select {
+		case r := <-resCh:
+			if r.sawAny {
+				sawAnyRecord = true
+			}
+			if r.matched {
+				qCancel()
+				return true, true, nil
+			}
+			if r.err != nil {
+				lastErr = r.err
+			}
+		case <-ctx.Done():
+			if lastErr == nil {
+				lastErr = ctx.Err()
+			}
+			return false, sawAnyRecord, lastErr
 		}
 	}
 
@@ -103,6 +141,18 @@ func (s *Service) ListOrgEmailDomains(orgID string) ([]domain.OrgEmailDomain, er
 		out = append(out, decorateOrgEmailDomain(item))
 	}
 	return out, nil
+}
+
+func (s *Service) ListAllOrgEmailDomainsGrouped() (map[string][]domain.OrgEmailDomain, error) {
+	items, err := s.store.ListAllOrgEmailDomains()
+	if err != nil {
+		return nil, err
+	}
+	grouped := make(map[string][]domain.OrgEmailDomain)
+	for _, item := range items {
+		grouped[item.OrgID] = append(grouped[item.OrgID], decorateOrgEmailDomain(item))
+	}
+	return grouped, nil
 }
 
 func (s *Service) listVerifiedDomainNames(orgID string) ([]string, error) {
@@ -159,17 +209,14 @@ func (s *Service) AddOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmailDom
 	domainName := normalizedList[0]
 	now := time.Now().UTC()
 
-	if existing, getErr := s.store.GetOrgEmailDomain(domainName); getErr == nil {
+	if existing, getErr := s.store.GetOrgEmailDomainByOrg(orgID, domainName); getErr == nil && existing.OrgID == orgID {
+		return domain.OrgEmailDomain{}, fmt.Errorf("email domain %s is already added to this organization", domainName)
+	}
+	if existing, getErr := s.store.GetOrgEmailDomain(domainName); getErr == nil && existing.Status == domain.OrgEmailDomainVerified {
 		if existing.OrgID == orgID {
 			return domain.OrgEmailDomain{}, fmt.Errorf("email domain %s is already added to this organization", domainName)
 		}
-		if existing.Status == domain.OrgEmailDomainVerified {
-			return domain.OrgEmailDomain{}, fmt.Errorf("email domain %s is already verified and bound to another organization", domainName)
-		}
-		if now.Sub(existing.UpdatedAt) < PendingOrgEmailDomainClaimTTL {
-			return domain.OrgEmailDomain{}, fmt.Errorf("email domain %s is currently pending verification by another organization", domainName)
-		}
-		_ = s.store.DeleteOrgEmailDomain(existing.OrgID, domainName)
+		return domain.OrgEmailDomain{}, fmt.Errorf("email domain %s is already verified and bound to another organization", domainName)
 	}
 
 	token := generateSecureToken(24)
@@ -197,7 +244,7 @@ func (s *Service) VerifyOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmail
 	}
 	domainName := normalizedList[0]
 
-	rec, err := s.store.GetOrgEmailDomain(domainName)
+	rec, err := s.store.GetOrgEmailDomainByOrg(orgID, domainName)
 	if err != nil || rec.OrgID != orgID {
 		return domain.OrgEmailDomain{}, domain.Organization{}, fmt.Errorf("email domain %s is not registered for this organization", domainName)
 	}
@@ -241,17 +288,8 @@ func (s *Service) VerifyOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmail
 	rec.VerifiedAt = &now
 	rec.UpdatedAt = now
 
-	// Mark existing managed members of this org on the newly verified domain as email_verified.
-	if members, _, mErr := s.store.ListOrgMembers(orgID, 1, 10000, "", "", ""); mErr == nil {
-		for _, m := range members {
-			if u, uErr := s.store.GetUser(m.UserID); uErr == nil && u.AccountType == domain.AccountTypeManaged && u.HomeOrgID == orgID && !u.EmailVerified {
-				if strings.EqualFold(domain.ExtractEmailDomain(u.Email), rec.Domain) {
-					u.EmailVerified = true
-					_ = s.store.UpdateUser(u)
-				}
-			}
-		}
-	}
+	// Mark existing managed members of this org on the newly verified domain as email_verified in one batch update.
+	_ = s.store.MarkManagedOrgUsersEmailVerifiedByDomains(orgID, []string{rec.Domain})
 
 	updatedOrg, err := s.syncOrgVerifiedEmailDomainsToSettings(orgID)
 	if err != nil {
@@ -299,20 +337,7 @@ func (s *Service) AdminReplaceOrgEmailDomains(orgID string, rawDomains []string,
 		return domain.Organization{}, err
 	}
 	if len(normalizedDomains) > 0 {
-		verifiedSet := make(map[string]struct{}, len(normalizedDomains))
-		for _, d := range normalizedDomains {
-			verifiedSet[d] = struct{}{}
-		}
-		if members, _, mErr := s.store.ListOrgMembers(orgID, 1, 10000, "", "", ""); mErr == nil {
-			for _, m := range members {
-				if u, uErr := s.store.GetUser(m.UserID); uErr == nil && u.AccountType == domain.AccountTypeManaged && u.HomeOrgID == orgID && !u.EmailVerified {
-					if _, ok := verifiedSet[domain.ExtractEmailDomain(u.Email)]; ok {
-						u.EmailVerified = true
-						_ = s.store.UpdateUser(u)
-					}
-				}
-			}
-		}
+		_ = s.store.MarkManagedOrgUsersEmailVerifiedByDomains(orgID, normalizedDomains)
 	}
 	return orgItem, nil
 }

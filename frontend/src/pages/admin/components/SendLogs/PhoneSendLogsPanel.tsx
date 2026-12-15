@@ -1,5 +1,5 @@
 import { Card, Grid, Input, Space } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAdminI18n } from "../../i18n";
 import type { PhoneSendLog } from "../../types";
 import { BatchActions } from "./BatchActions";
@@ -7,6 +7,12 @@ import { PhoneSendLogsTable } from "./PhoneSendLogsTable";
 
 type PhoneSendLogsPanelProps = {
   logs: PhoneSendLog[];
+  totalCount: number;
+  currentPage: number;
+  pageSize: number;
+  keyword: string;
+  onPageChange: (page: number, pageSize: number) => void;
+  onKeywordChange: (keyword: string) => void;
   selectedLogIds: string[];
   setSelectedLogIds: (value: string[]) => void;
   deletingLogs: boolean;
@@ -19,6 +25,12 @@ type PhoneSendLogsPanelProps = {
 
 export function PhoneSendLogsPanel({
   logs,
+  totalCount,
+  currentPage,
+  pageSize,
+  keyword,
+  onPageChange,
+  onKeywordChange,
   selectedLogIds,
   setSelectedLogIds,
   deletingLogs,
@@ -29,26 +41,22 @@ export function PhoneSendLogsPanel({
   onDeleteAll
 }: PhoneSendLogsPanelProps) {
   const { t } = useAdminI18n();
-  const [keyword, setKeyword] = useState("");
-  const [current, setCurrent] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [keywordInput, setKeywordInput] = useState(keyword);
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
 
-  const filteredLogs = useMemo(() => {
-    const normalizedKeyword = keyword.trim().toLowerCase();
-    if (!normalizedKeyword) {
-      return logs;
-    }
-    return logs.filter((item) => item.target_phone.toLowerCase().includes(normalizedKeyword));
-  }, [keyword, logs]);
+  useEffect(() => {
+    setKeywordInput(keyword);
+  }, [keyword]);
 
   useEffect(() => {
-    const maxPage = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
-    if (current > maxPage) {
-      setCurrent(maxPage);
-    }
-  }, [current, filteredLogs.length, pageSize]);
+    const timer = window.setTimeout(() => {
+      if (keywordInput !== keyword) {
+        onKeywordChange(keywordInput);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [keyword, keywordInput, onKeywordChange]);
 
   return (
     <Card title={t("admin.smsSendLogs")}>
@@ -56,10 +64,13 @@ export function PhoneSendLogsPanel({
         <Input.Search
           allowClear
           placeholder={t("admin.searchByPhoneNumber")}
-          value={keyword}
+          value={keywordInput}
           onChange={(event) => {
-            setKeyword(event.target.value);
-            setCurrent(1);
+            setKeywordInput(event.target.value);
+          }}
+          onSearch={(val) => {
+            setKeywordInput(val);
+            onKeywordChange(val);
           }}
           style={{ width: isMobile ? "100%" : 280, maxWidth: "100%" }}
         />
@@ -69,28 +80,25 @@ export function PhoneSendLogsPanel({
           refreshing={refreshing}
           onRefresh={onRefresh}
           onDelete={onBatchDelete}
-          totalCount={logs.length}
+          totalCount={totalCount}
           deletingAll={deletingAllLogs}
           onDeleteAll={onDeleteAll}
           align={isMobile ? "start" : "end"}
         />
         <PhoneSendLogsTable
-          logs={filteredLogs}
+          logs={logs}
           pagination={{
-            current,
+            current: currentPage,
             pageSize,
+            total: totalCount,
             showSizeChanger: true,
             pageSizeOptions: ["10", "20", "50", "100"],
             onChange: (page, nextPageSize) => {
-              setCurrent(page);
-              if (nextPageSize && nextPageSize !== pageSize) {
-                setPageSize(nextPageSize);
-              }
+              onPageChange(
+                nextPageSize && nextPageSize !== pageSize ? 1 : page,
+                nextPageSize || pageSize,
+              );
             },
-            onShowSizeChange: (_, nextPageSize) => {
-              setCurrent(1);
-              setPageSize(nextPageSize);
-            }
           }}
           rowSelection={{
             selectedRowKeys: selectedLogIds,

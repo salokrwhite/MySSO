@@ -17,6 +17,7 @@ import {
   type StoredIdentityContext,
 } from "../identitySession";
 import { buildSearchString } from "../utils/urlState";
+import { sanitizeInternalPath } from "../utils/safeRedirect";
 import { formatOrgApiError } from "../utils/orgErrorMessage";
 
 type IdentitySwitcherProps = {
@@ -90,7 +91,11 @@ export function IdentitySwitcher({
             ? "platform_admin"
             : "";
       const chosen = await switchActiveIdentity(targetOrgId);
-      navigate(`${chosen.entry_path || item.entry_path}${sharedSearch}`);
+      const safeEntry = sanitizeInternalPath(
+        chosen.entry_path || item.entry_path,
+        "/me",
+      );
+      navigate(`${safeEntry}${sharedSearch}`);
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),

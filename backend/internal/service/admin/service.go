@@ -3,6 +3,7 @@ package admin
 import (
 	"fmt"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/common/scopeutil"
@@ -19,7 +20,17 @@ type AdminService struct {
 type Service = AdminService
 
 func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
-	return &AdminService{deps: dependencies, audit: auditService}
+	svc := &AdminService{deps: dependencies, audit: auditService}
+	runtimekv.Default().SubscribeInvalidation("gateway_cfg", func(key string) {
+		svc.InvalidateGatewayCache(key)
+	})
+	runtimekv.Default().SubscribeInvalidation("gateway_org", func(key string) {
+		svc.InvalidateGatewayCache(key)
+	})
+	runtimekv.Default().SubscribeInvalidation("gateway_all", func(_ string) {
+		svc.InvalidateGatewayCache()
+	})
+	return svc
 }
 
 type CreateUserInput struct {
@@ -150,10 +161,10 @@ func normalizePagination(page, pageSize int) (int, int) {
 		page = 1
 	}
 	if pageSize <= 0 {
-		pageSize = 10
+		pageSize = 20
 	}
-	if pageSize > 200 {
-		pageSize = 200
+	if pageSize > 100 {
+		pageSize = 100
 	}
 	return page, pageSize
 }

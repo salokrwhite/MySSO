@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/authutil"
 	"strings"
 	"time"
 	"unicode"
@@ -66,8 +67,8 @@ func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult,
 		}
 	}
 	requirePhoneCode := false
-	if s.settings.IsAccountDeletionPhoneCodeRequired() {
-		if user, uErr := s.deps.Store.GetUser(userID); uErr == nil && strings.TrimSpace(user.Phone) != "" {
+	if user, uErr := s.deps.Store.GetUser(userID); uErr == nil && strings.TrimSpace(user.Phone) != "" {
+		if s.settings.IsAccountDeletionPhoneCodeRequired() || (authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) == "sms") {
 			requirePhoneCode = true
 		}
 	}
@@ -133,7 +134,8 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	var phoneVerificationID string
 	var smsAttempt userAttemptAuditContext
 	hasPhoneVerify := false
-	if phone != "" && s.settings.IsAccountDeletionPhoneCodeRequired() {
+	mustVerifyDeletionPhone := phone != "" && (s.settings.IsAccountDeletionPhoneCodeRequired() || (authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) == "sms"))
+	if mustVerifyDeletionPhone {
 		if phoneCode == "" {
 			return domain.User{}, fmt.Errorf("phone verification code is required")
 		}

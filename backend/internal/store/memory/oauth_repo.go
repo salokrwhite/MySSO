@@ -59,6 +59,29 @@ func (s *MemoryStore) ListConsentsByUser(userID string) []domain.Consent {
 	return consents
 }
 
+func (s *MemoryStore) ListConsentsByUsers(userIDs []string) (map[string][]domain.Consent, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string][]domain.Consent)
+	idSet := make(map[string]struct{}, len(userIDs))
+	for _, uid := range userIDs {
+		idSet[uid] = struct{}{}
+	}
+	for _, consent := range s.consents {
+		if _, ok := idSet[consent.UserID]; !ok {
+			continue
+		}
+		if appID, ok := s.appsByClientID[consent.ClientID]; ok {
+			if app, ok := s.apps[appID]; ok {
+				consent.AppName = app.Name
+				consent.IconURL = app.IconURL
+			}
+		}
+		out[consent.UserID] = append(out[consent.UserID], consent)
+	}
+	return out, nil
+}
+
 func (s *MemoryStore) ListConsentsByClientID(clientID string, includeRevoked bool) ([]domain.Consent, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -107,6 +130,9 @@ func (s *MemoryStore) DeleteConsentsByUser(userID string) error {
 func (s *MemoryStore) SaveRefreshToken(token domain.RefreshToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if token.AuthTime.IsZero() {
+		token.AuthTime = token.CreatedAt
+	}
 	s.refreshTokens[token.Token] = token
 	return nil
 }
@@ -138,6 +164,11 @@ func (s *MemoryStore) RotateRefreshToken(oldToken, expectedClientID string, next
 	next.ClientID = token.ClientID
 	next.OrgID = token.OrgID
 	next.Scopes = token.Scopes
+	next.AuthTime = token.AuthTime
+	if next.AuthTime.IsZero() {
+		next.AuthTime = token.CreatedAt
+	}
+	next.ACR = token.ACR
 	next.RotatedFrom = token.Token
 	s.refreshTokens[oldToken] = token
 	s.refreshTokens[next.Token] = next
@@ -188,6 +219,46 @@ func (s *MemoryStore) RevokeRefreshTokensByUserClient(userID, clientID string) e
 	now := time.Now().UTC()
 	for key, token := range s.refreshTokens {
 		if token.UserID == userID && token.ClientID == clientID && !token.Revoked {
+			token.Revoked = true
+			token.RevokedAt = &now
+			s.refreshTokens[key] = token
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) BatchRevokeRefreshTokensForClientsAndUsers(clientIDs, userIDs []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cSet := make(map[string]struct{}, len(clientIDs))
+	for _, cid := range clientIDs {
+		cSet[cid] = struct{}{}
+	}
+	uSet := make(map[string]struct{}, len(userIDs))
+	for _, uid := range userIDs {
+		uSet[uid] = struct{}{}
+	}
+	now := time.Now().UTC()
+	for key, token := range s.refreshTokens {
+		if !token.Revoked {
+			if _, okC := cSet[token.ClientID]; okC {
+				if _, okU := uSet[token.UserID]; okU {
+					token.Revoked = true
+					token.RevokedAt = &now
+					s.refreshTokens[key] = token
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) RevokeRefreshTokensByUserAndOrg(userID, orgID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().UTC()
+	for key, token := range s.refreshTokens {
+		if token.UserID == userID && token.OrgID == orgID && !token.Revoked {
 			token.Revoked = true
 			token.RevokedAt = &now
 			s.refreshTokens[key] = token

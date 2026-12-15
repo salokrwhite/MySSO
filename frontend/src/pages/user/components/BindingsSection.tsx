@@ -3,6 +3,7 @@ import { GlobalOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../../api/client";
+import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import type { Consent } from "../types";
 import { formatDateTime } from "../utils";
 import { fetchPublicSettings } from "../../../publicSettings";
@@ -34,11 +35,7 @@ export function BindingsSection({
   const backendOrigin = API_BASE.replace(/\/api$/, "");
 
   function resolveAssetURL(value: string) {
-    const nextValue = value.trim();
-    if (!nextValue) {
-      return "";
-    }
-    return nextValue.startsWith("http") ? nextValue : `${backendOrigin}${nextValue}`;
+    return resolveSafeImageURL(value, backendOrigin);
   }
 
   function getConsentIconURL(consent: Consent | null) {

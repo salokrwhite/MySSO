@@ -6,11 +6,13 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service"
+	"mysso/backend/internal/service/common/appurl"
 )
 
 func (s *Server) handleSendProfileSMSCode(c *gin.Context) {
@@ -247,7 +249,7 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 		}
 	}
 	if strings.TrimSpace(req.Email) != "" {
-		updatedUser, err = s.services.User.UpdateUserEmail(updatedUser.ID, req.Email, req.Code, req.CurrentPassword, c.ClientIP(), deviceID)
+		updatedUser, err = s.services.User.UpdateUserEmail(updatedUser.ID, req.Email, req.Code, req.CurrentPassword, c.ClientIP(), deviceID, req.CurrentMFACode)
 		if err != nil {
 			if writeSecurityFlowError(c, err) {
 				return
@@ -258,7 +260,7 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 		authInvalidated = true
 	}
 	if strings.TrimSpace(req.Phone) != "" {
-		updatedUser, err = s.services.User.UpdateUserPhone(updatedUser.ID, req.Phone, req.Code, req.CurrentPhoneCode, req.CurrentPassword, c.ClientIP(), deviceID)
+		updatedUser, err = s.services.User.UpdateUserPhone(updatedUser.ID, req.Phone, req.Code, req.CurrentPhoneCode, req.CurrentPassword, c.ClientIP(), deviceID, req.CurrentMFACode)
 		if err != nil {
 			if writeSecurityFlowError(c, err) {
 				return
@@ -308,7 +310,7 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	updatedUser, err := s.services.User.UpdateUserMFA(user.ID, req.Enabled, req.Method, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID)
+	updatedUser, err := s.services.User.UpdateUserMFA(user.ID, req.Enabled, req.Method, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID, req.TargetMFACode)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return
@@ -350,7 +352,7 @@ func (s *Server) handleSendCurrentMFACode(c *gin.Context) {
 	}) {
 		return
 	}
-	cooldownSeconds, method, err := s.services.User.SendCurrentMFACode(user.ID, req.CurrentPassword, c.ClientIP(), deviceID)
+	cooldownSeconds, method, err := s.services.User.SendCurrentMFACode(user.ID, req.CurrentPassword, c.ClientIP(), deviceID, req.Method)
 	if err != nil {
 		var cooldownErr *service.VerificationCooldownError
 		if errors.As(err, &cooldownErr) {
@@ -373,7 +375,11 @@ func (s *Server) handleSendCurrentMFACode(c *gin.Context) {
 
 func (s *Server) handleUploadUserAvatar(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
-	avatarURL, err := s.storeUploadedImage(c, "file", "user-avatar")
+	if !s.allowRateLimited(c, "user_avatar_upload:"+user.ID, 15, 10*time.Minute) {
+		return
+	}
+	prefix := "user-avatar-" + appurl.UploadOwnerScopeToken(user.ID) + "__"
+	avatarURL, err := s.storeUploadedImage(c, "file", prefix)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing avatar file"})
@@ -399,7 +405,7 @@ func (s *Server) handleUpdatePassword(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.User.UpdateUserPassword(user.ID, req.CurrentPassword, req.NewPassword, c.ClientIP(), deviceID); err != nil {
+	if err := s.services.User.UpdateUserPassword(user.ID, req.CurrentPassword, req.NewPassword, c.ClientIP(), deviceID, req.CurrentMFACode); err != nil {
 		if writeSecurityFlowError(c, err) {
 			return
 		}
@@ -513,6 +519,9 @@ func (s *Server) handleLeaveOrganization(c *gin.Context) {
 
 func (s *Server) handleSendCurrentEmailVerificationCode(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "me_email_verify_send:"+user.ID, 5, 10*time.Minute) {
+		return
+	}
 	cooldownSeconds, err := s.services.User.SendCurrentEmailVerificationCode(user.ID)
 	if err != nil {
 		var cooldownErr *service.VerificationCooldownError

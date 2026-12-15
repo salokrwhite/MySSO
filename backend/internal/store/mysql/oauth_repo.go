@@ -133,6 +133,48 @@ func (s *MySQLStore) ListConsentsByUser(userID string) []domain.Consent {
 	return items
 }
 
+func (s *MySQLStore) ListConsentsByUsers(userIDs []string) (map[string][]domain.Consent, error) {
+	out := make(map[string][]domain.Consent)
+	if len(userIDs) == 0 {
+		return out, nil
+	}
+	for _, chunk := range chunkStrings(userIDs, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		// #nosec G202 -- placeholders are fixed '?' markers.
+		rows, err := s.db.Query(`
+			SELECT c.id, c.user_id, c.client_id, COALESCE(a.name, ''), COALESCE(a.icon_url, ''), c.scopes, c.created_at, c.revoked_at
+			FROM consents c
+			LEFT JOIN client_apps a ON c.client_id = a.client_id
+			WHERE c.user_id IN (`+strings.Join(placeholders, ",")+`)
+			ORDER BY c.created_at DESC
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var item domain.Consent
+			var scopes string
+			var revokedAt sql.NullTime
+			if scanErr := rows.Scan(&item.ID, &item.UserID, &item.ClientID, &item.AppName, &item.IconURL, &scopes, &item.CreatedAt, &revokedAt); scanErr != nil {
+				_ = rows.Close()
+				return nil, scanErr
+			}
+			item.Scopes = parseStringSlice(scopes)
+			if revokedAt.Valid {
+				item.RevokedAt = revokedAt.Time
+			}
+			out[item.UserID] = append(out[item.UserID], item)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
 func (s *MySQLStore) ListConsentsByClientID(clientID string, includeRevoked bool) ([]domain.Consent, error) {
 	query := `
 		SELECT c.id, c.user_id, c.client_id, a.name, a.icon_url, c.scopes, c.created_at, c.revoked_at
@@ -178,24 +220,35 @@ func (s *MySQLStore) DeleteConsentsByUser(userID string) error {
 }
 
 func (s *MySQLStore) SaveRefreshToken(token domain.RefreshToken) error {
+	var authTimePtr *time.Time
+	if !token.AuthTime.IsZero() {
+		t := token.AuthTime
+		authTimePtr = &t
+	}
 	_, err := s.db.Exec(`
-		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, token.Token, token.UserID, token.OrgID, token.ClientID, mustJSON(token.Scopes), token.RotatedFrom, token.ReplacedByToken, token.CreatedAt, token.ExpiresAt, token.Revoked, nullableTime(token.RevokedAt))
+		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, auth_time, acr, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, token.Token, token.UserID, token.OrgID, token.ClientID, mustJSON(token.Scopes), nullableTime(authTimePtr), strings.TrimSpace(token.ACR), token.RotatedFrom, token.ReplacedByToken, token.CreatedAt, token.ExpiresAt, token.Revoked, nullableTime(token.RevokedAt))
 	return err
 }
 
 func scanRefreshToken(scanner interface{ Scan(dest ...any) error }) (domain.RefreshToken, error) {
 	var item domain.RefreshToken
 	var scopes string
+	var authTime sql.NullTime
 	var revokedAt sql.NullTime
-	if err := scanner.Scan(&item.Token, &item.UserID, &item.OrgID, &item.ClientID, &scopes, &item.RotatedFrom, &item.ReplacedByToken, &item.CreatedAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
+	if err := scanner.Scan(&item.Token, &item.UserID, &item.OrgID, &item.ClientID, &scopes, &authTime, &item.ACR, &item.RotatedFrom, &item.ReplacedByToken, &item.CreatedAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.RefreshToken{}, ErrNotFound
 		}
 		return domain.RefreshToken{}, err
 	}
 	item.Scopes = parseStringSlice(scopes)
+	if authTime.Valid {
+		item.AuthTime = authTime.Time
+	} else {
+		item.AuthTime = item.CreatedAt
+	}
 	if revokedAt.Valid {
 		t := revokedAt.Time
 		item.RevokedAt = &t
@@ -216,7 +269,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	defer func() { _ = tx.Rollback() }()
 
 	current, err := getRefreshToken(tx, `
-		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 		FROM refresh_tokens WHERE token = ? FOR UPDATE
 	`, oldToken)
 	if err != nil {
@@ -238,6 +291,8 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	next.OrgID = current.OrgID
 	next.ClientID = current.ClientID
 	next.Scopes = current.Scopes
+	next.AuthTime = current.AuthTime
+	next.ACR = current.ACR
 	next.RotatedFrom = current.Token
 
 	result, err := tx.Exec(`
@@ -254,7 +309,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	}
 	if rowsAffected != 1 {
 		latest, err := getRefreshToken(tx, `
-			SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+			SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 			FROM refresh_tokens WHERE token = ? FOR UPDATE
 		`, oldToken)
 		if err != nil {
@@ -272,10 +327,15 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 		return latest, ErrRefreshTokenRevoked
 	}
 
+	var nextAuthTimePtr *time.Time
+	if !next.AuthTime.IsZero() {
+		t := next.AuthTime
+		nextAuthTimePtr = &t
+	}
 	if _, err := tx.Exec(`
-		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, next.Token, next.UserID, next.OrgID, next.ClientID, mustJSON(next.Scopes), next.RotatedFrom, next.ReplacedByToken, next.CreatedAt, next.ExpiresAt, next.Revoked, nullableTime(next.RevokedAt)); err != nil {
+		INSERT INTO refresh_tokens (token, user_id, org_id, client_id, scopes, auth_time, acr, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, next.Token, next.UserID, next.OrgID, next.ClientID, mustJSON(next.Scopes), nullableTime(nextAuthTimePtr), strings.TrimSpace(next.ACR), next.RotatedFrom, next.ReplacedByToken, next.CreatedAt, next.ExpiresAt, next.Revoked, nullableTime(next.RevokedAt)); err != nil {
 		return domain.RefreshToken{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -286,7 +346,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 
 func (s *MySQLStore) GetRefreshToken(value string) (domain.RefreshToken, error) {
 	return getRefreshToken(s.db, `
-		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
 		FROM refresh_tokens WHERE token = ?
 	`, value)
 }
@@ -311,6 +371,57 @@ func (s *MySQLStore) RevokeRefreshTokensByUserClient(userID, clientID string) er
 		SET revoked = 1, revoked_at = UTC_TIMESTAMP()
 		WHERE user_id = ? AND client_id = ? AND revoked = 0
 	`, userID, clientID)
+	return err
+}
+
+func (s *MySQLStore) BatchRevokeRefreshTokensForClientsAndUsers(clientIDs, userIDs []string) error {
+	if len(clientIDs) == 0 || len(userIDs) == 0 {
+		return nil
+	}
+	cleanClients := make([]string, 0, len(clientIDs))
+	for _, cid := range clientIDs {
+		if trimmed := strings.TrimSpace(cid); trimmed != "" {
+			cleanClients = append(cleanClients, trimmed)
+		}
+	}
+	if len(cleanClients) == 0 {
+		return nil
+	}
+	for _, clientChunk := range chunkStrings(cleanClients, 50) {
+		cPH := make([]string, len(clientChunk))
+		cArgs := make([]any, len(clientChunk))
+		for i, cid := range clientChunk {
+			cPH[i] = "?"
+			cArgs[i] = cid
+		}
+		for _, userChunk := range chunkStrings(userIDs, defaultSQLInBatchSize) {
+			uPH := make([]string, len(userChunk))
+			args := make([]any, 0, len(cArgs)+len(userChunk))
+			args = append(args, cArgs...)
+			for i, uid := range userChunk {
+				uPH[i] = "?"
+				args = append(args, uid)
+			}
+			// #nosec G202 -- placeholders are fixed '?' markers.
+			if _, err := s.db.Exec(`UPDATE refresh_tokens SET revoked = 1, revoked_at = UTC_TIMESTAMP() WHERE revoked = 0 AND client_id IN (`+strings.Join(cPH, ",")+`) AND user_id IN (`+strings.Join(uPH, ",")+`)`, args...); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *MySQLStore) RevokeRefreshTokensByUserAndOrg(userID, orgID string) error {
+	userID = strings.TrimSpace(userID)
+	orgID = strings.TrimSpace(orgID)
+	if userID == "" || orgID == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`
+		UPDATE refresh_tokens
+		SET revoked = 1, revoked_at = UTC_TIMESTAMP()
+		WHERE user_id = ? AND org_id = ? AND revoked = 0
+	`, userID, orgID)
 	return err
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/rbac"
 )
 
 const maxGroupResolveIdentifiers = 1000
@@ -81,6 +82,29 @@ func (s *Service) UpdateOrgGroup(orgID, groupID, name, description string) (doma
 	return existing, nil
 }
 
+func (s *Service) bumpAndRevokeTokensForAppIDsAndUsers(orgID string, appIDs, userIDs []string) {
+	cleanUsers := dedupeStrings(userIDs)
+	if len(cleanUsers) == 0 || len(appIDs) == 0 {
+		return
+	}
+	validAppIDs := make([]string, 0, len(appIDs))
+	validClientIDs := make([]string, 0, len(appIDs))
+	for _, appID := range dedupeStrings(appIDs) {
+		app, appErr := s.store.GetApp(appID)
+		if appErr != nil || app.OrgID != orgID {
+			continue
+		}
+		validAppIDs = append(validAppIDs, app.ID)
+		validClientIDs = append(validClientIDs, app.ClientID)
+	}
+	if len(validAppIDs) == 0 {
+		return
+	}
+	now := time.Now().UTC()
+	_ = s.store.BatchBumpAppUsersAccessVersion(validAppIDs, cleanUsers, now)
+	_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers(validClientIDs, cleanUsers)
+}
+
 func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userIDs []string) {
 	if len(userIDs) == 0 {
 		return
@@ -89,44 +113,27 @@ func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userID
 	if err != nil || len(appIDs) == 0 {
 		return
 	}
-	now := time.Now().UTC()
-	for _, appID := range appIDs {
-		app, appErr := s.store.GetApp(appID)
-		if appErr != nil || app.OrgID != orgID {
-			continue
-		}
-		for _, uid := range userIDs {
-			uid = strings.TrimSpace(uid)
-			if uid == "" {
-				continue
-			}
-			_, _ = s.store.BumpAppUserAccessVersion(app.ID, uid, now)
-			_ = s.store.RevokeRefreshTokensByUserClient(uid, app.ClientID)
-		}
-	}
+	s.bumpAndRevokeTokensForAppIDsAndUsers(orgID, appIDs, userIDs)
 }
 
 func (s *Service) DeleteOrgGroup(orgID, groupID string) error {
+	return s.DeleteOrgGroupForActor(rbac.SystemActor(), orgID, groupID)
+}
+
+func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID string) error {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return fmt.Errorf("group not found in organization")
+	}
+	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
+		return err
 	}
 	members, _ := s.store.ListDeveloperGroupMembers(groupID)
 	appIDs, _ := s.store.ListAppIDsByGroup(groupID)
 	if err := s.store.DeleteDeveloperGroup(groupID); err != nil {
 		return err
 	}
-	now := time.Now().UTC()
-	for _, appID := range appIDs {
-		app, appErr := s.store.GetApp(appID)
-		if appErr != nil || app.OrgID != orgID {
-			continue
-		}
-		for _, uid := range members {
-			_, _ = s.store.BumpAppUserAccessVersion(app.ID, uid, now)
-			_ = s.store.RevokeRefreshTokensByUserClient(uid, app.ClientID)
-		}
-	}
+	s.bumpAndRevokeTokensForAppIDsAndUsers(orgID, appIDs, members)
 	return nil
 }
 
@@ -138,22 +145,145 @@ func (s *Service) ListOrgGroupMembers(orgID, groupID string) ([]string, error) {
 	return s.store.ListDeveloperGroupMembers(groupID)
 }
 
+func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID string, userIDs []string) ([]string, error) {
+	if actor.IsOwnerOrSuper || rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) == domain.RoleDataScopeAll {
+		return userIDs, nil
+	}
+	eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite)
+	if eff == domain.RoleDataScopeSelf {
+		out := make([]string, 0, 1)
+		for _, uid := range userIDs {
+			if uid == actor.UserID {
+				out = append(out, uid)
+			}
+		}
+		return out, nil
+	}
+	if eff != domain.RoleDataScopeDepartmentAndSub {
+		return []string{}, nil
+	}
+	_, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+	if err != nil {
+		return nil, err
+	}
+	deptMap, _ := s.store.ListOrgMemberDepartmentsByUsers(orgID, userIDs)
+	out := make([]string, 0, len(userIDs))
+	for _, uid := range userIDs {
+		if uid == actor.UserID {
+			out = append(out, uid)
+			continue
+		}
+		for _, deptID := range deptMap[uid] {
+			if _, ok := allowedDepts[deptID]; ok {
+				out = append(out, uid)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 func (s *Service) ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
+	return s.ListOrgGroupMembersPageForActor(rbac.SystemActor(), orgID, groupID, filter)
+}
+
+func (s *Service) ListOrgGroupMembersPageForActor(actor rbac.ActorContext, orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, 0, domain.OrgGroupMemberSummary{}, fmt.Errorf("group not found in organization")
+	}
+	if !actor.IsOwnerOrSuper && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll {
+		eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite)
+		if eff != domain.RoleDataScopeDepartmentAndSub {
+			return []domain.OrgGroupMemberItem{}, 0, domain.OrgGroupMemberSummary{}, nil
+		}
+		_, allowedDepts, dErr := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if dErr != nil {
+			return nil, 0, domain.OrgGroupMemberSummary{}, dErr
+		}
+		if trimmedDept := strings.TrimSpace(filter.DepartmentID); trimmedDept != "" {
+			if _, ok := allowedDepts[trimmedDept]; !ok {
+				return []domain.OrgGroupMemberItem{}, 0, domain.OrgGroupMemberSummary{}, nil
+			}
+		} else {
+			// Load scoped page by filtering to actor's allowed departments.
+			fullFilter := filter
+			fullFilter.Page = 1
+			fullFilter.PageSize = 10000
+			allItems, _, _, err := s.store.ListOrgGroupMembersPage(orgID, groupID, fullFilter)
+			if err != nil {
+				return nil, 0, domain.OrgGroupMemberSummary{}, err
+			}
+			allUserIDs := make([]string, 0, len(allItems))
+			for _, item := range allItems {
+				allUserIDs = append(allUserIDs, item.UserID)
+			}
+			deptMap, _ := s.store.ListOrgMemberDepartmentsByUsers(orgID, allUserIDs)
+			scoped := make([]domain.OrgGroupMemberItem, 0, len(allItems))
+			var summary domain.OrgGroupMemberSummary
+			for _, item := range allItems {
+				deptIDs := deptMap[item.UserID]
+				if deptIDs == nil {
+					deptIDs = []string{}
+				}
+				visible := item.UserID == actor.UserID
+				for _, deptID := range deptIDs {
+					if _, ok := allowedDepts[deptID]; ok {
+						visible = true
+					}
+				}
+				if !visible {
+					continue
+				}
+				item.DepartmentIDs = deptIDs
+				scoped = append(scoped, item)
+				summary.Total++
+				if item.AccountType == domain.AccountTypeManaged {
+					summary.ManagedCount++
+				} else {
+					summary.PersonalCount++
+				}
+				if item.Status == domain.OrgMemberSuspended {
+					summary.SuspendedCount++
+				}
+			}
+			page := filter.Page
+			if page < 1 {
+				page = 1
+			}
+			pageSize := filter.PageSize
+			if pageSize < 1 {
+				pageSize = 20
+			}
+			total := len(scoped)
+			start := (page - 1) * pageSize
+			if start >= total {
+				return []domain.OrgGroupMemberItem{}, total, summary, nil
+			}
+			end := start + pageSize
+			if end > total {
+				end = total
+			}
+			return scoped[start:end], total, summary, nil
+		}
 	}
 	items, total, summary, err := s.store.ListOrgGroupMembersPage(orgID, groupID, filter)
 	if err != nil {
 		return nil, 0, domain.OrgGroupMemberSummary{}, err
 	}
-	for i := range items {
-		depts, _ := s.store.ListOrgMemberDepartments(orgID, items[i].UserID)
-		deptIDs := make([]string, 0, len(depts))
-		for _, d := range depts {
-			deptIDs = append(deptIDs, d.DepartmentID)
+	if len(items) > 0 {
+		pageUserIDs := make([]string, 0, len(items))
+		for i := range items {
+			pageUserIDs = append(pageUserIDs, items[i].UserID)
 		}
-		items[i].DepartmentIDs = deptIDs
+		deptMap, _ := s.store.ListOrgMemberDepartmentsByUsers(orgID, pageUserIDs)
+		for i := range items {
+			deptIDs := deptMap[items[i].UserID]
+			if deptIDs == nil {
+				deptIDs = []string{}
+			}
+			items[i].DepartmentIDs = deptIDs
+		}
 	}
 	return items, total, summary, nil
 }
@@ -176,9 +306,16 @@ func dedupeStrings(raw []string) []string {
 }
 
 func (s *Service) BatchAddOrgGroupMembers(orgID, groupID string, userIDs []string, departmentID string, includeSubDepts bool) (int, int, error) {
+	return s.BatchAddOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs, departmentID, includeSubDepts)
+}
+
+func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, departmentID string, includeSubDepts bool) (int, int, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return 0, 0, fmt.Errorf("group not found in organization")
+	}
+	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
+		return 0, 0, err
 	}
 	candidates := dedupeStrings(userIDs)
 	if deptID := strings.TrimSpace(departmentID); deptID != "" {
@@ -210,20 +347,26 @@ func (s *Service) BatchAddOrgGroupMembers(orgID, groupID string, userIDs []strin
 }
 
 func (s *Service) BatchRemoveOrgGroupMembers(orgID, groupID string, userIDs []string, removeSuspended bool) (int, error) {
+	return s.BatchRemoveOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs, removeSuspended)
+}
+
+func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, removeSuspended bool) (int, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return 0, fmt.Errorf("group not found in organization")
 	}
+	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
+		return 0, err
+	}
 	if removeSuspended {
-		beforeMembers, _ := s.store.ListDeveloperGroupMembers(groupID)
-		removedCount, err := s.store.RemoveSuspendedOrgGroupMembers(orgID, groupID)
+		removedIDs, err := s.store.RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID)
 		if err != nil {
 			return 0, err
 		}
-		if removedCount > 0 && len(beforeMembers) > 0 {
-			s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, beforeMembers)
+		if len(removedIDs) > 0 {
+			s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, removedIDs)
 		}
-		return removedCount, nil
+		return len(removedIDs), nil
 	}
 	cleaned := dedupeStrings(userIDs)
 	if len(cleaned) == 0 {
@@ -240,6 +383,10 @@ func (s *Service) BatchRemoveOrgGroupMembers(orgID, groupID string, userIDs []st
 }
 
 func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroupID string, userIDs []string, mode string) (int, int, int, error) {
+	return s.BatchTransferOrgGroupMembersForActor(rbac.SystemActor(), orgID, sourceGroupID, targetGroupID, userIDs, mode)
+}
+
+func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, orgID, sourceGroupID, targetGroupID string, userIDs []string, mode string) (int, int, int, error) {
 	sourceGroupID = strings.TrimSpace(sourceGroupID)
 	targetGroupID = strings.TrimSpace(targetGroupID)
 	if targetGroupID == "" {
@@ -255,6 +402,14 @@ func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroup
 	dst, err := s.store.GetDeveloperGroup(targetGroupID)
 	if err != nil || dst.OrgID != orgID {
 		return 0, 0, 0, fmt.Errorf("target group not found in organization")
+	}
+	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, targetGroupID); err != nil {
+		return 0, 0, 0, err
+	}
+	if strings.ToLower(strings.TrimSpace(mode)) != "copy" {
+		if err := s.requireGroupRoleBindingsAssignable(actor, orgID, sourceGroupID); err != nil {
+			return 0, 0, 0, err
+		}
 	}
 	cleaned := dedupeStrings(userIDs)
 	if len(cleaned) == 0 {
@@ -289,11 +444,19 @@ func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroup
 }
 
 func (s *Service) CheckOrgGroupMembership(orgID, groupID string, userIDs []string) ([]string, error) {
+	return s.CheckOrgGroupMembershipForActor(rbac.SystemActor(), orgID, groupID, userIDs)
+}
+
+func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) ([]string, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, fmt.Errorf("group not found in organization")
 	}
 	cleaned := dedupeStrings(userIDs)
+	cleaned, err = s.filterUserIDsForGroupReadActor(actor, orgID, cleaned)
+	if err != nil {
+		return nil, err
+	}
 	if len(cleaned) == 0 {
 		return []string{}, nil
 	}
@@ -311,6 +474,10 @@ func (s *Service) CheckOrgGroupMembership(orgID, groupID string, userIDs []strin
 }
 
 func (s *Service) ResolveOrgGroupMemberIdentifiers(orgID, groupID string, identifiers []string) ([]domain.OrgGroupResolveItem, []string, error) {
+	return s.ResolveOrgGroupMemberIdentifiersForActor(rbac.SystemActor(), orgID, groupID, identifiers)
+}
+
+func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorContext, orgID, groupID string, identifiers []string) ([]domain.OrgGroupResolveItem, []string, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, nil, fmt.Errorf("group not found in organization")
@@ -325,6 +492,27 @@ func (s *Service) ResolveOrgGroupMemberIdentifiers(orgID, groupID string, identi
 	members, err := s.store.FindOrgMembersByIdentifiers(orgID, cleaned)
 	if err != nil {
 		return nil, nil, err
+	}
+	if !actor.IsOwnerOrSuper && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll {
+		candidateIDs := make([]string, 0, len(members))
+		for _, m := range members {
+			candidateIDs = append(candidateIDs, m.UserID)
+		}
+		visibleIDs, vErr := s.filterUserIDsForGroupReadActor(actor, orgID, candidateIDs)
+		if vErr != nil {
+			return nil, nil, vErr
+		}
+		visibleSet := make(map[string]struct{}, len(visibleIDs))
+		for _, id := range visibleIDs {
+			visibleSet[id] = struct{}{}
+		}
+		filteredMembers := make([]domain.OrgMember, 0, len(visibleSet))
+		for _, m := range members {
+			if _, ok := visibleSet[m.UserID]; ok {
+				filteredMembers = append(filteredMembers, m)
+			}
+		}
+		members = filteredMembers
 	}
 	userIDs := make([]string, 0, len(members))
 	byEmail := make(map[string]domain.OrgMember, len(members))
@@ -370,9 +558,16 @@ func (s *Service) ResolveOrgGroupMemberIdentifiers(orgID, groupID string, identi
 }
 
 func (s *Service) ReplaceOrgGroupMembers(orgID, groupID string, userIDs []string) error {
+	return s.ReplaceOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs)
+}
+
+func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) error {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return fmt.Errorf("group not found in organization")
+	}
+	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
+		return err
 	}
 	current, err := s.store.ListDeveloperGroupMembers(groupID)
 	if err != nil {

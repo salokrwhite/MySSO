@@ -43,6 +43,7 @@ export function OrgDepartmentsPanel({
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgDepartmentItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchInput, setSearchInput] = useState("");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -60,9 +61,18 @@ export function OrgDepartmentsPanel({
       const res = await orgApi.listDepartments(orgId);
       const list = res.items || [];
       setItems(list);
-      setExpandedKeys((prev) =>
-        prev.length > 0 ? prev : list.map((d) => d.id),
-      );
+      setExpandedKeys((prev) => {
+        if (prev.length > 0) {
+          return prev;
+        }
+        if (list.length <= 50) {
+          return list.map((d) => d.id);
+        }
+        const byId = new Set(list.map((d) => d.id));
+        return list
+          .filter((d) => !d.parent_id || !byId.has(d.parent_id))
+          .map((d) => d.id);
+      });
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
@@ -74,9 +84,17 @@ export function OrgDepartmentsPanel({
 
   useEffect(() => {
     setExpandedKeys([]);
+    setSearchInput("");
     setSearchKeyword("");
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearchKeyword(searchInput);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
 
   const parentTreeSelectData = useMemo(() => {
     const exclude = editing
@@ -268,8 +286,8 @@ export function OrgDepartmentsPanel({
             allowClear
             prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={t("orgWorkspace.deptSearchPlaceholder")}
-            value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             style={{ width: 200 }}
           />
           {items.length > 0 ? (
@@ -353,7 +371,7 @@ export function OrgDepartmentsPanel({
               allowClear
               showSearch
               treeNodeFilterProp="title"
-              treeDefaultExpandAll
+              treeDefaultExpandAll={items.length <= 50}
               placeholder={t("orgWorkspace.rootDeptPlaceholder")}
               treeData={parentTreeSelectData}
             />

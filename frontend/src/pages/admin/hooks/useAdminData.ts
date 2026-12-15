@@ -65,6 +65,14 @@ export function useAdminData(
     eventType: string;
     level: string;
   },
+  sendLogsQuery?: {
+    emailPage: number;
+    emailPageSize: number;
+    emailKeyword: string;
+    phonePage: number;
+    phonePageSize: number;
+    phoneKeyword: string;
+  },
 ) {
   const [loading, setLoading] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
@@ -91,7 +99,9 @@ export function useAdminData(
   const [riskAccountSummariesTotal, setRiskAccountSummariesTotal] = useState(0);
   const [riskStats, setRiskStats] = useState<AdminRiskStats>({});
   const [emailSendLogs, setEmailSendLogs] = useState<EmailSendLog[]>([]);
+  const [emailSendLogsTotal, setEmailSendLogsTotal] = useState(0);
   const [phoneSendLogs, setPhoneSendLogs] = useState<PhoneSendLog[]>([]);
+  const [phoneSendLogsTotal, setPhoneSendLogsTotal] = useState(0);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [scopes, setScopes] = useState<ScopeDefinition[]>([]);
   const [settings, setSettings] = useState<SystemSettings>(defaultSettings);
@@ -169,12 +179,28 @@ export function useAdminData(
       }
 
       if (pageType === "emailSendLogs") {
-        setEmailSendLogs(await fetchAdminEmailSendLogs(sessionToken, options));
+        const res = await fetchAdminEmailSendLogs(sessionToken, {
+          page: sendLogsQuery?.emailPage,
+          pageSize: sendLogsQuery?.emailPageSize,
+          keyword: sendLogsQuery?.emailKeyword,
+        });
+        setEmailSendLogs(res.items || []);
+        setEmailSendLogsTotal(
+          typeof res.total === "number" ? res.total : (res.items || []).length,
+        );
         return;
       }
 
       if (pageType === "phoneSendLogs") {
-        setPhoneSendLogs(await fetchAdminPhoneSendLogs(sessionToken, options));
+        const res = await fetchAdminPhoneSendLogs(sessionToken, {
+          page: sendLogsQuery?.phonePage,
+          pageSize: sendLogsQuery?.phonePageSize,
+          keyword: sendLogsQuery?.phoneKeyword,
+        });
+        setPhoneSendLogs(res.items || []);
+        setPhoneSendLogsTotal(
+          typeof res.total === "number" ? res.total : (res.items || []).length,
+        );
         return;
       }
 
@@ -196,7 +222,7 @@ export function useAdminData(
     } finally {
       setLoading(false);
     }
-  }, [appsQuery, auditLogsQuery, developerAccessLogsQuery, pageType, riskLogsQuery, sessionToken, usersQuery]);
+  }, [appsQuery, auditLogsQuery, developerAccessLogsQuery, pageType, riskLogsQuery, sendLogsQuery, sessionToken, usersQuery]);
 
   const activeUsers = useMemo(() => users.filter((item) => item.status === "active").length, [users]);
   const pendingApps = useMemo(() => apps.filter((item) => item.status === "pending_review").length, [apps]);
@@ -219,7 +245,9 @@ export function useAdminData(
     riskAccountSummariesTotal,
     riskStats,
     emailSendLogs,
+    emailSendLogsTotal,
     phoneSendLogs,
+    phoneSendLogsTotal,
     policies,
     scopes,
     settings,

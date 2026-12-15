@@ -15,8 +15,12 @@ import (
 	"time"
 )
 
-func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, currentPassword, currentMFACode, ip, deviceID string) (domain.User, error) {
+func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, currentPassword, currentMFACode, ip, deviceID string, targetMFACode ...string) (domain.User, error) {
 	method = strings.TrimSpace(method)
+	resolvedTargetCode := ""
+	if len(targetMFACode) > 0 {
+		resolvedTargetCode = strings.TrimSpace(targetMFACode[0])
+	}
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.User{}, err
@@ -24,8 +28,12 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return domain.User{}, err
 	}
-	if err := s.VerifyCurrentMFA(user, currentMFACode, ip, deviceID); err != nil {
-		return domain.User{}, err
+	wasMFAEnabled := authutil.EffectiveUserMFAEnabled(user)
+	previousMFAMethod := authutil.EffectiveUserMFAMethod(user)
+	if wasMFAEnabled {
+		if err := s.VerifyCurrentMFA(user, currentMFACode, ip, deviceID); err != nil {
+			return domain.User{}, err
+		}
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "update_mfa"); err != nil {
 		return domain.User{}, err
@@ -75,11 +83,29 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 	if method != "email" && method != "sms" {
 		return domain.User{}, fmt.Errorf("unsupported mfa method")
 	}
-	if method == "email" && strings.TrimSpace(user.Email) == "" {
-		return domain.User{}, fmt.Errorf("email is not bound")
+	if method == "email" {
+		if strings.TrimSpace(user.Email) == "" {
+			return domain.User{}, fmt.Errorf("email is not bound")
+		}
+		if !user.EmailVerified {
+			return domain.User{}, fmt.Errorf("email must be verified before enabling email mfa")
+		}
 	}
 	if method == "sms" && strings.TrimSpace(user.Phone) == "" {
 		return domain.User{}, fmt.Errorf("phone is not bound")
+	}
+	if !wasMFAEnabled {
+		codeToCheck := resolvedTargetCode
+		if codeToCheck == "" {
+			codeToCheck = strings.TrimSpace(currentMFACode)
+		}
+		if err := s.VerifyTargetMFAChannel(user, method, codeToCheck, ip, deviceID); err != nil {
+			return domain.User{}, err
+		}
+	} else if method != previousMFAMethod {
+		if err := s.VerifyTargetMFAChannel(user, method, resolvedTargetCode, ip, deviceID); err != nil {
+			return domain.User{}, err
+		}
 	}
 
 	user.MFAEnabled = true
@@ -98,7 +124,7 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 	return user, nil
 }
 
-func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID string) (int, string, error) {
+func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID string, requestedMethod ...string) (int, string, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return 0, "", err
@@ -106,16 +132,41 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return 0, "", err
 	}
-	if !authutil.EffectiveUserMFAEnabled(user) {
-		return 0, "", fmt.Errorf("mfa is not enabled")
+	targetMethod := ""
+	if len(requestedMethod) > 0 {
+		targetMethod = strings.TrimSpace(requestedMethod[0])
+	}
+	if targetMethod == "" {
+		if !authutil.EffectiveUserMFAEnabled(user) {
+			return 0, "", fmt.Errorf("mfa is not enabled")
+		}
+		targetMethod = authutil.EffectiveUserMFAMethod(user)
+	} else {
+		if !authutil.SupportsUserMFA(user) {
+			return 0, "", fmt.Errorf("mfa is disabled for admin accounts")
+		}
+		if targetMethod != "email" && targetMethod != "sms" {
+			return 0, "", fmt.Errorf("unsupported mfa method")
+		}
 	}
 	authService := auth.New(s.deps, s.audit, s.settings, s)
 
-	switch authutil.EffectiveUserMFAMethod(user) {
+	switch targetMethod {
 	case "email":
+		if strings.TrimSpace(user.Email) == "" {
+			return 0, "", fmt.Errorf("email is not bound")
+		}
+		if !authutil.EffectiveUserMFAEnabled(user) || authutil.EffectiveUserMFAMethod(user) != "email" {
+			if !user.EmailVerified {
+				return 0, "", fmt.Errorf("email must be verified before enabling email mfa")
+			}
+		}
 		cooldownSeconds, err := authService.SendEmailVerificationCode(strings.TrimSpace(user.Email), "", "mfa_login")
 		return cooldownSeconds, "email", err
 	case "sms":
+		if strings.TrimSpace(user.Phone) == "" {
+			return 0, "", fmt.Errorf("phone is not bound")
+		}
 		cooldownSeconds, err := authService.SendSMSVerificationCode(strings.TrimSpace(user.Phone), "mfa_login")
 		return cooldownSeconds, "sms", err
 	default:
@@ -123,7 +174,7 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 	}
 }
 
-func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, deviceID string) (domain.User, error) {
+func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, deviceID string, currentMFACode ...string) (domain.User, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	code = strings.TrimSpace(code)
 	if email == "" || code == "" {
@@ -149,6 +200,13 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 		return domain.User{}, fmt.Errorf("user already exists")
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
+		return domain.User{}, err
+	}
+	mfaCode := ""
+	if len(currentMFACode) > 0 {
+		mfaCode = currentMFACode[0]
+	}
+	if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
 		return domain.User{}, err
 	}
 
@@ -195,7 +253,7 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 	return user, nil
 }
 
-func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID string) (domain.User, error) {
+func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID string, currentMFACode ...string) (domain.User, error) {
 	if !s.settings.IsPhoneVerificationEnabled() {
 		return domain.User{}, fmt.Errorf("phone verification is disabled")
 	}
@@ -219,6 +277,15 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return domain.User{}, err
+	}
+	if authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) != "sms" {
+		mfaCode := ""
+		if len(currentMFACode) > 0 {
+			mfaCode = currentMFACode[0]
+		}
+		if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
+			return domain.User{}, err
+		}
 	}
 	attempt := userAttemptAuditContext{
 		Kind:       "sms_code_verify",
@@ -361,10 +428,19 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
 			}
 		}
+		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("sms", phone, purpose, cooldownSeconds); !ok {
+			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
+		}
+	}
+	clearSMSCooldown := func() {
+		if cooldownSeconds > 0 {
+			authutil.DefaultAttemptLimiter.ClearCooldown("sms", phone, purpose)
+		}
 	}
 
 	code, err := authutil.GenerateNumericCode(6)
 	if err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 	record := domain.SMSVerificationCode{
@@ -381,12 +457,15 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 		startAt, endAt := settings.ChinaDayRange(now)
 		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)
 		if err != nil {
+			clearSMSCooldown()
 			return 0, err
 		}
 		if !saved {
+			clearSMSCooldown()
 			return cooldownSeconds, settings.VerificationDailyLimitError(now)
 		}
 	} else if err := s.deps.Store.SaveSMSVerificationCode(record); err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 
@@ -395,13 +474,14 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 		Code:    code,
 		Minutes: int(s.deps.Cfg.SMTP.VerificationCodeTTL.Minutes()),
 	}); err != nil {
+		clearSMSCooldown()
 		return 0, err
 	}
 	s.deps.AppendPhoneSendLog(phone, content, strings.TrimSpace(user.Email))
 	return cooldownSeconds, nil
 }
 
-func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, ip, deviceID string) error {
+func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, ip, deviceID string, currentMFACode ...string) error {
 	currentPassword = strings.TrimSpace(currentPassword)
 	newPassword = strings.TrimSpace(newPassword)
 	if currentPassword == "" || newPassword == "" {
@@ -416,6 +496,13 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 		return err
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
+		return err
+	}
+	mfaCode := ""
+	if len(currentMFACode) > 0 {
+		mfaCode = currentMFACode[0]
+	}
+	if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
 		return err
 	}
 	if security.VerifyPassword(newPassword, user.Password) {
@@ -467,6 +554,12 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 	}
 	if user.AccountType == domain.AccountTypeManaged {
 		return fmt.Errorf("managed account password must be reset by organization administrator")
+	}
+	if user.Role == domain.RoleAdmin {
+		return fmt.Errorf("administrator password cannot be reset via public email verification")
+	}
+	if bindings, bErr := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{user.ID}); bErr == nil && len(bindings) > 0 {
+		return fmt.Errorf("administrator password cannot be reset via public email verification")
 	}
 	attempt.User = &user
 	verification, err := s.deps.Store.GetEmailVerificationCode(email, "reset_password", code)

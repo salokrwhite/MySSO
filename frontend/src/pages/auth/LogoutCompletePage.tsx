@@ -8,7 +8,10 @@ import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   getBrowserAccountLocale,
 } from "../../i18n/accountLocale";
-import { sanitizeInternalPath } from "../../utils/safeRedirect";
+import {
+  resolveSafeExternalRedirectURL,
+  sanitizeInternalPath,
+} from "../../utils/safeRedirect";
 
 function appendState(target: string, state: string) {
   if (!target || !state) {
@@ -107,12 +110,12 @@ export function LogoutCompletePage() {
         if (cancelled) {
           return;
         }
-        if (
-          allowExternal &&
-          (target.startsWith("http://") || target.startsWith("https://"))
-        ) {
-          window.location.assign(target);
-          return;
+        if (allowExternal) {
+          const safeExternal = resolveSafeExternalRedirectURL(target);
+          if (safeExternal) {
+            window.location.assign(safeExternal);
+            return;
+          }
         }
         navigate(sanitizeInternalPath(target, "/login"), { replace: true });
       }, delayMs);

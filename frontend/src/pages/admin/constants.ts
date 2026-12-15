@@ -160,7 +160,17 @@ export const defaultSettings: SystemSettings = {
     "org_member_enabled",
     "org_creation_approved",
     "org_creation_rejected"
-  ]
+  ],
+  redis_enabled: false,
+  redis_addr: "127.0.0.1:6379",
+  redis_username: "",
+  redis_password: "",
+  redis_password_configured: false,
+  redis_clear_password: false,
+  redis_db: 0,
+  redis_tls_enabled: false,
+  redis_key_prefix: "mysso:",
+  redis_runtime_active: false
 };
 
 export function getSettingsTabs(t: (key: AdminTranslationKey) => string): SettingsTab[] {
@@ -177,6 +187,7 @@ export function getSettingsTabs(t: (key: AdminTranslationKey) => string): Settin
     { key: "rateLimit", label: t("admin.rateLimiting") },
     { key: "logRetention", label: t("admin.logRetention") },
     { key: "email", label: t("admin.email") },
+    { key: "redis", label: t("admin.redisSettingsTab") },
     { key: "scope", label: t("admin.scopeSettings") }
   ];
 }
@@ -195,6 +206,7 @@ export function getSettingsTabMeta(t: (key: AdminTranslationKey) => string): Rec
     rateLimit: { title: t("admin.rateLimiting"), description: t("admin.limitShortTermRepeatedCalls") },
     logRetention: { title: t("admin.logRetention"), description: t("admin.configureAutomaticCleanupRetentionDays") },
     email: { title: t("admin.email"), description: t("admin.manageSmtpConnectivitySenderIdentity") },
+    redis: { title: t("admin.redisSettingsTab"), description: t("admin.redisSettingsTabDesc") },
     scope: { title: t("admin.scopeSettings"), description: t("admin.manageAvailableScopesWhetherThey") }
   };
 }

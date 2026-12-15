@@ -123,7 +123,9 @@ export async function handleLoginSuccessResult(
       if (identityCtx.activeOrgId !== matchedOrg.org_id) {
         await switchActiveIdentity(matchedOrg.org_id).catch(() => undefined);
       }
-      navigate(matchedOrg.entry_path, { replace: true });
+      navigate(sanitizeInternalPath(matchedOrg.entry_path, "/me"), {
+        replace: true,
+      });
       return true;
     }
   }

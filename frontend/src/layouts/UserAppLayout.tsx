@@ -9,6 +9,7 @@ import {
   type AccountLocale,
 } from "../i18n/accountLocale";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
+import { resolveSafeImageURL } from "../utils/safeRedirect";
 import {
   persistFirstPartySessionContext,
   readBrowserSessionMeta,
@@ -43,13 +44,7 @@ export function UserAppLayout() {
   const brandingLocale = i18n.language;
   const sharedSearch = buildSearchString(location.search);
   const isMobile = !screens.lg;
-  const siteLogoUrl = siteLogoDataUrl
-    ? siteLogoDataUrl.startsWith("http://") ||
-      siteLogoDataUrl.startsWith("https://") ||
-      siteLogoDataUrl.startsWith("data:")
-      ? siteLogoDataUrl
-      : `${backendOrigin}${siteLogoDataUrl}`
-    : "";
+  const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
 
   useEffect(() => {
     if (browserSession?.authenticatedAt) {

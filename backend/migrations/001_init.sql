@@ -7,7 +7,9 @@ CREATE TABLE `audit_logs` (
   `detail_json` json DEFAULT NULL,
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_audit_logs_created_at` (`created_at`)
+  KEY `idx_audit_logs_created_at` (`created_at`),
+  KEY `idx_audit_logs_target_created` (`target_id`,`created_at`),
+  KEY `idx_audit_logs_actor_created` (`actor_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `authorization_codes` (
@@ -26,7 +28,11 @@ CREATE TABLE `authorization_codes` (
   `expires_at` datetime NOT NULL,
   `used` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`code`),
-  KEY `idx_authorization_codes_cleanup` (`expires_at`,`used`)
+  KEY `idx_authorization_codes_cleanup` (`expires_at`,`used`),
+  KEY `idx_authorization_codes_user_id` (`user_id`),
+  KEY `idx_authorization_codes_client_id` (`client_id`),
+  KEY `idx_authorization_codes_org_id` (`org_id`),
+  KEY `idx_authorization_codes_used` (`used`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `client_apps` (
@@ -164,7 +170,11 @@ CREATE TABLE `org_audit_logs` (
   `deleted_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_developer_access_logs_owner_created_at` (`owner_user_id`,`created_at`),
-  KEY `idx_developer_access_logs_deleted_at` (`deleted_at`)
+  KEY `idx_developer_access_logs_org_created_at` (`org_id`,`created_at`),
+  KEY `idx_developer_access_logs_deleted_at` (`deleted_at`),
+  KEY `idx_org_audit_logs_created_at` (`created_at`),
+  KEY `idx_org_audit_logs_deleted_created` (`deleted_at`,`created_at`),
+  KEY `idx_org_audit_logs_org_deleted_created` (`org_id`,`deleted_at`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `send_logs` (
@@ -193,7 +203,18 @@ CREATE TABLE `verification_codes` (
   PRIMARY KEY (`id`),
   KEY `idx_verification_lookup` (`channel`,`target`,`purpose`,`code`,`consumed`,`expires_at`),
   KEY `idx_verification_latest` (`channel`,`target`,`purpose`,`created_at`),
+  KEY `idx_verification_channel_target_created` (`channel`,`target`,`created_at`),
   KEY `idx_verification_expires_at` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `verification_daily_quotas` (
+  `channel` varchar(16) NOT NULL,
+  `target` varchar(191) NOT NULL,
+  `day_date` char(10) NOT NULL,
+  `send_count` int(11) NOT NULL DEFAULT '0',
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`channel`,`target`,`day_date`),
+  KEY `idx_verification_daily_quotas_day` (`day_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `gateway_policies` (
@@ -234,6 +255,8 @@ CREATE TABLE `refresh_tokens` (
   `org_id` varchar(64) NOT NULL DEFAULT '',
   `client_id` varchar(128) NOT NULL,
   `scopes` text NOT NULL,
+  `auth_time` datetime DEFAULT NULL,
+  `acr` varchar(255) NOT NULL DEFAULT '',
   `rotated_from_token` varchar(255) NOT NULL DEFAULT '',
   `replaced_by_token` varchar(255) NOT NULL DEFAULT '',
   `created_at` datetime DEFAULT NULL,
@@ -241,7 +264,10 @@ CREATE TABLE `refresh_tokens` (
   `revoked` tinyint(1) NOT NULL DEFAULT '0',
   `revoked_at` datetime DEFAULT NULL,
   PRIMARY KEY (`token`),
-  KEY `idx_refresh_tokens_expires_at` (`expires_at`)
+  KEY `idx_refresh_tokens_expires_at` (`expires_at`),
+  KEY `idx_refresh_tokens_user_client_revoked` (`user_id`,`client_id`,`revoked`),
+  KEY `idx_refresh_tokens_client_revoked` (`client_id`,`revoked`),
+  KEY `idx_refresh_tokens_org_revoked` (`org_id`,`revoked`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `scope_definitions` (
@@ -267,7 +293,8 @@ CREATE TABLE `sessions` (
   `expires_at` datetime NOT NULL,
   PRIMARY KEY (`token`),
   KEY `idx_sessions_user_id` (`user_id`),
-  KEY `idx_sessions_expires_at` (`expires_at`)
+  KEY `idx_sessions_expires_at` (`expires_at`),
+  KEY `idx_sessions_active_org_id` (`active_org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `system_settings` (
@@ -287,6 +314,7 @@ CREATE TABLE `user_operation_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_user_operation_logs_user_created_at` (`user_id`,`created_at`),
   KEY `idx_user_operation_logs_action` (`action`),
+  KEY `idx_user_operation_logs_action_created` (`action`,`created_at`),
   KEY `idx_user_operation_logs_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -314,7 +342,10 @@ CREATE TABLE `risk_events` (
   KEY `idx_risk_events_type_created_at` (`event_type`,`created_at`),
   KEY `idx_risk_events_identifier_created_at` (`identifier_hash`,`created_at`),
   KEY `idx_risk_events_ip_created_at` (`ip_address`,`created_at`),
-  KEY `idx_risk_events_level_created_at` (`risk_level`,`created_at`)
+  KEY `idx_risk_events_level_created_at` (`risk_level`,`created_at`),
+  KEY `idx_risk_events_created_at` (`created_at`),
+  KEY `idx_risk_events_ip_type_created` (`ip_address`,`event_type`,`created_at`),
+  KEY `idx_risk_events_ident_type_created` (`identifier_hash`,`event_type`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `device_profiles` (
@@ -358,6 +389,8 @@ CREATE TABLE `login_history` (
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_login_history_user_created_at` (`user_id`,`created_at`),
+  KEY `idx_login_history_user_success_created` (`user_id`,`success`,`created_at`),
+  KEY `idx_login_history_success_created` (`success`,`created_at`),
   KEY `idx_login_history_ip_created_at` (`ip_address`,`created_at`),
   KEY `idx_login_history_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -383,11 +416,13 @@ CREATE TABLE `users` (
   `email_verified` tinyint(1) NOT NULL DEFAULT '1',
   `phone` varchar(32) DEFAULT '',
   `display_name` varchar(255) NOT NULL,
+  `avatar_url` varchar(512) NOT NULL DEFAULT '',
   `password_hash` varchar(255) NOT NULL,
   `role` varchar(32) NOT NULL,
   `account_type` varchar(32) NOT NULL DEFAULT 'personal',
   `home_org_id` varchar(64) NOT NULL DEFAULT '',
   `can_create_org` tinyint(1) NOT NULL DEFAULT '0',
+  `org_creation_status` varchar(32) NOT NULL DEFAULT '',
   `org_creation_application_json` text,
   `status` varchar(32) NOT NULL,
   `freeze_reason` varchar(500) NOT NULL DEFAULT '',
@@ -396,6 +431,8 @@ CREATE TABLE `users` (
   `mfa_method` varchar(32) NOT NULL DEFAULT '',
   `mfa_secret` varchar(255) DEFAULT '',
   `security_policy_json` text,
+  `announcement_enabled` tinyint(1) NOT NULL DEFAULT '0',
+  `announcement_content` text,
   `auth_version` int(11) NOT NULL DEFAULT '1',
   `last_login_at` datetime DEFAULT NULL,
   `last_device_ip` varchar(64) DEFAULT '',
@@ -408,6 +445,8 @@ CREATE TABLE `users` (
   KEY `idx_users_phone` (`phone`),
   KEY `idx_users_role` (`role`),
   KEY `idx_users_status` (`status`),
+  KEY `idx_users_status_del_created` (`status`,`deletion_scheduled_at`,`created_at`),
+  KEY `idx_users_org_creation_status` (`org_creation_status`,`updated_at`),
   KEY `idx_users_created_at` (`created_at`),
   KEY `idx_users_deletion_scheduled_at` (`deletion_scheduled_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -505,6 +544,8 @@ CREATE TABLE IF NOT EXISTS `org_members` (
   UNIQUE KEY `uniq_org_member` (`org_id`,`user_id`),
   KEY `idx_org_members_user_id` (`user_id`),
   KEY `idx_org_members_org_status` (`org_id`,`status`),
+  KEY `idx_org_members_org_joined` (`org_id`,`joined_at`),
+  KEY `idx_org_members_org_status_joined` (`org_id`,`status`,`joined_at`),
   KEY `idx_org_members_org_empno` (`org_id`,`employee_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -523,6 +564,8 @@ CREATE TABLE IF NOT EXISTS `org_invitations` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_org_invitation_token` (`token`),
   KEY `idx_org_invitations_org_status` (`org_id`,`status`),
+  KEY `idx_org_invitations_org_created` (`org_id`,`created_at`),
+  KEY `idx_org_invitations_role_status` (`role_id`,`status`),
   KEY `idx_org_invitations_email_status` (`email`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -550,6 +593,8 @@ CREATE TABLE IF NOT EXISTS `org_member_departments` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_org_member_dept` (`org_id`,`user_id`,`department_id`),
   KEY `idx_org_member_dept_user` (`org_id`,`user_id`),
+  KEY `idx_org_member_dept_user_only` (`user_id`),
+  KEY `idx_org_member_dept_org_dept_user` (`org_id`,`department_id`,`user_id`),
   KEY `idx_org_member_dept_dept` (`department_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -581,6 +626,8 @@ CREATE TABLE IF NOT EXISTS `role_bindings` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_role_binding` (`scope`,`org_id`,`subject_type`,`subject_id`,`role_id`),
   KEY `idx_role_bindings_subject` (`scope`,`org_id`,`subject_type`,`subject_id`),
+  KEY `idx_role_bindings_subject_global` (`subject_type`,`subject_id`),
+  KEY `idx_role_bindings_scope_org_created` (`scope`,`org_id`,`created_at`),
   KEY `idx_role_bindings_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -600,17 +647,47 @@ CREATE TABLE IF NOT EXISTS `user_notifications` (
   PRIMARY KEY (`id`),
   KEY `idx_user_notif_inbox` (`user_id`,`deleted_at`,`created_at`),
   KEY `idx_user_notif_unread` (`user_id`,`deleted_at`,`read_at`),
+  KEY `idx_user_notif_type_created` (`type`,`created_at`),
+  KEY `idx_user_notif_deleted_read_created` (`deleted_at`,`read_at`,`created_at`),
   KEY `idx_user_notif_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `org_email_domains` (
-  `domain` varchar(255) NOT NULL,
+  `domain` varchar(191) NOT NULL,
   `org_id` varchar(64) NOT NULL,
   `verification_token` varchar(128) NOT NULL,
   `status` varchar(32) NOT NULL DEFAULT 'pending',
+  `verified_domain` varchar(191) DEFAULT NULL,
   `verified_at` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
-  PRIMARY KEY (`domain`),
+  PRIMARY KEY (`org_id`,`domain`),
+  UNIQUE KEY `uniq_org_email_domains_verified` (`verified_domain`),
+  KEY `idx_org_email_domains_domain` (`domain`),
   KEY `idx_org_email_domains_org_status` (`org_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `user_risk_summaries` (
+  `user_id` varchar(64) NOT NULL,
+  `event_count` int NOT NULL DEFAULT '0',
+  `login_success_count` int NOT NULL DEFAULT '0',
+  `failed_login_count` int NOT NULL DEFAULT '0',
+  `blocked_count` int NOT NULL DEFAULT '0',
+  `step_up_count` int NOT NULL DEFAULT '0',
+  `captcha_count` int NOT NULL DEFAULT '0',
+  `max_risk_score` int NOT NULL DEFAULT '0',
+  `last_risk_score` int NOT NULL DEFAULT '0',
+  `last_risk_level` varchar(32) NOT NULL DEFAULT 'low',
+  `last_event_type` varchar(64) NOT NULL DEFAULT '',
+  `last_action_taken` varchar(32) NOT NULL DEFAULT '',
+  `last_ip` varchar(64) NOT NULL DEFAULT '',
+  `last_ip_country` varchar(64) NOT NULL DEFAULT '',
+  `last_ip_region` varchar(128) NOT NULL DEFAULT '',
+  `last_ip_city` varchar(128) NOT NULL DEFAULT '',
+  `last_client_type` varchar(32) NOT NULL DEFAULT '',
+  `last_event_at` datetime DEFAULT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`user_id`),
+  KEY `idx_user_risk_summaries_score` (`max_risk_score`,`last_event_at`),
+  KEY `idx_user_risk_summaries_level_score` (`last_risk_level`,`max_risk_score`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

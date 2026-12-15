@@ -80,11 +80,17 @@ func EffectiveScopeFor(scopeMap map[string]domain.RoleDataScope, perms ...string
 
 func RequiresFullOrgDataScope(perm string) bool {
 	switch strings.TrimSpace(perm) {
-	case domain.PermOrgSettingsWrite,
+	case domain.PermOrgSettingsRead,
+		domain.PermOrgSettingsWrite,
+		domain.PermOrgRolesRead,
 		domain.PermOrgRolesWrite,
+		domain.PermOrgAppsRead,
 		domain.PermOrgAppsWrite,
+		domain.PermOrgAccessRead,
 		domain.PermOrgAccessWrite,
+		domain.PermOrgAuditRead,
 		domain.PermOrgGroupsWrite,
+		domain.PermOrgGatewayRead,
 		domain.PermOrgGatewayWrite:
 		return true
 	default:

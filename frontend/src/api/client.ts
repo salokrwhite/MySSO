@@ -2,6 +2,7 @@ import { buildRiskHeaders } from "../utils/riskHeaders";
 
 const REQUEST_TIMEOUT_MS = 5000;
 const NOTIFICATION_REQUEST_TIMEOUT_MS = 15000;
+const BATCH_REQUEST_TIMEOUT_MS = 60000;
 const NOTIFICATION_API_PATHS = [
   "/auth/email-code",
   "/auth/sms-code",
@@ -12,8 +13,10 @@ const NOTIFICATION_API_PATHS = [
   "/auth/phone-binding/code",
   "/me/phone-code",
   "/me/mfa/code",
-  "/admin/settings/test-email",
-  "/admin/settings/test-sms"
+  "/me/email-verification/send",
+  "/admin/system-settings/test-email",
+  "/admin/system-settings/test-sms",
+  "/admin/system-settings/test-redis"
 ];
 
 function resolveDefaultTimeoutMs(path: string): number {
@@ -21,7 +24,79 @@ function resolveDefaultTimeoutMs(path: string): number {
   if (NOTIFICATION_API_PATHS.includes(normalizedPath)) {
     return NOTIFICATION_REQUEST_TIMEOUT_MS;
   }
+  if (
+    normalizedPath.includes("/batch-") ||
+    normalizedPath.endsWith("/batch") ||
+    normalizedPath.includes("/members/resolve") ||
+    normalizedPath.endsWith("/email-domains/verify")
+  ) {
+    return BATCH_REQUEST_TIMEOUT_MS;
+  }
   return REQUEST_TIMEOUT_MS;
+}
+
+function assertNoCrossTabAccountConflict(path: string, method?: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const upperMethod = (method || "GET").toUpperCase();
+  if (
+    upperMethod !== "POST" &&
+    upperMethod !== "PUT" &&
+    upperMethod !== "PATCH" &&
+    upperMethod !== "DELETE"
+  ) {
+    return;
+  }
+  const normalizedPath = path.split("?")[0];
+  const isProtectedMutation =
+    normalizedPath.startsWith("/me") ||
+    normalizedPath.startsWith("/admin") ||
+    normalizedPath.startsWith("/orgs") ||
+    normalizedPath.startsWith("/consents") ||
+    normalizedPath.startsWith("/developer") ||
+    normalizedPath.startsWith("/invitations");
+  if (!isProtectedMutation) {
+    return;
+  }
+  try {
+    const rawBrowser = window.localStorage.getItem("browser_session_meta");
+    const rawTab = window.sessionStorage.getItem("tab_session_meta");
+    if (!rawBrowser || !rawTab) {
+      return;
+    }
+    const browserMeta = JSON.parse(rawBrowser) as {
+      userId?: string;
+      authenticatedAt?: string;
+    };
+    const tabMeta = JSON.parse(rawTab) as {
+      userId?: string;
+      authenticatedAt?: string;
+    };
+    const browserIdentity =
+      (browserMeta.userId || "").trim() ||
+      (browserMeta.authenticatedAt || "").trim();
+    const tabIdentity =
+      (tabMeta.userId || "").trim() ||
+      (tabMeta.authenticatedAt || "").trim();
+    if (browserIdentity && tabIdentity && browserIdentity !== tabIdentity) {
+      if (window.location.pathname !== "/account-session-conflict") {
+        const redirect = encodeURIComponent(
+          `${window.location.pathname}${window.location.search}`,
+        );
+        window.location.replace(
+          `/account-session-conflict?redirect=${redirect}`,
+        );
+      }
+      throw new ApiError("account session conflict across browser tabs", 409, {
+        code: "account_session_conflict",
+      });
+    }
+  } catch (err) {
+    if (err instanceof ApiError) {
+      throw err;
+    }
+  }
 }
 const LAST_SUCCESSFUL_API_BASE_STORAGE_KEY = "last_successful_api_base";
 const viteEnv = ((import.meta as ImportMeta & { env?: Record<string, string | boolean | undefined> }).env || {});
@@ -141,6 +216,7 @@ async function fetchWithTimeout(input: string, init: ApiRequestInit) {
 }
 
 export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?: string): Promise<T> {
+  assertNoCrossTabAccountConflict(path, init?.method);
   const headers = new Headers(init?.headers || {});
   Object.entries(buildRiskHeaders()).forEach(([key, value]) => {
     if (!headers.has(key)) {
@@ -221,4 +297,81 @@ export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?
     rememberSuccessfulApiBase(responseBase);
   }
   return JSON.parse(text) as T;
+}
+
+export async function apiBlob(
+  path: string,
+  init?: ApiRequestInit,
+): Promise<{
+  blob: Blob;
+  contentType: string;
+  contentDisposition: string;
+}> {
+  assertNoCrossTabAccountConflict(path, init?.method);
+  const headers = new Headers(init?.headers || {});
+  Object.entries(buildRiskHeaders()).forEach(([key, value]) => {
+    if (!headers.has(key)) {
+      headers.set(key, value);
+    }
+  });
+  if (
+    init?.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has("Content-Type")
+  ) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  let response: Response | undefined;
+  let responseBase = "";
+  let lastNetworkError: unknown;
+  for (const base of API_BASE_CANDIDATES) {
+    try {
+      const candidateResponse = await fetchWithTimeout(`${base}${path}`, {
+        ...init,
+        timeout_ms: init?.timeout_ms ?? resolveDefaultTimeoutMs(path),
+        headers,
+      });
+      response = candidateResponse;
+      responseBase = base;
+      break;
+    } catch (error) {
+      lastNetworkError = error;
+    }
+  }
+
+  if (!response) {
+    throw new ApiError(
+      lastNetworkError instanceof Error
+        ? lastNetworkError.message
+        : "network request failed",
+      0,
+      {},
+    );
+  }
+
+  if (!response.ok) {
+    const payload = (await response
+      .json()
+      .catch(() => ({ error: response.statusText }))) as Record<
+      string,
+      unknown
+    >;
+    throw new ApiError(
+      String(payload.error || "request failed"),
+      response.status,
+      payload,
+    );
+  }
+
+  if (responseBase) {
+    rememberSuccessfulApiBase(responseBase);
+  }
+
+  const blob = await response.blob();
+  return {
+    blob,
+    contentType: response.headers.get("Content-Type") || "",
+    contentDisposition: response.headers.get("Content-Disposition") || "",
+  };
 }

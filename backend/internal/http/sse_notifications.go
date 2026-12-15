@@ -9,10 +9,12 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 const (
-	maxSSEConnectionsPerUser = 5
+	maxSSEConnectionsPerUser = 8
+	maxGlobalSSEConnections  = 4096
 	sseClientChannelBuffer   = 8
 	sseHeartbeatInterval     = 25 * time.Second
 )
@@ -39,12 +41,24 @@ func (c *sseClient) close() {
 type NotificationHub struct {
 	mu      sync.RWMutex
 	clients map[string][]*sseClient
+	total   int
 }
 
 func newNotificationHub() *NotificationHub {
-	return &NotificationHub{
+	hub := &NotificationHub{
 		clients: make(map[string][]*sseClient),
 	}
+	runtimekv.Default().SubscribeUserEvents(func(userID, action string, payload []byte) {
+		switch action {
+		case "notification":
+			if len(payload) > 0 {
+				hub.publishLocalRaw(userID, payload)
+			}
+		case "session_logout", "auth_invalidated":
+			hub.disconnectUserLocal(userID)
+		}
+	})
+	return hub
 }
 
 func (h *NotificationHub) Subscribe(userID string) (*sseClient, func()) {
@@ -55,34 +69,87 @@ func (h *NotificationHub) Subscribe(userID string) (*sseClient, func()) {
 
 	h.mu.Lock()
 	list := h.clients[userID]
+	if len(list) < maxSSEConnectionsPerUser && h.total >= maxGlobalSSEConnections {
+		h.mu.Unlock()
+		return nil, nil
+	}
 	for len(list) >= maxSSEConnectionsPerUser {
 		oldest := list[0]
 		list = list[1:]
+		h.total--
 		oldest.close()
 	}
 	list = append(list, client)
 	h.clients[userID] = list
+	h.total++
 	h.mu.Unlock()
 
+	var unsubOnce sync.Once
 	unsubscribe := func() {
-		h.mu.Lock()
-		cur := h.clients[userID]
-		for i, c := range cur {
-			if c == client {
-				cur = append(cur[:i], cur[i+1:]...)
-				break
+		unsubOnce.Do(func() {
+			h.mu.Lock()
+			cur := h.clients[userID]
+			for i, c := range cur {
+				if c == client {
+					cur = append(cur[:i], cur[i+1:]...)
+					h.total--
+					break
+				}
 			}
-		}
-		if len(cur) == 0 {
-			delete(h.clients, userID)
-		} else {
-			h.clients[userID] = cur
-		}
-		h.mu.Unlock()
-		client.close()
+			if h.total < 0 {
+				h.total = 0
+			}
+			if len(cur) == 0 {
+				delete(h.clients, userID)
+			} else {
+				h.clients[userID] = cur
+			}
+			h.mu.Unlock()
+			client.close()
+		})
 	}
 
 	return client, unsubscribe
+}
+
+func (h *NotificationHub) disconnectUserLocal(userID string) {
+	userID = strings.TrimSpace(userID)
+	if h == nil || userID == "" {
+		return
+	}
+	h.mu.Lock()
+	targets := h.clients[userID]
+	if len(targets) > 0 {
+		delete(h.clients, userID)
+		h.total -= len(targets)
+		if h.total < 0 {
+			h.total = 0
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range targets {
+		c.close()
+	}
+}
+
+func (h *NotificationHub) publishLocalRaw(userID string, payload []byte) {
+	userID = strings.TrimSpace(userID)
+	if h == nil || userID == "" || len(payload) == 0 {
+		return
+	}
+	h.mu.RLock()
+	targets := h.clients[userID]
+	copied := make([]*sseClient, len(targets))
+	copy(copied, targets)
+	h.mu.RUnlock()
+
+	for _, c := range copied {
+		select {
+		case c.ch <- payload:
+		default:
+			// Drop if client buffer is full so slow consumers never block producers.
+		}
+	}
 }
 
 func (h *NotificationHub) Publish(userID string, ev NotificationEvent) {
@@ -97,20 +164,7 @@ func (h *NotificationHub) Publish(userID string, ev NotificationEvent) {
 	if err != nil {
 		return
 	}
-
-	h.mu.RLock()
-	targets := h.clients[userID]
-	copied := make([]*sseClient, len(targets))
-	copy(copied, targets)
-	h.mu.RUnlock()
-
-	for _, c := range copied {
-		select {
-		case c.ch <- payload:
-		default:
-			// Drop if client buffer is full so slow consumers never block producers.
-		}
-	}
+	runtimekv.Default().PublishUserEvent(userID, "notification", payload)
 }
 
 func (s *Server) notifyUser(userID string, ev NotificationEvent) {
@@ -152,11 +206,21 @@ func (s *Server) emitUserNotification(userID, category, notifType, orgID, orgNam
 
 func (s *Server) handleNotificationStream(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
+	sessionVal, _ := c.Get("session")
+	session, _ := sessionVal.(domain.Session)
 	sessionToken := s.extractSessionToken(c)
 	if s.notifHub == nil || sessionToken == "" {
 		c.Status(http.StatusServiceUnavailable)
 		return
 	}
+
+	client, unsubscribe := s.notifHub.Subscribe(user.ID)
+	if client == nil {
+		c.Header("Retry-After", "30")
+		c.Status(http.StatusServiceUnavailable)
+		return
+	}
+	defer unsubscribe()
 
 	// Disable HTTP write deadline for this long-lived SSE stream only.
 	rc := http.NewResponseController(c.Writer)
@@ -172,9 +236,6 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 	if !ok {
 		return
 	}
-
-	client, unsubscribe := s.notifHub.Subscribe(user.ID)
-	defer unsubscribe()
 
 	_, _ = c.Writer.Write([]byte(": connected\n\n"))
 	flusher.Flush()
@@ -201,11 +262,7 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 			}
 			flusher.Flush()
 		case <-heartbeat.C:
-			if s.services == nil || s.services.Auth == nil {
-				return
-			}
-			currentUser, _, authErr := s.services.Auth.CurrentUser(sessionToken)
-			if authErr != nil || currentUser.ID != user.ID {
+			if !session.ExpiresAt.IsZero() && time.Now().UTC().After(session.ExpiresAt) {
 				return
 			}
 			if _, err := c.Writer.Write([]byte(": ping\n\n")); err != nil {

@@ -1,4 +1,4 @@
-import { api, getPreferredApiBase } from "../../../api/client";
+import { api, apiBlob } from "../../../api/client";
 import type { Consent, CurrentUser, PasskeyItem } from "../types";
 import { fetchPublicSettings, type PublicSettings } from "../../../publicSettings";
 
@@ -72,22 +72,6 @@ function readSessionScopedCache<T>(
     cache.sessionToken = sessionToken;
   }
   return cache;
-}
-
-async function fetchRaw(path: string, init?: RequestInit) {
-  const response = await fetch(`${getPreferredApiBase()}${path}`, {
-    ...init,
-    credentials: init?.credentials ?? "include",
-  });
-  if (!response.ok) {
-    const payload = (await response
-      .json()
-      .catch(() => ({ error: response.statusText }))) as {
-      error?: string;
-    };
-    throw new Error(payload.error || "request failed");
-  }
-  return response;
 }
 
 export async function fetchPublicUserSettings() {
@@ -352,12 +336,11 @@ export async function deletePasskeyRequest(
 export async function uploadUserAvatarRequest(file: Blob) {
   const formData = new FormData();
   formData.append("file", file, "avatar.webp");
-  const response = await fetchRaw("/me/avatar", {
+  const payload = await api<{ data?: { url?: string } }>("/me/avatar", {
     method: "POST",
     body: formData,
   });
-  const payload = (await response.json()) as { data?: { url?: string } };
-  return String(payload.data?.url || "");
+  return String(payload?.data?.url || "");
 }
 
 export async function revokeConsentRequest(
@@ -401,11 +384,8 @@ export async function deleteAccountRequest(
 }
 
 export async function exportUserDataRequest(payload: Record<string, unknown>) {
-  return fetchRaw("/me/export-data", {
+  return apiBlob("/me/export-data", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify(payload),
   });
 }

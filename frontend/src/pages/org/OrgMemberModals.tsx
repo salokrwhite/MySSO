@@ -15,7 +15,11 @@ import type {
   RBACRoleItem,
 } from "./types";
 
-const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+function isValidSimpleEmail(email: string): boolean {
+  return email.length > 0 && email.length <= 254 && SIMPLE_EMAIL_RE.test(email);
+}
 
 type OrgMemberModalsProps = {
   orgId: string;
@@ -132,7 +136,7 @@ export function OrgMemberModals({
       return;
     }
     const normalized = (watchedManagedEmail || "").trim().toLowerCase();
-    if (!SIMPLE_EMAIL_RE.test(normalized)) {
+    if (!isValidSimpleEmail(normalized)) {
       setEmailCheckState({
         email: normalized,
         checking: false,
@@ -242,7 +246,7 @@ export function OrgMemberModals({
                       allowClear
                       showSearch
                       treeNodeFilterProp="title"
-                      treeDefaultExpandAll
+                      treeDefaultExpandAll={departments.length <= 50}
                       treeData={deptTreeData}
                     />
                   </Form.Item>
@@ -403,7 +407,7 @@ export function OrgMemberModals({
               allowClear
               showSearch
               treeNodeFilterProp="title"
-              treeDefaultExpandAll
+              treeDefaultExpandAll={departments.length <= 50}
               treeData={deptTreeData}
             />
           </Form.Item>
@@ -462,7 +466,7 @@ export function OrgMemberModals({
               allowClear
               showSearch
               treeNodeFilterProp="title"
-              treeDefaultExpandAll
+              treeDefaultExpandAll={departments.length <= 50}
               treeData={deptTreeData}
             />
           </Form.Item>

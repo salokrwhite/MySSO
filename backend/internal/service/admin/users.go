@@ -4,15 +4,68 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/auth"
-	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/store"
-	"strconv"
 	"strings"
 	"time"
 )
 
+func (s *AdminService) hasAnotherActiveSuperAdmin(excludeUserID string) bool {
+	if superRole, err := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin); err == nil {
+		if bindings, bErr := s.deps.Store.ListRoleBindingsByRole(superRole.ID); bErr == nil && len(bindings) > 0 {
+			for _, b := range bindings {
+				if b.SubjectType != domain.RoleSubjectUser || b.SubjectID == excludeUserID {
+					continue
+				}
+				if u, uErr := s.deps.Store.GetUser(b.SubjectID); uErr == nil && u.Status == domain.UserActive {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	for _, u := range s.deps.Store.ListUsers() {
+		if u.ID != excludeUserID && u.Role == domain.RoleAdmin && u.Status == domain.UserActive {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSuperAdmin bool) {
+	superRole, err := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin)
+	if err != nil {
+		return
+	}
+	bindings, err := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{userID})
+	if err != nil {
+		return
+	}
+	var existingSuperBindingID string
+	for _, b := range bindings {
+		if b.RoleID == superRole.ID {
+			existingSuperBindingID = b.ID
+			break
+		}
+	}
+	if shouldHoldSuperAdmin && existingSuperBindingID == "" {
+		_ = s.deps.Store.CreateRoleBinding(domain.RoleBinding{
+			ID:          "rb_" + uuid.NewString(),
+			Scope:       domain.RoleScopePlatform,
+			OrgID:       "",
+			SubjectType: domain.RoleSubjectUser,
+			SubjectID:   userID,
+			RoleID:      superRole.ID,
+			RoleCode:    superRole.Code,
+			RoleName:    superRole.Name,
+			CreatedAt:   time.Now().UTC(),
+		})
+	} else if !shouldHoldSuperAdmin && existingSuperBindingID != "" {
+		_ = s.deps.Store.DeleteRoleBinding(existingSuperBindingID)
+	}
+}
 func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool {
 	if target.Role == domain.RoleAdmin {
 		return true
@@ -30,10 +83,7 @@ func (s *AdminService) UpdateUserAnnouncement(adminID, userID string, enabled bo
 	if enabled && content == "" {
 		return fmt.Errorf("announcement content is required")
 	}
-	if err := s.deps.Store.UpsertSettings(map[string]string{
-		domain.UserAnnouncementEnabledKey(userID): strconv.FormatBool(enabled),
-		domain.UserAnnouncementContentKey(userID): content,
-	}); err != nil {
+	if err := s.deps.Store.UpdateUserAnnouncement(userID, enabled, content); err != nil {
 		return err
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.announcement.update", userID, map[string]any{
@@ -104,6 +154,9 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	if err := s.deps.Store.CreateUser(user); err != nil {
 		return domain.User{}, err
 	}
+	if user.Role == domain.RoleAdmin {
+		s.syncPlatformSuperAdminBinding(user.ID, true)
+	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.create", user.ID, map[string]any{
 		"email":         user.Email,
 		"display_name":  user.DisplayName,
@@ -115,11 +168,11 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 }
 
 func (s *AdminService) GetUserAnnouncement(userID string) (bool, string, error) {
-	values, err := s.deps.Store.GetSettings(domain.UserAnnouncementEnabledKey(userID), domain.UserAnnouncementContentKey(userID))
+	u, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return false, "", err
 	}
-	return authutil.FallbackBoolSetting(values[domain.UserAnnouncementEnabledKey(userID)], false), strings.TrimSpace(values[domain.UserAnnouncementContentKey(userID)]), nil
+	return u.AnnouncementEnabled, strings.TrimSpace(u.AnnouncementContent), nil
 }
 
 func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput) (domain.User, error) {
@@ -175,11 +228,11 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		}
 	}
 	if user.Role == domain.RoleAdmin {
-		if input.Role != domain.RoleAdmin {
-			return domain.User{}, fmt.Errorf("admin accounts cannot be reassigned here")
+		if adminID == user.ID && (input.Role != domain.RoleAdmin || input.Status != domain.UserActive) {
+			return domain.User{}, fmt.Errorf("cannot demote or freeze your own administrator account")
 		}
-		if input.Status != domain.UserActive {
-			return domain.User{}, fmt.Errorf("admin accounts cannot be frozen here")
+		if (input.Role != domain.RoleAdmin || input.Status != domain.UserActive) && !s.hasAnotherActiveSuperAdmin(user.ID) {
+			return domain.User{}, fmt.Errorf("cannot demote or freeze the last active super administrator")
 		}
 	}
 
@@ -212,7 +265,7 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		user.CanCreateOrg = *input.CanCreateOrg
 	}
 
-	requiresAuthInvalidation := passwordUpdated || before.Role != user.Role || (before.Status == domain.UserActive && user.Status != domain.UserActive)
+	requiresAuthInvalidation := passwordUpdated || before.Role != user.Role || (user.Status != domain.UserActive && before.Status != user.Status)
 	if requiresAuthInvalidation {
 		user.AuthVersion++
 		err = s.deps.Store.UpdateUserAndInvalidateAuth(user)
@@ -221,6 +274,13 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	}
 	if err != nil {
 		return domain.User{}, err
+	}
+	if before.Role != user.Role {
+		s.syncPlatformSuperAdminBinding(user.ID, user.Role == domain.RoleAdmin)
+	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+	if requiresAuthInvalidation {
+		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.update", user.ID, map[string]any{
 		"changes": map[string]any{
@@ -248,11 +308,16 @@ func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin boo
 	if err != nil {
 		return domain.User{}, err
 	}
-	if user.Role == domain.RoleAdmin {
-		return domain.User{}, fmt.Errorf("admin accounts cannot be modified here")
-	}
 	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 		return domain.User{}, fmt.Errorf("forbidden: only super administrators can modify administrator accounts")
+	}
+	if user.Role == domain.RoleAdmin {
+		if adminID == user.ID {
+			return domain.User{}, fmt.Errorf("cannot freeze your own administrator account")
+		}
+		if frozen && !s.hasAnotherActiveSuperAdmin(user.ID) {
+			return domain.User{}, fmt.Errorf("cannot freeze the last active super administrator")
+		}
 	}
 	beforeStatus := user.Status
 	beforeReason := user.FreezeReason
@@ -265,7 +330,7 @@ func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin boo
 		user.FreezeSource = ""
 		user.FreezeReason = ""
 	}
-	requiresAuthInvalidation := beforeStatus == domain.UserActive && user.Status != domain.UserActive
+	requiresAuthInvalidation := user.Status != domain.UserActive && beforeStatus != user.Status
 	if requiresAuthInvalidation {
 		user.AuthVersion++
 		err = s.deps.Store.UpdateUserAndInvalidateAuth(user)
@@ -274,6 +339,10 @@ func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin boo
 	}
 	if err != nil {
 		return domain.User{}, err
+	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+	if requiresAuthInvalidation {
+		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	}
 	action := "admin.user.unfreeze"
 	if frozen {
@@ -325,11 +394,16 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 		if err != nil {
 			return err
 		}
-		if user.Role == domain.RoleAdmin {
-			return fmt.Errorf("admin accounts cannot be deleted here")
-		}
 		if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 			return fmt.Errorf("forbidden: only super administrators can delete administrator accounts")
+		}
+		if user.Role == domain.RoleAdmin {
+			if adminID == user.ID {
+				return fmt.Errorf("cannot delete your own administrator account")
+			}
+			if !s.hasAnotherActiveSuperAdmin(user.ID) {
+				return fmt.Errorf("cannot delete the last active super administrator")
+			}
 		}
 		if orgs, orgErr := s.deps.Store.ListAllOrganizationsByUser(userID); orgErr == nil {
 			for _, o := range orgs {
@@ -341,6 +415,7 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 		if err := s.deps.Store.DeleteUser(userID); err != nil {
 			return err
 		}
+		runtimekv.Default().PublishInvalidation("gateway_user", userID)
 		s.audit.Record(adminID, domain.RoleAdmin, "admin.user.delete", userID, map[string]any{"email": user.Email})
 	}
 	return nil
@@ -362,6 +437,72 @@ func (s *AdminService) ListUsersPaginated(page, pageSize int, emailKeyword, stat
 		Page:     page,
 		PageSize: pageSize,
 	}, nil
+}
+
+type AdminUserBatchMeta struct {
+	PasskeyCount        int
+	AuthorizedApps      []AdminAuthorizedApp
+	AnnouncementEnabled bool
+	AnnouncementContent string
+	SecurityPolicy      UserSecurityPolicyView
+}
+
+func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminUserBatchMeta, error) {
+	out := make(map[string]AdminUserBatchMeta, len(users))
+	if len(users) == 0 {
+		return out, nil
+	}
+	userIDs := make([]string, 0, len(users))
+	for _, u := range users {
+		userIDs = append(userIDs, u.ID)
+	}
+	passkeyCounts, err := s.deps.Store.CountPasskeysByUsers(userIDs)
+	if err != nil {
+		return nil, err
+	}
+	consentsByUser, err := s.deps.Store.ListConsentsByUsers(userIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range users {
+		consents := consentsByUser[u.ID]
+		apps := make([]AdminAuthorizedApp, 0, len(consents))
+		for _, c := range consents {
+			apps = append(apps, AdminAuthorizedApp{
+				ID:        c.ID,
+				ClientID:  c.ClientID,
+				AppName:   c.AppName,
+				IconURL:   c.IconURL,
+				Scopes:    c.Scopes,
+				CreatedAt: c.CreatedAt,
+				RevokedAt: c.RevokedAt,
+			})
+		}
+		var policy domain.UserSecurityPolicy
+		if u.SecurityPolicy != nil {
+			policy = *u.SecurityPolicy
+		} else {
+			policy = auth.DefaultUserSecurityPolicy(u.ID)
+		}
+		if policy.LoginStepUpMode == "" {
+			policy.LoginStepUpMode = domain.LoginStepUpModeNone
+		}
+		out[u.ID] = AdminUserBatchMeta{
+			PasskeyCount:        passkeyCounts[u.ID],
+			AuthorizedApps:      apps,
+			AnnouncementEnabled: u.AnnouncementEnabled,
+			AnnouncementContent: strings.TrimSpace(u.AnnouncementContent),
+			SecurityPolicy: UserSecurityPolicyView{
+				ForcePhoneBindingNextLogin:  policy.ForcePhoneBindingNextLogin,
+				ForceMFAEnrollmentNextLogin: policy.ForceMFAEnrollmentNextLogin,
+				LoginStepUpMode:             string(policy.LoginStepUpMode),
+				HasEmail:                    strings.TrimSpace(u.Email) != "",
+				HasPhone:                    strings.TrimSpace(u.Phone) != "",
+				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u),
+			},
+		}
+	}
+	return out, nil
 }
 
 func (s *AdminService) ListUserPasskeys(userID string) ([]domain.Passkey, error) {
@@ -403,8 +544,16 @@ func (s *AdminService) ListUserOperationLogs(userID string, page, pageSize int) 
 }
 
 func (s *AdminService) DeleteUserOperationLogs(adminID, userID string, deleteAll bool, startAt, endAt *time.Time) (int64, error) {
-	if _, err := s.deps.Store.GetUser(userID); err != nil {
+	return s.DeleteUserOperationLogsWithActor(adminID, true, userID, deleteAll, startAt, endAt)
+}
+
+func (s *AdminService) DeleteUserOperationLogsWithActor(adminID string, actorIsSuperAdmin bool, userID string, deleteAll bool, startAt, endAt *time.Time) (int64, error) {
+	targetUser, err := s.deps.Store.GetUser(userID)
+	if err != nil {
 		return 0, err
+	}
+	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(targetUser) {
+		return 0, fmt.Errorf("forbidden: only super administrators can delete administrator operation logs")
 	}
 	if !deleteAll && startAt == nil && endAt == nil {
 		return 0, fmt.Errorf("delete range is required")

@@ -13,6 +13,7 @@ type LogoutResult struct {
 	PostLogoutRedirectURI  string
 	State                  string
 	FrontChannelLogoutURIs []string
+	SessionInvalidated     bool
 }
 
 func (s *OAuthService) Logout(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, state string) (LogoutResult, error) {
@@ -21,7 +22,7 @@ func (s *OAuthService) Logout(sessionToken, clientID, idTokenHint, postLogoutRed
 		State:                 strings.TrimSpace(state),
 	}
 
-	resolvedClientID, err := s.resolveLogoutClientID(strings.TrimSpace(clientID), strings.TrimSpace(idTokenHint))
+	resolvedClientID, hintUserID, err := s.resolveLogoutClientAndSubject(strings.TrimSpace(clientID), strings.TrimSpace(idTokenHint))
 	if err != nil {
 		return LogoutResult{}, err
 	}
@@ -48,10 +49,20 @@ func (s *OAuthService) Logout(sessionToken, clientID, idTokenHint, postLogoutRed
 		return result, nil
 	}
 
-	session, invalidated, err := auth.InvalidateSessionAuthState(s.deps, sessionToken)
+	if hintUserID != "" {
+		if currentSession, sessErr := s.deps.Store.GetSession(sessionToken); sessErr == nil {
+			if strings.TrimSpace(currentSession.UserID) != "" && strings.TrimSpace(currentSession.UserID) != hintUserID {
+				// Prevent cross-user CSRF logout: id_token_hint belongs to a different subject than the active browser session.
+				return result, nil
+			}
+		}
+	}
+
+	session, invalidated, err := auth.InvalidateSessionAuthStateForClients(s.deps, sessionToken, app.ClientID)
 	if err != nil {
 		return LogoutResult{}, err
 	}
+	result.SessionInvalidated = invalidated
 	if !invalidated {
 		return result, nil
 	}
@@ -65,16 +76,47 @@ func (s *OAuthService) Logout(sessionToken, clientID, idTokenHint, postLogoutRed
 	return result, nil
 }
 
-func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(clientID, idTokenHint, postLogoutRedirectURI, referer string) (string, bool) {
-	resolvedClientID, err := s.resolveLogoutClientID(strings.TrimSpace(clientID), strings.TrimSpace(idTokenHint))
+func (s *OAuthService) userHasActiveConsentForClient(userID, clientID string) bool {
+	userID = strings.TrimSpace(userID)
+	clientID = strings.TrimSpace(clientID)
+	if userID == "" || clientID == "" {
+		return false
+	}
+	if s.isFirstPartyClient(clientID) {
+		return true
+	}
+	for _, consent := range s.deps.Store.ListConsentsByUser(userID) {
+		if consent.RevokedAt.IsZero() && strings.TrimSpace(consent.ClientID) == clientID {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, referer string) (string, bool) {
+	resolvedClientID, _, err := s.resolveLogoutClientAndSubject(strings.TrimSpace(clientID), strings.TrimSpace(idTokenHint))
 	if err != nil {
 		return "", false
 	}
-	postLogoutRedirectURI = strings.TrimSpace(postLogoutRedirectURI)
+	_ = postLogoutRedirectURI
 	refererOrigin := urlOrigin(referer)
+	if refererOrigin == "" {
+		return "", false
+	}
+	sessionUserID := ""
+	if trimmedSession := strings.TrimSpace(sessionToken); trimmedSession != "" {
+		sess, sessErr := s.deps.Store.GetSession(trimmedSession)
+		if sessErr != nil || strings.TrimSpace(sess.UserID) == "" {
+			return "", false
+		}
+		sessionUserID = strings.TrimSpace(sess.UserID)
+	}
 	if resolvedClientID != "" {
 		app, err := s.deps.Store.FindAppByClientID(resolvedClientID)
-		if err == nil && appAllowsGetSessionLogout(app) && allowedGetSessionLogoutSource(app, postLogoutRedirectURI, refererOrigin) {
+		if err == nil && appAllowsGetSessionLogout(app) && allowedGetSessionLogoutSource(app, refererOrigin) {
+			if sessionUserID != "" && !s.userHasActiveConsentForClient(sessionUserID, app.ClientID) {
+				return "", false
+			}
 			return app.ClientID, true
 		}
 		return "", false
@@ -82,7 +124,10 @@ func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(clientID, idTokenH
 
 	matchedClientID := ""
 	for _, app := range s.deps.Store.ListApps() {
-		if appAllowsGetSessionLogout(app) && allowedGetSessionLogoutSource(app, postLogoutRedirectURI, refererOrigin) {
+		if appAllowsGetSessionLogout(app) && allowedGetSessionLogoutSource(app, refererOrigin) {
+			if sessionUserID != "" && !s.userHasActiveConsentForClient(sessionUserID, app.ClientID) {
+				continue
+			}
 			if matchedClientID != "" {
 				return "", false
 			}
@@ -96,10 +141,7 @@ func appAllowsGetSessionLogout(app domain.ClientApp) bool {
 	return app.Status == domain.AppApproved && app.AllowGetSessionLogout
 }
 
-func allowedGetSessionLogoutSource(app domain.ClientApp, postLogoutRedirectURI, refererOrigin string) bool {
-	if strings.TrimSpace(postLogoutRedirectURI) != "" && logoutRedirectAllowed(app, postLogoutRedirectURI) {
-		return true
-	}
+func allowedGetSessionLogoutSource(app domain.ClientApp, refererOrigin string) bool {
 	if refererOrigin == "" {
 		return false
 	}
@@ -119,24 +161,25 @@ func urlOrigin(rawURL string) string {
 	return strings.ToLower(parsed.Scheme + "://" + parsed.Host)
 }
 
-func (s *OAuthService) resolveLogoutClientID(clientID, idTokenHint string) (string, error) {
+func (s *OAuthService) resolveLogoutClientAndSubject(clientID, idTokenHint string) (string, string, error) {
 	clientID = strings.TrimSpace(clientID)
 	idTokenHint = strings.TrimSpace(idTokenHint)
 	if idTokenHint == "" {
-		return clientID, nil
+		return clientID, "", nil
 	}
 	claims, err := s.deps.JWT.Parse(idTokenHint)
 	if err != nil {
-		return "", fmt.Errorf("invalid id_token_hint")
+		return "", "", fmt.Errorf("invalid id_token_hint")
 	}
 	hintClientID := extractAudience(claims["aud"])
 	if hintClientID == "" {
-		return "", fmt.Errorf("invalid id_token_hint")
+		return "", "", fmt.Errorf("invalid id_token_hint")
 	}
 	if clientID != "" && clientID != hintClientID {
-		return "", fmt.Errorf("client_id does not match id_token_hint")
+		return "", "", fmt.Errorf("client_id does not match id_token_hint")
 	}
-	return hintClientID, nil
+	hintUserID, _ := claims["sub"].(string)
+	return hintClientID, strings.TrimSpace(hintUserID), nil
 }
 
 func extractAudience(value any) string {

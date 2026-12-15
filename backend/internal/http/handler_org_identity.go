@@ -15,8 +15,11 @@ func parsePageParams(c *gin.Context, defaultSize int) (int, int) {
 	if page <= 0 {
 		page = 1
 	}
-	if pageSize <= 0 || pageSize > 200 {
+	if pageSize <= 0 {
 		pageSize = defaultSize
+	}
+	if pageSize > 100 {
+		pageSize = 100
 	}
 	return page, pageSize
 }
@@ -163,17 +166,18 @@ func (s *Server) handleSubmitOrgCreationApplication(c *gin.Context) {
 
 func (s *Server) handleAdminListOrgCreationApplications(c *gin.Context) {
 	statusFilter := strings.TrimSpace(c.Query("status"))
+	page, pageSize := parsePageParams(c, 50)
 	users, err := s.services.Org.ListOrgCreationApplications(statusFilter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	items := make([]gin.H, 0, len(users))
+	allItems := make([]gin.H, 0, len(users))
 	for _, u := range users {
 		if u.OrgCreationApplication == nil {
 			continue
 		}
-		items = append(items, gin.H{
+		allItems = append(allItems, gin.H{
 			"user_id":        u.ID,
 			"email":          u.Email,
 			"display_name":   u.DisplayName,
@@ -181,7 +185,17 @@ func (s *Server) handleAdminListOrgCreationApplications(c *gin.Context) {
 			"application":    u.OrgCreationApplication,
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": len(items)})
+	total := len(allItems)
+	start := (page - 1) * pageSize
+	items := []gin.H{}
+	if start < total {
+		end := start + pageSize
+		if end > total {
+			end = total
+		}
+		items = allItems[start:end]
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
 func (s *Server) handleAdminReviewOrgCreationApplication(c *gin.Context) {

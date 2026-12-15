@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,52 +14,29 @@ import (
 )
 
 func (s *Server) handleUsers(c *gin.Context) {
-	page, _ := strconv.Atoi(strings.TrimSpace(c.Query("page")))
-	pageSize, _ := strconv.Atoi(strings.TrimSpace(c.Query("page_size")))
+	page, pageSize := parsePageParams(c, 20)
 	emailKeyword := strings.TrimSpace(c.Query("email_keyword"))
 	statusFilter := strings.TrimSpace(c.Query("status"))
 	userID := strings.TrimSpace(c.Query("user_id"))
 
-	usePagination := page > 0 || pageSize > 0 || emailKeyword != "" || statusFilter != "" || userID != ""
-	users := make([]domain.User, 0)
-	total := 0
-	currentPage := 1
-	currentPageSize := 0
-	if usePagination {
-		result, err := s.services.Admin.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		users = result.Items
-		total = result.Total
-		currentPage = result.Page
-		currentPageSize = result.PageSize
-	} else {
-		users = s.services.Admin.ListUsers()
-		total = len(users)
-		currentPageSize = total
+	result, err := s.services.Admin.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
 	}
+	users := result.Items
+	metaMap, err := s.services.Admin.BatchLoadUserMeta(users)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	canCreateOrgMap := s.services.Org.CanUsersCreateOrganization(users)
+
 	items := make([]gin.H, 0, len(users))
 	for _, user := range users {
-		enabled, content, err := s.services.Admin.GetUserAnnouncement(user.ID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		passkeys, err := s.services.Admin.ListUserPasskeys(user.ID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		authorizedAppsData := s.services.Admin.ListUserAuthorizedApps(user.ID)
-		securityPolicy, err := s.services.Admin.GetUserSecurityPolicy(user.ID)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
-		authorizedApps := make([]gin.H, 0, len(authorizedAppsData))
-		for _, consent := range authorizedAppsData {
+		meta := metaMap[user.ID]
+		authorizedApps := make([]gin.H, 0, len(meta.AuthorizedApps))
+		for _, consent := range meta.AuthorizedApps {
 			authorizedApps = append(authorizedApps, gin.H{
 				"id":         consent.ID,
 				"client_id":  consent.ClientID,
@@ -80,27 +58,27 @@ func (s *Server) handleUsers(c *gin.Context) {
 			"gender":                        user.Gender,
 			"role":                          user.Role,
 			"account_type":                  user.AccountType,
-			"can_create_org":                s.services.Org.CanUserCreateOrganization(user),
+			"can_create_org":                canCreateOrgMap[user.ID],
 			"status":                        user.Status,
 			"freeze_reason":                 user.FreezeReason,
 			"mfa_enabled":                   user.MFAEnabled,
-			"passkey_count":                 len(passkeys),
-			"passkey_enabled":               len(passkeys) > 0,
-			"authorized_app_count":          len(authorizedAppsData),
+			"passkey_count":                 meta.PasskeyCount,
+			"passkey_enabled":               meta.PasskeyCount > 0,
+			"authorized_app_count":          len(meta.AuthorizedApps),
 			"authorized_apps":               authorizedApps,
 			"created_at":                    user.CreatedAt,
 			"deletion_requested_at":         user.DeletionRequestedAt,
 			"deletion_scheduled_at":         user.DeletionScheduledAt,
-			"personal_announcement_enabled": enabled,
-			"personal_announcement_content": content,
-			"security_policy":               securityPolicy,
+			"personal_announcement_enabled": meta.AnnouncementEnabled,
+			"personal_announcement_content": meta.AnnouncementContent,
+			"security_policy":               meta.SecurityPolicy,
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"items":     items,
-		"total":     total,
-		"page":      currentPage,
-		"page_size": currentPageSize,
+		"total":     result.Total,
+		"page":      result.Page,
+		"page_size": result.PageSize,
 	})
 }
 
@@ -295,6 +273,7 @@ func (s *Server) handleUserOperationLogs(c *gin.Context) {
 
 func (s *Server) handleDeleteUserOperationLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
 	var req deleteUserOperationLogsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -310,7 +289,7 @@ func (s *Server) handleDeleteUserOperationLogs(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid end_at"})
 		return
 	}
-	deleted, err := s.services.Admin.DeleteUserOperationLogs(admin.ID, c.Param("id"), req.DeleteAll, startAt, endAt)
+	deleted, err := s.services.Admin.DeleteUserOperationLogsWithActor(admin.ID, actor.IsOwnerOrSuper, c.Param("id"), req.DeleteAll, startAt, endAt)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -472,7 +451,20 @@ func (s *Server) handleSetAdminAppDisabled(c *gin.Context) {
 }
 
 func (s *Server) handleUploadAdminAppIcon(c *gin.Context) {
-	s.handleUploadDeveloperAppIcon(c)
+	admin := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "app_icon_upload:"+admin.ID, 20, 10*time.Minute) {
+		return
+	}
+	url, err := s.storeUploadedImage(c, "file", "app-icon-admin__")
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: url}})
 }
 
 func (s *Server) handleDeleteApp(c *gin.Context) {
@@ -499,12 +491,7 @@ func (s *Server) handleBatchDeleteApps(c *gin.Context) {
 }
 
 func (s *Server) handleAuditLogs(c *gin.Context) {
-	page, _ := strconv.Atoi(strings.TrimSpace(c.Query("page")))
-	pageSize, _ := strconv.Atoi(strings.TrimSpace(c.Query("page_size")))
-	if page <= 0 && pageSize <= 0 {
-		c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListAuditLogs()})
-		return
-	}
+	page, pageSize := parsePageParams(c, 20)
 	result, err := s.services.Admin.ListAuditLogsPaginated(page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -548,11 +535,25 @@ func (s *Server) handleDeleteAppAuditLogs(c *gin.Context) {
 }
 
 func (s *Server) handleEmailSendLogs(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListEmailSendLogs()})
+	page, pageSize := parsePageParams(c, 20)
+	keyword := strings.TrimSpace(c.Query("keyword"))
+	items, total, curPage, curSize, err := s.services.Admin.ListEmailSendLogsPaginated(page, pageSize, keyword)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": curPage, "page_size": curSize})
 }
 
 func (s *Server) handlePhoneSendLogs(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListPhoneSendLogs()})
+	page, pageSize := parsePageParams(c, 20)
+	keyword := strings.TrimSpace(c.Query("keyword"))
+	items, total, curPage, curSize, err := s.services.Admin.ListPhoneSendLogsPaginated(page, pageSize, keyword)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": curPage, "page_size": curSize})
 }
 
 func (s *Server) handleBatchDeleteEmailSendLogs(c *gin.Context) {

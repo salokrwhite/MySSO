@@ -343,6 +343,7 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 	}
 	delete(s.settings, "org_gateway_default_deny:"+id)
 	delete(s.settings, "org_gateway_shared_secret:"+id)
+	delete(s.settings, "org_gateway_proxy_mode:"+id)
 	for k, m := range s.orgMembers {
 		if m.OrgID == id {
 			delete(s.orgMembers, k)
@@ -517,6 +518,13 @@ func (s *MemoryStore) DeleteOrgMember(orgID, userID string) error {
 			delete(s.roleBindings, bk)
 		}
 	}
+	for gid, g := range s.developerGroups {
+		if g.OrgID == orgID {
+			if members, exists := s.developerGroupMembers[gid]; exists {
+				delete(members, userID)
+			}
+		}
+	}
 	return nil
 }
 
@@ -626,7 +634,7 @@ func (s *MemoryStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
 	return nil
 }
 
-func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, expectedEmail string, member domain.OrgMember, binding *domain.RoleBinding, departmentID string, acceptedAt time.Time) error {
+func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, orgID, expectedEmail string, member domain.OrgMember, binding *domain.RoleBinding, departmentID string, acceptedAt time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -641,7 +649,7 @@ func (s *MemoryStore) AcceptOrgInvitationAtomic(invitationID, expectedEmail stri
 			break
 		}
 	}
-	if !found || inv.Status != domain.OrgInvitationPending || inv.ExpiresAt.Before(acceptedAt) {
+	if !found || inv.OrgID != strings.TrimSpace(orgID) || inv.Status != domain.OrgInvitationPending || inv.ExpiresAt.Before(acceptedAt) {
 		return ErrNotFound
 	}
 	if expected := strings.ToLower(strings.TrimSpace(expectedEmail)); expected != "" && !strings.EqualFold(inv.Email, expected) {
@@ -749,6 +757,19 @@ func (s *MemoryStore) BatchDeleteOrgInvitations(orgID string, ids []string) (int
 func (s *MemoryStore) CreateOrgDepartment(dept domain.OrgDepartment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	actualPath := "/" + strings.TrimSpace(dept.ID)
+	if parentID := strings.TrimSpace(dept.ParentID); parentID != "" {
+		parent, exists := s.orgDepartments[parentID]
+		if !exists || parent.OrgID != dept.OrgID {
+			return fmt.Errorf("parent department not found")
+		}
+		actualPath = parent.Path + "/" + strings.TrimSpace(dept.ID)
+	}
+	trimmed := strings.Trim(actualPath, "/")
+	if trimmed != "" && strings.Count(trimmed, "/")+1 > 16 {
+		return fmt.Errorf("department hierarchy cannot exceed 16 levels")
+	}
+	dept.Path = actualPath
 	s.orgDepartments[dept.ID] = dept
 	return nil
 }
@@ -806,30 +827,50 @@ func (s *MemoryStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix strin
 	return nil
 }
 
-func (s *MemoryStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, oldPrefix, newPrefix string) error {
+func (s *MemoryStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, _, _ string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	current, ok := s.orgDepartments[dept.ID]
 	if !ok || current.OrgID != dept.OrgID {
 		return ErrNotFound
 	}
+	actualOldPrefix := current.Path
+	if actualOldPrefix == "" {
+		actualOldPrefix = "/" + dept.ID
+	}
+	actualNewPrefix := "/" + dept.ID
 	if newParentID := strings.TrimSpace(dept.ParentID); newParentID != "" {
 		parent, exists := s.orgDepartments[newParentID]
 		if !exists || parent.OrgID != dept.OrgID {
 			return ErrNotFound
 		}
-		if parent.ID == dept.ID || parent.Path == oldPrefix || strings.HasPrefix(parent.Path, oldPrefix+"/") {
+		if parent.ID == dept.ID || parent.Path == actualOldPrefix || strings.HasPrefix(parent.Path, actualOldPrefix+"/") {
 			return fmt.Errorf("cannot move department into its own subtree")
+		}
+		actualNewPrefix = parent.Path + "/" + dept.ID
+	}
+	if trimmed := strings.Trim(actualNewPrefix, "/"); trimmed != "" && strings.Count(trimmed, "/")+1 > 16 {
+		return fmt.Errorf("department hierarchy cannot exceed 16 levels")
+	}
+	dept.Path = actualNewPrefix
+	if actualOldPrefix != actualNewPrefix {
+		for id, d := range s.orgDepartments {
+			if d.OrgID == dept.OrgID && id != dept.ID && strings.HasPrefix(d.Path, actualOldPrefix+"/") {
+				cand := actualNewPrefix + strings.TrimPrefix(d.Path, actualOldPrefix)
+				if trimmed := strings.Trim(cand, "/"); trimmed != "" && strings.Count(trimmed, "/")+1 > 16 {
+					return fmt.Errorf("department hierarchy cannot exceed 16 levels")
+				}
+			}
 		}
 	}
 	s.orgDepartments[dept.ID] = dept
-	if oldPrefix != "" && newPrefix != "" && oldPrefix != newPrefix {
+	if actualOldPrefix != "" && actualNewPrefix != "" && actualOldPrefix != actualNewPrefix {
 		for id, d := range s.orgDepartments {
 			if d.OrgID != dept.OrgID || id == dept.ID {
 				continue
 			}
-			if d.Path == oldPrefix || strings.HasPrefix(d.Path, oldPrefix+"/") {
-				d.Path = newPrefix + strings.TrimPrefix(d.Path, oldPrefix)
+			if d.Path == actualOldPrefix || strings.HasPrefix(d.Path, actualOldPrefix+"/") {
+				d.Path = actualNewPrefix + strings.TrimPrefix(d.Path, actualOldPrefix)
 				d.UpdatedAt = dept.UpdatedAt
 				s.orgDepartments[id] = d
 			}
@@ -844,6 +885,11 @@ func (s *MemoryStore) DeleteOrgDepartment(orgID, id string) error {
 	d, ok := s.orgDepartments[id]
 	if !ok || d.OrgID != orgID {
 		return ErrNotFound
+	}
+	for _, item := range s.orgDepartments {
+		if item.OrgID == orgID && item.ParentID == id {
+			return fmt.Errorf("cannot delete department that still has child departments")
+		}
 	}
 	delete(s.orgDepartments, id)
 	for k, list := range s.orgMemberDepartments {
@@ -910,4 +956,58 @@ func (s *MemoryStore) ListOrgMemberDepartments(orgID, userID string) ([]domain.O
 	out := make([]domain.OrgMemberDepartment, len(list))
 	copy(out, list)
 	return out, nil
+}
+
+func (s *MemoryStore) ListOrgMemberDepartmentsByUsers(orgID string, userIDs []string) (map[string][]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string][]string, len(userIDs))
+	for _, uid := range userIDs {
+		for _, md := range s.orgMemberDepartments[orgMemberKey(orgID, uid)] {
+			out[uid] = append(out[uid], md.DepartmentID)
+		}
+	}
+	return out, nil
+}
+
+func (s *MemoryStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	allowedSet := make(map[string]struct{}, len(allowedDepartmentIDs))
+	for _, did := range allowedDepartmentIDs {
+		allowedSet[did] = struct{}{}
+	}
+	all, _, err := s.ListOrgMembers(orgID, 1, 1000000, keyword, statusFilter, "")
+	if err != nil {
+		return nil, 0, err
+	}
+	s.mu.RLock()
+	filtered := make([]domain.OrgMember, 0)
+	for _, m := range all {
+		if includeSelfUserID != "" && m.UserID == includeSelfUserID {
+			filtered = append(filtered, m)
+			continue
+		}
+		for _, md := range s.orgMemberDepartments[orgMemberKey(orgID, m.UserID)] {
+			if _, ok := allowedSet[md.DepartmentID]; ok {
+				filtered = append(filtered, m)
+				break
+			}
+		}
+	}
+	s.mu.RUnlock()
+	total := len(filtered)
+	start := (page - 1) * pageSize
+	if start >= total {
+		return []domain.OrgMember{}, total, nil
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	return filtered[start:end], total, nil
 }

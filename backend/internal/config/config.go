@@ -20,6 +20,7 @@ type Config struct {
 	Install InstallConfig
 	HTTP    HTTPConfig
 	DB      DBConfig
+	Redis   RedisConfig
 	OIDC    OIDCConfig
 	SMTP    SMTPConfig
 	SMS     SMSConfig
@@ -41,14 +42,27 @@ type HTTPConfig struct {
 }
 
 type DBConfig struct {
-	Driver   string
-	URL      string
-	Host     string
-	Port     string
-	Name     string
-	User     string
-	Password string
-	Charset  string
+	Driver                 string
+	URL                    string
+	Host                   string
+	Port                   string
+	Name                   string
+	User                   string
+	Password               string
+	Charset                string
+	MaxOpenConns           int
+	MaxIdleConns           int
+	ConnMaxIdleTimeSeconds int
+}
+
+type RedisConfig struct {
+	Enabled    bool
+	Addr       string
+	Username   string
+	Password   string
+	DB         int
+	TLSEnabled bool
+	KeyPrefix  string
 }
 
 type OIDCConfig struct {
@@ -111,8 +125,6 @@ type RiskConfig struct {
 func Default() Config {
 	_ = godotenv.Load(".env")
 
-	publicBase := getEnv("PUBLIC_BASE_URL", "http://localhost:8080")
-	frontendBase := getEnv("FRONTEND_BASE_URL", "http://localhost:5173")
 	return Config{
 		Install: InstallConfig{
 			Enabled:        getEnvBool("INSTALL_ENABLED", false),
@@ -121,69 +133,49 @@ func Default() Config {
 		},
 		HTTP: HTTPConfig{
 			Addr:               getEnv("HTTP_ADDR", ":8080"),
-			PublicBase:         publicBase,
-			FrontendBase:       frontendBase,
+			PublicBase:         "http://localhost:8080",
+			FrontendBase:       "http://localhost:5173",
 			DeviceCookieSecret: getEnv("DEVICE_COOKIE_SECRET", ""),
 			TrustedProxies:     getEnvCSV("HTTP_TRUSTED_PROXIES"),
 		},
 		DB: DBConfig{
-			Driver:   getEnv("DB_DRIVER", "mysql"),
-			URL:      getEnv("DATABASE_URL", ""),
-			Host:     getEnv("DB_HOST", "127.0.0.1"),
-			Port:     getEnv("DB_PORT", "3306"),
-			Name:     getEnv("DB_NAME", ""),
-			User:     getEnv("DB_USER", ""),
-			Password: getEnv("DB_PASSWORD", ""),
-			Charset:  getEnv("DB_CHARSET", "utf8mb4"),
+			Driver:                 getEnv("DB_DRIVER", "mysql"),
+			URL:                    getEnv("DATABASE_URL", ""),
+			Host:                   getEnv("DB_HOST", "127.0.0.1"),
+			Port:                   getEnv("DB_PORT", "3306"),
+			Name:                   getEnv("DB_NAME", ""),
+			User:                   getEnv("DB_USER", ""),
+			Password:               getEnv("DB_PASSWORD", ""),
+			Charset:                getEnv("DB_CHARSET", "utf8mb4"),
+			MaxOpenConns:           getEnvInt("DB_MAX_OPEN_CONNS", 100),
+			MaxIdleConns:           getEnvInt("DB_MAX_IDLE_CONNS", 50),
+			ConnMaxIdleTimeSeconds: getEnvInt("DB_CONN_MAX_IDLE_TIME_SECONDS", 90),
+		},
+		Redis: RedisConfig{
+			KeyPrefix: "mysso:",
 		},
 		OIDC: OIDCConfig{
-			Issuer:                   getEnv("OIDC_ISSUER", publicBase),
-			AuthorizationCodeTTL:     getEnvDurationMinutes("OIDC_AUTH_CODE_TTL_MINUTES", 5),
-			AccessTokenTTL:           getEnvDurationMinutes("OIDC_ACCESS_TOKEN_TTL_MINUTES", 15),
-			RefreshTokenTTL:          getEnvDurationHours("OIDC_REFRESH_TOKEN_TTL_HOURS", 24),
-			DefaultSigningKeyID:      getEnv("OIDC_SIGNING_KEY_ID", "default-rsa-key"),
+			Issuer:                   "http://localhost:8080",
+			AuthorizationCodeTTL:     5 * time.Minute,
+			AccessTokenTTL:           15 * time.Minute,
+			RefreshTokenTTL:          24 * time.Hour,
+			DefaultSigningKeyID:      "default-rsa-key",
 			SigningPrivateKeyPath:    getEnv("OIDC_SIGNING_PRIVATE_KEY_PATH", "data/oidc_signing_key.pem"),
 			SigningPrivateKeyPEM:     normalizePEMEnv(getEnv("OIDC_SIGNING_PRIVATE_KEY_PEM", "")),
 			AdditionalVerifyKeyIDs:   getEnvCSV("OIDC_ADDITIONAL_VERIFY_KEY_IDS"),
 			AdditionalVerifyKeyPaths: getEnvCSV("OIDC_ADDITIONAL_VERIFY_KEY_PATHS"),
-			DefaultAudience:          getEnv("OIDC_DEFAULT_AUDIENCE", "mysso-resource"),
-			FirstPartyClientID:       getEnv("OIDC_FIRST_PARTY_CLIENT_ID", "demo-client"),
-			FirstPartyClientSecret:   getEnv("OIDC_FIRST_PARTY_CLIENT_SECRET", ""),
-			FirstPartyScope:          getEnv("OIDC_FIRST_PARTY_SCOPE", "openid profile email gateway.read"),
-			AutoApproveClientIDs:     getEnvCSV("OIDC_AUTO_APPROVE_CLIENT_IDS"),
-			AutoApproveHosts:         getEnvCSV("OIDC_AUTO_APPROVE_REDIRECT_HOSTS"),
+			DefaultAudience:          "mysso-resource",
+			FirstPartyClientID:       "demo-client",
+			FirstPartyScope:          "openid profile email gateway.read",
 		},
 		SMTP: SMTPConfig{
-			Host:                getEnv("SMTP_HOST", ""),
-			Port:                getEnv("SMTP_PORT", "587"),
-			Username:            getEnv("SMTP_USERNAME", ""),
-			Password:            getEnv("SMTP_PASSWORD", ""),
-			From:                getEnv("SMTP_FROM", ""),
-			ForceSSL:            getEnvBool("SMTP_FORCE_SSL", false),
-			VerificationCodeTTL: getEnvDurationMinutes("SMTP_VERIFICATION_CODE_TTL_MINUTES", 10),
+			Port:                "587",
+			VerificationCodeTTL: 10 * time.Minute,
 		},
 		SMS: SMSConfig{
-			Provider:                    getEnv("SMS_PROVIDER", ""),
-			TemplateProvider:            getEnv("SMS_TEMPLATE_PROVIDER", ""),
-			APIBase:                     getEnv("SMS_API_BASE", "http://api.smsbao.com/"),
-			Username:                    getEnv("SMS_USERNAME", ""),
-			Password:                    getEnv("SMS_PASSWORD", ""),
-			Signature:                   getEnv("SMS_SIGNATURE", ""),
-			LoginTemplate:               getEnv("SMS_LOGIN_TEMPLATE", ""),
-			RegisterTemplate:            getEnv("SMS_REGISTER_TEMPLATE", ""),
-			ResetPasswordTemplate:       getEnv("SMS_RESET_PASSWORD_TEMPLATE", ""),
-			BindPhoneTemplate:           getEnv("SMS_BIND_PHONE_TEMPLATE", ""),
-			DeleteAccountTemplate:       getEnv("SMS_DELETE_ACCOUNT_TEMPLATE", ""),
-			AliyunAccessKeyID:           getEnv("ALIYUN_SMS_ACCESS_KEY_ID", ""),
-			AliyunAccessKeySecret:       getEnv("ALIYUN_SMS_ACCESS_KEY_SECRET", ""),
-			AliyunEndpoint:              getEnv("ALIYUN_SMS_ENDPOINT", "dypnsapi.aliyuncs.com"),
-			AliyunRegionID:              getEnv("ALIYUN_SMS_REGION_ID", "cn-hangzhou"),
-			AliyunSignName:              getEnv("ALIYUN_SMS_SIGN_NAME", ""),
-			AliyunLoginTemplateCode:     getEnv("ALIYUN_SMS_LOGIN_TEMPLATE_CODE", ""),
-			AliyunRegisterTemplateCode:  getEnv("ALIYUN_SMS_REGISTER_TEMPLATE_CODE", ""),
-			AliyunResetTemplateCode:     getEnv("ALIYUN_SMS_RESET_TEMPLATE_CODE", ""),
-			AliyunBindPhoneTemplateCode: getEnv("ALIYUN_SMS_BIND_PHONE_TEMPLATE_CODE", ""),
-			AliyunDeleteTemplateCode:    getEnv("ALIYUN_SMS_DELETE_TEMPLATE_CODE", ""),
+			APIBase:        "http://api.smsbao.com/",
+			AliyunEndpoint: "dypnsapi.aliyuncs.com",
+			AliyunRegionID: "cn-hangzhou",
 		},
 		Risk: RiskConfig{
 			IP2RegionIPv4Path: getEnv("IP2REGION_IPV4_XDB", "data/geoip/ip2region_v4.xdb"),
@@ -255,6 +247,9 @@ func (c DBConfig) DSNWithMultiStatements(enabled bool) (string, error) {
 	myCfg.AllowAllFiles = false
 	myCfg.AllowOldPasswords = false
 	myCfg.AllowCleartextPasswords = false
+	myCfg.Timeout = 3 * time.Second
+	myCfg.ReadTimeout = 10 * time.Second
+	myCfg.WriteTimeout = 10 * time.Second
 	myCfg.Params = map[string]string{
 		"charset": charset,
 	}
@@ -312,6 +307,9 @@ func mysqlDSNFromURL(raw string, multiStatements bool) (string, error) {
 	myCfg.AllowAllFiles = false
 	myCfg.AllowOldPasswords = false
 	myCfg.AllowCleartextPasswords = false
+	myCfg.Timeout = 3 * time.Second
+	myCfg.ReadTimeout = 10 * time.Second
+	myCfg.WriteTimeout = 10 * time.Second
 	myCfg.Params = map[string]string{
 		"charset": charset,
 	}
@@ -352,20 +350,16 @@ func getEnv(key, fallback string) string {
 	return fallback
 }
 
-func getEnvDurationMinutes(key string, fallback int) time.Duration {
-	value, err := strconv.Atoi(getEnv(key, strconv.Itoa(fallback)))
-	if err != nil {
-		return time.Duration(fallback) * time.Minute
+func getEnvInt(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
 	}
-	return time.Duration(value) * time.Minute
-}
-
-func getEnvDurationHours(key string, fallback int) time.Duration {
-	value, err := strconv.Atoi(getEnv(key, strconv.Itoa(fallback)))
+	parsed, err := strconv.Atoi(raw)
 	if err != nil {
-		return time.Duration(fallback) * time.Hour
+		return fallback
 	}
-	return time.Duration(value) * time.Hour
+	return parsed
 }
 
 func getEnvBool(key string, fallback bool) bool {

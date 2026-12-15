@@ -1,6 +1,7 @@
 package deps
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -59,11 +60,37 @@ func (d *Deps) LookupUserEmailByPhone(phone string) string {
 	return strings.TrimSpace(user.Email)
 }
 
+var sixDigitOTPPattern = regexp.MustCompile(`(^|[^\d])\d{6}([^\d]|$)`)
+
+// RedactVerificationCodes masks 6-digit verification codes in send log payloads so send_logs readers cannot hijack accounts.
+func RedactVerificationCodes(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	// Run twice to handle adjacent separated 6-digit tokens cleanly.
+	for i := 0; i < 2; i++ {
+		trimmed = sixDigitOTPPattern.ReplaceAllStringFunc(trimmed, func(match string) string {
+			runes := []rune(match)
+			start := 0
+			end := len(runes)
+			if start < end && (runes[start] < '0' || runes[start] > '9') {
+				start++
+			}
+			if end > start && (runes[end-1] < '0' || runes[end-1] > '9') {
+				end--
+			}
+			return string(runes[:start]) + "******" + string(runes[end:])
+		})
+	}
+	return trimmed
+}
+
 func (d *Deps) AppendEmailSendLog(targetEmail, content, accountEmail string) {
 	d.Store.AppendEmailSendLog(domain.EmailSendLog{
 		ID:           uuid.NewString(),
 		TargetEmail:  strings.TrimSpace(targetEmail),
-		Content:      strings.TrimSpace(content),
+		Content:      RedactVerificationCodes(content),
 		AccountEmail: strings.TrimSpace(accountEmail),
 		CreatedAt:    time.Now().UTC(),
 	})
@@ -73,7 +100,7 @@ func (d *Deps) AppendPhoneSendLog(targetPhone, content, accountEmail string) {
 	d.Store.AppendPhoneSendLog(domain.PhoneSendLog{
 		ID:           uuid.NewString(),
 		TargetPhone:  strings.TrimSpace(targetPhone),
-		Content:      strings.TrimSpace(content),
+		Content:      RedactVerificationCodes(content),
 		AccountEmail: strings.TrimSpace(accountEmail),
 		CreatedAt:    time.Now().UTC(),
 	})

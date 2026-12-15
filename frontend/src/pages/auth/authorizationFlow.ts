@@ -1,4 +1,6 @@
 import { api } from "../../api/client";
+import { getActiveOrgId } from "../../identitySession";
+import { resolveSafeExternalRedirectURL } from "../../utils/safeRedirect";
 
 type PublicSettings = {
   data?: {
@@ -102,10 +104,15 @@ export async function shouldAutoApproveAuthorization(params: AuthorizationParams
 export async function authorizeAndRedirect(params: AuthorizationParams) {
   const result = await api<{ redirect_url?: string }>("/auth/authorize", {
     method: "POST",
-    body: JSON.stringify({ ...params, consent_accepted: true })
+    body: JSON.stringify({
+      ...params,
+      consent_accepted: true,
+      expected_active_org_id: getActiveOrgId(),
+    })
   });
-  if (!result.redirect_url) {
+  const safeRedirectURL = resolveSafeExternalRedirectURL(result.redirect_url);
+  if (!safeRedirectURL) {
     throw new Error("authorize failed");
   }
-  window.location.assign(result.redirect_url);
+  window.location.assign(safeRedirectURL);
 }

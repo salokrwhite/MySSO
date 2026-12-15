@@ -21,6 +21,22 @@ func (s *MemoryStore) ListPasskeysByUser(userID string) ([]domain.Passkey, error
 	return items, nil
 }
 
+func (s *MemoryStore) CountPasskeysByUsers(userIDs []string) (map[string]int, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]int, len(userIDs))
+	idSet := make(map[string]struct{}, len(userIDs))
+	for _, uid := range userIDs {
+		idSet[uid] = struct{}{}
+	}
+	for _, pk := range s.passkeys {
+		if _, ok := idSet[pk.UserID]; ok {
+			out[pk.UserID]++
+		}
+	}
+	return out, nil
+}
+
 func (s *MemoryStore) ListAllPasskeys() []domain.Passkey {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -2,8 +2,11 @@ package org
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
+	"sync"
 
+	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/rbac"
 )
 
@@ -102,6 +105,43 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 	if len(items) > maxBatchManagedMembers {
 		return BatchOperationResult{}, fmt.Errorf("at most %d managed accounts per batch", maxBatchManagedMembers)
 	}
+	if _, err := s.store.GetOrganization(orgID); err != nil {
+		return BatchOperationResult{}, err
+	}
+
+	// Pre-hash valid passwords concurrently across a bounded worker pool so 200 bcrypt hashes don't block sequentially.
+	preHashed := make([]string, len(items))
+	hashErrs := make([]error, len(items))
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 2 {
+		workers = 2
+	}
+	if workers > 8 {
+		workers = 8
+	}
+	if workers > len(items) {
+		workers = len(items)
+	}
+	jobs := make(chan int, len(items))
+	for i := range items {
+		email := strings.ToLower(strings.TrimSpace(items[i].Email))
+		if email != "" && strings.Contains(email, "@") && len(items[i].Password) >= 8 {
+			jobs <- i
+		}
+	}
+	close(jobs)
+
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				preHashed[idx], hashErrs[idx] = security.HashPassword(items[idx].Password)
+			}
+		}()
+	}
+	wg.Wait()
 
 	res := BatchOperationResult{
 		Succeeded: make([]BatchOperationSuccess, 0),
@@ -109,6 +149,14 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 	}
 	for idx, item := range items {
 		email := strings.ToLower(strings.TrimSpace(item.Email))
+		if hashErrs[idx] != nil {
+			res.Failed = append(res.Failed, BatchOperationFailure{
+				Row:    idx + 1,
+				Email:  email,
+				Reason: hashErrs[idx].Error(),
+			})
+			continue
+		}
 		roleID := strings.TrimSpace(item.RoleID)
 		if roleID == "" {
 			roleID = strings.TrimSpace(defaultRoleID)
@@ -117,12 +165,13 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 		if len(deptIDs) == 0 && len(defaultDepartmentIDs) > 0 {
 			deptIDs = defaultDepartmentIDs
 		}
-		member, err := s.CreateManagedMemberForActor(
+		member, err := s.createManagedMemberWithPasswordHash(
 			actor,
 			orgID,
 			email,
 			item.DisplayName,
 			item.Password,
+			preHashed[idx],
 			item.EmployeeNo,
 			item.Title,
 			roleID,

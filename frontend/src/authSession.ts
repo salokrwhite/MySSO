@@ -7,7 +7,6 @@ const USER_ROLE_STORAGE_KEY = "user_role";
 const SESSION_AUTHENTICATED_AT_STORAGE_KEY = "session_authenticated_at";
 const SESSION_RUNTIME_MARKER_KEY = "session_runtime_marker";
 const FIRST_PARTY_SESSION_CONTEXT_KEY = "first_party_session_context";
-const LEGACY_OIDC_STORAGE_KEYS = ["oidc_access_token", "oidc_id_token", "oidc_refresh_token", "oidc_scope"] as const;
 
 export type StoredSessionMeta = {
   role: "admin" | "developer" | "user";
@@ -64,15 +63,7 @@ function clearStoredBrowserSessionMeta() {
   localStorage.removeItem(SESSION_AUTHENTICATED_AT_STORAGE_KEY);
   localStorage.removeItem(BROWSER_SESSION_META_KEY);
   localStorage.removeItem(FIRST_PARTY_SESSION_CONTEXT_KEY);
-  localStorage.removeItem("mysso_identity_context");
   sessionStorage.removeItem("mysso_identity_context");
-  clearLegacyOIDCTokens();
-}
-
-export function clearLegacyOIDCTokens() {
-  for (const key of LEGACY_OIDC_STORAGE_KEYS) {
-    localStorage.removeItem(key);
-  }
 }
 
 export function ensureSessionConsistency() {

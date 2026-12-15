@@ -2,11 +2,13 @@ package install
 
 import (
 	"database/sql"
+	"log"
 	"strconv"
 	"strings"
 	"time"
 
 	"mysso/backend/internal/config"
+	"mysso/backend/internal/infra/runtimekv"
 )
 
 func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
@@ -14,7 +16,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		return nil
 	}
 	schemaSteps := []func(*sql.DB) error{
-		renameDeveloperTablesToOrg,
 		ensureUserGenderColumn,
 		ensureUserMFAMethodColumn,
 		ensureUserAuthVersionColumn,
@@ -29,17 +30,13 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureEmailLookupIndexes,
 		ensureStabilityIndexes,
 		ensureVerificationCodesTable,
-		migrateLegacyVerificationCodes,
 		ensureAuthChallengesTable,
-		migrateLegacyAuthChallenges,
 		ensurePasskeysTable,
 		ensureClientAppIconColumn,
 		ensureClientAppFrontChannelLogoutColumn,
 		ensureClientAppAllowGetSessionLogoutColumn,
 		ensureSendLogsTable,
-		migrateLegacySendLogs,
 		ensureAppUserAccessStatesTable,
-		migrateLegacyAppUserAccessStates,
 		ensureScopeDefinitionsTable,
 		ensureRiskControlTables,
 		ensureOrgAndRBACTables,
@@ -48,15 +45,13 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureGatewayPolicyOrgIDColumn,
 		ensureOrganizationDeletionColumns,
 		ensureUserNotificationsTable,
-		migrateLegacyUserNotifications,
 		ensureClientAppAccessScopeColumn,
 		consolidateAuxiliaryTables,
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,
-		migrateLegacyAdminsAndDevelopers,
-		normalizeLegacyDeveloperRoles,
 		ensureOrgGroupsTenantUniqueIndex,
 		ensureOrgEmailDomainsTable,
+		ensureHighScaleIndexesAndTables,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {
@@ -86,6 +81,11 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 			'site_icp_record_number',
 			'site_public_security_record_number',
 			'oidc_issuer',
+			'oidc_first_party_client_id',
+			'oidc_first_party_client_secret',
+			'oidc_first_party_scope',
+			'oidc_auto_approve_client_ids',
+			'oidc_auto_approve_redirect_hosts',
 			'smtp_host',
 			'smtp_port',
 			'smtp_username',
@@ -113,7 +113,14 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 			'aliyun_sms_register_template_code',
 			'aliyun_sms_reset_template_code',
 			'aliyun_sms_bind_phone_template_code',
-			'aliyun_sms_delete_template_code'
+			'aliyun_sms_delete_template_code',
+			'redis_enabled',
+			'redis_addr',
+			'redis_username',
+			'redis_password',
+			'redis_db',
+			'redis_tls_enabled',
+			'redis_key_prefix'
 		)
 	`)
 	if err != nil {
@@ -138,6 +145,21 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	}
 	if value := strings.TrimSpace(settings["oidc_issuer"]); value != "" {
 		cfg.OIDC.Issuer = value
+	}
+	if value := strings.TrimSpace(settings["oidc_first_party_client_id"]); value != "" {
+		cfg.OIDC.FirstPartyClientID = value
+	}
+	if value := strings.TrimSpace(settings["oidc_first_party_client_secret"]); value != "" {
+		cfg.OIDC.FirstPartyClientSecret = value
+	}
+	if value := strings.TrimSpace(settings["oidc_first_party_scope"]); value != "" {
+		cfg.OIDC.FirstPartyScope = value
+	}
+	if value, ok := settings["oidc_auto_approve_client_ids"]; ok {
+		cfg.OIDC.AutoApproveClientIDs = splitCSVSetting(value)
+	}
+	if value, ok := settings["oidc_auto_approve_redirect_hosts"]; ok {
+		cfg.OIDC.AutoApproveHosts = splitCSVSetting(value)
 	}
 	if value := strings.TrimSpace(settings["smtp_host"]); value != "" {
 		cfg.SMTP.Host = value
@@ -227,5 +249,51 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	if value := strings.TrimSpace(settings["aliyun_sms_delete_template_code"]); value != "" {
 		cfg.SMS.AliyunDeleteTemplateCode = value
 	}
+	if value := strings.TrimSpace(settings["redis_enabled"]); value != "" {
+		if enabled, err := strconv.ParseBool(value); err == nil {
+			cfg.Redis.Enabled = enabled
+		}
+	}
+	if value, ok := settings["redis_addr"]; ok && strings.TrimSpace(value) != "" {
+		cfg.Redis.Addr = strings.TrimSpace(value)
+	}
+	if value, ok := settings["redis_username"]; ok {
+		cfg.Redis.Username = strings.TrimSpace(value)
+	}
+	if value := settings["redis_password"]; value != "" {
+		cfg.Redis.Password = value
+	}
+	if value := strings.TrimSpace(settings["redis_db"]); value != "" {
+		if dbIdx, err := strconv.Atoi(value); err == nil && dbIdx >= 0 && dbIdx <= 15 {
+			cfg.Redis.DB = dbIdx
+		}
+	}
+	if value := strings.TrimSpace(settings["redis_tls_enabled"]); value != "" {
+		if tlsEnabled, err := strconv.ParseBool(value); err == nil {
+			cfg.Redis.TLSEnabled = tlsEnabled
+		}
+	}
+	if value := strings.TrimSpace(settings["redis_key_prefix"]); value != "" {
+		cfg.Redis.KeyPrefix = value
+	}
+	if err := runtimekv.Default().Reconfigure(cfg.Redis); err != nil {
+		log.Printf("MySSO Redis unavailable at startup (%v); falling back to sharded in-memory backend", err)
+	}
 	return nil
+}
+
+func splitCSVSetting(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	parts := strings.Split(trimmed, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		item := strings.TrimSpace(part)
+		if item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

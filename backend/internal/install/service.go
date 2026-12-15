@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,12 +73,44 @@ func (s *Service) ValidateDB(dbCfg config.DBConfig) error {
 	return nil
 }
 
+func validateCleanInstallURL(label, raw string, allowEmpty bool) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		if allowEmpty {
+			return "", nil
+		}
+		return "", fmt.Errorf("%s is required", label)
+	}
+	if strings.ContainsAny(trimmed, "\r\n\x00 \t\\\"'`$") {
+		return "", fmt.Errorf("invalid character in %s", label)
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("invalid %s", label)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("%s must use http or https", label)
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("%s must not include credentials, query, or fragment", label)
+	}
+	return strings.TrimRight(trimmed, "/"), nil
+}
+
 func (s *Service) Complete(req CompleteRequest) (config.Config, error) {
 	if err := s.validateInstallDBTarget(req.DB); err != nil {
 		return config.Config{}, err
 	}
-	if strings.ContainsAny(req.PublicBaseURL+req.FrontendBaseURL+req.Issuer, "\r\n\x00") {
-		return config.Config{}, fmt.Errorf("invalid control character in installation urls")
+	var urlErr error
+	if req.PublicBaseURL, urlErr = validateCleanInstallURL("public_base_url", req.PublicBaseURL, false); urlErr != nil {
+		return config.Config{}, urlErr
+	}
+	if req.FrontendBaseURL, urlErr = validateCleanInstallURL("frontend_base_url", req.FrontendBaseURL, true); urlErr != nil {
+		return config.Config{}, urlErr
+	}
+	if req.Issuer, urlErr = validateCleanInstallURL("issuer", req.Issuer, true); urlErr != nil {
+		return config.Config{}, urlErr
 	}
 	db, err := openDB(req.DB)
 	if err != nil {
@@ -120,6 +153,9 @@ func openDB(dbCfg config.DBConfig) (*sql.DB, error) {
 	if !dbCfg.IsConfigured() {
 		return nil, fmt.Errorf("database config incomplete")
 	}
+	dbCfg.MaxOpenConns = 2
+	dbCfg.MaxIdleConns = 1
+	dbCfg.ConnMaxIdleTimeSeconds = 15
 	return storemysql.Open(dbCfg)
 }
 

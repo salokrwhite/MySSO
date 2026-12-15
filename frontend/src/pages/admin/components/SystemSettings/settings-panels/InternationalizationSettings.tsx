@@ -1,9 +1,8 @@
-import { Button, Card, Form, Input, Select, Space, Typography } from "antd";
+import { Button, Card, Form, Input, Space, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n, type AdminTranslationKey } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
 import { SettingsCard } from "../../common/SettingsCard";
-import { ALL_COUNTRY_CODES, getCountries } from "../../../../../utils/countries";
 
 type InternationalizationSettingsProps = {
   form: FormInstance<SystemSettings>;
@@ -68,11 +67,7 @@ export function InternationalizationSettings({
   saving,
   onSave
 }: InternationalizationSettingsProps) {
-  const { t, locale } = useAdminI18n();
-  const allCountryOptions = getCountries(locale).map((item) => ({
-    label: `${item.label} (${item.value})`,
-    value: item.value
-  }));
+  const { t } = useAdminI18n();
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
@@ -91,35 +86,6 @@ export function InternationalizationSettings({
       <SettingsCard title={t("admin.internationalizationAllowedCountriesRegions")}>
         <Form form={form} layout="vertical" initialValues={initialValues}>
           <Space direction="vertical" size={20} style={{ width: "100%" }}>
-            <Card
-              size="small"
-              title={t("admin.allowedCountriesRegions")}
-              extra={
-                <Button
-                  size="small"
-                  onClick={() => form.setFieldValue("allowed_countries", [...ALL_COUNTRY_CODES])}
-                >
-                  {t("admin.selectAll")}
-                </Button>
-              }
-            >
-              <Form.Item
-                label={t("admin.selectableCountriesRegionsForRegistration")}
-                name="allowed_countries"
-                rules={[{ required: true, type: "array", min: 1, message: t("admin.pleaseSelectAtLeastOneCountryRegion") }]}
-                extra={t("admin.frontendDropdownsWillOnlyDisplay")}
-              >
-                <Select
-                  mode="multiple"
-                  showSearch
-                  optionFilterProp="label"
-                  placeholder={t("admin.searchCountryRegionNameOr")}
-                  options={allCountryOptions}
-                  maxTagCount="responsive"
-                />
-              </Form.Item>
-            </Card>
-
             {templateSections.map((section) => (
               <Card key={section.key} size="small" title={t(section.title)}>
                 <Form.Item

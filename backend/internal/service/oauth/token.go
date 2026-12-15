@@ -11,6 +11,15 @@ import (
 	"time"
 )
 
+func (s *OAuthService) ClientExists(clientID string) bool {
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" || s.deps == nil || s.deps.Store == nil {
+		return false
+	}
+	_, err := s.deps.Store.FindAppByClientID(clientID)
+	return err == nil
+}
+
 func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectURI, verifier string) (map[string]any, error) {
 	if strings.TrimSpace(verifier) == "" {
 		return nil, fmt.Errorf("code_verifier is required")
@@ -160,6 +169,8 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 			ClientID:  clientID,
 			OrgID:     effectiveOrgID,
 			Scopes:    code.Scopes,
+			AuthTime:  code.AuthTime,
+			ACR:       code.ACR,
 			CreatedAt: time.Now().UTC(),
 			ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
 		}
@@ -184,13 +195,72 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if !matchesClientSecret(clientSecret, app.ClientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
 	}
+	trimmedTokenValue := strings.TrimSpace(refreshTokenValue)
+	existing, getErr := s.deps.Store.GetRefreshToken(trimmedTokenValue)
+	if getErr != nil {
+		if getErr == store.ErrNotFound {
+			return nil, fmt.Errorf("invalid refresh token")
+		}
+		return nil, getErr
+	}
+	if existing.ClientID != clientID {
+		return nil, fmt.Errorf("refresh token client mismatch")
+	}
+	if strings.TrimSpace(existing.ReplacedByToken) != "" {
+		_ = s.deps.Store.RevokeRefreshTokensByUserClient(existing.UserID, existing.ClientID)
+		s.audit.Record(existing.UserID, domain.RoleUser, "oauth.refresh_token.reuse_detected", clientID, map[string]any{
+			"refresh_token": existing.Token,
+			"ip":            strings.TrimSpace(ip),
+		})
+		if s.risk != nil {
+			s.risk.RecordRefreshTokenReuse(existing.UserID, clientID, ip, userAgent)
+		}
+		return nil, fmt.Errorf("refresh token reuse detected")
+	}
+	if existing.Revoked {
+		return nil, fmt.Errorf("refresh token revoked")
+	}
+	now := time.Now().UTC()
+	if now.After(existing.ExpiresAt) {
+		return nil, fmt.Errorf("refresh token expired")
+	}
+	user, err := s.deps.Store.GetUser(existing.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !authutil.AllowsAuthenticatedAccess(user) {
+		_ = s.deps.Store.RevokeRefreshToken(existing.Token)
+		return nil, fmt.Errorf("user inactive")
+	}
+	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, now); err != nil {
+		return nil, err
+	}
+	effectiveOrgID := strings.TrimSpace(existing.OrgID)
+	if effectiveOrgID == "" {
+		effectiveOrgID = strings.TrimSpace(app.OrgID)
+	}
+	if effectiveOrgID != "" {
+		orgItem, orgErr := s.deps.Store.GetOrganization(effectiveOrgID)
+		if orgErr != nil || orgItem.Status != domain.OrgStatusActive {
+			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
+			return nil, fmt.Errorf("organization is disabled or unavailable")
+		}
+		member, mErr := s.deps.Store.GetOrgMember(effectiveOrgID, user.ID)
+		if mErr != nil || member.Status != domain.OrgMemberActive {
+			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
+			return nil, fmt.Errorf("organization membership is inactive")
+		}
+	}
+
 	nextRefreshToken := domain.RefreshToken{
 		Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 		ClientID:  clientID,
-		CreatedAt: time.Now().UTC(),
-		ExpiresAt: time.Now().UTC().Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
+		AuthTime:  existing.AuthTime,
+		ACR:       existing.ACR,
+		CreatedAt: now,
+		ExpiresAt: now.Add(s.deps.Cfg.OIDC.RefreshTokenTTL),
 	}
-	token, err := s.deps.Store.RotateRefreshToken(strings.TrimSpace(refreshTokenValue), clientID, nextRefreshToken)
+	token, err := s.deps.Store.RotateRefreshToken(trimmedTokenValue, clientID, nextRefreshToken)
 	if err != nil {
 		if err == store.ErrNotFound {
 			return nil, fmt.Errorf("invalid refresh token")
@@ -221,21 +291,9 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	nextRefreshToken.ClientID = token.ClientID
 	nextRefreshToken.OrgID = token.OrgID
 	nextRefreshToken.Scopes = token.Scopes
+	nextRefreshToken.AuthTime = token.AuthTime
+	nextRefreshToken.ACR = token.ACR
 	nextRefreshToken.RotatedFrom = token.Token
-	user, err := s.deps.Store.GetUser(token.UserID)
-	if err != nil {
-		return nil, err
-	}
-	if !authutil.AllowsAuthenticatedAccess(user) {
-		return nil, fmt.Errorf("user inactive")
-	}
-	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
-		return nil, err
-	}
-	effectiveOrgID := strings.TrimSpace(token.OrgID)
-	if effectiveOrgID == "" {
-		effectiveOrgID = strings.TrimSpace(app.OrgID)
-	}
 	appAccessVersion := s.accessControl.GetCurrentAppAccessVersion(app.ID, user.ID)
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(token.Scopes, " "),
@@ -261,8 +319,15 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if err != nil {
 		return nil, err
 	}
+	authTime := token.AuthTime
+	if authTime.IsZero() {
+		authTime = token.CreatedAt
+	}
 	idTokenClaims := map[string]any{
-		"auth_time": token.CreatedAt.Unix(),
+		"auth_time": authTime.Unix(),
+	}
+	if strings.TrimSpace(token.ACR) != "" {
+		idTokenClaims["acr"] = strings.TrimSpace(token.ACR)
 	}
 	if authutil.Contains(token.Scopes, "email") {
 		idTokenClaims["email"] = user.Email
@@ -440,8 +505,18 @@ func (s *OAuthService) tokenClaimsStillValid(claims map[string]any, user domain.
 		return false
 	}
 	app, err := s.deps.Store.FindAppByClientID(clientID)
-	if err != nil {
+	if err != nil || app.Status != domain.AppApproved {
 		return false
+	}
+	if claimOrgID := claimString(claims["org_id"]); claimOrgID != "" {
+		orgItem, orgErr := s.deps.Store.GetOrganization(claimOrgID)
+		if orgErr != nil || orgItem.Status != domain.OrgStatusActive {
+			return false
+		}
+		member, mErr := s.deps.Store.GetOrgMember(claimOrgID, user.ID)
+		if mErr != nil || member.Status != domain.OrgMemberActive {
+			return false
+		}
 	}
 	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, time.Now().UTC()); err != nil {
 		return false

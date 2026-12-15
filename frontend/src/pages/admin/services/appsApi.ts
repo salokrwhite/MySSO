@@ -1,4 +1,4 @@
-import { api, API_BASE } from "../../../api/client";
+import { api } from "../../../api/client";
 import type { AppItem, AppListResponse, AuditLog } from "../types";
 
 export async function fetchAdminApps(
@@ -150,33 +150,25 @@ export async function setAdminAppDisabled(
 
 export async function uploadAdminAppIcon(
   dataUrl: string,
-  _sessionToken?: string,
+  sessionToken?: string,
 ) {
-  const response = await fetch(`${API_BASE}/admin/apps/icon`, {
-    method: "POST",
-    credentials: "include",
-    body: (() => {
-      const formData = new FormData();
-      const [meta, base64] = dataUrl.split(",", 2);
-      const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      formData.append(
-        "file",
-        new File([bytes], "app-icon.webp", { type: mime }),
-      );
-      return formData;
-    })(),
-  });
-
-  if (!response.ok) {
-    const payload = await response
-      .json()
-      .catch(() => ({ error: response.statusText }));
-    throw new Error(payload.error || "应用图标上传失败");
-  }
-
-  const payload = (await response.json()) as { data?: { url?: string } };
-  return payload.data?.url || "";
+  const formData = new FormData();
+  const [meta, base64] = dataUrl.split(",", 2);
+  const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
+  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  formData.append(
+    "file",
+    new File([bytes], "app-icon.webp", { type: mime }),
+  );
+  const payload = await api<{ data?: { url?: string } }>(
+    "/admin/apps/icon",
+    {
+      method: "POST",
+      body: formData,
+    },
+    sessionToken,
+  );
+  return payload?.data?.url || "";
 }
 
 export async function deleteApp(sessionToken: string, id: string) {

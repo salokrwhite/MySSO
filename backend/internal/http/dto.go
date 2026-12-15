@@ -170,12 +170,14 @@ type updateProfileRequest struct {
 	Code             string  `json:"code"`
 	CurrentPhoneCode string  `json:"current_phone_code"`
 	CurrentPassword  string  `json:"current_password"`
+	CurrentMFACode   string  `json:"current_mfa_code"`
 	Gender           *string `json:"gender"`
 	PreferredLocale  *string `json:"preferred_locale"`
 }
 
 type updatePasswordRequest struct {
 	CurrentPassword string `json:"current_password"`
+	CurrentMFACode  string `json:"current_mfa_code"`
 	NewPassword     string `json:"new_password"`
 }
 
@@ -184,10 +186,12 @@ type updateMFARequest struct {
 	Method          string `json:"method"`
 	CurrentPassword string `json:"current_password"`
 	CurrentMFACode  string `json:"current_mfa_code"`
+	TargetMFACode   string `json:"target_mfa_code"`
 }
 
 type currentMFACodeRequest struct {
 	CurrentPassword  string `json:"current_password"`
+	Method           string `json:"method"`
 	Captcha          string `json:"captcha"`
 	CaptchaTicket    string `json:"captcha_ticket"`
 	CaptchaChallenge string `json:"captcha_challenge"`
@@ -350,6 +354,24 @@ type updateSystemSettingsRequest struct {
 	LogUserNotificationRetentionDays     int       `json:"log_user_notification_retention_days"`
 	UserNotificationEnabled              *bool     `json:"user_notification_enabled"`
 	UserNotificationEnabledTypes         *[]string `json:"user_notification_enabled_types"`
+	RedisEnabled                         *bool     `json:"redis_enabled"`
+	RedisAddr                            *string   `json:"redis_addr"`
+	RedisUsername                        *string   `json:"redis_username"`
+	RedisPassword                        string    `json:"redis_password"`
+	RedisClearPassword                   bool      `json:"redis_clear_password"`
+	RedisDB                              *int      `json:"redis_db"`
+	RedisTLSEnabled                      *bool     `json:"redis_tls_enabled"`
+	RedisKeyPrefix                       *string   `json:"redis_key_prefix"`
+}
+
+type testRedisRequest struct {
+	Addr          string `json:"redis_addr"`
+	Username      string `json:"redis_username"`
+	Password      string `json:"redis_password"`
+	ClearPassword bool   `json:"redis_clear_password"`
+	DB            int    `json:"redis_db"`
+	TLSEnabled    bool   `json:"redis_tls_enabled"`
+	KeyPrefix     string `json:"redis_key_prefix"`
 }
 
 type testEmailRequest struct {
@@ -396,18 +418,19 @@ type firstPartyRefreshRequest struct {
 }
 
 type authorizeRequest struct {
-	ClientID            string `json:"client_id"`
-	RedirectURI         string `json:"redirect_uri"`
-	ResponseType        string `json:"response_type"`
-	Scope               string `json:"scope"`
-	State               string `json:"state"`
-	Nonce               string `json:"nonce"`
-	CodeChallenge       string `json:"code_challenge"`
-	CodeChallengeMethod string `json:"code_challenge_method"`
-	Prompt              string `json:"prompt"`
-	MaxAge              string `json:"max_age"`
-	ACRValues           string `json:"acr_values"`
-	ConsentAccepted     bool   `json:"consent_accepted"`
+	ClientID            string  `json:"client_id"`
+	RedirectURI         string  `json:"redirect_uri"`
+	ResponseType        string  `json:"response_type"`
+	Scope               string  `json:"scope"`
+	State               string  `json:"state"`
+	Nonce               string  `json:"nonce"`
+	CodeChallenge       string  `json:"code_challenge"`
+	CodeChallengeMethod string  `json:"code_challenge_method"`
+	Prompt              string  `json:"prompt"`
+	MaxAge              string  `json:"max_age"`
+	ACRValues           string  `json:"acr_values"`
+	ConsentAccepted     bool    `json:"consent_accepted"`
+	ExpectedActiveOrgID *string `json:"expected_active_org_id"`
 }
 
 type qrLoginScanRequest struct {

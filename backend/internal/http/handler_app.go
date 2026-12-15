@@ -4,11 +4,13 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service"
+	"mysso/backend/internal/service/common/appurl"
 )
 
 func (s *Server) handleDeveloperApps(c *gin.Context) {
@@ -92,7 +94,18 @@ func (s *Server) handleUpdateDeveloperApp(c *gin.Context) {
 }
 
 func (s *Server) handleUploadDeveloperAppIcon(c *gin.Context) {
-	url, err := s.storeUploadedImage(c, "file", "app-icon")
+	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "app_icon_upload:"+user.ID, 20, 10*time.Minute) {
+		return
+	}
+	scopeID := user.ID
+	if orgVal, exists := c.Get("org"); exists {
+		if orgItem, ok := orgVal.(domain.Organization); ok && strings.TrimSpace(orgItem.ID) != "" {
+			scopeID = orgItem.ID
+		}
+	}
+	prefix := "app-icon-" + appurl.UploadOwnerScopeToken(scopeID) + "__"
+	url, err := s.storeUploadedImage(c, "file", prefix)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})

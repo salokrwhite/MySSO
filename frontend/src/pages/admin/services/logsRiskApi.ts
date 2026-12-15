@@ -3,17 +3,12 @@ import type {
   AdminRiskStats,
   AuditLogListResponse,
   DeveloperAccessLogListResponse,
-  EmailSendLog,
-  PhoneSendLog,
+  EmailSendLogListResponse,
+  PhoneSendLogListResponse,
   RiskAccountSummaryListResponse,
   RiskEventListResponse,
   RiskIPBlacklistEntry,
 } from "../types";
-import {
-  emailSendLogsCache,
-  loadCachedResource,
-  phoneSendLogsCache,
-} from "./cache";
 
 export async function fetchAdminAuditLogs(
   sessionToken: string,
@@ -207,39 +202,51 @@ export async function removeAdminRiskIPBlacklist(
 
 export async function fetchAdminEmailSendLogs(
   sessionToken: string,
-  options?: { force?: boolean },
+  query?: {
+    page?: number;
+    pageSize?: number;
+    keyword?: string;
+  },
 ) {
-  return loadCachedResource(
-    emailSendLogsCache,
+  const params = new URLSearchParams();
+  if (typeof query?.page === "number" && query.page > 0) {
+    params.set("page", String(query.page));
+  }
+  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
+    params.set("page_size", String(query.pageSize));
+  }
+  if (query?.keyword?.trim()) {
+    params.set("keyword", query.keyword.trim());
+  }
+  return api<EmailSendLogListResponse>(
+    `/admin/send-logs/emails${params.size > 0 ? `?${params.toString()}` : ""}`,
+    undefined,
     sessionToken,
-    async () => {
-      const result = await api<{ items: EmailSendLog[] }>(
-        "/admin/send-logs/emails",
-        undefined,
-        sessionToken,
-      );
-      return result.items;
-    },
-    options,
   );
 }
 
 export async function fetchAdminPhoneSendLogs(
   sessionToken: string,
-  options?: { force?: boolean },
+  query?: {
+    page?: number;
+    pageSize?: number;
+    keyword?: string;
+  },
 ) {
-  return loadCachedResource(
-    phoneSendLogsCache,
+  const params = new URLSearchParams();
+  if (typeof query?.page === "number" && query.page > 0) {
+    params.set("page", String(query.page));
+  }
+  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
+    params.set("page_size", String(query.pageSize));
+  }
+  if (query?.keyword?.trim()) {
+    params.set("keyword", query.keyword.trim());
+  }
+  return api<PhoneSendLogListResponse>(
+    `/admin/send-logs/phones${params.size > 0 ? `?${params.toString()}` : ""}`,
+    undefined,
     sessionToken,
-    async () => {
-      const result = await api<{ items: PhoneSendLog[] }>(
-        "/admin/send-logs/phones",
-        undefined,
-        sessionToken,
-      );
-      return result.items;
-    },
-    options,
   );
 }
 

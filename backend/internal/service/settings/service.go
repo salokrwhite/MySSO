@@ -12,7 +12,9 @@ import (
 
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/captcha"
+	"mysso/backend/internal/config"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/appurl"
@@ -21,8 +23,14 @@ import (
 	"mysso/backend/internal/service/common/templateutil"
 )
 
+const systemSettingsCacheTTL = 10 * time.Second
+
 func New(dependencies *deps.Deps) *Service {
-	return &SettingsService{deps: dependencies}
+	svc := &SettingsService{deps: dependencies}
+	runtimekv.Default().SubscribeInvalidation("system_settings", func(_ string) {
+		svc.InvalidateCache()
+	})
+	return svc
 }
 
 func (s *SettingsService) GetFirstPartyClientCredentials() (string, string, string, error) {
@@ -41,6 +49,21 @@ func (s *SettingsService) GetFirstPartyClientCredentials() (string, string, stri
 }
 
 func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
+	if cached := s.cache.Load(); cached != nil && time.Since(cached.loadedAt) < systemSettingsCacheTTL {
+		return cloneSystemSettings(cached.value), nil
+	}
+	loaded, err := s.loadSystemSettingsFromStore()
+	if err != nil {
+		return SystemSettings{}, err
+	}
+	s.cache.Store(&cachedSystemSettings{
+		loadedAt: time.Now(),
+		value:    loaded,
+	})
+	return cloneSystemSettings(loaded), nil
+}
+
+func (s *SettingsService) loadSystemSettingsFromStore() (SystemSettings, error) {
 	values, err := s.deps.Store.GetSettings(
 		"allow_user_registration",
 		"enable_password_login",
@@ -181,6 +204,13 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		"log_user_notification_retention_days",
 		"user_notification_enabled",
 		"user_notification_enabled_types",
+		"redis_enabled",
+		"redis_addr",
+		"redis_username",
+		"redis_password",
+		"redis_db",
+		"redis_tls_enabled",
+		"redis_key_prefix",
 	)
 	if err != nil {
 		return SystemSettings{}, err
@@ -262,6 +292,7 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 	smtpPassword := strings.TrimSpace(authutil.FallbackSetting(values["smtp_password"], s.deps.Cfg.SMTP.Password))
 	smsPassword := strings.TrimSpace(values["sms_password"])
 	aliyunSMSAccessKeySecret := strings.TrimSpace(values["aliyun_sms_access_key_secret"])
+	redisPassword := authutil.FallbackSetting(values["redis_password"], s.deps.Cfg.Redis.Password)
 
 	return SystemSettings{
 		AllowUserRegistration:                authutil.FallbackBoolSetting(values["allow_user_registration"], appdefaults.DefaultAllowUserRegistration),
@@ -407,6 +438,15 @@ func (s *SettingsService) GetSystemSettings() (SystemSettings, error) {
 		LogUserNotificationRetentionDays:     clampInt(parseIntSetting(values["log_user_notification_retention_days"], 90), 7, 3650),
 		UserNotificationEnabled:              authutil.FallbackBoolSetting(values["user_notification_enabled"], true),
 		UserNotificationEnabledTypes:         parseUserNotificationEnabledTypes(values["user_notification_enabled_types"]),
+		RedisEnabled:                         authutil.FallbackBoolSetting(values["redis_enabled"], s.deps.Cfg.Redis.Enabled),
+		RedisAddr:                            strings.TrimSpace(authutil.FallbackSetting(values["redis_addr"], s.deps.Cfg.Redis.Addr)),
+		RedisUsername:                        strings.TrimSpace(authutil.FallbackSetting(values["redis_username"], s.deps.Cfg.Redis.Username)),
+		RedisPassword:                        "",
+		RedisPasswordConfigured:              strings.TrimSpace(redisPassword) != "",
+		RedisDB:                              clampInt(parseIntSetting(values["redis_db"], s.deps.Cfg.Redis.DB), 0, 15),
+		RedisTLSEnabled:                      authutil.FallbackBoolSetting(values["redis_tls_enabled"], s.deps.Cfg.Redis.TLSEnabled),
+		RedisKeyPrefix:                       runtimekv.SanitizeKeyPrefix(authutil.FallbackSetting(values["redis_key_prefix"], s.deps.Cfg.Redis.KeyPrefix)),
+		RedisRuntimeActive:                   runtimekv.Default().IsRedisActive(),
 	}, nil
 }
 
@@ -414,7 +454,7 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
 		return fmt.Errorf("at least one login method must remain enabled")
 	}
-	currentSettings, err := s.GetSystemSettings()
+	currentSettings, err := s.loadSystemSettingsFromStore()
 	if err != nil {
 		return err
 	}
@@ -423,6 +463,7 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"smtp_password",
 		"sms_password",
 		"aliyun_sms_access_key_secret",
+		"redis_password",
 	)
 	if err != nil {
 		return err
@@ -431,6 +472,7 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	currentSMTPPassword := authutil.FallbackSetting(currentSecretValues["smtp_password"], s.deps.Cfg.SMTP.Password)
 	currentSMSPassword := currentSecretValues["sms_password"]
 	currentAliyunSMSAccessKeySecret := currentSecretValues["aliyun_sms_access_key_secret"]
+	currentRedisPassword := authutil.FallbackSetting(currentSecretValues["redis_password"], s.deps.Cfg.Redis.Password)
 
 	if strings.TrimSpace(input.SiteName) == "" {
 		input.SiteName = appdefaults.DefaultSiteName
@@ -462,13 +504,61 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		return fmt.Errorf("first-party client secret is required")
 	}
 	if strings.TrimSpace(input.SMTPPassword) == "" {
+		if strings.TrimSpace(input.SMTPHost) != "" &&
+			!strings.EqualFold(strings.TrimSpace(input.SMTPHost), strings.TrimSpace(currentSettings.SMTPHost)) &&
+			strings.TrimSpace(currentSMTPPassword) != "" {
+			return fmt.Errorf("changing SMTP host requires re-entering the SMTP password")
+		}
 		input.SMTPPassword = currentSMTPPassword
 	}
+	if strings.TrimSpace(input.SMSAPIBase) == "" {
+		input.SMSAPIBase = appdefaults.DefaultSMSAPIBase
+	}
+	safeSMSBase, smsBaseErr := notify.ValidateSafeSMSAPIBase(input.SMSAPIBase)
+	if smsBaseErr != nil {
+		return smsBaseErr
+	}
+	input.SMSAPIBase = safeSMSBase
+	oldSMSBase := strings.TrimRight(strings.TrimSpace(currentSettings.SMSAPIBase), "/") + "/"
 	if strings.TrimSpace(input.SMSPassword) == "" {
+		if !strings.EqualFold(input.SMSAPIBase, oldSMSBase) && strings.TrimSpace(currentSMSPassword) != "" {
+			return fmt.Errorf("changing SMS API base URL requires re-entering the SMS password")
+		}
 		input.SMSPassword = currentSMSPassword
 	}
+	if strings.TrimSpace(input.AliyunSMSEndpoint) == "" {
+		input.AliyunSMSEndpoint = appdefaults.DefaultAliyunSMSEndpoint
+	}
 	if strings.TrimSpace(input.AliyunSMSAccessKeySecret) == "" {
+		if !strings.EqualFold(strings.TrimSpace(input.AliyunSMSEndpoint), strings.TrimSpace(currentSettings.AliyunSMSEndpoint)) &&
+			strings.TrimSpace(currentAliyunSMSAccessKeySecret) != "" {
+			return fmt.Errorf("changing Aliyun SMS endpoint requires re-entering the AccessKey secret")
+		}
 		input.AliyunSMSAccessKeySecret = currentAliyunSMSAccessKeySecret
+	}
+	input.RedisAddr = strings.TrimSpace(input.RedisAddr)
+	if input.RedisAddr != "" {
+		normalizedRedisAddr, addrErr := runtimekv.ValidateRedisAddr(input.RedisAddr)
+		if addrErr != nil {
+			return addrErr
+		}
+		input.RedisAddr = normalizedRedisAddr
+	} else if input.RedisEnabled {
+		return fmt.Errorf("redis address (host:port) is required when Redis is enabled")
+	}
+	if input.RedisDB < 0 || input.RedisDB > 15 {
+		return fmt.Errorf("redis db index must be between 0 and 15")
+	}
+	input.RedisKeyPrefix = runtimekv.SanitizeKeyPrefix(input.RedisKeyPrefix)
+	if input.RedisClearPassword {
+		input.RedisPassword = ""
+	} else if input.RedisPassword == "" {
+		if strings.TrimSpace(currentRedisPassword) != "" &&
+			((input.RedisAddr != "" && !strings.EqualFold(input.RedisAddr, strings.TrimSpace(currentSettings.RedisAddr))) ||
+				strings.TrimSpace(input.RedisUsername) != strings.TrimSpace(currentSettings.RedisUsername)) {
+			return fmt.Errorf("changing Redis address or username requires re-entering or clearing the Redis password")
+		}
+		input.RedisPassword = currentRedisPassword
 	}
 	if strings.TrimSpace(input.OIDCFirstPartyScope) == "" {
 		input.OIDCFirstPartyScope = s.deps.Cfg.OIDC.FirstPartyScope
@@ -575,9 +665,6 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	if strings.TrimSpace(input.SMSTemplateProvider) == "" {
 		input.SMSTemplateProvider = appdefaults.DefaultSMSTemplateProvider
 	}
-	if strings.TrimSpace(input.SMSAPIBase) == "" {
-		input.SMSAPIBase = appdefaults.DefaultSMSAPIBase
-	}
 	if strings.TrimSpace(input.SMSLoginTemplate) == "" {
 		input.SMSLoginTemplate = appdefaults.DefaultSMSLoginTemplate
 	}
@@ -592,9 +679,6 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	}
 	if strings.TrimSpace(input.SMSDeleteAccountTemplate) == "" {
 		input.SMSDeleteAccountTemplate = appdefaults.DefaultSMSDeleteAccountTemplate
-	}
-	if strings.TrimSpace(input.AliyunSMSEndpoint) == "" {
-		input.AliyunSMSEndpoint = appdefaults.DefaultAliyunSMSEndpoint
 	}
 	if strings.TrimSpace(input.AliyunSMSRegionID) == "" {
 		input.AliyunSMSRegionID = appdefaults.DefaultAliyunSMSRegionID
@@ -812,6 +896,13 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		"log_user_notification_retention_days":          strconv.Itoa(clampInt(input.LogUserNotificationRetentionDays, 7, 3650)),
 		"user_notification_enabled":                     strconv.FormatBool(input.UserNotificationEnabled),
 		"user_notification_enabled_types":               marshalUserNotificationEnabledTypes(input.UserNotificationEnabledTypes, currentSettings.UserNotificationEnabledTypes),
+		"redis_enabled":                                 strconv.FormatBool(input.RedisEnabled),
+		"redis_addr":                                    strings.TrimSpace(input.RedisAddr),
+		"redis_username":                                strings.TrimSpace(input.RedisUsername),
+		"redis_password":                                input.RedisPassword,
+		"redis_db":                                      strconv.Itoa(input.RedisDB),
+		"redis_tls_enabled":                             strconv.FormatBool(input.RedisTLSEnabled),
+		"redis_key_prefix":                              input.RedisKeyPrefix,
 	}); err != nil {
 		return err
 	}
@@ -820,7 +911,19 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 		return err
 	}
 
-	appurl.RemoveReplacedUploadedFile(currentSettings.SiteLogoDataURL, input.SiteLogoDataURL)
+	appurl.RemoveReplacedUploadedFileWithPrefix(currentSettings.SiteLogoDataURL, input.SiteLogoDataURL, "site-logo-")
+
+	nextRedisCfg := config.RedisConfig{
+		Enabled:    input.RedisEnabled,
+		Addr:       strings.TrimSpace(input.RedisAddr),
+		Username:   strings.TrimSpace(input.RedisUsername),
+		Password:   input.RedisPassword,
+		DB:         input.RedisDB,
+		TLSEnabled: input.RedisTLSEnabled,
+		KeyPrefix:  input.RedisKeyPrefix,
+	}
+	s.deps.Cfg.Redis = nextRedisCfg
+	redisReconfigErr := runtimekv.Default().Reconfigure(nextRedisCfg)
 
 	s.deps.Cfg.SMTP.Host = strings.TrimSpace(input.SMTPHost)
 	s.deps.Cfg.SMTP.Port = strings.TrimSpace(input.SMTPPort)
@@ -852,6 +955,13 @@ func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
 	s.deps.Cfg.SMS.AliyunBindPhoneTemplateCode = strings.TrimSpace(input.AliyunSMSBindPhoneTemplateCode)
 	s.deps.Cfg.SMS.AliyunDeleteTemplateCode = strings.TrimSpace(input.AliyunSMSDeleteTemplateCode)
 	s.deps.SMS = notify.NewSMSSender(s.deps.Cfg.SMS)
+
+	s.InvalidateCache()
+	runtimekv.Default().PublishInvalidation("system_settings", "all")
+	runtimekv.Default().PublishInvalidation("risk_config", "all")
+	if input.RedisEnabled && redisReconfigErr != nil {
+		return redisReconfigErr
+	}
 	return nil
 }
 

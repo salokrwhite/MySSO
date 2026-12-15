@@ -9,17 +9,27 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/store"
 )
 
-const ipBlacklistCacheTTL = 30 * time.Second
+const (
+	ipBlacklistCacheTTL = 30 * time.Second
+	riskConfigCacheTTL  = 10 * time.Second
+)
+
+type cachedRiskConfig struct {
+	cfg       Config
+	expiresAt int64
+}
 
 type cachedCIDREntry struct {
 	network *net.IPNet
@@ -36,10 +46,21 @@ type Service struct {
 	deps           *deps.Deps
 	blacklistMu    sync.RWMutex
 	blacklistCache *ipBlacklistSnapshot
+	configCache    atomic.Pointer[cachedRiskConfig]
 }
 
 func New(dependencies *deps.Deps) *Service {
-	return &Service{deps: dependencies}
+	svc := &Service{deps: dependencies}
+	runtimekv.Default().SubscribeInvalidation("system_settings", func(_ string) {
+		svc.configCache.Store(nil)
+	})
+	runtimekv.Default().SubscribeInvalidation("risk_config", func(_ string) {
+		svc.configCache.Store(nil)
+	})
+	runtimekv.Default().SubscribeInvalidation("risk_ip_blacklist", func(_ string) {
+		svc.invalidateIPBlacklistCache()
+	})
+	return svc
 }
 
 func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
@@ -362,6 +383,10 @@ func (s *Service) CheckAttempt(identifier, ip string) error {
 }
 
 func (s *Service) Config() Config {
+	nowNano := time.Now().UTC().UnixNano()
+	if cached := s.configCache.Load(); cached != nil && nowNano < cached.expiresAt {
+		return cached.cfg
+	}
 	values, err := s.deps.Store.GetSettings(
 		"risk_control_enabled",
 		"risk_medium_threshold",
@@ -392,7 +417,7 @@ func (s *Service) Config() Config {
 	if err != nil {
 		values = map[string]string{}
 	}
-	return Config{
+	cfg := Config{
 		Enabled:                    parseBool(values["risk_control_enabled"], false),
 		MediumThreshold:            parseInt(values["risk_medium_threshold"], 30),
 		HighThreshold:              parseInt(values["risk_high_threshold"], 60),
@@ -419,6 +444,11 @@ func (s *Service) Config() Config {
 		HighRiskCountries:          parseJSONList(values["risk_high_risk_countries"]),
 		TrustedIPs:                 parseJSONList(values["risk_trusted_ips"]),
 	}
+	s.configCache.Store(&cachedRiskConfig{
+		cfg:       cfg,
+		expiresAt: nowNano + int64(riskConfigCacheTTL),
+	})
+	return cfg
 }
 
 func (s *Service) FailureBackoffDelay(identifier, ip string) time.Duration {
@@ -629,6 +659,7 @@ func (s *Service) AddIPBlacklist(entry domain.IPBlacklistEntry) error {
 		return err
 	}
 	s.invalidateIPBlacklistCache()
+	runtimekv.Default().PublishInvalidation("risk_ip_blacklist", "all")
 	return nil
 }
 
@@ -637,6 +668,7 @@ func (s *Service) RemoveIPBlacklist(ip string) error {
 		return err
 	}
 	s.invalidateIPBlacklistCache()
+	runtimekv.Default().PublishInvalidation("risk_ip_blacklist", "all")
 	return nil
 }
 

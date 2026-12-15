@@ -1,9 +1,10 @@
-import { Form, Input, Modal, Typography } from "antd";
+import { Button, Form, Input, Modal, Space, Typography } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 type PasswordFormValues = {
   current_password: string;
+  current_mfa_code?: string;
   new_password: string;
   confirm_password: string;
 };
@@ -11,13 +12,32 @@ type PasswordFormValues = {
 type EditPasswordModalProps = {
   open: boolean;
   saving: boolean;
+  requiresCurrentCode?: boolean;
+  currentMFAMethod?: string;
+  sendingCurrentCode?: boolean;
+  currentCodeRemainingSeconds?: number;
+  onSendCurrentCode?: (currentPassword: string) => void;
   onSave: (values: PasswordFormValues) => void;
   onCancel: () => void;
 };
 
-export function EditPasswordModal({ open, saving, onSave, onCancel }: EditPasswordModalProps) {
+export function EditPasswordModal({
+  open,
+  saving,
+  requiresCurrentCode = false,
+  currentMFAMethod,
+  sendingCurrentCode = false,
+  currentCodeRemainingSeconds = 0,
+  onSendCurrentCode,
+  onSave,
+  onCancel,
+}: EditPasswordModalProps) {
   const { t } = useTranslation();
   const [form] = Form.useForm<PasswordFormValues>();
+  const currentCodeSendable =
+    requiresCurrentCode &&
+    (currentMFAMethod === "email" || currentMFAMethod === "sms") &&
+    Boolean(onSendCurrentCode);
 
   useEffect(() => {
     if (!open) {
@@ -47,6 +67,43 @@ export function EditPasswordModal({ open, saving, onSave, onCancel }: EditPasswo
         >
           <Input.Password placeholder={t("security.currentPasswordPlaceholder")} />
         </Form.Item>
+        {requiresCurrentCode ? (
+          <Form.Item
+            label={t("security.currentMfaCode")}
+            name="current_mfa_code"
+            rules={[
+              { required: true, message: t("security.currentMfaCodePlaceholder") },
+            ]}
+          >
+            {currentCodeSendable ? (
+              <Space.Compact style={{ width: "100%" }}>
+                <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                <Button
+                  loading={sendingCurrentCode}
+                  disabled={currentCodeRemainingSeconds > 0}
+                  onClick={() => {
+                    void form
+                      .validateFields(["current_password"])
+                      .then((values) => {
+                        onSendCurrentCode?.(values.current_password);
+                      })
+                      .catch(() => undefined);
+                  }}
+                >
+                  {currentCodeRemainingSeconds > 0
+                    ? `${currentCodeRemainingSeconds}s`
+                    : t(
+                        currentMFAMethod === "sms"
+                          ? "auth.sendPhoneOtpCode"
+                          : "auth.sendOtpCode",
+                      )}
+                </Button>
+              </Space.Compact>
+            ) : (
+              <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+            )}
+          </Form.Item>
+        ) : null}
         <Form.Item
           label={t("security.newPassword")}
           name="new_password"

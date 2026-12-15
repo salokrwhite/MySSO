@@ -37,6 +37,14 @@ type BatchResult = {
   failed: Array<{ row?: number; email: string; reason: string }>;
 };
 
+function escapeSpreadsheetCell(raw: string): string {
+  const cleaned = String(raw || "").replace(/[\r\n]+/g, " ");
+  if (/^[=+\-@\t\r]/.test(cleaned)) {
+    return `'${cleaned}`;
+  }
+  return cleaned;
+}
+
 type BatchInviteTabProps = {
   orgId: string;
   roleOptions: Array<{ value: string; label: string }>;
@@ -224,7 +232,7 @@ export function BatchInviteTab({
             allowClear
             showSearch
             treeNodeFilterProp="title"
-            treeDefaultExpandAll
+            treeDefaultExpandAll={deptTreeData.length <= 50}
             style={{ width: "100%" }}
             value={departmentId}
             onChange={setDepartmentId}
@@ -277,12 +285,14 @@ export function BatchInviteTab({
                 <Button
                   size="small"
                   icon={<CopyOutlined />}
-                  onClick={() => {
-                    void navigator.clipboard.writeText(
-                      result.failed.map((f) => f.email).join("\n"),
-                    );
-                    messageApi.success(t("orgWorkspace.copied"));
-                  }}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(
+                        result.failed
+                          .map((f) => escapeSpreadsheetCell(f.email))
+                          .join("\n"),
+                      );
+                      messageApi.success(t("orgWorkspace.copied"));
+                    }}
                 >
                   {t("orgWorkspace.batchCopyFailedEmails")}
                 </Button>
@@ -474,7 +484,7 @@ export function BatchManagedImportTab({
             allowClear
             showSearch
             treeNodeFilterProp="title"
-            treeDefaultExpandAll
+            treeDefaultExpandAll={deptTreeData.length <= 50}
             style={{ width: "100%" }}
             value={defaultDeptIds}
             onChange={setDefaultDeptIds}
@@ -576,7 +586,12 @@ export function BatchManagedImportTab({
                   icon={<CopyOutlined />}
                   onClick={() => {
                     void navigator.clipboard.writeText(
-                      result.failed.map((f) => `${f.email}\t${f.reason}`).join("\n"),
+                      result.failed
+                        .map(
+                          (f) =>
+                            `${escapeSpreadsheetCell(f.email)}\t${escapeSpreadsheetCell(f.reason)}`,
+                        )
+                        .join("\n"),
                     );
                     messageApi.success(t("orgWorkspace.copied"));
                   }}

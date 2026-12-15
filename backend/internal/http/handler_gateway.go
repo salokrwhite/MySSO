@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/admin"
 )
 
 func (s *Server) handleGatewayVerify(c *gin.Context) {
@@ -15,32 +16,47 @@ func (s *Server) handleGatewayVerify(c *gin.Context) {
 }
 
 func (s *Server) handleOrgGatewayVerify(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
 	orgID := strings.TrimSpace(c.Param("orgId"))
 	if orgID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"allowed": false, "error": "organization id is required"})
 		return
 	}
-	orgItem, err := s.services.Org.GetOrganization(orgID)
-	if err != nil || orgItem.Status != domain.OrgStatusActive {
-		c.JSON(http.StatusNotFound, gin.H{"allowed": false, "error": "organization not found or disabled"})
-		return
-	}
-	s.evaluateGatewayVerify(c, orgItem.ID)
+	s.evaluateGatewayVerify(c, orgID)
 }
 
 func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	ok, secretAuthenticated := s.services.Admin.VerifyGatewaySecretWithStatusForOrg(orgID, c.GetHeader("X-Gateway-Secret"))
+	if orgID != "" && !s.services.Admin.IsGatewayOrgActive(orgID) {
+		c.JSON(http.StatusNotFound, gin.H{"allowed": false, "error": "organization not found or disabled"})
+		return
+	}
+	ok, secretConfigured := s.services.Admin.VerifyGatewaySecretWithStatusForOrg(orgID, c.GetHeader("X-Gateway-Secret"))
+	if !secretConfigured {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"allowed": false, "error": "gateway shared secret is not configured"})
+		return
+	}
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "invalid gateway secret"})
 		return
 	}
-	if !secretAuthenticated {
-		if !s.allowRateLimited(c, "gateway_verify:"+orgID+":"+c.ClientIP(), 120, time.Minute) {
-			return
-		}
+
+	proxyMode := s.services.Admin.GetGatewayProxyModeForOrg(orgID)
+	reqMethod, reqPath, targetErr := admin.ExtractForwardedTarget(
+		proxyMode,
+		c.GetHeader("X-Original-Method"),
+		c.GetHeader("X-Original-URI"),
+		c.GetHeader("X-Forwarded-Method"),
+		c.GetHeader("X-Forwarded-Uri"),
+		c.Request.Method,
+	)
+	if targetErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"allowed": false, "error": targetErr.Error()})
+		return
 	}
 
 	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
@@ -54,45 +70,24 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		return
 	}
 
-	claims, err := s.services.OAuth.ValidateAccessTokenClaims(token)
+	validation, err := s.services.OAuth.ValidateAccessTokenForGateway(token, orgID)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "invalid bearer token"})
 		return
 	}
-
-	sub := gatewayClaimString(claims["sub"])
-	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
-
-	if orgID != "" && !s.services.Admin.IsTokenAuthorizedForOrg(orgID, sub, clientID, claims) {
+	if orgID != "" && !validation.OrgAuthorized {
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed": false,
 			"error":   "token does not belong to target organization",
 		})
 		return
 	}
-
-	reqMethod := firstNonEmpty(
-		c.GetHeader("X-Original-Method"),
-		c.GetHeader("X-Forwarded-Method"),
-		c.Query("method"),
-		c.Request.Method,
-	)
-	reqPath := firstNonEmpty(
-		c.GetHeader("X-Original-URI"),
-		c.GetHeader("X-Forwarded-Uri"),
-		c.Query("path"),
-		"/",
-	)
+	claims := validation.Claims
+	sub := gatewayClaimString(claims["sub"])
+	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
 
 	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, claims)
 	if !decision.Allowed {
-		if !secretAuthenticated {
-			c.JSON(http.StatusForbidden, gin.H{
-				"allowed": false,
-				"error":   "access denied by gateway policy",
-			})
-			return
-		}
 		c.JSON(http.StatusForbidden, gin.H{
 			"allowed":     false,
 			"matched":     decision.Matched,
@@ -104,9 +99,13 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	}
 
 	email := gatewayClaimString(claims["email"])
-	role := gatewayClaimString(claims["role"])
+	platformRole := gatewayClaimString(claims["role"])
 	resolvedOrgID := firstNonEmpty(orgID, gatewayClaimString(claims["org_id"]))
 	scopeStr := gatewayClaimString(claims["scope"])
+	orgRoles := validation.OrgRoleCodes
+	if len(orgRoles) == 0 {
+		orgRoles = extractStringListClaim(claims["org_roles"])
+	}
 
 	if sub != "" {
 		c.Header("X-MySSO-User-Id", sub)
@@ -114,8 +113,17 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if email != "" {
 		c.Header("X-MySSO-Email", email)
 	}
-	if role != "" {
-		c.Header("X-MySSO-Role", role)
+	if orgID == "" {
+		if platformRole != "" {
+			c.Header("X-MySSO-Role", platformRole)
+		}
+	} else {
+		if len(orgRoles) > 0 {
+			c.Header("X-MySSO-Org-Roles", strings.Join(orgRoles, ","))
+		}
+		if platformRole != "" {
+			c.Header("X-MySSO-Platform-Role", platformRole)
+		}
 	}
 	if resolvedOrgID != "" {
 		c.Header("X-MySSO-Org-Id", resolvedOrgID)
@@ -130,18 +138,22 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		c.Header("X-MySSO-Policy-Id", decision.PolicyID)
 	}
 
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"allowed":     true,
 		"matched":     decision.Matched,
 		"policy_id":   decision.PolicyID,
 		"policy_name": decision.PolicyName,
 		"subject":     sub,
 		"email":       email,
-		"role":        role,
+		"role":        platformRole,
 		"org_id":      resolvedOrgID,
 		"client_id":   clientID,
 		"scopes":      strings.Fields(scopeStr),
-	})
+	}
+	if orgID != "" {
+		resp["org_roles"] = orgRoles
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (s *Server) handleOrgListGatewayPolicies(c *gin.Context) {
@@ -215,23 +227,46 @@ func (s *Server) handleOrgUpdateGatewayConfig(c *gin.Context) {
 	actor := c.MustGet("user").(domain.User)
 	var req struct {
 		DefaultDeny  bool   `json:"default_deny"`
+		ProxyMode    string `json:"proxy_mode"`
 		SharedSecret string `json:"shared_secret"`
-		ClearSecret  bool   `json:"clear_secret"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	cfg, err := s.services.Admin.UpdateGatewayConfigForOrg(orgItem.ID, actor.ID, req.DefaultDeny, req.SharedSecret, req.ClearSecret)
+	cfg, err := s.services.Admin.UpdateGatewayConfigWithMode(orgItem.ID, actor.ID, req.DefaultDeny, req.ProxyMode, req.SharedSecret)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.config.update", "gateway_config", orgItem.ID, map[string]any{
 		"default_deny":   cfg.DefaultDeny,
-		"secret_updated": strings.TrimSpace(req.SharedSecret) != "" || req.ClearSecret,
+		"proxy_mode":     cfg.ProxyMode,
+		"secret_updated": strings.TrimSpace(req.SharedSecret) != "",
 	})
 	c.JSON(http.StatusOK, gin.H{"config": cfg})
+}
+
+func (s *Server) handleOrgRotateGatewaySecret(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	actor := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_gateway_secret_rotate:"+orgItem.ID+":"+actor.ID, 10, 10*time.Minute) {
+		return
+	}
+	cfg, generatedSecret, err := s.services.Admin.RotateGatewaySecretForOrg(orgItem.ID, actor.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate gateway shared secret"})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.config.rotate_secret", "gateway_config", orgItem.ID, map[string]any{
+		"rotated": true,
+	})
+	c.Header("Cache-Control", "no-store")
+	c.Header("Pragma", "no-cache")
+	c.JSON(http.StatusOK, gin.H{
+		"config":           cfg,
+		"generated_secret": generatedSecret,
+	})
 }
 
 func (s *Server) handleOrgSimulateGatewayPolicy(c *gin.Context) {
@@ -310,19 +345,37 @@ func (s *Server) handleAdminUpdateGatewayConfig(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
 	var req struct {
 		DefaultDeny  bool   `json:"default_deny"`
+		ProxyMode    string `json:"proxy_mode"`
 		SharedSecret string `json:"shared_secret"`
-		ClearSecret  bool   `json:"clear_secret"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	cfg, err := s.services.Admin.UpdateGatewayConfig(admin.ID, req.DefaultDeny, req.SharedSecret, req.ClearSecret)
+	cfg, err := s.services.Admin.UpdateGatewayConfigWithMode("", admin.ID, req.DefaultDeny, req.ProxyMode, req.SharedSecret)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"config": cfg})
+}
+
+func (s *Server) handleAdminRotateGatewaySecret(c *gin.Context) {
+	admin := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "admin_gateway_secret_rotate:"+admin.ID, 10, 10*time.Minute) {
+		return
+	}
+	cfg, generatedSecret, err := s.services.Admin.RotateGatewaySecretForOrg("", admin.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate gateway shared secret"})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.Header("Pragma", "no-cache")
+	c.JSON(http.StatusOK, gin.H{
+		"config":           cfg,
+		"generated_secret": generatedSecret,
+	})
 }
 
 func (s *Server) handleAdminSimulateGatewayPolicy(c *gin.Context) {
@@ -365,5 +418,28 @@ func gatewayClaimString(val any) string {
 		return strings.TrimSpace(v)
 	default:
 		return strings.TrimSpace(fmt.Sprint(v))
+	}
+}
+
+func extractStringListClaim(val any) []string {
+	switch typed := val.(type) {
+	case []string:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if t := strings.TrimSpace(item); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	case []any:
+		out := make([]string, 0, len(typed))
+		for _, item := range typed {
+			if t := strings.TrimSpace(fmt.Sprint(item)); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	default:
+		return nil
 	}
 }

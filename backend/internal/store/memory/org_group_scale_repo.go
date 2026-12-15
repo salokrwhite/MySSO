@@ -157,20 +157,46 @@ func (s *MemoryStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs [
 }
 
 func (s *MemoryStore) RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error) {
+	ids, err := s.RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID)
+	return len(ids), err
+}
+
+func (s *MemoryStore) RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	members := s.developerGroupMembers[groupID]
 	if members == nil {
-		return 0, nil
+		return []string{}, nil
 	}
-	removed := 0
+	removed := make([]string, 0)
 	for uid := range members {
 		if om, ok := s.orgMembers[orgMemberKey(orgID, uid)]; ok && om.Status == domain.OrgMemberSuspended {
 			delete(members, uid)
-			removed++
+			removed = append(removed, uid)
 		}
 	}
 	return removed, nil
+}
+
+func (s *MemoryStore) ListUserGroupIDsByOrgUsers(orgID string, userIDs []string) (map[string][]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string][]string)
+	uSet := make(map[string]struct{}, len(userIDs))
+	for _, uid := range userIDs {
+		uSet[uid] = struct{}{}
+	}
+	for gid, grp := range s.developerGroups {
+		if grp.OrgID != orgID {
+			continue
+		}
+		for uid := range s.developerGroupMembers[gid] {
+			if _, ok := uSet[uid]; ok {
+				out[uid] = append(out[uid], gid)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *MemoryStore) ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error) {

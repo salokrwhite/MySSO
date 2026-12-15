@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/authutil"
 )
 
 func (s *Service) ListUserOrgSummaries(userID string) ([]domain.UserOrgSummary, error) {
@@ -135,8 +136,14 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 	if _, err := s.GetActiveMember(orgItem.ID, user.ID); err != nil {
 		return domain.IdentityOption{}, fmt.Errorf("not an active member of this organization")
 	}
-	if orgItem.Settings.RequireMFA && !user.MFAEnabled && user.Role != domain.RoleAdmin {
-		return domain.IdentityOption{}, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
+	if orgItem.Settings.RequireMFA {
+		sessionACR := ""
+		if sess, sErr := s.store.GetSession(sessionToken); sErr == nil {
+			sessionACR = sess.ACR
+		}
+		if !authutil.SessionSatisfiesOrgMFA(s.store, user, sessionACR) {
+			return domain.IdentityOption{}, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
+		}
 	}
 	if err := s.store.UpdateSessionActiveOrg(sessionToken, orgItem.ID); err != nil {
 		return domain.IdentityOption{}, err

@@ -1,12 +1,15 @@
 package notify
 
 import (
+	"context"
 	"crypto/md5" // #nosec G501 -- SmsBao requires MD5(password) in its API protocol.
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -60,6 +63,85 @@ var smsBaoStatusText = map[string]string{
 	"50": "内容含有敏感词",
 }
 
+func isBlockedOutboundIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	if addr, ok := netip.AddrFromSlice(ip); ok {
+		addr = addr.Unmap()
+		// Block RFC 6598 Carrier-Grade NAT (100.64.0.0/10) and Benchmarking/Reserved ranges.
+		cgnat := netip.MustParsePrefix("100.64.0.0/10")
+		metadataV4 := netip.MustParsePrefix("169.254.0.0/16")
+		if cgnat.Contains(addr) || metadataV4.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateSafeSMSAPIBase validates SMS gateway base URL and blocks SSRF schemes, fragments, credentials, and private/local hosts.
+func ValidateSafeSMSAPIBase(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", fmt.Errorf("sms api base url is required")
+	}
+	if strings.ContainsAny(trimmed, "\r\n\x00 \t") {
+		return "", fmt.Errorf("sms api base url contains invalid characters")
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("sms api base url must be a valid http or https URL")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("sms api base url must use http or https")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", fmt.Errorf("sms api base url must not include credentials, query parameters, or fragments")
+	}
+	host := strings.ToLower(strings.TrimSpace(parsed.Hostname()))
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return "", fmt.Errorf("sms api base url host is not allowed")
+	}
+	if ip := net.ParseIP(host); ip != nil && isBlockedOutboundIP(ip) {
+		return "", fmt.Errorf("sms api base url cannot target private, loopback, or metadata IP addresses")
+	}
+	return strings.TrimRight(trimmed, "/") + "/", nil
+}
+
+func newSafeOutboundHTTPClient(timeout time.Duration) *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	transport := &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, fmt.Errorf("invalid target address")
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil || len(ips) == 0 {
+				return nil, fmt.Errorf("failed to resolve sms gateway host")
+			}
+			for _, candidate := range ips {
+				if isBlockedOutboundIP(candidate.IP) {
+					return nil, fmt.Errorf("sms gateway resolved to a restricted internal IP address")
+				}
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		},
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+}
+
 func NewSMSSender(cfg config.SMSConfig) SMSSender {
 	if strings.TrimSpace(cfg.Provider) == "" || strings.TrimSpace(cfg.Provider) == "disabled" {
 		return DisabledSMSSender{}
@@ -68,14 +150,16 @@ func NewSMSSender(cfg config.SMSConfig) SMSSender {
 		if strings.TrimSpace(cfg.APIBase) == "" || strings.TrimSpace(cfg.Username) == "" || strings.TrimSpace(cfg.Password) == "" {
 			return DisabledSMSSender{}
 		}
+		safeBase, err := ValidateSafeSMSAPIBase(cfg.APIBase)
+		if err != nil {
+			return DisabledSMSSender{}
+		}
 		return SmsBaoSender{
-			apiBase:   strings.TrimRight(strings.TrimSpace(cfg.APIBase), "/") + "/",
+			apiBase:   safeBase,
 			username:  strings.TrimSpace(cfg.Username),
 			password:  strings.TrimSpace(cfg.Password),
 			signature: strings.TrimSpace(cfg.Signature),
-			client: &http.Client{
-				Timeout: 10 * time.Second,
-			},
+			client:    newSafeOutboundHTTPClient(10 * time.Second),
 		}
 	}
 	if strings.EqualFold(strings.TrimSpace(cfg.Provider), "aliyun") {
@@ -224,7 +308,7 @@ func (s SmsBaoSender) Send(phone, _, content string, _ SendOptions) error {
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 256))
 	if err != nil {
 		return err
 	}
@@ -235,7 +319,7 @@ func (s SmsBaoSender) Send(phone, _, content string, _ SendOptions) error {
 	if message, ok := smsBaoStatusText[result]; ok {
 		return fmt.Errorf("%s", message)
 	}
-	return fmt.Errorf("未知短信返回码: %s", result)
+	return fmt.Errorf("短信网关返回未识别状态（HTTP %d）", resp.StatusCode)
 }
 
 func md5Encode(text string) string {

@@ -20,12 +20,68 @@ func (s *MySQLStore) InsertRiskEvent(event domain.RiskEvent) error {
 		event.CreatedAt = time.Now().UTC()
 	}
 	signals, _ := json.Marshal(event.Signals)
-	_, err := s.db.Exec(`INSERT INTO risk_events
+	if _, err := s.db.Exec(`INSERT INTO risk_events
 		(id, user_id, event_type, identifier_hash, failure_reason, risk_score, risk_level, action_taken, ip_address, ip_country, ip_region, ip_city, device_fingerprint, device_key_id, client_type, user_agent, signals_json, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		event.ID, event.UserID, event.EventType, event.IdentifierHash, event.FailureReason, event.RiskScore, event.RiskLevel, event.ActionTaken, event.IPAddress,
-		event.IPCountry, event.IPRegion, event.IPCity, event.DeviceFingerprint, event.DeviceKeyID, event.ClientType, event.UserAgent, string(signals), event.CreatedAt)
-	return err
+		event.IPCountry, event.IPRegion, event.IPCity, event.DeviceFingerprint, event.DeviceKeyID, event.ClientType, event.UserAgent, string(signals), event.CreatedAt); err != nil {
+		return err
+	}
+	if uid := strings.TrimSpace(event.UserID); uid != "" {
+		isLoginSuccess := 0
+		if (event.EventType == "login" || event.EventType == "login_success" || event.EventType == "login_allowed") && event.ActionTaken == "allow" {
+			isLoginSuccess = 1
+		}
+		isLoginFailed := 0
+		if event.EventType == "login_failed" || event.EventType == "login_blocked" {
+			isLoginFailed = 1
+		}
+		isBlocked := 0
+		if event.ActionTaken == "block" {
+			isBlocked = 1
+		}
+		isStepUp := 0
+		if event.ActionTaken == "step_up" {
+			isStepUp = 1
+		}
+		isCaptcha := 0
+		if event.ActionTaken == "captcha" {
+			isCaptcha = 1
+		}
+		lvl := strings.TrimSpace(event.RiskLevel)
+		if lvl == "" {
+			lvl = "low"
+		}
+		_, _ = s.db.Exec(`
+			INSERT INTO user_risk_summaries (
+				user_id, event_count, login_success_count, failed_login_count, blocked_count, step_up_count, captcha_count,
+				max_risk_score, last_risk_score, last_risk_level, last_event_type, last_action_taken,
+				last_ip, last_ip_country, last_ip_region, last_ip_city, last_client_type, last_event_at, updated_at
+			) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE
+				event_count = event_count + 1,
+				login_success_count = login_success_count + VALUES(login_success_count),
+				failed_login_count = failed_login_count + VALUES(failed_login_count),
+				blocked_count = blocked_count + VALUES(blocked_count),
+				step_up_count = step_up_count + VALUES(step_up_count),
+				captcha_count = captcha_count + VALUES(captcha_count),
+				max_risk_score = GREATEST(max_risk_score, VALUES(max_risk_score)),
+				last_risk_score = VALUES(last_risk_score),
+				last_risk_level = VALUES(last_risk_level),
+				last_event_type = VALUES(last_event_type),
+				last_action_taken = VALUES(last_action_taken),
+				last_ip = VALUES(last_ip),
+				last_ip_country = VALUES(last_ip_country),
+				last_ip_region = VALUES(last_ip_region),
+				last_ip_city = VALUES(last_ip_city),
+				last_client_type = VALUES(last_client_type),
+				last_event_at = VALUES(last_event_at),
+				updated_at = VALUES(updated_at)
+		`, uid, isLoginSuccess, isLoginFailed, isBlocked, isStepUp, isCaptcha,
+			event.RiskScore, event.RiskScore, lvl, event.EventType, event.ActionTaken,
+			event.IPAddress, event.IPCountry, event.IPRegion, event.IPCity, event.ClientType, event.CreatedAt, event.CreatedAt)
+	}
+	return nil
 }
 
 func (s *MySQLStore) ListRiskEvents(page, pageSize int, userID, eventType, level string) ([]domain.RiskEvent, int, error) {
@@ -38,17 +94,49 @@ func (s *MySQLStore) ListRiskEvents(page, pageSize int, userID, eventType, level
 	if pageSize > 200 {
 		pageSize = 200
 	}
-	where := "WHERE (? = '' OR risk_events.user_id = ?) AND (? = '' OR event_type = ?) AND (? = '' OR risk_level = ?)"
-	args := []any{userID, userID, eventType, eventType, level, level}
+	userID = strings.TrimSpace(userID)
+	eventType = strings.TrimSpace(eventType)
+	level = strings.TrimSpace(level)
+
+	var conditions []string
+	var args []any
+	if userID != "" {
+		conditions = append(conditions, "risk_events.user_id = ?")
+		args = append(args, userID)
+	}
+	if eventType != "" {
+		conditions = append(conditions, "risk_events.event_type = ?")
+		args = append(args, eventType)
+	}
+	if level != "" {
+		conditions = append(conditions, "risk_events.risk_level = ?")
+		args = append(args, level)
+	}
+	where := ""
+	if len(conditions) > 0 {
+		// #nosec G202 -- conditions are fixed column predicates with '?' placeholders.
+		where = "WHERE " + strings.Join(conditions, " AND ")
+	}
+
 	var total int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM risk_events LEFT JOIN users u ON u.id = risk_events.user_id "+where, args...).Scan(&total); err != nil {
+	// #nosec G202 -- where is built from fixed SQL fragments with bound parameters.
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM risk_events "+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
+	if total == 0 {
+		return []domain.RiskEvent{}, 0, nil
+	}
+	// #nosec G202 -- where is built from fixed SQL fragments with bound parameters.
 	rows, err := s.db.Query(`SELECT risk_events.id, risk_events.user_id, COALESCE(u.email, ''), COALESCE(u.display_name, ''), risk_events.event_type, risk_events.identifier_hash, risk_events.failure_reason,
 		risk_events.risk_score, risk_events.risk_level, risk_events.action_taken, risk_events.ip_address, risk_events.ip_country, risk_events.ip_region,
 		risk_events.ip_city, risk_events.device_fingerprint, risk_events.device_key_id, risk_events.client_type, risk_events.user_agent,
 		risk_events.signals_json, risk_events.created_at
-		FROM risk_events LEFT JOIN users u ON u.id = risk_events.user_id `+where+` ORDER BY risk_events.created_at DESC LIMIT ? OFFSET ?`, append(args, pageSize, (page-1)*pageSize)...)
+		FROM (
+			SELECT id FROM risk_events `+where+` ORDER BY created_at DESC LIMIT ? OFFSET ?
+		) page_ids
+		INNER JOIN risk_events ON risk_events.id = page_ids.id
+		LEFT JOIN users u ON u.id = risk_events.user_id
+		ORDER BY risk_events.created_at DESC`, append(args, pageSize, (page-1)*pageSize)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -89,142 +177,98 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 		failedLoginScoreCap = 0
 	}
 	windowStart := time.Now().UTC().AddDate(0, 0, -scoreWindowDays)
-	comprehensiveScoreSQL := "CAST(ROUND(GREATEST(MAX(re.risk_score), LEAST(SUM(CASE WHEN re.event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) * ?, ?))) AS SIGNED)"
 
-	where := "WHERE (? = '' OR u.id = ?) AND (? = '' OR COALESCE(agg.risk_level, 'none') = ?)"
+	scoreExpr := `CASE WHEN urs.last_event_at IS NOT NULL AND urs.last_event_at >= ?
+		THEN CAST(GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?)) AS SIGNED)
+		ELSE 0 END`
+	levelExpr := `CASE
+		WHEN (` + scoreExpr + `) >= ? THEN 'critical'
+		WHEN (` + scoreExpr + `) >= ? THEN 'high'
+		WHEN (` + scoreExpr + `) >= ? THEN 'medium'
+		WHEN (` + scoreExpr + `) > 0 THEN 'low'
+		ELSE 'none'
+	END`
+	levelArgs := func() []any {
+		return []any{
+			windowStart, failedLoginScoreWeight, failedLoginScoreCap, criticalThreshold,
+			windowStart, failedLoginScoreWeight, failedLoginScoreCap, highThreshold,
+			windowStart, failedLoginScoreWeight, failedLoginScoreCap, mediumThreshold,
+			windowStart, failedLoginScoreWeight, failedLoginScoreCap,
+		}
+	}
+
 	aggJoinType := "LEFT JOIN"
 	if level != "" && level != "none" {
 		aggJoinType = "INNER JOIN"
 	}
-	args := []any{userID, userID, level, level}
-	var total int
-	// #nosec G202 -- aggJoinType, comprehensiveScoreSQL and where are fixed internal SQL fragments.
-	if err := s.db.QueryRow(`
-		SELECT COUNT(*) FROM users u
-		`+aggJoinType+` (
-			SELECT user_id, comprehensive_score,
-				CASE
-					WHEN comprehensive_score >= ? THEN 'critical'
-					WHEN comprehensive_score >= ? THEN 'high'
-					WHEN comprehensive_score >= ? THEN 'medium'
-					WHEN comprehensive_score > 0 THEN 'low'
-					ELSE 'none'
-				END AS risk_level
-			FROM (
-				SELECT
-					re.user_id,
-					`+comprehensiveScoreSQL+` AS comprehensive_score
-				FROM risk_events re
-				LEFT JOIN device_profiles ap
-					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
-				WHERE re.user_id <> '' AND re.created_at >= ?
-					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
-				GROUP BY re.user_id
-			) scored
-		) agg ON agg.user_id = u.id `+where, append([]any{criticalThreshold, highThreshold, mediumThreshold, failedLoginScoreWeight, failedLoginScoreCap, windowStart}, args...)...).Scan(&total); err != nil {
-		return nil, 0, err
+	var conditions []string
+	var whereArgs []any
+	if userID != "" {
+		conditions = append(conditions, "u.id = ?")
+		whereArgs = append(whereArgs, userID)
+	}
+	if level != "" {
+		conditions = append(conditions, "("+levelExpr+") = ?")
+		whereArgs = append(whereArgs, levelArgs()...)
+		whereArgs = append(whereArgs, level)
+	}
+	where := ""
+	if len(conditions) > 0 {
+		where = "WHERE " + strings.Join(conditions, " AND ")
 	}
 
-	queryArgs := []any{
-		criticalThreshold,
-		highThreshold,
-		mediumThreshold,
-		failedLoginScoreWeight,
-		failedLoginScoreCap,
-		windowStart,
-		windowStart,
+	var total int
+	// #nosec G202 -- aggJoinType, levelExpr and where are fixed internal SQL fragments with bound parameters.
+	if err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM users u
+		`+aggJoinType+` user_risk_summaries urs ON urs.user_id = u.id
+		`+where, whereArgs...).Scan(&total); err != nil {
+		return nil, 0, err
 	}
-	queryArgs = append(queryArgs, args...)
+	if total == 0 {
+		return []domain.RiskAccountSummary{}, 0, nil
+	}
+
+	var queryArgs []any
+	queryArgs = append(queryArgs, windowStart, failedLoginScoreWeight, failedLoginScoreCap)
+	queryArgs = append(queryArgs, levelArgs()...)
+	queryArgs = append(queryArgs, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart)
+	queryArgs = append(queryArgs, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart)
+	queryArgs = append(queryArgs, whereArgs...)
+	queryArgs = append(queryArgs, windowStart, failedLoginScoreWeight, failedLoginScoreCap)
 	queryArgs = append(queryArgs, pageSize, (page-1)*pageSize)
-	// #nosec G202 -- aggJoinType, comprehensiveScoreSQL and where are fixed internal SQL fragments.
+
+	// #nosec G202 -- fixed internal SQL fragments; user inputs are strictly parameterized.
 	rows, err := s.db.Query(`
 		SELECT
 			u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at,
-			COALESCE(agg.comprehensive_score, 0),
-			COALESCE(agg.risk_level, 'none'),
-			COALESCE(agg.event_count, 0),
-			COALESCE(agg.login_success_count, 0),
-			COALESCE(agg.login_failure_count, 0),
-			COALESCE(agg.blocked_count, 0),
-			COALESCE(agg.step_up_count, 0),
-			COALESCE(agg.captcha_count, 0),
-			COALESCE(agg.device_count, 0),
-			COALESCE(latest_event.event_type, ''),
-			COALESCE(latest_event.action_taken, ''),
-			COALESCE(latest_event.ip_address, ''),
-			COALESCE(latest_event.ip_country, ''),
-			COALESCE(latest_event.ip_region, ''),
-			COALESCE(latest_event.ip_city, ''),
-			COALESCE(latest_event.client_type, ''),
-			latest_event.created_at,
-			device_trust.trusted_until,
-			device_trust.mitigated_until,
+			`+scoreExpr+` AS comprehensive_score,
+			`+levelExpr+` AS risk_level,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.event_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.login_success_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.failed_login_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.blocked_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.step_up_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.captcha_count, 0) ELSE 0 END,
+			(SELECT COUNT(*) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_event_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_action_taken, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_country, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_region, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_city, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_client_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN urs.last_event_at ELSE NULL END,
+			(SELECT MAX(dp.trusted_until) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
+			(SELECT MAX(dp.mitigated_until) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
 			account_trust.mitigated_until,
 			COALESCE(account_trust.trust_reason, '')
 		FROM users u
-		LEFT JOIN (
-			SELECT user_id, MAX(trusted_until) AS trusted_until, MAX(mitigated_until) AS mitigated_until
-			FROM device_profiles
-			WHERE device_fingerprint <> '__account__'
-			GROUP BY user_id
-		) device_trust ON device_trust.user_id = u.id
+		`+aggJoinType+` user_risk_summaries urs ON urs.user_id = u.id
 		LEFT JOIN device_profiles account_trust
 			ON account_trust.user_id = u.id AND account_trust.device_fingerprint = '__account__'
-		`+aggJoinType+` (
-			SELECT
-				user_id,
-				comprehensive_score,
-				CASE
-					WHEN comprehensive_score >= ? THEN 'critical'
-					WHEN comprehensive_score >= ? THEN 'high'
-					WHEN comprehensive_score >= ? THEN 'medium'
-					WHEN comprehensive_score > 0 THEN 'low'
-					ELSE 'none'
-				END AS risk_level,
-				event_count,
-				login_success_count,
-				login_failure_count,
-				blocked_count,
-				step_up_count,
-				captcha_count,
-				device_count,
-				last_event_at
-			FROM (
-				SELECT
-					re.user_id,
-					`+comprehensiveScoreSQL+` AS comprehensive_score,
-					COUNT(*) AS event_count,
-					SUM(CASE WHEN re.event_type IN ('login', 'login_success', 'login_allowed') AND re.action_taken = 'allow' THEN 1 ELSE 0 END) AS login_success_count,
-					SUM(CASE WHEN re.event_type IN ('login_failed', 'login_blocked') THEN 1 ELSE 0 END) AS login_failure_count,
-					SUM(CASE WHEN re.action_taken = 'block' THEN 1 ELSE 0 END) AS blocked_count,
-					SUM(CASE WHEN re.action_taken = 'step_up' THEN 1 ELSE 0 END) AS step_up_count,
-					SUM(CASE WHEN re.action_taken = 'captcha' THEN 1 ELSE 0 END) AS captcha_count,
-					COUNT(DISTINCT NULLIF(re.device_fingerprint, '')) AS device_count,
-					MAX(re.created_at) AS last_event_at
-				FROM risk_events re
-				LEFT JOIN device_profiles ap
-					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
-				WHERE re.user_id <> '' AND re.created_at >= ?
-					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
-				GROUP BY re.user_id
-			) scored
-		) agg ON agg.user_id = u.id
-		LEFT JOIN (
-			SELECT user_id, event_type, action_taken, ip_address, ip_country, ip_region, ip_city, client_type, created_at
-			FROM (
-				SELECT
-					re.user_id, re.event_type, re.action_taken, re.ip_address, re.ip_country, re.ip_region, re.ip_city, re.client_type, re.created_at,
-					ROW_NUMBER() OVER (PARTITION BY re.user_id ORDER BY re.created_at DESC, re.id DESC) AS rn
-				FROM risk_events re
-				LEFT JOIN device_profiles ap
-					ON ap.user_id = re.user_id AND ap.device_fingerprint = '__account__'
-				WHERE re.user_id <> '' AND re.created_at >= ?
-					AND (ap.profile_reset_at IS NULL OR re.created_at >= ap.profile_reset_at)
-			) ranked
-			WHERE rn = 1
-		) latest_event ON latest_event.user_id = u.id
 		`+where+`
-		ORDER BY COALESCE(agg.comprehensive_score, 0) DESC, COALESCE(agg.last_event_at, u.created_at) DESC
+		ORDER BY `+scoreExpr+` DESC, COALESCE(urs.last_event_at, u.created_at) DESC
 		LIMIT ? OFFSET ?`, queryArgs...)
 	if err != nil {
 		return nil, 0, err
@@ -304,11 +348,19 @@ func scanRiskEvent(scanner interface{ Scan(dest ...any) error }) (domain.RiskEve
 }
 
 func (s *MySQLStore) CountRiskEventsSince(eventType, identifierHash, ip string, since time.Time) (int, error) {
+	conditions := []string{"event_type = ?", "created_at >= ?"}
+	args := []any{eventType, since}
+	if trimmedIP := strings.TrimSpace(ip); trimmedIP != "" {
+		conditions = append(conditions, "ip_address = ?")
+		args = append(args, trimmedIP)
+	}
+	if trimmedHash := strings.TrimSpace(identifierHash); trimmedHash != "" {
+		conditions = append(conditions, "identifier_hash = ?")
+		args = append(args, trimmedHash)
+	}
 	var count int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events
-		WHERE event_type = ? AND created_at >= ? AND (? = '' OR ip_address = ?)
-		AND (? = '' OR identifier_hash = ?)`,
-		eventType, since, ip, ip, identifierHash, identifierHash).Scan(&count)
+	// #nosec G202 -- conditions are fixed column predicates with '?' placeholders.
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE `+strings.Join(conditions, " AND "), args...).Scan(&count)
 	return count, err
 }
 
@@ -365,11 +417,15 @@ func (s *MySQLStore) TrustDevice(userID, fingerprint, reason, updatedBy string, 
 
 func (s *MySQLStore) ClearUserRiskProfile(userID string) error {
 	now := time.Now().UTC()
+	uid := strings.TrimSpace(userID)
 	_, err := s.db.Exec(`INSERT INTO device_profiles
 		(id, user_id, device_fingerprint, first_seen_at, last_seen_at, profile_reset_at, trust_reason, trust_updated_by)
 		VALUES (?, ?, '__account__', ?, ?, ?, 'admin_reset_profile', '')
 		ON DUPLICATE KEY UPDATE profile_reset_at=VALUES(profile_reset_at), last_seen_at=VALUES(last_seen_at)`,
-		uuid.NewString(), strings.TrimSpace(userID), now, now, now)
+		uuid.NewString(), uid, now, now, now)
+	if err == nil && uid != "" {
+		_, _ = s.db.Exec(`DELETE FROM user_risk_summaries WHERE user_id = ?`, uid)
+	}
 	return err
 }
 
@@ -450,10 +506,19 @@ func (s *MySQLStore) ListRecentSuccessfulLogins(userID string, since time.Time, 
 }
 
 func (s *MySQLStore) CountFailedLogins(identifierHash, ip string, since time.Time) (int, error) {
+	conditions := []string{"event_type = 'login_failed'", "created_at >= ?"}
+	args := []any{since}
+	if trimmedIP := strings.TrimSpace(ip); trimmedIP != "" {
+		conditions = append(conditions, "ip_address = ?")
+		args = append(args, trimmedIP)
+	}
+	if trimmedHash := strings.TrimSpace(identifierHash); trimmedHash != "" {
+		conditions = append(conditions, "identifier_hash = ?")
+		args = append(args, trimmedHash)
+	}
 	var count int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE event_type = 'login_failed' AND created_at >= ?
-		AND (? = '' OR ip_address = ?) AND (? = '' OR identifier_hash = ?)`,
-		since, ip, ip, identifierHash, identifierHash).Scan(&count)
+	// #nosec G202 -- conditions are fixed column predicates with '?' placeholders.
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE `+strings.Join(conditions, " AND "), args...).Scan(&count)
 	return count, err
 }
 

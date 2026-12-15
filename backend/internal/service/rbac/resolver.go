@@ -32,12 +32,16 @@ func (s *Service) ResolvePlatformRolesAndPermissions(user domain.User) ([]domain
 		}
 	}
 	if len(rolesMap) == 0 && user.Role == domain.RoleAdmin {
-		permSet[domain.PermPlatformWildcard] = struct{}{}
-		for _, code := range AllPlatformPermissionCodes() {
-			permSet[code] = struct{}{}
-		}
-		if superRole, err := s.store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin); err == nil {
-			rolesMap[superRole.ID] = superRole
+		// Bootstrap fallback ONLY when platform role_bindings have not yet been initialized (e.g. fresh in-memory store).
+		// Once platform RBAC bindings exist, unbinding role_platform_super_admin must never re-escalate via legacy RoleAdmin.
+		if allPlatformBindings, allErr := s.store.ListRoleBindings(domain.RoleScopePlatform, ""); allErr == nil && len(allPlatformBindings) == 0 {
+			permSet[domain.PermPlatformWildcard] = struct{}{}
+			for _, code := range AllPlatformPermissionCodes() {
+				permSet[code] = struct{}{}
+			}
+			if superRole, err := s.store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin); err == nil {
+				rolesMap[superRole.ID] = superRole
+			}
 		}
 	}
 

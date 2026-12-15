@@ -79,12 +79,23 @@ func (s *Server) handleAdminDeleteRole(c *gin.Context) {
 }
 
 func (s *Server) handleAdminListRoleBindings(c *gin.Context) {
-	items, err := s.services.RBAC.ListBindings(domain.RoleScopePlatform, "")
+	page, pageSize := parsePageParams(c, 50)
+	allItems, err := s.services.RBAC.ListBindings(domain.RoleScopePlatform, "")
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	total := len(allItems)
+	start := (page - 1) * pageSize
+	items := []domain.RoleBinding{}
+	if start < total {
+		end := start + pageSize
+		if end > total {
+			end = total
+		}
+		items = allItems[start:end]
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
 func (s *Server) handleAdminCreateRoleBinding(c *gin.Context) {
@@ -279,12 +290,23 @@ func (s *Server) handleOrgDeleteRole(c *gin.Context) {
 
 func (s *Server) handleOrgListRoleBindings(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.RBAC.ListBindings(domain.RoleScopeOrg, orgItem.ID)
+	page, pageSize := parsePageParams(c, 50)
+	allItems, err := s.services.RBAC.ListBindings(domain.RoleScopeOrg, orgItem.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	total := len(allItems)
+	start := (page - 1) * pageSize
+	items := []domain.RoleBinding{}
+	if start < total {
+		end := start + pageSize
+		if end > total {
+			end = total
+		}
+		items = allItems[start:end]
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
 func (s *Server) handleOrgCreateRoleBinding(c *gin.Context) {

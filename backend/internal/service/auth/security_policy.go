@@ -137,7 +137,7 @@ func (s *AuthService) applySessionTargetOrg(session domain.Session, user domain.
 	if mErr != nil || member.Status != domain.OrgMemberActive {
 		return session
 	}
-	if orgItem.Settings.RequireMFA && !user.MFAEnabled && user.Role != domain.RoleAdmin {
+	if orgItem.Settings.RequireMFA && !authutil.SessionSatisfiesOrgMFA(s.deps.Store, user, session.ACR) {
 		return session
 	}
 	if err := s.deps.Store.UpdateSessionActiveOrg(session.Token, targetOrgID); err == nil {
@@ -341,6 +341,9 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 	if !policy.ForceMFAEnrollmentNextLogin && !opts.ForceOrgMFA {
 		return PasswordLoginResult{}, false, nil
 	}
+	if !policy.ForceMFAEnrollmentNextLogin && opts.ForceOrgMFA && authutil.IsMultiFactorOrPasskeyACR(acr) {
+		return PasswordLoginResult{}, false, nil
+	}
 	if !authutil.SupportsUserMFA(user) {
 		if err := s.clearUserSecurityPolicy(user.ID, false, false, true); err != nil {
 			return PasswordLoginResult{}, false, err
@@ -454,6 +457,9 @@ func (s *AuthService) loadLoginStepUpChallenge(token string) (domain.LoginStepUp
 	if err != nil {
 		return domain.LoginStepUpChallenge{}, domain.User{}, fmt.Errorf("user not found")
 	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		return domain.LoginStepUpChallenge{}, domain.User{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
+	}
 	return challenge, user, nil
 }
 
@@ -465,6 +471,9 @@ func (s *AuthService) loadLoginMFAEnrollmentChallenge(token string) (domain.Logi
 	user, err := s.deps.Store.GetUser(challenge.UserID)
 	if err != nil {
 		return domain.LoginMFAEnrollmentChallenge{}, domain.User{}, fmt.Errorf("user not found")
+	}
+	if user.Status != domain.UserActive && user.Status != domain.UserPending {
+		return domain.LoginMFAEnrollmentChallenge{}, domain.User{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
 	}
 	return challenge, user, nil
 }
@@ -640,7 +649,13 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 		"method": method,
 	})
 	s.resetAuthAttempt(attempt)
-	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
+	enrolledACR := strings.TrimSpace(challenge.ACR)
+	if enrolledACR == "" {
+		enrolledACR = "urn:mysso:acr:password+mfa"
+	} else if !authutil.IsMultiFactorOrPasskeyACR(enrolledACR) {
+		enrolledACR += "+mfa"
+	}
+	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, enrolledACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentEmail(email, otp string) error {

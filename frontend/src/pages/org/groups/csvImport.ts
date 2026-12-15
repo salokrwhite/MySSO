@@ -182,7 +182,11 @@ const TITLE_HEADERS = new Set([
   "岗位",
 ]);
 
-const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+function isValidBasicEmail(email: string): boolean {
+  return email.length > 0 && email.length <= 254 && BASIC_EMAIL_RE.test(email);
+}
 
 export function parseInviteEmailsCsv(csvText: string): string[] {
   const rows = parseCsvRows(csvText, 505);
@@ -239,7 +243,7 @@ export function parseManagedMembersCsv(csvText: string): ParsedManagedMemberRow[
     ).trim();
 
     let error: string | undefined;
-    if (!BASIC_EMAIL_RE.test(email)) {
+    if (!isValidBasicEmail(email)) {
       error = "invalid_email";
     } else if (seenEmails.has(email)) {
       error = "duplicate_email";

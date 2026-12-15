@@ -133,6 +133,10 @@ func isWebAuthnSpecialHost(hostname string) bool {
 	return hostname == "localhost" || net.ParseIP(hostname) != nil
 }
 
+func (s *PasskeyService) ListPasskeysByUser(userID string) ([]domain.Passkey, error) {
+	return s.deps.Store.ListPasskeysByUser(userID)
+}
+
 func (s *PasskeyService) ListPasskeys(userID string) ([]domain.Passkey, error) {
 	items, err := s.deps.Store.ListPasskeysByUser(userID)
 	if err != nil {
@@ -346,6 +350,14 @@ func (s *PasskeyService) PrepareLogin() (*PreparePasskeyOptionsResult, error) {
 }
 
 func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, deviceID, userAgent string, binding ...settings.DeviceBindingInput) (auth.PasswordLoginResult, error) {
+	return s.CompleteLoginWithRisk(challengeToken, credentialResponse, ip, deviceID, userAgent, riskservice.ClientInfo{
+		ClientType:  "web",
+		Fingerprint: strings.TrimSpace(deviceID),
+		UserAgent:   strings.TrimSpace(userAgent),
+	}, binding...)
+}
+
+func (s *PasskeyService) CompleteLoginWithRisk(challengeToken, credentialResponse, ip, deviceID, userAgent string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (auth.PasswordLoginResult, error) {
 	challenge, err := s.deps.Store.GetPasskeyLoginChallenge(challengeToken)
 	if err != nil {
 		return auth.PasswordLoginResult{}, fmt.Errorf("passkey challenge expired")
@@ -433,6 +445,16 @@ func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, d
 		CreatedAt:    time.Now().UTC(),
 	})
 
+	if strings.TrimSpace(clientRisk.Fingerprint) == "" {
+		clientRisk.Fingerprint = strings.TrimSpace(deviceID)
+	}
+	if strings.TrimSpace(clientRisk.UserAgent) == "" {
+		clientRisk.UserAgent = strings.TrimSpace(userAgent)
+	}
+	if strings.TrimSpace(clientRisk.ClientType) == "" {
+		clientRisk.ClientType = "web"
+	}
+
 	authSvc := auth.New(s.deps, s.audit, s.settings, s.user, s.risk)
 	return authSvc.ContinuePostAuthenticationWithOrgAndRisk(
 		loginUser,
@@ -441,11 +463,7 @@ func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, d
 		"urn:mysso:acr:passkey",
 		targetOrgID,
 		forceOrgMFA,
-		riskservice.ClientInfo{
-			ClientType:  "web",
-			Fingerprint: strings.TrimSpace(deviceID),
-			UserAgent:   strings.TrimSpace(userAgent),
-		},
+		clientRisk,
 		binding...,
 	)
 }

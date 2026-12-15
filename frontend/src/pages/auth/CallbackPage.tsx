@@ -19,7 +19,6 @@ import {
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import {
   buildStoredSessionMeta,
-  clearLegacyOIDCTokens,
   persistBrowserAndTabSessionMeta,
   readUserRole,
 } from "../../authSession";
@@ -154,7 +153,6 @@ export function CallbackPage() {
 
     async function exchangeCode() {
       setErrorState(null);
-      clearLegacyOIDCTokens();
       const params = new URLSearchParams(location.search);
       const code = params.get("code") || "";
       const state = params.get("state") || "";

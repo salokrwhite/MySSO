@@ -188,7 +188,7 @@ func (s *Server) handleCompletePasskeyLogin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	result, err := s.services.Passkey.CompleteLogin(req.ChallengeToken, req.Credential, c.ClientIP(), deviceID, c.Request.UserAgent(), deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
+	result, err := s.services.Passkey.CompleteLoginWithRisk(req.ChallengeToken, req.Credential, c.ClientIP(), deviceID, c.Request.UserAgent(), clientRiskWithServerDevice(c, deviceID), deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return

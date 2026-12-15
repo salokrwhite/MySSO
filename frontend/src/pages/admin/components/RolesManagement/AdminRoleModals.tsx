@@ -1,4 +1,4 @@
-import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space } from "antd";
+import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space, Spin } from "antd";
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,6 +11,8 @@ type AdminRoleModalsProps = {
   roles: RBACRoleItem[];
   catalog: PermissionMetaItem[];
   users: Array<{ id: string; email: string; display_name?: string }>;
+  searchingUsers?: boolean;
+  onSearchUsers?: (keyword: string) => void;
   editingRole: RBACRoleItem | null;
   roleModalOpen: boolean;
   bindModalOpen: boolean;
@@ -32,6 +34,8 @@ export function AdminRoleModals({
   roles,
   catalog,
   users,
+  searchingUsers = false,
+  onSearchUsers,
   editingRole,
   roleModalOpen,
   bindModalOpen,
@@ -131,7 +135,10 @@ export function AdminRoleModals({
           >
             <Select
               showSearch
-              optionFilterProp="label"
+              filterOption={onSearchUsers ? false : undefined}
+              optionFilterProp={onSearchUsers ? undefined : "label"}
+              onSearch={onSearchUsers}
+              notFoundContent={searchingUsers ? <Spin size="small" /> : null}
               options={users.map((u) => ({
                 value: u.id,
                 label: u.display_name ? `${u.display_name} (${u.email})` : u.email,

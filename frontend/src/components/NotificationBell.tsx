@@ -108,21 +108,77 @@ export function NotificationBell() {
       return;
     }
 
+    const tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const channelName = "mysso_notifications";
+    const leaseKey = `mysso_sse_leader_${userId}`;
     let es: EventSource | null = null;
     let hideTimer: number | null = null;
+    let reconnectTimer: number | null = null;
+    let leaseTimer: number | null = null;
     let closedDueToHidden = false;
     let unauthorizedClosed = false;
-    let probingAuth = false;
+    let consecutiveErrors = 0;
+    let isLeader = false;
     let disposed = false;
+    let releaseWebLock: (() => void) | null = null;
+    let bc: BroadcastChannel | null = null;
+
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        bc = new BroadcastChannel(channelName);
+      } catch {
+        bc = null;
+      }
+    }
+
+    const clearTimers = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
 
     const closeStream = () => {
+      clearTimers();
       if (es) {
         es.close();
         es = null;
       }
     };
 
-    const handlePushEvent = () => {
+    const releaseLeadership = () => {
+      closeStream();
+      isLeader = false;
+      if (releaseWebLock) {
+        const rel = releaseWebLock;
+        releaseWebLock = null;
+        rel();
+      }
+      if (leaseTimer !== null) {
+        window.clearInterval(leaseTimer);
+        leaseTimer = null;
+      }
+      try {
+        const raw = localStorage.getItem(leaseKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { tabId?: string };
+          if (parsed.tabId === tabId) {
+            localStorage.removeItem(leaseKey);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const handlePushEvent = (broadcastToPeers: boolean) => {
+      if (broadcastToPeers && bc) {
+        try {
+          bc.postMessage({ type: "notification", userId, sender: tabId });
+        } catch {
+          // ignore BroadcastChannel errors
+        }
+      }
       void refresh(true).then(() => {
         if (!disposed) {
           window.dispatchEvent(new Event(IDENTITY_CONTEXT_UPDATED_EVENT));
@@ -130,32 +186,172 @@ export function NotificationBell() {
       });
     };
 
+    const handleSessionInvalidated = (broadcastToPeers: boolean) => {
+      unauthorizedClosed = true;
+      releaseLeadership();
+      if (broadcastToPeers && bc) {
+        try {
+          bc.postMessage({ type: "auth_invalidated", userId, sender: tabId });
+        } catch {
+          // ignore BroadcastChannel errors
+        }
+      }
+    };
+
+    if (bc) {
+      bc.onmessage = (
+        ev: MessageEvent<{ type?: string; userId?: string; sender?: string }>,
+      ) => {
+        if (
+          disposed ||
+          !ev.data ||
+          ev.data.userId !== userId ||
+          ev.data.sender === tabId
+        ) {
+          return;
+        }
+        if (ev.data.type === "notification") {
+          handlePushEvent(false);
+        } else if (ev.data.type === "auth_invalidated") {
+          handleSessionInvalidated(false);
+        }
+      };
+    }
+
+    const scheduleReconnect = () => {
+      if (disposed || unauthorizedClosed || closedDueToHidden || !isLeader) {
+        return;
+      }
+      clearTimers();
+      const baseMs = Math.min(30_000, 2_000 * Math.pow(2, consecutiveErrors));
+      const jitterMs = Math.floor(Math.random() * 1_000);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        connectStream();
+      }, baseMs + jitterMs);
+    };
+
     const connectStream = () => {
-      if (disposed || unauthorizedClosed || es) return;
+      if (
+        disposed ||
+        unauthorizedClosed ||
+        closedDueToHidden ||
+        !isLeader ||
+        es
+      ) {
+        return;
+      }
       const streamUrl = `${getPreferredApiBase()}/me/notifications/stream`;
       const nextEs = new EventSource(streamUrl, { withCredentials: true });
-      nextEs.addEventListener("notification", () => {
+      nextEs.onopen = () => {
+        consecutiveErrors = 0;
+      };
+      nextEs.addEventListener("notification", (ev: MessageEvent<string>) => {
         if (disposed) return;
-        handlePushEvent();
+        try {
+          const payload = JSON.parse(ev.data || "{}") as { type?: string };
+          if (
+            payload.type === "session_logout" ||
+            payload.type === "auth_invalidated"
+          ) {
+            handleSessionInvalidated(true);
+            return;
+          }
+        } catch {
+          // treat non-JSON event as standard notification refresh
+        }
+        handlePushEvent(true);
       });
       nextEs.onerror = () => {
-        if (disposed || probingAuth || unauthorizedClosed) return;
-        probingAuth = true;
-        void api("/me")
-          .catch((err) => {
+        if (disposed) return;
+        closeStream();
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 3) {
+          void fetchAndSyncIdentityContext().catch((err) => {
             if (
               err instanceof ApiError &&
               (err.status === 401 || err.status === 403)
             ) {
-              unauthorizedClosed = true;
-              closeStream();
+              handleSessionInvalidated(true);
             }
-          })
-          .finally(() => {
-            probingAuth = false;
           });
+        }
+        scheduleReconnect();
       };
       es = nextEs;
+    };
+
+    const acquireLeadership = () => {
+      if (disposed || unauthorizedClosed || closedDueToHidden || isLeader) {
+        return;
+      }
+      const locksApi = (
+        navigator as Navigator & {
+          locks?: {
+            request: (
+              name: string,
+              callback: () => Promise<void>,
+            ) => Promise<void>;
+          };
+        }
+      ).locks;
+
+      if (locksApi && typeof locksApi.request === "function") {
+        void locksApi
+          .request(`mysso_sse_leader_${userId}`, () => {
+            if (disposed || unauthorizedClosed || closedDueToHidden) {
+              return Promise.resolve();
+            }
+            isLeader = true;
+            connectStream();
+            return new Promise<void>((resolve) => {
+              releaseWebLock = resolve;
+            });
+          })
+          .catch(() => undefined);
+        return;
+      }
+
+      // Fallback lease via localStorage when Web Locks API is unavailable
+      const tryClaimLease = () => {
+        if (disposed || unauthorizedClosed || closedDueToHidden) {
+          return;
+        }
+        const now = Date.now();
+        try {
+          const raw = localStorage.getItem(leaseKey);
+          const current = raw
+            ? (JSON.parse(raw) as { tabId?: string; expiresAt?: number })
+            : null;
+          if (
+            !current ||
+            current.tabId === tabId ||
+            !current.expiresAt ||
+            current.expiresAt < now
+          ) {
+            localStorage.setItem(
+              leaseKey,
+              JSON.stringify({ tabId, expiresAt: now + 15_000 }),
+            );
+            if (!isLeader) {
+              isLeader = true;
+              connectStream();
+            }
+          } else if (isLeader) {
+            closeStream();
+            isLeader = false;
+          }
+        } catch {
+          if (!isLeader) {
+            isLeader = true;
+            connectStream();
+          }
+        }
+      };
+      tryClaimLease();
+      if (leaseTimer === null) {
+        leaseTimer = window.setInterval(tryClaimLease, 6_000);
+      }
     };
 
     const onVisibilityChange = () => {
@@ -168,7 +364,7 @@ export function NotificationBell() {
           hideTimer = null;
           if (!disposed && document.visibilityState === "hidden") {
             closedDueToHidden = true;
-            closeStream();
+            releaseLeadership();
           }
         }, SSE_HIDDEN_CLOSE_DELAY_MS);
       } else if (document.visibilityState === "visible") {
@@ -176,16 +372,16 @@ export function NotificationBell() {
           window.clearTimeout(hideTimer);
           hideTimer = null;
         }
-        if (closedDueToHidden || !es) {
+        if (closedDueToHidden || !isLeader) {
           closedDueToHidden = false;
-          connectStream();
+          acquireLeadership();
           void refresh(true);
         }
       }
     };
 
     if (document.visibilityState !== "hidden") {
-      connectStream();
+      acquireLeadership();
     } else {
       closedDueToHidden = true;
     }
@@ -198,7 +394,11 @@ export function NotificationBell() {
         window.clearTimeout(hideTimer);
         hideTimer = null;
       }
-      closeStream();
+      releaseLeadership();
+      if (bc) {
+        bc.close();
+        bc = null;
+      }
     };
   }, [refresh, userId]);
 

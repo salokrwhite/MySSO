@@ -184,7 +184,7 @@ export function OrgMembersPanel({
             allowClear
             showSearch
             treeNodeFilterProp="title"
-            treeDefaultExpandAll
+            treeDefaultExpandAll={departments.length <= 50}
             placeholder={t("orgWorkspace.filterByDepartment")}
             value={departmentFilter || undefined}
             onChange={(v) => {

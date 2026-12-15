@@ -135,7 +135,7 @@ func (s *MySQLStore) ListPendingOrgInvitationsByEmail(email string) ([]domain.Or
 		       i.token, i.status, i.expires_at, i.accepted_at, i.created_at
 		FROM org_invitations i
 		INNER JOIN organizations o ON o.id = i.org_id AND o.status = 'active'
-		WHERE LOWER(i.email) = ? AND i.status = 'pending' AND i.expires_at > ?
+		WHERE i.email = ? AND i.status = 'pending' AND i.expires_at > ?
 		ORDER BY i.created_at DESC
 	`, strings.ToLower(strings.TrimSpace(email)), time.Now().UTC())
 	if err != nil {
@@ -173,7 +173,7 @@ func (s *MySQLStore) RevokePendingOrgInvitationsByOrg(orgID string) error {
 	return err
 }
 
-func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error {
+func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID, expectedEmail string, member domain.OrgMember, roleBinding *domain.RoleBinding, departmentID string, now time.Time) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -183,8 +183,8 @@ func (s *MySQLStore) AcceptOrgInvitationAtomic(invID, orgID string, member domai
 	res, err := tx.Exec(`
 		UPDATE org_invitations
 		SET status = 'accepted', accepted_at = ?
-		WHERE id = ? AND org_id = ? AND status = 'pending' AND expires_at > ?
-	`, now, strings.TrimSpace(invID), strings.TrimSpace(orgID), now)
+		WHERE id = ? AND org_id = ? AND email = ? AND status = 'pending' AND expires_at > ?
+	`, now, strings.TrimSpace(invID), strings.TrimSpace(orgID), strings.ToLower(strings.TrimSpace(expectedEmail)), now)
 	if err != nil {
 		return err
 	}

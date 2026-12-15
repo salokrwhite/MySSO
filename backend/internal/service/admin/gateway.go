@@ -1,7 +1,11 @@
 package admin
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"path"
@@ -11,14 +15,34 @@ import (
 
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/scopeutil"
 )
 
 const (
 	settingGatewayDefaultDeny  = "gateway_default_deny"
 	settingGatewaySharedSecret = "gateway_shared_secret"
+	settingGatewayProxyMode    = "gateway_proxy_mode"
 	gatewayCacheTTL            = 30 * time.Second
+	minGatewaySharedSecretLen  = 16
+	gatewaySecretHashPrefix    = "sha256:"
+
+	GatewayProxyModeNginx        = "nginx"
+	GatewayProxyModeTraefikCaddy = "traefik_caddy"
 )
+
+func hashGatewaySharedSecret(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return gatewaySecretHashPrefix + hex.EncodeToString(sum[:])
+}
+
+func generateGatewaySharedSecret() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("generate gateway shared secret: %w", err)
+	}
+	return "gws_" + base64.RawURLEncoding.EncodeToString(buf), nil
+}
 
 var allowedGatewayMethods = map[string]struct{}{
 	"ANY":     {},
@@ -32,8 +56,9 @@ var allowedGatewayMethods = map[string]struct{}{
 }
 
 type GatewayConfig struct {
-	DefaultDeny            bool `json:"default_deny"`
-	SharedSecretConfigured bool `json:"shared_secret_configured"`
+	DefaultDeny            bool   `json:"default_deny"`
+	SharedSecretConfigured bool   `json:"shared_secret_configured"`
+	ProxyMode              string `json:"proxy_mode"`
 }
 
 type GatewayDecision struct {
@@ -49,6 +74,8 @@ type gatewayCacheEntry struct {
 	policies     []domain.GatewayPolicy
 	defaultDeny  bool
 	sharedSecret string
+	proxyMode    string
+	orgActive    bool
 }
 
 type gatewayRuntimeCache struct {
@@ -56,12 +83,24 @@ type gatewayRuntimeCache struct {
 	entries map[string]gatewayCacheEntry
 }
 
-func gatewaySettingKeys(orgID string) (defaultDenyKey string, secretKey string) {
+func NormalizeGatewayProxyMode(raw string) (string, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(raw))
+	switch trimmed {
+	case "", GatewayProxyModeNginx:
+		return GatewayProxyModeNginx, nil
+	case GatewayProxyModeTraefikCaddy:
+		return GatewayProxyModeTraefikCaddy, nil
+	default:
+		return "", fmt.Errorf("unsupported gateway proxy_mode; must be nginx or traefik_caddy")
+	}
+}
+
+func gatewaySettingKeys(orgID string) (defaultDenyKey string, secretKey string, proxyModeKey string) {
 	trimmed := strings.TrimSpace(orgID)
 	if trimmed == "" {
-		return settingGatewayDefaultDeny, settingGatewaySharedSecret
+		return settingGatewayDefaultDeny, settingGatewaySharedSecret, settingGatewayProxyMode
 	}
-	return "org_gateway_default_deny:" + trimmed, "org_gateway_shared_secret:" + trimmed
+	return "org_gateway_default_deny:" + trimmed, "org_gateway_shared_secret:" + trimmed, "org_gateway_proxy_mode:" + trimmed
 }
 
 func (s *AdminService) InvalidateGatewayCache(orgIDs ...string) {
@@ -79,39 +118,93 @@ func (s *AdminService) InvalidateGatewayCache(orgIDs ...string) {
 	}
 }
 
-func (s *AdminService) loadGatewaySnapshot(orgID string) ([]domain.GatewayPolicy, bool, string) {
+func (s *AdminService) loadGatewayEntry(orgID string) gatewayCacheEntry {
 	key := strings.TrimSpace(orgID)
 	now := time.Now()
 	s.gateway.mu.RLock()
 	if entry, ok := s.gateway.entries[key]; ok && !entry.loadedAt.IsZero() && now.Sub(entry.loadedAt) < gatewayCacheTTL {
 		s.gateway.mu.RUnlock()
-		return entry.policies, entry.defaultDeny, entry.sharedSecret
+		return entry
 	}
 	s.gateway.mu.RUnlock()
 
+	orgActive := true
+	if key != "" {
+		orgItem, err := s.deps.Store.GetOrganization(key)
+		orgActive = err == nil && orgItem.Status == domain.OrgStatusActive
+	}
 	policies := s.deps.Store.ListPoliciesByOrg(key)
-	denyKey, secretKey := gatewaySettingKeys(key)
-	settings, _ := s.deps.Store.GetSettings(denyKey, secretKey)
+	denyKey, secretKey, proxyModeKey := gatewaySettingKeys(key)
+	settings, _ := s.deps.Store.GetSettings(denyKey, secretKey, proxyModeKey)
 	rawDeny, denyExists := settings[denyKey]
 	defaultDeny := true
 	if denyExists && strings.TrimSpace(rawDeny) != "" {
 		defaultDeny = strings.EqualFold(strings.TrimSpace(rawDeny), "true")
 	}
 	sharedSecret := strings.TrimSpace(settings[secretKey])
-
-	s.gateway.mu.Lock()
-	if s.gateway.entries == nil {
-		s.gateway.entries = map[string]gatewayCacheEntry{}
+	proxyMode, err := NormalizeGatewayProxyMode(settings[proxyModeKey])
+	if err != nil {
+		proxyMode = GatewayProxyModeNginx
 	}
-	s.gateway.entries[key] = gatewayCacheEntry{
+
+	entry := gatewayCacheEntry{
 		loadedAt:     now,
 		policies:     policies,
 		defaultDeny:  defaultDeny,
 		sharedSecret: sharedSecret,
+		proxyMode:    proxyMode,
+		orgActive:    orgActive,
 	}
+	s.gateway.mu.Lock()
+	if s.gateway.entries == nil {
+		s.gateway.entries = map[string]gatewayCacheEntry{}
+	}
+	s.gateway.entries[key] = entry
 	s.gateway.mu.Unlock()
+	return entry
+}
 
-	return policies, defaultDeny, sharedSecret
+func (s *AdminService) loadGatewaySnapshot(orgID string) ([]domain.GatewayPolicy, bool, string) {
+	entry := s.loadGatewayEntry(orgID)
+	return entry.policies, entry.defaultDeny, entry.sharedSecret
+}
+
+func (s *AdminService) IsGatewayOrgActive(orgID string) bool {
+	if strings.TrimSpace(orgID) == "" {
+		return true
+	}
+	return s.loadGatewayEntry(orgID).orgActive
+}
+
+func (s *AdminService) GetGatewayProxyModeForOrg(orgID string) string {
+	return s.loadGatewayEntry(orgID).proxyMode
+}
+
+func ExtractForwardedTarget(proxyMode, xOrigMethod, xOrigURI, xFwdMethod, xFwdURI, fallbackMethod string) (string, string, error) {
+	mode, err := NormalizeGatewayProxyMode(proxyMode)
+	if err != nil {
+		return "", "", err
+	}
+	if mode == GatewayProxyModeTraefikCaddy {
+		uri := strings.TrimSpace(xFwdURI)
+		if uri == "" {
+			return "", "", fmt.Errorf("missing required X-Forwarded-Uri header for traefik_caddy proxy mode")
+		}
+		method := strings.TrimSpace(xFwdMethod)
+		if method == "" {
+			method = strings.TrimSpace(fallbackMethod)
+		}
+		return method, uri, nil
+	}
+	uri := strings.TrimSpace(xOrigURI)
+	if uri == "" {
+		return "", "", fmt.Errorf("missing required X-Original-URI header for nginx proxy mode")
+	}
+	method := strings.TrimSpace(xOrigMethod)
+	if method == "" {
+		method = strings.TrimSpace(fallbackMethod)
+	}
+	return method, uri, nil
 }
 
 func (s *AdminService) ListGatewayPoliciesByOrg(orgID string) []domain.GatewayPolicy {
@@ -123,32 +216,56 @@ func (s *AdminService) GetGatewayConfig() GatewayConfig {
 }
 
 func (s *AdminService) GetGatewayConfigForOrg(orgID string) GatewayConfig {
-	_, defaultDeny, sharedSecret := s.loadGatewaySnapshot(orgID)
+	entry := s.loadGatewayEntry(orgID)
 	return GatewayConfig{
-		DefaultDeny:            defaultDeny,
-		SharedSecretConfigured: sharedSecret != "",
+		DefaultDeny:            entry.defaultDeny,
+		SharedSecretConfigured: entry.sharedSecret != "",
+		ProxyMode:              entry.proxyMode,
 	}
 }
 
-func (s *AdminService) UpdateGatewayConfig(adminID string, defaultDeny bool, sharedSecret string, clearSecret bool) (GatewayConfig, error) {
-	return s.UpdateGatewayConfigForOrg("", adminID, defaultDeny, sharedSecret, clearSecret)
+func (s *AdminService) UpdateGatewayConfig(adminID string, defaultDeny bool, sharedSecret string) (GatewayConfig, error) {
+	return s.UpdateGatewayConfigWithMode("", adminID, defaultDeny, "", sharedSecret)
 }
 
-func (s *AdminService) UpdateGatewayConfigForOrg(orgID, actorID string, defaultDeny bool, sharedSecret string, clearSecret bool) (GatewayConfig, error) {
+func (s *AdminService) UpdateGatewayConfigForOrg(orgID, actorID string, defaultDeny bool, sharedSecret string) (GatewayConfig, error) {
+	return s.UpdateGatewayConfigWithMode(orgID, actorID, defaultDeny, "", sharedSecret)
+}
+
+func (s *AdminService) UpdateGatewayConfigWithMode(orgID, actorID string, defaultDeny bool, proxyMode string, sharedSecret string) (GatewayConfig, error) {
 	key := strings.TrimSpace(orgID)
-	denyKey, secretKey := gatewaySettingKeys(key)
-	updates := map[string]string{
-		denyKey: fmt.Sprintf("%t", defaultDeny),
+	denyKey, secretKey, proxyModeKey := gatewaySettingKeys(key)
+	existing := s.loadGatewayEntry(key)
+	resolvedMode := existing.proxyMode
+	if strings.TrimSpace(proxyMode) != "" {
+		var modeErr error
+		resolvedMode, modeErr = NormalizeGatewayProxyMode(proxyMode)
+		if modeErr != nil {
+			return GatewayConfig{}, modeErr
+		}
 	}
-	if clearSecret {
-		updates[secretKey] = ""
-	} else if trimmed := strings.TrimSpace(sharedSecret); trimmed != "" {
-		updates[secretKey] = trimmed
+	if resolvedMode == "" {
+		resolvedMode = GatewayProxyModeNginx
+	}
+	trimmedSecret := strings.TrimSpace(sharedSecret)
+	if trimmedSecret != "" && len(trimmedSecret) < minGatewaySharedSecretLen {
+		return GatewayConfig{}, fmt.Errorf("gateway shared secret must be at least %d characters", minGatewaySharedSecretLen)
+	}
+	if trimmedSecret == "" && existing.sharedSecret == "" {
+		return GatewayConfig{}, fmt.Errorf("gateway shared secret is required (at least %d characters)", minGatewaySharedSecretLen)
+	}
+	updates := map[string]string{
+		denyKey:      fmt.Sprintf("%t", defaultDeny),
+		proxyModeKey: resolvedMode,
+	}
+	if trimmedSecret != "" {
+		updates[secretKey] = hashGatewaySharedSecret(trimmedSecret)
 	}
 	if err := s.deps.Store.UpsertSettings(updates); err != nil {
 		return GatewayConfig{}, err
 	}
 	s.InvalidateGatewayCache(key)
+	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
 	if s.audit != nil {
 		action := "admin.gateway_config.update"
 		target := "gateway_config"
@@ -159,11 +276,51 @@ func (s *AdminService) UpdateGatewayConfigForOrg(orgID, actorID string, defaultD
 		s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
 			"org_id":               key,
 			"default_deny":         defaultDeny,
-			"shared_secret_update": clearSecret || strings.TrimSpace(sharedSecret) != "",
-			"shared_secret_clear":  clearSecret,
+			"proxy_mode":           resolvedMode,
+			"shared_secret_update": trimmedSecret != "",
 		})
 	}
 	return s.GetGatewayConfigForOrg(key), nil
+}
+
+// RotateGatewaySecretForOrg generates a cryptographically secure shared secret,
+// immediately overwrites (invalidates) any previous secret as a SHA-256 digest,
+// purges local and cluster caches, and returns the plaintext secret once.
+func (s *AdminService) RotateGatewaySecretForOrg(orgID, actorID string) (GatewayConfig, string, error) {
+	key := strings.TrimSpace(orgID)
+	rawSecret, err := generateGatewaySharedSecret()
+	if err != nil {
+		return GatewayConfig{}, "", err
+	}
+	_, secretKey, proxyModeKey := gatewaySettingKeys(key)
+	existing := s.loadGatewayEntry(key)
+	resolvedMode := existing.proxyMode
+	if resolvedMode == "" {
+		resolvedMode = GatewayProxyModeNginx
+	}
+	updates := map[string]string{
+		secretKey:    hashGatewaySharedSecret(rawSecret),
+		proxyModeKey: resolvedMode,
+	}
+	if err := s.deps.Store.UpsertSettings(updates); err != nil {
+		return GatewayConfig{}, "", err
+	}
+	s.InvalidateGatewayCache(key)
+	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
+	if s.audit != nil {
+		action := "admin.gateway_config.rotate_secret"
+		target := "gateway_config"
+		if key != "" {
+			action = "org.gateway_config.rotate_secret"
+			target = key
+		}
+		s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
+			"org_id":     key,
+			"proxy_mode": resolvedMode,
+			"rotated":    true,
+		})
+	}
+	return s.GetGatewayConfigForOrg(key), rawSecret, nil
 }
 
 func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, error) {
@@ -245,6 +402,7 @@ func (s *AdminService) UpsertGatewayPolicyForOrg(orgID, actorID string, input do
 		return domain.GatewayPolicy{}, err
 	}
 	s.InvalidateGatewayCache(key)
+	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
 	if s.audit != nil {
 		action := "admin.gateway_policy.upsert"
 		if key != "" {
@@ -277,6 +435,7 @@ func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) erro
 		return err
 	}
 	s.InvalidateGatewayCache(key)
+	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
 	if s.audit != nil {
 		action := "admin.gateway_policy.delete"
 		if key != "" {
@@ -300,19 +459,31 @@ func (s *AdminService) VerifyGatewaySecretWithStatus(provided string) (bool, boo
 	return s.VerifyGatewaySecretWithStatusForOrg("", provided)
 }
 
+// VerifyGatewaySecretWithStatusForOrg returns (valid, secretConfigured).
+// Fail-closed: when no shared secret is configured, returns (false, false).
+// Compares SHA-256 digests in constant time to prevent secret length side-channel leaks.
 func (s *AdminService) VerifyGatewaySecretWithStatusForOrg(orgID, provided string) (bool, bool) {
 	_, _, expected := s.loadGatewaySnapshot(orgID)
 	if expected == "" {
-		return true, false
-	}
-	trimmed := strings.TrimSpace(provided)
-	if len(trimmed) != len(expected) {
 		return false, false
 	}
-	if subtle.ConstantTimeCompare([]byte(trimmed), []byte(expected)) == 1 {
+	trimmed := strings.TrimSpace(provided)
+	if trimmed == "" {
+		return false, true
+	}
+	providedDigest := sha256.Sum256([]byte(trimmed))
+	if strings.HasPrefix(expected, gatewaySecretHashPrefix) {
+		expectedDigest, err := hex.DecodeString(strings.TrimPrefix(expected, gatewaySecretHashPrefix))
+		if err != nil || len(expectedDigest) != sha256.Size {
+			return false, true
+		}
+		return subtle.ConstantTimeCompare(providedDigest[:], expectedDigest) == 1, true
+	}
+	expectedDigest := sha256.Sum256([]byte(expected))
+	if subtle.ConstantTimeCompare(providedDigest[:], expectedDigest[:]) == 1 {
 		return true, true
 	}
-	return false, false
+	return false, true
 }
 
 func (s *AdminService) IsTokenAuthorizedForOrg(orgID, userID, clientID string, claims map[string]any) bool {
@@ -369,16 +540,18 @@ func extractRawPathBeforeQuery(raw string) string {
 
 func hasMaliciousRawPath(rawPath string) bool {
 	pathPart := extractRawPathBeforeQuery(rawPath)
-	if strings.ContainsRune(pathPart, 0) || strings.Contains(pathPart, "\\") {
+	if strings.ContainsRune(pathPart, 0) || strings.Contains(pathPart, "\\") || strings.Contains(pathPart, ";") {
 		return true
 	}
 	lower := strings.ToLower(pathPart)
-	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") {
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") || strings.Contains(lower, "%2e") || strings.Contains(lower, "%3b") {
 		return true
 	}
-	if unescaped, err := url.PathUnescape(pathPart); err != nil {
+	unescaped, err := url.PathUnescape(pathPart)
+	if err != nil {
 		return true
-	} else if strings.ContainsRune(unescaped, 0) || strings.Contains(unescaped, "\\") {
+	}
+	if strings.ContainsRune(unescaped, 0) || strings.Contains(unescaped, "\\") || strings.Contains(unescaped, ";") || strings.Contains(unescaped, "%") {
 		return true
 	}
 	return false

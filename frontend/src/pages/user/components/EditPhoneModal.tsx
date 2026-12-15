@@ -8,6 +8,7 @@ type PhoneFormValues = {
   phone: string;
   code: string;
   current_password: string;
+  current_mfa_code?: string;
 };
 
 type EditPhoneModalProps = {
@@ -17,6 +18,11 @@ type EditPhoneModalProps = {
   saving: boolean;
   sendingCurrentPhoneCode: boolean;
   sendingNewPhoneCode: boolean;
+  requiresCurrentMFACode?: boolean;
+  currentMFAMethod?: string;
+  sendingCurrentMFACode?: boolean;
+  currentMFACodeRemainingSeconds?: number;
+  onSendCurrentMFACode?: (currentPassword: string) => void;
   onSave: (values: PhoneFormValues) => void;
   onSendCurrentPhoneCode: () => void;
   onSendNewPhoneCode: (phone: string) => void;
@@ -30,6 +36,11 @@ export function EditPhoneModal({
   saving,
   sendingCurrentPhoneCode,
   sendingNewPhoneCode,
+  requiresCurrentMFACode = false,
+  currentMFAMethod,
+  sendingCurrentMFACode = false,
+  currentMFACodeRemainingSeconds = 0,
+  onSendCurrentMFACode,
   onSave,
   onSendCurrentPhoneCode,
   onSendNewPhoneCode,
@@ -41,6 +52,10 @@ export function EditPhoneModal({
   const currentPhoneDisplay = currentPhone || "";
   const { remainingSeconds: currentPhoneRemainingSeconds } = useEmailCodeCooldown(currentPhoneDisplay, "verify_current_phone");
   const { remainingSeconds } = useEmailCodeCooldown(phone, "change_phone");
+  const currentMFASendable =
+    requiresCurrentMFACode &&
+    (currentMFAMethod === "email" || currentMFAMethod === "sms") &&
+    Boolean(onSendCurrentMFACode);
 
   useEffect(() => {
     if (open) {
@@ -75,6 +90,43 @@ export function EditPhoneModal({
           >
             <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
           </Form.Item>
+          {requiresCurrentMFACode ? (
+            <Form.Item
+              label={t("security.currentMfaCode")}
+              name="current_mfa_code"
+              rules={[
+                { required: true, message: t("security.currentMfaCodePlaceholder") },
+              ]}
+            >
+              {currentMFASendable ? (
+                <Space.Compact style={{ width: "100%" }}>
+                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Button
+                    loading={sendingCurrentMFACode}
+                    disabled={currentMFACodeRemainingSeconds > 0}
+                    onClick={() => {
+                      void form
+                        .validateFields(["current_password"])
+                        .then((values) => {
+                          onSendCurrentMFACode?.(values.current_password);
+                        })
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {currentMFACodeRemainingSeconds > 0
+                      ? `${currentMFACodeRemainingSeconds}s`
+                      : t(
+                          currentMFAMethod === "sms"
+                            ? "auth.sendPhoneOtpCode"
+                            : "auth.sendOtpCode",
+                        )}
+                  </Button>
+                </Space.Compact>
+              ) : (
+                <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+              )}
+            </Form.Item>
+          ) : null}
           {hasBoundPhone ? (
             <>
               <Form.Item label={t("security.currentPhone")}>

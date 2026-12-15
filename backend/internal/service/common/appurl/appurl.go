@@ -1,6 +1,8 @@
 package appurl
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -59,14 +61,85 @@ func BuildAuthorizeErrorRedirect(baseRedirect, errorCode, description, state str
 	return u.String()
 }
 
+func UploadOwnerScopeToken(scopeID string) string {
+	trimmed := strings.TrimSpace(scopeID)
+	if trimmed == "" {
+		return "global"
+	}
+	sum := sha256.Sum256([]byte(trimmed))
+	return hex.EncodeToString(sum[:8])
+}
+
+func ValidateSafeImageAssetURL(raw string) (string, error) {
+	return ValidateSafeImageAssetURLForOwner(raw, "")
+}
+
+// ValidateSafeImageAssetURLForOwner validates an image URL and, for /uploads/ paths, prevents referencing
+// other categories (like site-logo- or user-avatar-) or another owner's scoped upload prefix.
+func ValidateSafeImageAssetURLForOwner(raw string, requiredScopedPrefix string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(trimmed, "\r\n\x00\\") {
+		return "", fmt.Errorf("image url contains invalid characters")
+	}
+	if strings.HasPrefix(trimmed, "/uploads/") {
+		rel := strings.TrimPrefix(trimmed, "/uploads/")
+		if rel == "" || strings.Contains(rel, "/") || strings.Contains(rel, "..") {
+			return "", fmt.Errorf("invalid uploaded image path")
+		}
+		if requiredScopedPrefix != "" {
+			// Disallow cross-category references (e.g. referencing site-logo-* or user-avatar-* as an app icon)
+			// and disallow referencing another tenant's scoped prefix (app-icon-<otherScope>__*).
+			categoryBase := requiredScopedPrefix
+			if idx := strings.Index(requiredScopedPrefix, "__"); idx > 0 {
+				if dashIdx := strings.LastIndex(requiredScopedPrefix[:idx], "-"); dashIdx > 0 {
+					categoryBase = requiredScopedPrefix[:dashIdx+1]
+				}
+			}
+			if !strings.HasPrefix(rel, categoryBase) {
+				return "", fmt.Errorf("uploaded image category mismatch")
+			}
+			if strings.Contains(rel, "__") && !strings.HasPrefix(rel, requiredScopedPrefix) {
+				return "", fmt.Errorf("uploaded image belongs to another scope")
+			}
+		}
+		return "/uploads/" + rel, nil
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Host == "" {
+		return "", fmt.Errorf("image url must be an http/https URL or /uploads/ path")
+	}
+	scheme := strings.ToLower(strings.TrimSpace(parsed.Scheme))
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("image url must use http or https scheme")
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("image url must not include credentials")
+	}
+	return trimmed, nil
+}
+
 func RemoveReplacedUploadedFile(previousURL, nextURL string) {
+	RemoveReplacedUploadedFileWithPrefix(previousURL, nextURL, "")
+}
+
+func RemoveReplacedUploadedFileWithPrefix(previousURL, nextURL, requiredPrefix string) {
 	previousURL = strings.TrimSpace(previousURL)
 	nextURL = strings.TrimSpace(nextURL)
 	if previousURL == "" || previousURL == nextURL || !strings.HasPrefix(previousURL, "/uploads/") {
 		return
 	}
-	filename := filepath.Base(previousURL)
+	rel := strings.TrimPrefix(previousURL, "/uploads/")
+	if rel == "" || strings.Contains(rel, "/") || strings.Contains(rel, "\\") || strings.Contains(rel, "..") {
+		return
+	}
+	filename := filepath.Base(rel)
 	if filename == "." || filename == string(filepath.Separator) || strings.Contains(filename, "..") {
+		return
+	}
+	if requiredPrefix != "" && !strings.HasPrefix(filename, requiredPrefix) {
 		return
 	}
 	_ = os.Remove(filepath.Join("uploads", filename))

@@ -69,16 +69,18 @@ type RegisterResult struct {
 }
 
 func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Session, error) {
-	if err := s.user.CleanupExpiredDeletionRequests(); err != nil {
-		return domain.User{}, domain.Session{}, err
-	}
+	now := time.Now().UTC()
 	session, err := s.deps.Store.GetSession(sessionToken)
-	if err != nil || session.ExpiresAt.Before(time.Now().UTC()) {
+	if err != nil || session.ExpiresAt.Before(now) {
 		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
 	}
 	user, err := s.deps.Store.GetUser(session.UserID)
 	if err != nil {
 		return domain.User{}, domain.Session{}, fmt.Errorf("user not found")
+	}
+	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(now) {
+		_ = s.deps.Store.DeleteSession(sessionToken)
+		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
 	}
 	if !authutil.AllowsAuthenticatedAccess(user) {
 		_ = s.deps.Store.DeleteSession(sessionToken)
