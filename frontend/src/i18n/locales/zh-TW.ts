@@ -884,6 +884,18 @@ const locale = {
       "subjectDepartment": "部门（含子部门继承）",
       "createApp": "创建应用",
       "editApp": "编辑应用",
+      "edit": "編輯",
+      "refresh": "重新整理",
+      "confirmDelete": "確定要刪除此應用嗎？刪除後無法復原。",
+      "confirmResetSecret": "確定要重設此應用的 Client Secret 嗎？舊金鑰將立即失效。",
+      "accessScopeLabel": "存取範圍",
+      "accessScopeAllUsers": "全平台使用者可登入（對外開放應用）",
+      "accessScopeOrgMembers": "僅本組織成員可登入（企業內部應用）",
+      "accessScopeRestrictedGroups": "僅指定存取控制群組成員可登入",
+      "accessScopeAllUsersShort": "全平台公開",
+      "accessScopeOrgMembersShort": "僅本組織成員",
+      "accessScopeRestrictedGroupsShort": "僅指定群組",
+      "restrictedGroupsEmptyWarning": "目前未選擇任何群組，儲存後所有成員均將被禁止登入該應用。",
       "appName": "应用名称",
       "appStatusAll": "全部狀態",
       "appSearchPlaceholder": "依應用名稱或 Client ID 搜尋",
@@ -1124,7 +1136,8 @@ const locale = {
         "org_role_unbind": "解除角色授權綁定",
         "org_gateway_policy_upsert": "儲存閘道策略",
         "org_gateway_policy_delete": "刪除閘道策略",
-        "org_gateway_config_update": "更新閘道安全設定"
+        "org_gateway_config_update": "更新閘道安全設定",
+        "org_gateway_config_rotate_secret": "輪換閘道共享金鑰"
       },
       "fields": {
         "name": "名稱",

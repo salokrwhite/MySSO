@@ -1010,6 +1010,9 @@ const locale = {
       "subjectDepartment": "部门（含子部门继承）",
       "createApp": "创建应用",
       "editApp": "编辑应用",
+      "edit": "编辑",
+      "confirmDelete": "确认删除该应用吗？删除后无法恢复。",
+      "confirmResetSecret": "确认重置该应用的 Client Secret 吗？旧密钥将立即失效。",
       "appName": "应用名称",
       "appStatusAll": "全部状态",
       "appSearchPlaceholder": "按应用名称或 Client ID 搜索",
@@ -1288,7 +1291,8 @@ const locale = {
         "org_role_unbind": "解除角色授权绑定",
         "org_gateway_policy_upsert": "保存网关策略",
         "org_gateway_policy_delete": "删除网关策略",
-        "org_gateway_config_update": "更新网关安全配置"
+        "org_gateway_config_update": "更新网关安全配置",
+        "org_gateway_config_rotate_secret": "轮换网关共享密钥"
       },
       "fields": {
         "name": "名称",

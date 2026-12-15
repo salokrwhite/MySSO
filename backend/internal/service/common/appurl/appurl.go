@@ -74,6 +74,51 @@ func ValidateSafeImageAssetURL(raw string) (string, error) {
 	return ValidateSafeImageAssetURLForOwner(raw, "")
 }
 
+var allowedUploadSubDirs = map[string]struct{}{
+	"app-icons":  {},
+	"avatars":    {},
+	"site-logos": {},
+}
+
+func expectedUploadSubDirForCategory(categoryBase string) string {
+	switch {
+	case strings.HasPrefix(categoryBase, "app-icon"):
+		return "app-icons"
+	case strings.HasPrefix(categoryBase, "user-avatar"):
+		return "avatars"
+	case strings.HasPrefix(categoryBase, "site-logo"):
+		return "site-logos"
+	default:
+		return ""
+	}
+}
+
+func parseSafeUploadRelPath(rel string) (subDir string, filename string, ok bool) {
+	if rel == "" || strings.Contains(rel, "\\") || strings.Contains(rel, "..") || strings.HasPrefix(rel, "/") || strings.HasSuffix(rel, "/") {
+		return "", "", false
+	}
+	parts := strings.Split(rel, "/")
+	switch len(parts) {
+	case 1:
+		name := parts[0]
+		if name == "" || name == "." || name == ".." {
+			return "", "", false
+		}
+		return "", name, true
+	case 2:
+		dir, name := parts[0], parts[1]
+		if _, allowed := allowedUploadSubDirs[dir]; !allowed {
+			return "", "", false
+		}
+		if name == "" || name == "." || name == ".." {
+			return "", "", false
+		}
+		return dir, name, true
+	default:
+		return "", "", false
+	}
+}
+
 // ValidateSafeImageAssetURLForOwner validates an image URL and, for /uploads/ paths, prevents referencing
 // other categories (like site-logo- or user-avatar-) or another owner's scoped upload prefix.
 func ValidateSafeImageAssetURLForOwner(raw string, requiredScopedPrefix string) (string, error) {
@@ -86,7 +131,8 @@ func ValidateSafeImageAssetURLForOwner(raw string, requiredScopedPrefix string) 
 	}
 	if strings.HasPrefix(trimmed, "/uploads/") {
 		rel := strings.TrimPrefix(trimmed, "/uploads/")
-		if rel == "" || strings.Contains(rel, "/") || strings.Contains(rel, "..") {
+		subDir, filename, ok := parseSafeUploadRelPath(rel)
+		if !ok {
 			return "", fmt.Errorf("invalid uploaded image path")
 		}
 		if requiredScopedPrefix != "" {
@@ -98,14 +144,23 @@ func ValidateSafeImageAssetURLForOwner(raw string, requiredScopedPrefix string) 
 					categoryBase = requiredScopedPrefix[:dashIdx+1]
 				}
 			}
-			if !strings.HasPrefix(rel, categoryBase) {
+			if subDir != "" {
+				expectedDir := expectedUploadSubDirForCategory(categoryBase)
+				if expectedDir != "" && subDir != expectedDir {
+					return "", fmt.Errorf("uploaded image category mismatch")
+				}
+			}
+			if !strings.HasPrefix(filename, categoryBase) {
 				return "", fmt.Errorf("uploaded image category mismatch")
 			}
-			if strings.Contains(rel, "__") && !strings.HasPrefix(rel, requiredScopedPrefix) {
+			if strings.Contains(filename, "__") && !strings.HasPrefix(filename, requiredScopedPrefix) {
 				return "", fmt.Errorf("uploaded image belongs to another scope")
 			}
 		}
-		return "/uploads/" + rel, nil
+		if subDir != "" {
+			return "/uploads/" + subDir + "/" + filename, nil
+		}
+		return "/uploads/" + filename, nil
 	}
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed.Host == "" {
@@ -132,14 +187,15 @@ func RemoveReplacedUploadedFileWithPrefix(previousURL, nextURL, requiredPrefix s
 		return
 	}
 	rel := strings.TrimPrefix(previousURL, "/uploads/")
-	if rel == "" || strings.Contains(rel, "/") || strings.Contains(rel, "\\") || strings.Contains(rel, "..") {
-		return
-	}
-	filename := filepath.Base(rel)
-	if filename == "." || filename == string(filepath.Separator) || strings.Contains(filename, "..") {
+	subDir, filename, ok := parseSafeUploadRelPath(rel)
+	if !ok {
 		return
 	}
 	if requiredPrefix != "" && !strings.HasPrefix(filename, requiredPrefix) {
+		return
+	}
+	if subDir != "" {
+		_ = os.Remove(filepath.Join("uploads", subDir, filename))
 		return
 	}
 	_ = os.Remove(filepath.Join("uploads", filename))

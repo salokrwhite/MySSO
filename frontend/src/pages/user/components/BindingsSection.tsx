@@ -28,7 +28,6 @@ export function BindingsSection({
   onOpenBatchRevoke
 }: BindingsSectionProps) {
   const { t } = useTranslation();
-  const [tableScrollY, setTableScrollY] = useState(320);
   const [detailConsent, setDetailConsent] = useState<Consent | null>(null);
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [firstPartyClientID, setFirstPartyClientID] = useState("");
@@ -111,18 +110,6 @@ export function BindingsSection({
   }
 
   useEffect(() => {
-    function updateTableScrollY() {
-      const viewportHeight = window.innerHeight;
-      const reservedHeight = viewportHeight <= 900 ? 300 : 360;
-      setTableScrollY(Math.max(220, viewportHeight - reservedHeight));
-    }
-
-    updateTableScrollY();
-    window.addEventListener("resize", updateTableScrollY);
-    return () => window.removeEventListener("resize", updateTableScrollY);
-  }, []);
-
-  useEffect(() => {
     let active = true;
     void fetchPublicSettings()
       .then((result) => {
@@ -164,7 +151,7 @@ export function BindingsSection({
             rowKey="id"
             dataSource={consents}
             pagination={false}
-            scroll={{ x: "max-content", y: tableScrollY }}
+            scroll={{ x: "max-content" }}
             rowSelection={{
               selectedRowKeys: selectedConsentIds,
               onChange: (keys) => onSelectionChange(keys.map(String))

@@ -2,6 +2,9 @@ import type { TFunction } from "i18next";
 
 const ACTION_COLOR_MAP: Record<string, string> = {
   "org.settings.update": "blue",
+  "org.email_domains.add": "green",
+  "org.email_domains.verify": "green",
+  "org.email_domains.delete": "red",
   "org.email_domains.update": "blue",
   "org.email_domains.admin_update": "purple",
   "org.email_domains.admin_unbind": "volcano",
@@ -43,6 +46,7 @@ const ACTION_COLOR_MAP: Record<string, string> = {
   "org.gateway.policy.upsert": "blue",
   "org.gateway.policy.delete": "red",
   "org.gateway.config.update": "purple",
+  "org.gateway.config.rotate_secret": "orange",
 };
 
 export function getOrgAuditActionColor(action: string): string {

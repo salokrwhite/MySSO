@@ -1110,18 +1110,11 @@ body {
 
 .bindings-table-wrap {
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .bindings-table {
-  height: 100%;
-}
-
-.bindings-table .ant-spin-nested-loading,
-.bindings-table .ant-spin-container,
-.bindings-table .ant-table,
-.bindings-table .ant-table-container {
-  height: 100%;
+  width: 100%;
 }
 
 .account-row-list {

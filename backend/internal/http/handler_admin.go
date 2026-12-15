@@ -500,7 +500,7 @@ func (s *Server) handleUploadAdminAppIcon(c *gin.Context) {
 	if !s.allowRateLimited(c, "app_icon_upload:"+admin.ID, 20, 10*time.Minute) {
 		return
 	}
-	url, err := s.storeUploadedImage(c, "file", "app-icon-admin__")
+	url, err := s.storeUploadedImage(c, "file", "app-icons", "app-icon-admin__")
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})

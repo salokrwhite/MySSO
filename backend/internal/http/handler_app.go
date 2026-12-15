@@ -116,7 +116,7 @@ func (s *Server) handleUploadDeveloperAppIcon(c *gin.Context) {
 		}
 	}
 	prefix := "app-icon-" + appurl.UploadOwnerScopeToken(scopeID) + "__"
-	url, err := s.storeUploadedImage(c, "file", prefix)
+	url, err := s.storeUploadedImage(c, "file", "app-icons", prefix)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})

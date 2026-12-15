@@ -75,6 +75,7 @@ func (s *Service) BuildUserIdentities(user domain.User) ([]domain.IdentityOption
 		identities = append(identities, domain.IdentityOption{
 			Type:      "personal",
 			Name:      "Personal Account",
+			LogoURL:   strings.TrimSpace(user.AvatarURL),
 			EntryPath: "/me",
 		})
 	}
@@ -116,7 +117,12 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 				return id, nil
 			}
 		}
-		return domain.IdentityOption{Type: "personal", Name: "Personal Account", EntryPath: "/me"}, nil
+		return domain.IdentityOption{
+			Type:      "personal",
+			Name:      "Personal Account",
+			LogoURL:   strings.TrimSpace(user.AvatarURL),
+			EntryPath: "/me",
+		}, nil
 	}
 
 	if targetOrgID == "platform_admin" {

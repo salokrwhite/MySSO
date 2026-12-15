@@ -60,6 +60,8 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<OrgAppItem | null>(null);
   const [detailApp, setDetailApp] = useState<OrgAppItem | null>(null);
@@ -279,7 +281,10 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       <SharedAppToolbar
         isMobile={isMobile}
         statusValue={statusFilter}
-        onStatusChange={setStatusFilter}
+        onStatusChange={(value) => {
+          setStatusFilter(value);
+          setCurrentPage(1);
+        }}
         statusOptions={[
           {
             label: t("orgWorkspace.appStatusAll", { defaultValue: "全部状态" }),
@@ -303,7 +308,10 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           },
         ]}
         searchValue={searchKeyword}
-        onSearchChange={setSearchKeyword}
+        onSearchChange={(value) => {
+          setSearchKeyword(value);
+          setCurrentPage(1);
+        }}
         searchPlaceholder={t("orgWorkspace.appSearchPlaceholder", {
           defaultValue: "按应用名称或 Client ID 搜索",
         })}
@@ -321,7 +329,19 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         scrollX={960}
         actionsWidth={canWrite ? 380 : 100}
         fixedActionsRight={!isMobile}
-        pagination={false}
+        pagination={{
+          current: currentPage,
+          pageSize,
+          total: filteredApps.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (page, nextPageSize) => {
+            setCurrentPage(page);
+            setPageSize(nextPageSize);
+          },
+          showTotal: (count) =>
+            t("orgWorkspace.totalMembersCount", { count }),
+        }}
         labels={{
           nameColumn: t("orgWorkspace.appName"),
           statusColumn: t("orgWorkspace.statusColumn"),

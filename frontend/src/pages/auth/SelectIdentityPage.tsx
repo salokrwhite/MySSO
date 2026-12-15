@@ -230,6 +230,10 @@ export function SelectIdentityPage() {
                     <ApartmentOutlined />
                   );
 
+                const avatarSrc =
+                  resolveSafeImageURL(item.logo_url, backendOrigin) || undefined;
+                const isPersonal = item.type === "personal";
+
                 return (
                   <div
                     key={key}
@@ -254,21 +258,24 @@ export function SelectIdentityPage() {
                     >
                       <Avatar
                         size={42}
-                        src={
-                          resolveSafeImageURL(item.logo_url, backendOrigin) ||
-                          undefined
+                        src={avatarSrc}
+                        icon={avatarSrc ? undefined : icon}
+                        style={
+                          isPersonal
+                            ? {
+                                backgroundColor: avatarSrc ? "#f0f2f5" : "#e5e7eb",
+                                color: "#9ca3af",
+                                flexShrink: 0,
+                              }
+                            : {
+                                backgroundColor:
+                                  item.type === "platform_admin"
+                                    ? "#1677ff"
+                                    : "#0f766e",
+                                flexShrink: 0,
+                                boxShadow: "0 4px 12px rgba(15, 23, 42, 0.14)",
+                              }
                         }
-                        icon={icon}
-                        style={{
-                          backgroundColor:
-                            item.type === "platform_admin"
-                              ? "#1677ff"
-                              : item.type === "org"
-                                ? "#0f766e"
-                                : "#475569",
-                          flexShrink: 0,
-                          boxShadow: "0 4px 12px rgba(15, 23, 42, 0.14)",
-                        }}
                       />
                       <div style={{ minWidth: 0 }}>
                         <div

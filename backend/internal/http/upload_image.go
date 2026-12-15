@@ -36,7 +36,18 @@ var allowedUploadImageFormats = map[string]struct{}{
 	"webp": {},
 }
 
-func (s *Server) storeUploadedImage(c *gin.Context, fileField string, filePrefix string) (string, error) {
+var allowedUploadSubDirs = map[string]struct{}{
+	"app-icons":  {},
+	"avatars":    {},
+	"site-logos": {},
+}
+
+func (s *Server) storeUploadedImage(c *gin.Context, fileField string, subDir string, filePrefix string) (string, error) {
+	subDir = strings.TrimSpace(subDir)
+	if _, ok := allowedUploadSubDirs[subDir]; !ok {
+		return "", errors.New("invalid upload category")
+	}
+
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxUploadImageBytes+maxUploadMultipartOverhead)
 
 	fileHeader, err := c.FormFile(fileField)
@@ -57,7 +68,8 @@ func (s *Server) storeUploadedImage(c *gin.Context, fileField string, filePrefix
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll("uploads", 0750); err != nil {
+	dirPath := filepath.Join("uploads", subDir)
+	if err := os.MkdirAll(dirPath, 0o755); err != nil {
 		return "", err
 	}
 
@@ -66,11 +78,12 @@ func (s *Server) storeUploadedImage(c *gin.Context, fileField string, filePrefix
 		separator = ""
 	}
 	filename := filePrefix + separator + strings.ReplaceAll(uuid.NewString(), "-", "") + extension
-	targetPath := filepath.Join("uploads", filename)
-	if err := os.WriteFile(targetPath, normalizedData, 0600); err != nil {
+	targetPath := filepath.Join(dirPath, filename)
+	// #nosec G306 -- uploaded public static images served under /uploads require world-readable 0644 (non-executable).
+	if err := os.WriteFile(targetPath, normalizedData, 0o644); err != nil {
 		return "", err
 	}
-	return "/uploads/" + filename, nil
+	return "/uploads/" + subDir + "/" + filename, nil
 }
 
 func normalizeUploadedImage(fileHeader *multipart.FileHeader) ([]byte, string, error) {

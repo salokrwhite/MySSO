@@ -218,13 +218,20 @@ export function AvatarCropModal({
         OUTPUT_SIZE,
       );
 
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((result) => resolve(result), "image/png");
+      let blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((result) => resolve(result), "image/webp", 0.9);
       });
+      let ext = "webp";
+      if (!blob || blob.type !== "image/webp") {
+        blob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob((result) => resolve(result), "image/png");
+        });
+        ext = "png";
+      }
       if (!blob) {
         throw new Error(t("common.avatarConvertFailed"));
       }
-      const croppedFile = new File([blob], "avatar.png", { type: blob.type });
+      const croppedFile = new File([blob], `avatar.${ext}`, { type: blob.type });
       onConfirm(croppedFile);
     } catch (err) {
       messageApi.error(

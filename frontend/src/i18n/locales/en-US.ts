@@ -1100,6 +1100,9 @@ const locale = {
       "subjectDepartment": "Department (inherits sub-depts)",
       "createApp": "Create Application",
       "editApp": "Edit Application",
+      "edit": "Edit",
+      "confirmDelete": "Are you sure you want to delete this application? This action cannot be undone.",
+      "confirmResetSecret": "Reset the Client Secret for this application? The previous secret will be invalidated immediately.",
       "appName": "Application Name",
       "appStatusAll": "All Statuses",
       "appSearchPlaceholder": "Search by app name or Client ID",
@@ -1378,7 +1381,8 @@ const locale = {
         "org_role_unbind": "Unbind Role",
         "org_gateway_policy_upsert": "Save Gateway Policy",
         "org_gateway_policy_delete": "Delete Gateway Policy",
-        "org_gateway_config_update": "Update Gateway Config"
+        "org_gateway_config_update": "Update Gateway Config",
+        "org_gateway_config_rotate_secret": "Rotate Gateway Shared Secret"
       },
       "fields": {
         "name": "Name",

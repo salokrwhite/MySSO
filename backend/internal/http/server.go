@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -100,7 +101,9 @@ func NewServer(cfg config.Config) (*Server, error) {
 		captchaService: captcha.NewService(cfg.HTTP.DeviceCookieSecret),
 		notifHub:       newNotificationHub(),
 	}
-	_ = os.MkdirAll("uploads", 0750)
+	_ = os.MkdirAll(filepath.Join("uploads", "app-icons"), 0o755)
+	_ = os.MkdirAll(filepath.Join("uploads", "avatars"), 0o755)
+	_ = os.MkdirAll(filepath.Join("uploads", "site-logos"), 0o755)
 	engine.Use(func(c *gin.Context) {
 		applySecurityHeaders(c)
 		origin := c.GetHeader("Origin")

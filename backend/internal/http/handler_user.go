@@ -352,7 +352,7 @@ func (s *Server) handleUploadUserAvatar(c *gin.Context) {
 		return
 	}
 	prefix := "user-avatar-" + appurl.UploadOwnerScopeToken(user.ID) + "__"
-	avatarURL, err := s.storeUploadedImage(c, "file", prefix)
+	avatarURL, err := s.storeUploadedImage(c, "file", "avatars", prefix)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "missing avatar file"})
