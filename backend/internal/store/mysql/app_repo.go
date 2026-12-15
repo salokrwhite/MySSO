@@ -50,14 +50,14 @@ func (s *MySQLStore) ListApps() []domain.ClientApp {
 	return s.listApps("", nil)
 }
 
-func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) ([]domain.ClientApp, int, error) {
+func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error) {
 	if page <= 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
 		pageSize = 10
 	}
-	where, args := buildAppListFilters(statusFilter, nameKeyword)
+	where, args := buildAppListFilters(statusFilter, nameKeyword, ownerType)
 	var total int
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM client_apps`+where, args...).Scan(&total); err != nil {
@@ -86,12 +86,18 @@ func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKey
 	return items, total, nil
 }
 
-func buildAppListFilters(statusFilter, nameKeyword string) (string, []any) {
+func buildAppListFilters(statusFilter, nameKeyword, ownerType string) (string, []any) {
 	clauses := []string{}
 	args := []any{}
 	if normalizedStatus := strings.TrimSpace(statusFilter); normalizedStatus != "" && normalizedStatus != "all" {
 		clauses = append(clauses, "status = ?")
 		args = append(args, normalizedStatus)
+	}
+	switch strings.ToLower(strings.TrimSpace(ownerType)) {
+	case "org":
+		clauses = append(clauses, "COALESCE(org_id, '') <> ''")
+	case "personal":
+		clauses = append(clauses, "COALESCE(org_id, '') = ''")
 	}
 	if keyword := strings.TrimSpace(nameKeyword); keyword != "" {
 		clauses = append(clauses, `name LIKE ? ESCAPE '\\'`)
@@ -178,13 +184,18 @@ func (s *MySQLStore) FindAllowedGetLogoutClientsByURI(postLogoutURI string) ([]d
 	if trimmed == "" {
 		return nil, nil
 	}
+	likePattern := "%" + escapeLikePattern(trimmed) + "%"
 	rows, err := s.db.Query(`
 		SELECT `+appSelectColumns+`
 		FROM client_apps
 		WHERE status = 'approved'
 		  AND allow_get_session_logout = 1
-		  AND post_logout_redirect_uris_json LIKE ? ESCAPE '\\'
-	`, "%"+escapeLikePattern(trimmed)+"%")
+		  AND (
+		    redirect_uris_json LIKE ? ESCAPE '\\'
+		    OR post_logout_redirect_uris_json LIKE ? ESCAPE '\\'
+		    OR frontchannel_logout_uri LIKE ? ESCAPE '\\'
+		  )
+	`, likePattern, likePattern, likePattern)
 	if err != nil {
 		return nil, err
 	}

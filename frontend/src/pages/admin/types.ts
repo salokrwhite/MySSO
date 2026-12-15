@@ -117,6 +117,8 @@ export type AppItem = {
   client_id: string;
   client_secret?: string;
   owner_user_id?: string;
+  org_id?: string;
+  org_name?: string;
   admin_owned?: boolean;
   admin_created?: boolean;
   has_client_secret?: boolean;
@@ -126,7 +128,24 @@ export type AppItem = {
   allow_get_session_logout?: boolean;
   scopes?: string[];
   status: string;
+  access_scope?: "all_users" | "org_members" | "restricted_groups";
   review_comment?: string;
+};
+
+export type AdminAppAccessControlGroup = {
+  id: string;
+  name: string;
+  description?: string;
+  org_id?: string;
+  owner_user_id?: string;
+};
+
+export type AdminAppAccessControl = {
+  app_id: string;
+  org_id?: string;
+  access_scope: "all_users" | "org_members" | "restricted_groups";
+  bound_group_ids: string[];
+  available_groups: AdminAppAccessControlGroup[];
 };
 
 export type AppListResponse = {

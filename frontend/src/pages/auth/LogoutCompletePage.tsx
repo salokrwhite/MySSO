@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Spin, Typography } from "antd";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Space, Spin, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { clearAllSessionMeta } from "../../authSession";
@@ -80,8 +80,15 @@ type LogoutFrontChannelResponse = {
   state?: string;
 };
 
+type LogoutConfirmInfoResponse = {
+  valid?: boolean;
+  app_name?: string;
+  return_url?: string;
+};
+
 export function LogoutCompletePage() {
   const { t } = useTranslation();
+  const [messageApi, contextHolder] = message.useMessage();
   const location = useLocation();
   const navigate = useNavigate();
   const search = useMemo(
@@ -89,9 +96,104 @@ export function LogoutCompletePage() {
     [location.search],
   );
   const logoutTx = search.get("logout_tx") || "";
+  const confirmTx = search.get("confirm_tx") || "";
+  const confirmTxRef = useRef(confirmTx);
+  if (confirmTx) {
+    confirmTxRef.current = confirmTx;
+  }
   const [frontChannelLogoutURIs, setFrontChannelLogoutURIs] = useState<
     string[]
   >([]);
+  const [confirmState, setConfirmState] = useState<{
+    active: boolean;
+    submitting: boolean;
+    appName: string;
+    returnUrl: string;
+  }>({
+    active: false,
+    submitting: false,
+    appName: "",
+    returnUrl: "",
+  });
+
+  const completeLogoutPayload = (res: LogoutFrontChannelResponse) => {
+    const browserLocale = getBrowserAccountLocale();
+    const fallbackInternalTarget = appendLocaleForAuthRoute(
+      "/login",
+      browserLocale,
+    );
+    clearAllSessionMeta();
+    persistIdentityContext(null, { broadcast: true });
+    localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
+
+    const safeURIs = (res.uris || [])
+      .map((item) => item.trim())
+      .filter((item) => item && isSafeFrontChannelLogoutURL(item));
+    setFrontChannelLogoutURIs(safeURIs);
+
+    const verifiedRedirect = (res.post_logout_redirect_uri || "").trim();
+    const verifiedState = (res.state || "").trim();
+    const redirectTarget = verifiedRedirect
+      ? appendLocaleForAuthRoute(
+          appendState(verifiedRedirect, verifiedState),
+          browserLocale,
+        )
+      : fallbackInternalTarget;
+    const delayMs = safeURIs.length > 0 ? 1200 : 250;
+    window.setTimeout(() => {
+      if (verifiedRedirect) {
+        const safeExternal = resolveSafeExternalRedirectURL(redirectTarget);
+        if (safeExternal) {
+          window.location.assign(safeExternal);
+          return;
+        }
+      }
+      navigate(sanitizeInternalPath(redirectTarget, "/login"), {
+        replace: true,
+      });
+    }, delayMs);
+  };
+
+  async function handleConfirmLogout() {
+    const tx = confirmTxRef.current.trim();
+    if (!tx || confirmState.submitting) {
+      return;
+    }
+    setConfirmState((prev) => ({ ...prev, submitting: true }));
+    try {
+      const res = await api<LogoutFrontChannelResponse>(
+        "/auth/logout-confirm",
+        {
+          method: "POST",
+          body: JSON.stringify({ tx }),
+        },
+      );
+      setConfirmState((prev) => ({
+        ...prev,
+        active: false,
+        submitting: false,
+      }));
+      completeLogoutPayload(res);
+    } catch (err) {
+      setConfirmState((prev) => ({ ...prev, submitting: false }));
+      void messageApi.error(
+        err instanceof Error && err.message
+          ? err.message
+          : t("auth.logoutConfirmFailed"),
+      );
+    }
+  }
+
+  function handleCancelLogout() {
+    const safeExternal = confirmState.returnUrl
+      ? resolveSafeExternalRedirectURL(confirmState.returnUrl)
+      : "";
+    if (safeExternal) {
+      window.location.assign(safeExternal);
+      return;
+    }
+    navigate("/", { replace: true });
+  }
 
   useEffect(() => {
     if (location.search) {
@@ -121,6 +223,38 @@ export function LogoutCompletePage() {
         navigate(sanitizeInternalPath(target, "/login"), { replace: true });
       }, delayMs);
     };
+
+    if (confirmTx) {
+      void api<LogoutConfirmInfoResponse>(
+        `/auth/logout-confirm?tx=${encodeURIComponent(confirmTx)}`,
+      )
+        .then((res) => {
+          if (cancelled) {
+            return;
+          }
+          if (!res.valid) {
+            scheduleRedirect("/", false, 150);
+            return;
+          }
+          setConfirmState({
+            active: true,
+            submitting: false,
+            appName: (res.app_name || "").trim(),
+            returnUrl: (res.return_url || "").trim(),
+          });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            scheduleRedirect("/", false, 150);
+          }
+        });
+      return () => {
+        cancelled = true;
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+        }
+      };
+    }
 
     if (!logoutTx) {
       // Bare visits without a server-issued logout_tx must never trust URL redirect/iframe parameters
@@ -180,10 +314,11 @@ export function LogoutCompletePage() {
         window.clearTimeout(timer);
       }
     };
-  }, [location.pathname, location.search, logoutTx, navigate]);
+  }, [confirmTx, location.pathname, location.search, logoutTx, navigate]);
 
   return (
     <div className="center-page">
+      {contextHolder}
       <div
         style={{
           width: "min(420px, calc(100vw - 32px))",
@@ -195,13 +330,48 @@ export function LogoutCompletePage() {
           textAlign: "center",
         }}
       >
-        <Spin />
-        <Typography.Title level={4} style={{ marginTop: 18, marginBottom: 8 }}>
-          {t("auth.logoutProgressTitle")}
-        </Typography.Title>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          {t("auth.logoutProgressDesc")}
-        </Typography.Paragraph>
+        {confirmState.active ? (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Typography.Title level={4} style={{ margin: 0 }}>
+              {t("auth.logoutConfirmTitle")}
+            </Typography.Title>
+            <Typography.Paragraph type="secondary" style={{ margin: 0 }}>
+              {confirmState.appName
+                ? t("auth.logoutConfirmDescWithApp", {
+                    appName: confirmState.appName,
+                  })
+                : t("auth.logoutConfirmDesc")}
+            </Typography.Paragraph>
+            <Space size={12} style={{ justifyContent: "center", width: "100%", marginTop: 4 }}>
+              <Button
+                type="primary"
+                danger
+                size="large"
+                loading={confirmState.submitting}
+                onClick={() => void handleConfirmLogout()}
+              >
+                {t("auth.logoutConfirmAction")}
+              </Button>
+              <Button
+                size="large"
+                disabled={confirmState.submitting}
+                onClick={handleCancelLogout}
+              >
+                {t("auth.logoutCancelAction")}
+              </Button>
+            </Space>
+          </Space>
+        ) : (
+          <>
+            <Spin />
+            <Typography.Title level={4} style={{ marginTop: 18, marginBottom: 8 }}>
+              {t("auth.logoutProgressTitle")}
+            </Typography.Title>
+            <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+              {t("auth.logoutProgressDesc")}
+            </Typography.Paragraph>
+          </>
+        )}
         {frontChannelLogoutURIs.map((item) => (
           <iframe
             key={item}

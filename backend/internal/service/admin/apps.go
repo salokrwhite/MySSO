@@ -236,9 +236,9 @@ func (s *AdminService) DeleteApps(adminID string, appIDs []string) error {
 	return nil
 }
 
-func (s *AdminService) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) (AppListResult, error) {
+func (s *AdminService) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) (AppListResult, error) {
 	page, pageSize = normalizePagination(page, pageSize)
-	items, total, err := s.deps.Store.ListAppsPaginated(page, pageSize, statusFilter, nameKeyword)
+	items, total, err := s.deps.Store.ListAppsPaginated(page, pageSize, statusFilter, nameKeyword, ownerType)
 	if err != nil {
 		return AppListResult{}, err
 	}
@@ -248,4 +248,150 @@ func (s *AdminService) ListAppsPaginated(page, pageSize int, statusFilter, nameK
 		Page:     page,
 		PageSize: pageSize,
 	}, nil
+}
+
+type AdminAppAccessControlView struct {
+	AppID           string                  `json:"app_id"`
+	OrgID           string                  `json:"org_id"`
+	AccessScope     domain.AppAccessScope   `json:"access_scope"`
+	BoundGroupIDs   []string                `json:"bound_group_ids"`
+	AvailableGroups []domain.DeveloperGroup `json:"available_groups"`
+}
+
+func (s *AdminService) ResolveOrgNames(orgIDs []string) map[string]string {
+	out := make(map[string]string)
+	for _, rawID := range orgIDs {
+		orgID := strings.TrimSpace(rawID)
+		if orgID == "" {
+			continue
+		}
+		if _, exists := out[orgID]; exists {
+			continue
+		}
+		org, err := s.deps.Store.GetOrganization(orgID)
+		if err == nil && strings.TrimSpace(org.Name) != "" {
+			out[orgID] = org.Name
+		}
+	}
+	return out
+}
+
+func (s *AdminService) GetAppAccessControl(appID string) (AdminAppAccessControlView, error) {
+	app, err := s.deps.Store.GetApp(appID)
+	if err != nil {
+		return AdminAppAccessControlView{}, err
+	}
+	bindings, err := s.deps.Store.ListAppGroupBindings(app.ID)
+	if err != nil {
+		return AdminAppAccessControlView{}, err
+	}
+	boundGroupIDs := make([]string, 0, len(bindings))
+	for _, b := range bindings {
+		if gid := strings.TrimSpace(b.GroupID); gid != "" {
+			boundGroupIDs = append(boundGroupIDs, gid)
+		}
+	}
+	slices.Sort(boundGroupIDs)
+
+	var availableGroups []domain.DeveloperGroup
+	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
+		availableGroups, err = s.deps.Store.ListDeveloperGroupsByOrg(orgID)
+		if err != nil {
+			return AdminAppAccessControlView{}, err
+		}
+	} else {
+		rawGroups, gErr := s.deps.Store.ListDeveloperGroups(app.OwnerUserID)
+		if gErr != nil {
+			return AdminAppAccessControlView{}, gErr
+		}
+		availableGroups = make([]domain.DeveloperGroup, 0, len(rawGroups))
+		for _, g := range rawGroups {
+			if strings.TrimSpace(g.OrgID) == "" {
+				availableGroups = append(availableGroups, g)
+			}
+		}
+	}
+	if availableGroups == nil {
+		availableGroups = []domain.DeveloperGroup{}
+	}
+	return AdminAppAccessControlView{
+		AppID:           app.ID,
+		OrgID:           app.OrgID,
+		AccessScope:     domain.NormalizeAppAccessScope(string(app.AccessScope)),
+		BoundGroupIDs:   boundGroupIDs,
+		AvailableGroups: availableGroups,
+	}, nil
+}
+
+func (s *AdminService) UpdateAppAccessControl(adminID, appID, accessScope string, groupIDs []string) (AdminAppAccessControlView, error) {
+	app, err := s.deps.Store.GetApp(appID)
+	if err != nil {
+		return AdminAppAccessControlView{}, err
+	}
+	if apps.IsProtectedFirstPartyApp(s.deps, app) {
+		return AdminAppAccessControlView{}, fmt.Errorf("built-in first-party application cannot be modified here")
+	}
+	rawScope := strings.TrimSpace(accessScope)
+	var nextScope domain.AppAccessScope
+	if rawScope == "" {
+		nextScope = domain.NormalizeAppAccessScope(string(app.AccessScope))
+	} else {
+		switch domain.AppAccessScope(rawScope) {
+		case domain.AppAccessScopeAllUsers, domain.AppAccessScopeOrgMembers, domain.AppAccessScopeRestrictedGroups:
+			nextScope = domain.AppAccessScope(rawScope)
+		default:
+			return AdminAppAccessControlView{}, fmt.Errorf("invalid access_scope")
+		}
+	}
+	orgID := strings.TrimSpace(app.OrgID)
+	if orgID == "" && nextScope == domain.AppAccessScopeOrgMembers {
+		return AdminAppAccessControlView{}, fmt.Errorf("org_members access scope is only valid for organization applications")
+	}
+
+	cleanGroupIDs := make([]string, 0)
+	if nextScope == domain.AppAccessScopeRestrictedGroups {
+		seen := make(map[string]struct{}, len(groupIDs))
+		for _, rawID := range groupIDs {
+			gid := strings.TrimSpace(rawID)
+			if gid == "" {
+				continue
+			}
+			if _, dup := seen[gid]; dup {
+				continue
+			}
+			grp, gErr := s.deps.Store.GetDeveloperGroup(gid)
+			if gErr != nil {
+				return AdminAppAccessControlView{}, fmt.Errorf("group %s not found", gid)
+			}
+			if orgID != "" {
+				if strings.TrimSpace(grp.OrgID) != orgID {
+					return AdminAppAccessControlView{}, fmt.Errorf("group %s does not belong to this organization", gid)
+				}
+			} else {
+				if strings.TrimSpace(grp.OrgID) != "" || grp.OwnerUserID != app.OwnerUserID {
+					return AdminAppAccessControlView{}, fmt.Errorf("group %s does not belong to this application owner", gid)
+				}
+			}
+			seen[gid] = struct{}{}
+			cleanGroupIDs = append(cleanGroupIDs, gid)
+		}
+	}
+
+	now := time.Now().UTC()
+	if err := s.deps.Store.ReplaceAppGroupBindings(app.ID, cleanGroupIDs, now); err != nil {
+		return AdminAppAccessControlView{}, err
+	}
+	app.AccessScope = nextScope
+	app.UpdatedAt = now
+	if err := s.deps.Store.UpdateApp(app); err != nil {
+		return AdminAppAccessControlView{}, err
+	}
+	apps.BumpAndRevokeTokensForApp(s.deps.Store, app)
+	s.audit.Record(adminID, domain.RoleAdmin, "admin.app.access_control.update", app.ID, map[string]any{
+		"client_id":    app.ClientID,
+		"org_id":       app.OrgID,
+		"access_scope": nextScope,
+		"group_ids":    cleanGroupIDs,
+	})
+	return s.GetAppAccessControl(app.ID)
 }

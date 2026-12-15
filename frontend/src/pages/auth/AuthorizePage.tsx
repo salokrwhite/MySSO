@@ -1,6 +1,6 @@
 import { GlobalOutlined, SwapOutlined, UserOutlined } from "@ant-design/icons";
-import { Alert, Avatar, Button, Card, Checkbox, Space, Tag, Typography } from "antd";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Avatar, Button, Card, Checkbox, Select, Space, Tag, Typography, message } from "antd";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, getPreferredBackendOrigin } from "../../api/client";
@@ -51,7 +51,21 @@ export function AuthorizePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const backendOrigin = getPreferredBackendOrigin();
-  const [error, setError] = useState("");
+  const [messageApi, contextHolder] = message.useMessage();
+  const setError = useCallback(
+    (rawMessage: string) => {
+      const trimmed = rawMessage.trim();
+      if (!trimmed) {
+        return;
+      }
+      void messageApi.error({
+        key: "authorize-error",
+        content: translateAuthorizeError(trimmed, t),
+        duration: 4,
+      });
+    },
+    [messageApi, t],
+  );
   const [authorizing, setAuthorizing] = useState(false);
   const [checkingPageState, setCheckingPageState] = useState(true);
   const [showConsent, setShowConsent] = useState(false);
@@ -62,8 +76,14 @@ export function AuthorizePage() {
   const [siteFooterText, setSiteFooterText] = useState(localStorage.getItem("site_footer_text") || "");
   const [appName, setAppName] = useState("");
   const [appIconUrl, setAppIconUrl] = useState("");
+  const [appOrgLocked, setAppOrgLocked] = useState(true);
   const [thirdPartyIconFailed, setThirdPartyIconFailed] = useState(false);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [accountType, setAccountType] = useState<"personal" | "managed">("personal");
+  const [availableOrgs, setAvailableOrgs] = useState<
+    Array<{ org_id: string; name: string; org_status?: string; member_status?: string }>
+  >([]);
+  const [switchingIdentity, setSwitchingIdentity] = useState(false);
   const [expectedActiveOrgId, setExpectedActiveOrgId] = useState<string>(
     () => readIdentityContext()?.activeOrgId || "",
   );
@@ -112,6 +132,28 @@ export function AuthorizePage() {
   );
   const thirdPartyIconUrl = useMemo(() => getFaviconURL(params.redirect_uri), [params.redirect_uri]);
   const requestedPermissions = useMemo(() => getRequestedPermissions(params.scope, t), [params.scope, t]);
+  const requestsOrgContextScope = useMemo(() => {
+    const scopeTokens = params.scope.split(/\s+/).filter(Boolean);
+    return scopeTokens.some((s) => s === "org" || s === "roles" || s === "groups");
+  }, [params.scope]);
+  const identityOptions = useMemo(() => {
+    const options: Array<{ value: string; label: string }> = [];
+    if (accountType !== "managed") {
+      options.push({ value: "", label: t("auth.authorize.personalIdentity") });
+    }
+    for (const org of availableOrgs) {
+      if (org.org_status === "disabled" || org.member_status === "suspended") {
+        continue;
+      }
+      options.push({ value: org.org_id, label: org.name });
+    }
+    return options;
+  }, [accountType, availableOrgs, t]);
+  const showIdentitySwitcher =
+    !appOrgLocked &&
+    requestsOrgContextScope &&
+    identityOptions.length >= 2 &&
+    (showAccountPicker || showConsent);
   const accountLocale = normalizeAccountLocale(i18n.language);
 
   useEffect(() => {
@@ -199,11 +241,13 @@ export function AuthorizePage() {
     if (!params.client_id) {
       setAppName("");
       setAppIconUrl("");
+      setAppOrgLocked(true);
       return;
     }
     let active = true;
     const fallbackName = getFallbackAppDisplayName(params.client_id, params.redirect_uri);
     setAppName(fallbackName);
+    setAppOrgLocked(true);
     void api<PublicApp>(`/public/apps/${encodeURIComponent(params.client_id)}`)
       .then((result) => {
         if (!active) {
@@ -211,6 +255,7 @@ export function AuthorizePage() {
         }
         setAppName(result.data?.name?.trim() || fallbackName);
         setAppIconUrl(result.data?.icon_url?.trim() || "");
+        setAppOrgLocked(Boolean(result.data?.org_locked));
       })
       .catch(() => {
         if (!active) {
@@ -218,6 +263,7 @@ export function AuthorizePage() {
         }
         setAppName(fallbackName);
         setAppIconUrl("");
+        setAppOrgLocked(true);
       });
     return () => {
       active = false;
@@ -354,6 +400,8 @@ export function AuthorizePage() {
           role: user?.role?.trim() || "",
           avatarURL: user?.avatar_url?.trim() || ""
         });
+        setAccountType(user?.account_type === "managed" ? "managed" : "personal");
+        setAvailableOrgs(me.organizations || []);
         const actOrgId = (me.active_org_id || "").trim();
         setExpectedActiveOrgId(actOrgId);
         setContextChangedNotice(false);
@@ -410,6 +458,43 @@ export function AuthorizePage() {
     hasSession,
     i18n.language
   ]);
+
+  async function handleSwitchAuthorizationIdentity(nextOrgId: string) {
+    if (switchingIdentity || nextOrgId === expectedActiveOrgId) {
+      return;
+    }
+    setSwitchingIdentity(true);
+    setError("");
+    try {
+      await api("/me/switch-identity", {
+        method: "POST",
+        body: JSON.stringify(
+          nextOrgId
+            ? { target_type: "org", org_id: nextOrgId }
+            : { target_type: "personal" },
+        ),
+      });
+      const synced = await fetchAndSyncIdentityContext({ force: true });
+      const resolvedOrgId = (synced.activeOrgId || "").trim();
+      setExpectedActiveOrgId(resolvedOrgId);
+      const matchedOrg = (synced.organizations || []).find(
+        (o) => o.org_id === resolvedOrgId,
+      );
+      setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
+      setContextChangedNotice(false);
+      if (showConsent) {
+        setConsentAccepted(false);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : t("auth.authorize.identitySwitchFailed"),
+      );
+    } finally {
+      setSwitchingIdentity(false);
+    }
+  }
 
   async function authorize(activeOrgOverride?: string) {
     await authorizeWithPrompt(params.prompt, true, activeOrgOverride);
@@ -572,6 +657,7 @@ export function AuthorizePage() {
 
   return (
     <div className="center-page auth-entry-page--glass">
+      {contextHolder}
       <div className="auth-entry-page__backdrop" aria-hidden="true" />
       <div className="auth-page-toolbar">
         <Button type="link" className="auth-language-button" onClick={() => setLanguageModalOpen(true)}>
@@ -599,9 +685,9 @@ export function AuthorizePage() {
                     borderRadius: 18,
                     display: "grid",
                     placeItems: "center",
-                    background: "linear-gradient(135deg, #1677ff, #58a6ff)",
-                    border: "1px solid rgba(22, 119, 255, 0.12)",
-                    color: "#fff",
+                    background: "transparent",
+                    border: "none",
+                    color: "#12263a",
                     overflow: "hidden"
                   }}
                 >
@@ -623,8 +709,8 @@ export function AuthorizePage() {
                     borderRadius: 18,
                     display: "grid",
                     placeItems: "center",
-                    background: "#fff",
-                    border: "1px solid rgba(18, 38, 58, 0.08)",
+                    background: "transparent",
+                    border: "none",
                     color: "#12263a",
                     overflow: "hidden"
                   }}
@@ -659,7 +745,33 @@ export function AuthorizePage() {
                   ? t("auth.authorize.chooseAccountDesc")
                   : t("auth.authorize.desc")}
               </Typography.Paragraph>
-              {activeOrgDisplayName ? (
+              {showIdentitySwitcher ? (
+                <div
+                  style={{
+                    marginTop: 8,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 8,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                    {t("auth.authorize.identitySelectorLabel")}:
+                  </Typography.Text>
+                  <Select
+                    size="middle"
+                    value={expectedActiveOrgId}
+                    loading={switchingIdentity}
+                    disabled={switchingIdentity || authorizing}
+                    style={{ minWidth: 180, textAlign: "left" }}
+                    options={identityOptions}
+                    onChange={(value) => {
+                      void handleSwitchAuthorizationIdentity(value);
+                    }}
+                  />
+                </div>
+              ) : activeOrgDisplayName ? (
                 <div>
                   <Tag color="geekblue" style={{ marginTop: 4 }}>
                     {t("auth.authorize.activeOrgContext", {
@@ -678,8 +790,6 @@ export function AuthorizePage() {
               message={t("auth.authorize.identityContextChangedNotice")}
             />
           ) : null}
-
-          {error ? <Alert type="error" message={translateAuthorizeError(error, t)} /> : null}
 
           {showAccountPicker ? (
             <div
@@ -724,7 +834,12 @@ export function AuthorizePage() {
                     gap: 12
                   }}
                 >
-                  <Button type="primary" size="large" onClick={() => {
+                  <Button
+                    type="primary"
+                    size="large"
+                    disabled={switchingIdentity}
+                    loading={authorizing}
+                    onClick={() => {
                     setShowAccountPicker(false);
                     if (autoApproveEnabled) {
                       void authorize();
@@ -792,7 +907,7 @@ export function AuthorizePage() {
                     size="large"
                     onClick={() => void authorize()}
                     loading={authorizing}
-                    disabled={!hasRequiredParams || !consentAccepted}
+                    disabled={!hasRequiredParams || !consentAccepted || switchingIdentity}
                   >
                     {t("auth.authorize.confirm")}
                   </Button>

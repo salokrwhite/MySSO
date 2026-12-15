@@ -138,6 +138,7 @@ export function AdminPage() {
   const [userEmailKeyword, setUserEmailKeyword] = useState("");
   const [userIDKeyword, setUserIDKeyword] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState("all");
+  const [appOwnerTypeFilter, setAppOwnerTypeFilter] = useState("all");
   const [appNameKeyword, setAppNameKeyword] = useState("");
   const [emailSendLogPage, setEmailSendLogPage] = useState(1);
   const [emailSendLogPageSize, setEmailSendLogPageSize] = useState(10);
@@ -231,9 +232,10 @@ export function AdminPage() {
       page: appPage,
       pageSize: appPageSize,
       status: appStatusFilter,
+      ownerType: appOwnerTypeFilter,
       nameKeyword: appNameKeyword,
     }),
-    [appNameKeyword, appPage, appPageSize, appStatusFilter],
+    [appNameKeyword, appOwnerTypeFilter, appPage, appPageSize, appStatusFilter],
   );
   const auditLogsQuery = useMemo(
     () => ({
@@ -747,6 +749,7 @@ export function AdminPage() {
           currentPage={appPage}
           pageSize={appPageSize}
           statusFilter={appStatusFilter}
+          ownerTypeFilter={appOwnerTypeFilter}
           nameKeyword={appNameKeyword}
           scopes={scopes}
           selectedAppIds={selectedAppIds}
@@ -759,6 +762,10 @@ export function AdminPage() {
           }}
           onStatusFilterChange={(value) => {
             setAppStatusFilter(value);
+            setAppPage(1);
+          }}
+          onOwnerTypeFilterChange={(value) => {
+            setAppOwnerTypeFilter(value);
             setAppPage(1);
           }}
           onNameKeywordChange={(value) => {

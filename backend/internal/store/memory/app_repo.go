@@ -33,13 +33,20 @@ func (s *MemoryStore) ListApps() []domain.ClientApp {
 	return apps
 }
 
-func (s *MemoryStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) ([]domain.ClientApp, int, error) {
+func (s *MemoryStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error) {
 	allApps := s.ListApps()
 	normalizedStatus := strings.TrimSpace(statusFilter)
+	normalizedOwnerType := strings.ToLower(strings.TrimSpace(ownerType))
 	keyword := strings.ToLower(strings.TrimSpace(nameKeyword))
 	apps := make([]domain.ClientApp, 0, len(allApps))
 	for _, app := range allApps {
 		if normalizedStatus != "" && normalizedStatus != "all" && string(app.Status) != normalizedStatus {
+			continue
+		}
+		if normalizedOwnerType == "org" && strings.TrimSpace(app.OrgID) == "" {
+			continue
+		}
+		if normalizedOwnerType == "personal" && strings.TrimSpace(app.OrgID) != "" {
 			continue
 		}
 		if keyword != "" && !strings.Contains(strings.ToLower(app.Name), keyword) {
@@ -154,16 +161,31 @@ func (s *MemoryStore) FindAllowedGetLogoutClientsByURI(postLogoutURI string) ([]
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]domain.ClientApp, 0)
+	lowerTarget := strings.ToLower(trimmed)
 	for _, app := range s.apps {
 		if app.Status != domain.AppApproved || !app.AllowGetSessionLogout {
 			continue
 		}
-		for _, uri := range app.PostLogoutRedirectURIs {
-			if strings.TrimSpace(uri) == trimmed {
-				app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
-				out = append(out, app)
-				break
+		matched := strings.Contains(strings.ToLower(app.FrontChannelLogoutURI), lowerTarget)
+		if !matched {
+			for _, uri := range app.RedirectURIs {
+				if strings.Contains(strings.ToLower(uri), lowerTarget) {
+					matched = true
+					break
+				}
 			}
+		}
+		if !matched {
+			for _, uri := range app.PostLogoutRedirectURIs {
+				if strings.Contains(strings.ToLower(uri), lowerTarget) {
+					matched = true
+					break
+				}
+			}
+		}
+		if matched {
+			app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
+			out = append(out, app)
 		}
 	}
 	return out, nil

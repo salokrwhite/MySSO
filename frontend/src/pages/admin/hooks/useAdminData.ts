@@ -46,6 +46,7 @@ export function useAdminData(
     page: number;
     pageSize: number;
     status: string;
+    ownerType: string;
     nameKeyword: string;
   },
   auditLogsQuery?: {

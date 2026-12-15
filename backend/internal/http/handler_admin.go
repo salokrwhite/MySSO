@@ -319,14 +319,29 @@ func (s *Server) handleAdminApps(c *gin.Context) {
 	pageSize, _ := strconv.Atoi(strings.TrimSpace(c.Query("page_size")))
 	statusFilter := strings.TrimSpace(c.Query("status"))
 	nameKeyword := strings.TrimSpace(c.Query("name_keyword"))
-	result, err := s.services.Admin.ListAppsPaginated(page, pageSize, statusFilter, nameKeyword)
+	ownerType := strings.TrimSpace(c.Query("owner_type"))
+	if ownerType == "" {
+		ownerType = strings.TrimSpace(c.Query("category"))
+	}
+	result, err := s.services.Admin.ListAppsPaginated(page, pageSize, statusFilter, nameKeyword, ownerType)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	orgIDs := make([]string, 0, len(result.Items))
+	for _, app := range result.Items {
+		if strings.TrimSpace(app.OrgID) != "" {
+			orgIDs = append(orgIDs, app.OrgID)
+		}
+	}
+	orgNames := s.services.Admin.ResolveOrgNames(orgIDs)
 	items := make([]gin.H, 0, len(result.Items))
 	for _, app := range result.Items {
-		items = append(items, s.adminAppResponse(app, admin.ID, false))
+		item := s.adminAppResponse(app, admin.ID, false)
+		if name := orgNames[strings.TrimSpace(app.OrgID)]; name != "" {
+			item["org_name"] = name
+		}
+		items = append(items, item)
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"items":     items,
@@ -346,6 +361,7 @@ func adminAppResponse(app domain.ClientApp, adminID string, ownerIsAdmin bool, i
 		"name":                      app.Name,
 		"icon_url":                  app.IconURL,
 		"owner_user_id":             app.OwnerUserID,
+		"org_id":                    app.OrgID,
 		"admin_owned":               app.OwnerUserID == adminID,
 		"admin_created":             ownerIsAdmin,
 		"client_id":                 app.ClientID,
@@ -356,6 +372,7 @@ func adminAppResponse(app domain.ClientApp, adminID string, ownerIsAdmin bool, i
 		"allow_get_session_logout":  app.AllowGetSessionLogout,
 		"scopes":                    app.Scopes,
 		"status":                    app.Status,
+		"access_scope":              domain.NormalizeAppAccessScope(string(app.AccessScope)),
 		"description":               app.Description,
 		"created_at":                app.CreatedAt,
 		"updated_at":                app.UpdatedAt,
@@ -365,6 +382,33 @@ func adminAppResponse(app domain.ClientApp, adminID string, ownerIsAdmin bool, i
 		response["client_secret"] = app.ClientSecret
 	}
 	return response
+}
+
+func (s *Server) handleAdminGetAppAccessControl(c *gin.Context) {
+	view, err := s.services.Admin.GetAppAccessControl(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, view)
+}
+
+func (s *Server) handleAdminUpdateAppAccessControl(c *gin.Context) {
+	admin := c.MustGet("user").(domain.User)
+	var req struct {
+		AccessScope string   `json:"access_scope"`
+		GroupIDs    []string `json:"group_ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	view, err := s.services.Admin.UpdateAppAccessControl(admin.ID, c.Param("id"), req.AccessScope, req.GroupIDs)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, view)
 }
 
 func (s *Server) handleCreateAdminApp(c *gin.Context) {

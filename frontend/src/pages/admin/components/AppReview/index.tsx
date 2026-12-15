@@ -7,6 +7,8 @@ import type { AppItem, AuditLog, ScopeDefinition } from "../../types";
 import { useAdminI18n } from "../../i18n";
 import { BatchActions } from "./BatchActions";
 import { AppTable } from "./AppTable";
+import { AppAccessControlModal } from "./AppAccessControlModal";
+import { SharedAppToolbar } from "../../../../components/apps/SharedAppToolbar";
 import { API_BASE } from "../../../../api/client";
 import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
 import { convertImageToSquareWebp } from "../../utils/imageConverter";
@@ -21,6 +23,7 @@ type AppReviewProps = {
   currentPage: number;
   pageSize: number;
   statusFilter: string;
+  ownerTypeFilter: string;
   nameKeyword: string;
   scopes: ScopeDefinition[];
   selectedAppIds: string[];
@@ -29,6 +32,7 @@ type AppReviewProps = {
   refreshing: boolean;
   onPageChange: (page: number, pageSize: number) => void;
   onStatusFilterChange: (value: string) => void;
+  onOwnerTypeFilterChange: (value: string) => void;
   onNameKeywordChange: (value: string) => void;
   onLoadHistory: (appID: string) => Promise<AuditLog[]>;
   onCreate: (
@@ -71,6 +75,7 @@ export function AppReview({
   currentPage,
   pageSize,
   statusFilter,
+  ownerTypeFilter,
   nameKeyword,
   scopes,
   selectedAppIds,
@@ -79,6 +84,7 @@ export function AppReview({
   refreshing,
   onPageChange,
   onStatusFilterChange,
+  onOwnerTypeFilterChange,
   onNameKeywordChange,
   onLoadHistory,
   onCreate,
@@ -106,6 +112,7 @@ export function AppReview({
   const [creatingApp, setCreatingApp] = useState(false);
   const [detailApp, setDetailApp] = useState<AppItem>();
   const [editingApp, setEditingApp] = useState<AppItem>();
+  const [accessControlApp, setAccessControlApp] = useState<AppItem>();
   const [revealedSecret, setRevealedSecret] = useState<{
     title: string;
     clientId: string;
@@ -136,6 +143,7 @@ export function AppReview({
         "admin.app.enable",
         "admin.app.approve",
         "admin.app.reject",
+        "admin.app.access_control.update",
       ]),
     [],
   );
@@ -501,39 +509,28 @@ export function AppReview({
       />
 
       <Card title={t("admin.applicationReview")}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: isMobile ? "stretch" : "center",
-            flexDirection: isMobile ? "column" : "row",
-            gap: 16,
-            marginBottom: 16,
-            flexWrap: "wrap"
-          }}
-        >
-          <Space wrap direction={isMobile ? "vertical" : "horizontal"} style={{ width: isMobile ? "100%" : undefined }}>
-            <Select
-              value={statusFilter}
-              onChange={onStatusFilterChange}
-              style={{ width: isMobile ? "100%" : 160 }}
-              options={[
-                { label: t("admin.allStatuses"), value: "all" },
-                { label: t("admin.pendingReview"), value: "pending_review" },
-                { label: t("admin.approved"), value: "approved" },
-                { label: t("admin.rejected"), value: "rejected" },
-                { label: t("admin.disabled5"), value: "disabled" }
-              ]}
-            />
-            <Input
-              allowClear
-              placeholder={t("admin.searchByApplicationName")}
-              style={{ width: isMobile ? "100%" : 240 }}
-              value={nameKeyword}
-              onChange={(event) => onNameKeywordChange(event.target.value)}
-            />
-          </Space>
-          <div style={{ width: isMobile ? "100%" : "auto" }}>
+        <SharedAppToolbar
+          isMobile={isMobile}
+          statusValue={statusFilter}
+          onStatusChange={onStatusFilterChange}
+          statusOptions={[
+            { label: t("admin.allStatuses"), value: "all" },
+            { label: t("admin.pendingReview"), value: "pending_review" },
+            { label: t("admin.approved"), value: "approved" },
+            { label: t("admin.rejected"), value: "rejected" },
+            { label: t("admin.disabled5"), value: "disabled" },
+          ]}
+          categoryValue={ownerTypeFilter}
+          onCategoryChange={onOwnerTypeFilterChange}
+          categoryOptions={[
+            { label: t("admin.appCategoryAll"), value: "all" },
+            { label: t("admin.appCategoryOrg"), value: "org" },
+            { label: t("admin.appCategoryPersonal"), value: "personal" },
+          ]}
+          searchValue={nameKeyword}
+          onSearchChange={onNameKeywordChange}
+          searchPlaceholder={t("admin.searchByApplicationName")}
+          extraActions={
             <BatchActions
               selectedCount={selectedAppIds.length}
               loading={deletingApps}
@@ -543,8 +540,8 @@ export function AppReview({
               onRefresh={onRefresh}
               onDelete={onBatchDelete}
             />
-          </div>
-        </div>
+          }
+        />
         <AppTable
           apps={apps}
           total={appsTotal}
@@ -568,6 +565,7 @@ export function AppReview({
             });
             setEditingApp(app);
           }}
+          onAccessControl={(app) => setAccessControlApp(app)}
           onHistory={(app) => void openHistory(app)}
           onResetSecret={(app) => void handleResetSecret(app)}
           onSetDisabled={(app, disabled) => {
@@ -604,6 +602,13 @@ export function AppReview({
           }}
         />
       </Card>
+
+      <AppAccessControlModal
+        sessionToken={sessionToken}
+        app={accessControlApp}
+        onClose={() => setAccessControlApp(undefined)}
+        onSaved={onRefresh}
+      />
 
       <Modal
         title={t("admin.enterRejectionComment")}
@@ -717,11 +722,19 @@ export function AppReview({
           >
             <Input.TextArea rows={4} />
           </Form.Item>
-          <Form.Item label={t("admin.postLogoutRedirectUrisOne")} name="post_logout_redirect_uris">
-            <Input.TextArea rows={3} />
+          <Form.Item
+            label={t("admin.postLogoutRedirectUrisOne")}
+            name="post_logout_redirect_uris"
+            extra={t("admin.postLogoutRedirectUrisHint")}
+          >
+            <Input.TextArea rows={3} placeholder="https://app.example.com/" />
           </Form.Item>
-          <Form.Item label={t("admin.frontChannelLogoutUri")} name="frontchannel_logout_uri">
-            <Input />
+          <Form.Item
+            label={t("admin.frontChannelLogoutUri")}
+            name="frontchannel_logout_uri"
+            extra={t("admin.frontChannelLogoutUriHint")}
+          >
+            <Input placeholder="https://app.example.com/frontchannel-logout" />
           </Form.Item>
           <Form.Item
             label={t("admin.allowGetSessionLogout")}

@@ -201,6 +201,7 @@ export function OrgAppDrawers({
           <Form.Item
             name="post_logout_redirect_uris_text"
             label={t("orgWorkspace.postLogoutRedirectUrisLabel")}
+            extra={t("orgWorkspace.postLogoutRedirectUrisHint")}
           >
             <Input.TextArea
               rows={3}
@@ -211,6 +212,7 @@ export function OrgAppDrawers({
           <Form.Item
             name="frontchannel_logout_uri"
             label={t("orgWorkspace.frontChannelLogoutUri")}
+            extra={t("orgWorkspace.frontChannelLogoutUriHint")}
           >
             <Input placeholder="https://app.example.com/frontchannel-logout" />
           </Form.Item>

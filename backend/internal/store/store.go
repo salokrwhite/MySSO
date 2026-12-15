@@ -160,7 +160,7 @@ type AppStore interface {
 	ListAppsByOwner(ownerID string) []domain.ClientApp
 	ListAppsByOrg(orgID string) []domain.ClientApp
 	ListApps() []domain.ClientApp
-	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword string) ([]domain.ClientApp, int, error)
+	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error)
 	CountApps(status string) (int, error)
 	CreateApp(app domain.ClientApp) (domain.ClientApp, error)
 	UpdateApp(app domain.ClientApp) error

@@ -1,22 +1,16 @@
 import { KeyOutlined, PlusOutlined } from "@ant-design/icons";
 import {
-  Alert,
-  Avatar,
   Button,
   Card,
   Form,
   Grid,
-  Modal,
   Popconfirm,
-  Select,
   Space,
-  Spin,
-  Table,
   Tag,
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   orgApi,
@@ -30,9 +24,11 @@ import { convertImageToSquareWebp } from "../admin/utils/imageConverter";
 import { DeveloperSecretRevealModal } from "../developer/components/common/DeveloperSecretRevealModal";
 import {
   OrgAppDrawers,
-  resolveOrgAppIconUrl,
   type OrgAppFormValues,
 } from "./OrgAppDrawers";
+import { SharedAppToolbar } from "../../components/apps/SharedAppToolbar";
+import { SharedAppTable } from "../../components/apps/SharedAppTable";
+import { SharedAppAccessControlModal } from "../../components/apps/SharedAppAccessControlModal";
 
 type OrgAppsPanelProps = {
   orgId: string;
@@ -53,12 +49,17 @@ const FALLBACK_SCOPES: OrgScopeOption[] = [
 export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
-  const isMobile = Object.keys(screens).length > 0 ? !screens.md : typeof window !== "undefined" && window.innerWidth < 768;
+  const isMobile =
+    Object.keys(screens).length > 0
+      ? !screens.md
+      : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [apps, setApps] = useState<OrgAppItem[]>([]);
   const [groups, setGroups] = useState<OrgGroupItem[]>([]);
   const [scopes, setScopes] = useState<OrgScopeOption[]>(FALLBACK_SCOPES);
   const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [searchKeyword, setSearchKeyword] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<OrgAppItem | null>(null);
   const [detailApp, setDetailApp] = useState<OrgAppItem | null>(null);
@@ -103,33 +104,22 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
     void load();
   }, [load]);
 
-  function renderAccessScopeTag(scope?: AppAccessScope) {
-    if (scope === "org_members") {
-      return (
-        <Tag color="cyan">
-          {t("orgWorkspace.accessScopeOrgMembersShort", {
-            defaultValue: "仅本组织成员",
-          })}
-        </Tag>
-      );
-    }
-    if (scope === "restricted_groups") {
-      return (
-        <Tag color="purple">
-          {t("orgWorkspace.accessScopeRestrictedGroupsShort", {
-            defaultValue: "仅指定用户组",
-          })}
-        </Tag>
-      );
-    }
-    return (
-      <Tag color="blue">
-        {t("orgWorkspace.accessScopeAllUsersShort", {
-          defaultValue: "全平台公开",
-        })}
-      </Tag>
-    );
-  }
+  const filteredApps = useMemo(() => {
+    const keyword = searchKeyword.trim().toLowerCase();
+    return apps.filter((item) => {
+      if (statusFilter !== "all" && item.status !== statusFilter) {
+        return false;
+      }
+      if (keyword) {
+        const nameMatch = (item.name || "").toLowerCase().includes(keyword);
+        const clientIdMatch = (item.client_id || "").toLowerCase().includes(keyword);
+        if (!nameMatch && !clientIdMatch) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [apps, searchKeyword, statusFilter]);
 
   function renderStatusTag(v: string) {
     const statusMap: Record<string, { color: string; label: string }> = {
@@ -280,141 +270,134 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
       {contextHolder}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
+      <div style={{ marginBottom: 16 }}>
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.appsTitle")}
         </Typography.Title>
-        {canWrite ? (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreateDrawer}
-          >
-            {t("orgWorkspace.createApp")}
-          </Button>
-        ) : null}
       </div>
 
-      <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={apps}
-        scroll={{ x: 960 }}
-        pagination={false}
-        columns={[
+      <SharedAppToolbar
+        isMobile={isMobile}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        statusOptions={[
           {
-            title: t("orgWorkspace.appName"),
-            render: (_, r) => (
-              <Space size={10} align="center">
-                <Avatar
-                  shape="square"
-                  size={36}
-                  src={resolveOrgAppIconUrl(r.icon_url)}
-                  style={{
-                    borderRadius: 10,
-                    border: "1px solid rgba(18, 38, 58, 0.08)",
-                    background: "#f8fafc",
-                    color: "#94a3b8",
-                    flexShrink: 0,
-                  }}
-                >
-                  {!r.icon_url ? "APP" : null}
-                </Avatar>
-                <div style={{ minWidth: 0 }}>
-                  <Typography.Text strong>{r.name}</Typography.Text>
-                  <div>
-                    <Typography.Text
-                      copyable
-                      type="secondary"
-                      style={{ fontSize: 12 }}
-                    >
-                      {r.client_id}
-                    </Typography.Text>
-                  </div>
-                </div>
-              </Space>
-            ),
+            label: t("orgWorkspace.appStatusAll", { defaultValue: "全部状态" }),
+            value: "all",
           },
           {
-            title: t("orgWorkspace.statusColumn"),
-            dataIndex: "status",
-            width: 140,
-            render: (v: string) => renderStatusTag(v),
+            label: t("orgWorkspace.appStatusPendingReview", { defaultValue: "待审核" }),
+            value: "pending_review",
           },
           {
-            title: t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" }),
-            dataIndex: "access_scope",
-            width: 150,
-            render: (v: AppAccessScope | undefined) => renderAccessScopeTag(v),
+            label: t("orgWorkspace.appStatusApproved", { defaultValue: "已通过" }),
+            value: "approved",
           },
           {
-            title: "Scopes",
-            render: (_, r) => (
-              <Space wrap size={4}>
-                {(r.scopes || []).map((s) => (
-                  <Tag key={s}>{s}</Tag>
-                ))}
-              </Space>
-            ),
+            label: t("orgWorkspace.appStatusRejected", { defaultValue: "已驳回" }),
+            value: "rejected",
           },
           {
-            title: t("orgWorkspace.actionsColumn"),
-            fixed: isMobile ? undefined : ("right" as const),
-            width: canWrite ? 380 : 100,
-            render: (_: unknown, r: OrgAppItem) => (
-              <Space size={8} wrap>
-                <Button onClick={() => setDetailApp(r)}>
-                  {t("orgWorkspace.appDetails")}
-                </Button>
-                {canWrite ? (
-                  <>
-                    <Button onClick={() => openEditDrawer(r)}>
-                      {t("common.edit")}
-                    </Button>
-                    <Button onClick={() => void openAccessGroupsModal(r)}>
-                      {t("orgWorkspace.accessGroups")}
-                    </Button>
-                    <Popconfirm
-                      title={t("orgWorkspace.resetSecretConfirm")}
-                      onConfirm={() =>
-                        void orgApi
-                          .resetAppSecret(orgId, r.id)
-                          .then((res) =>
-                            setRevealedSecret({
-                              title: t("orgWorkspace.resetSecret"),
-                              clientId: r.client_id,
-                              clientSecret: res.client_secret,
-                            }),
-                          )
-                      }
-                    >
-                      <Button icon={<KeyOutlined />}>
-                        {t("orgWorkspace.resetSecret")}
-                      </Button>
-                    </Popconfirm>
-                    <Popconfirm
-                      title={t("orgWorkspace.deleteAppConfirm")}
-                      onConfirm={() =>
-                        void orgApi.deleteApp(orgId, r.id).then(() => load())
-                      }
-                    >
-                      <Button danger>{t("orgWorkspace.delete")}</Button>
-                    </Popconfirm>
-                  </>
-                ) : null}
-              </Space>
-            ),
+            label: t("orgWorkspace.appStatusDisabled", { defaultValue: "已禁用" }),
+            value: "disabled",
           },
         ]}
+        searchValue={searchKeyword}
+        onSearchChange={setSearchKeyword}
+        searchPlaceholder={t("orgWorkspace.appSearchPlaceholder", {
+          defaultValue: "按应用名称或 Client ID 搜索",
+        })}
+        onCreate={canWrite ? openCreateDrawer : undefined}
+        createLabel={canWrite ? t("orgWorkspace.createApp") : undefined}
+        createIcon={<PlusOutlined />}
+        onRefresh={() => void load()}
+        refreshing={loading}
+        refreshLabel={t("orgWorkspace.refresh")}
+      />
+
+      <SharedAppTable<OrgAppItem>
+        apps={filteredApps}
+        loading={loading}
+        scrollX={960}
+        actionsWidth={canWrite ? 380 : 100}
+        fixedActionsRight={!isMobile}
+        pagination={false}
+        labels={{
+          nameColumn: t("orgWorkspace.appName"),
+          statusColumn: t("orgWorkspace.statusColumn"),
+          accessScopeColumn: t("orgWorkspace.accessScopeLabel", {
+            defaultValue: "访问范围",
+          }),
+          actionsColumn: t("orgWorkspace.actionsColumn"),
+          accessScopeAllUsersShort: t("orgWorkspace.accessScopeAllUsersShort", {
+            defaultValue: "全平台公开",
+          }),
+          accessScopeOrgMembersShort: t("orgWorkspace.accessScopeOrgMembersShort", {
+            defaultValue: "仅本组织成员",
+          }),
+          accessScopeRestrictedGroupsShort: t(
+            "orgWorkspace.accessScopeRestrictedGroupsShort",
+            { defaultValue: "仅指定用户组" },
+          ),
+        }}
+        renderStatusTag={renderStatusTag}
+        renderActions={(r) => (
+          <Space size={8} wrap>
+            <Button onClick={() => setDetailApp(r)}>
+              {t("orgWorkspace.appDetails")}
+            </Button>
+            {canWrite ? (
+              <>
+                <Button onClick={() => openEditDrawer(r)}>
+                  {t("orgWorkspace.edit")}
+                </Button>
+                <Button onClick={() => void openAccessGroupsModal(r)}>
+                  {t("orgWorkspace.accessGroups")}
+                </Button>
+                <Popconfirm
+                  title={t("orgWorkspace.confirmResetSecret")}
+                  onConfirm={async () => {
+                    try {
+                      const res = await orgApi.resetAppSecret(orgId, r.id);
+                      setRevealedSecret({
+                        title: t("orgWorkspace.resetSecret"),
+                        clientId: r.client_id,
+                        clientSecret: res.client_secret,
+                      });
+                    } catch (err) {
+                      messageApi.error(
+                        formatOrgApiError(t, err, t("common.loadingFailed")),
+                      );
+                    }
+                  }}
+                >
+                  <Button
+                    icon={<KeyOutlined />}
+                    disabled={r.status !== "approved"}
+                  >
+                    {t("orgWorkspace.resetSecret")}
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title={t("orgWorkspace.confirmDelete")}
+                  onConfirm={async () => {
+                    try {
+                      await orgApi.deleteApp(orgId, r.id);
+                      messageApi.success(t("orgWorkspace.deleted"));
+                      await load();
+                    } catch (err) {
+                      messageApi.error(
+                        formatOrgApiError(t, err, t("common.loadingFailed")),
+                      );
+                    }
+                  }}
+                >
+                  <Button danger>{t("orgWorkspace.delete")}</Button>
+                </Popconfirm>
+              </>
+            ) : null}
+          </Space>
+        )}
       />
 
       <OrgAppDrawers
@@ -444,12 +427,19 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         onClose={() => setRevealedSecret(null)}
       />
 
-      <Modal
+      <SharedAppAccessControlModal
         open={Boolean(accessApp)}
         title={t("orgWorkspace.accessGroups")}
-        destroyOnHidden
-        confirmLoading={submitting}
-        okButtonProps={{ disabled: accessLoading || Boolean(accessLoadError) }}
+        allowOrgMembers
+        loading={accessLoading}
+        saving={submitting}
+        loadError={accessLoadError}
+        accessScope={selectedAccessScope}
+        onAccessScopeChange={setSelectedAccessScope}
+        selectedGroupIds={selectedAccessGroups}
+        onSelectedGroupIdsChange={setSelectedAccessGroups}
+        availableGroups={groups}
+        onRetry={accessApp ? () => void openAccessGroupsModal(accessApp) : undefined}
         onCancel={() => {
           setAccessApp(null);
           setSelectedAccessGroups([]);
@@ -479,86 +469,28 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
             setSubmitting(false);
           }
         }}
-      >
-        <Spin spinning={accessLoading}>
-          {accessLoadError ? (
-            <Alert
-              type="error"
-              showIcon
-              title={accessLoadError}
-              action={
-                accessApp ? (
-                  <Button
-                    size="small"
-                    onClick={() => void openAccessGroupsModal(accessApp)}
-                  >
-                    {t("orgWorkspace.refresh")}
-                  </Button>
-                ) : null
-              }
-            />
-          ) : (
-            <Space direction="vertical" size={16} style={{ width: "100%" }}>
-              <div>
-                <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
-                  {t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" })}
-                </Typography.Text>
-                <Select
-                  style={{ width: "100%" }}
-                  value={selectedAccessScope}
-                  onChange={setSelectedAccessScope}
-                  options={[
-                    {
-                      value: "org_members",
-                      label: t("orgWorkspace.accessScopeOrgMembers", {
-                        defaultValue: "仅本组织成员可登录（企业内部应用）",
-                      }),
-                    },
-                    {
-                      value: "all_users",
-                      label: t("orgWorkspace.accessScopeAllUsers", {
-                        defaultValue: "全平台用户可登录（对外开放应用）",
-                      }),
-                    },
-                    {
-                      value: "restricted_groups",
-                      label: t("orgWorkspace.accessScopeRestrictedGroups", {
-                        defaultValue: "仅指定访问控制组成员可登录",
-                      }),
-                    },
-                  ]}
-                />
-              </div>
-              {selectedAccessScope === "restricted_groups" ? (
-                <div>
-                  <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
-                    {t("orgWorkspace.accessGroups")}
-                  </Typography.Text>
-                  <Select
-                    mode="multiple"
-                    showSearch
-                    optionFilterProp="label"
-                    style={{ width: "100%" }}
-                    value={selectedAccessGroups}
-                    onChange={setSelectedAccessGroups}
-                    options={groups.map((g) => ({ value: g.id, label: g.name }))}
-                  />
-                  {selectedAccessGroups.length === 0 ? (
-                    <Alert
-                      type="warning"
-                      showIcon
-                      style={{ marginTop: 12 }}
-                      title={t("orgWorkspace.restrictedGroupsEmptyWarning", {
-                        defaultValue: "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
-                      })}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </Space>
-          )}
-        </Spin>
-      </Modal>
+        labels={{
+          accessScopeLabel: t("orgWorkspace.accessScopeLabel", {
+            defaultValue: "访问范围",
+          }),
+          accessScopeOrgMembers: t("orgWorkspace.accessScopeOrgMembers", {
+            defaultValue: "仅本组织成员可登录（企业内部应用）",
+          }),
+          accessScopeAllUsers: t("orgWorkspace.accessScopeAllUsers", {
+            defaultValue: "全平台用户可登录（对外开放应用）",
+          }),
+          accessScopeRestrictedGroups: t(
+            "orgWorkspace.accessScopeRestrictedGroups",
+            { defaultValue: "仅指定访问控制组成员可登录" },
+          ),
+          accessGroupsLabel: t("orgWorkspace.accessGroups"),
+          emptyGroupsWarning: t("orgWorkspace.restrictedGroupsEmptyWarning", {
+            defaultValue:
+              "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
+          }),
+          retryLabel: t("orgWorkspace.refresh"),
+        }}
+      />
     </Card>
   );
 }

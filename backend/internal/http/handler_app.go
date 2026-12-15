@@ -217,6 +217,7 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 			"description":               app.Description,
 			"post_logout_redirect_uris": app.PostLogoutRedirectURIs,
 			"frontchannel_logout_uri":   app.FrontChannelLogoutURI,
+			"org_locked":                strings.TrimSpace(app.OrgID) != "",
 		},
 	})
 }

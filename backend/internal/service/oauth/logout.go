@@ -42,6 +42,14 @@ func (s *OAuthService) Logout(sessionToken, clientID, idTokenHint, postLogoutRed
 		if !logoutRedirectAllowed(app, result.PostLogoutRedirectURI) {
 			return LogoutResult{}, fmt.Errorf("post_logout_redirect_uri mismatch")
 		}
+	} else if strings.TrimSpace(app.ClientID) != "" {
+		for _, candidate := range app.PostLogoutRedirectURIs {
+			trimmedCandidate := strings.TrimSpace(candidate)
+			if trimmedCandidate != "" && logoutRedirectAllowed(app, trimmedCandidate) {
+				result.PostLogoutRedirectURI = trimmedCandidate
+				break
+			}
+		}
 	}
 
 	sessionToken = strings.TrimSpace(sessionToken)
@@ -139,6 +147,58 @@ func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(sessionToken, clie
 		}
 	}
 	return matchedClientID, matchedClientID != ""
+}
+
+// ResolveLogoutConfirmContext resolves a safe, whitelist-verified app name and post-logout redirect URI
+// for interactive GET logout confirmation without trusting arbitrary external redirect parameters.
+func (s *OAuthService) ResolveLogoutConfirmContext(sessionToken, clientID, postLogoutRedirectURI, referer string) (userID, resolvedClientID, appName, verifiedRedirectURI string) {
+	if trimmedSession := strings.TrimSpace(sessionToken); trimmedSession != "" {
+		if sess, err := s.deps.Store.GetSession(trimmedSession); err == nil {
+			userID = strings.TrimSpace(sess.UserID)
+		}
+	}
+	var app domain.ClientApp
+	if cid := strings.TrimSpace(clientID); cid != "" {
+		if found, err := s.deps.Store.FindAppByClientID(cid); err == nil && found.Status == domain.AppApproved {
+			app = found
+		}
+	} else if refererOrigin := urlOrigin(referer); refererOrigin != "" {
+		if candidates, err := s.deps.Store.FindAllowedGetLogoutClientsByURI(refererOrigin); err == nil {
+			var matched *domain.ClientApp
+			for i := range candidates {
+				cand := candidates[i]
+				if appAllowsGetSessionLogout(cand) && allowedGetSessionLogoutSource(cand, refererOrigin) {
+					if matched != nil && matched.ClientID != cand.ClientID {
+						matched = nil
+						break
+					}
+					copied := cand
+					matched = &copied
+				}
+			}
+			if matched != nil {
+				app = *matched
+			}
+		}
+	}
+	if strings.TrimSpace(app.ClientID) == "" {
+		return userID, "", "", ""
+	}
+	resolvedClientID = app.ClientID
+	appName = strings.TrimSpace(app.Name)
+	requested := strings.TrimSpace(postLogoutRedirectURI)
+	if requested != "" && logoutRedirectAllowed(app, requested) {
+		verifiedRedirectURI = requested
+	} else {
+		for _, candidate := range app.PostLogoutRedirectURIs {
+			trimmedCandidate := strings.TrimSpace(candidate)
+			if trimmedCandidate != "" && logoutRedirectAllowed(app, trimmedCandidate) {
+				verifiedRedirectURI = trimmedCandidate
+				break
+			}
+		}
+	}
+	return userID, resolvedClientID, appName, verifiedRedirectURI
 }
 
 func appAllowsGetSessionLogout(app domain.ClientApp) bool {

@@ -342,6 +342,17 @@ func (s *Server) handleOIDCLogout(c *gin.Context) {
 	if c.Request.Method == http.MethodGet && strings.TrimSpace(sessionToken) != "" && idTokenHint == "" {
 		resolvedClientID, ok := s.services.OAuth.ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, c.GetHeader("Referer"))
 		if !ok {
+			userID, confirmClientID, appName, verifiedRedirect := s.services.OAuth.ResolveLogoutConfirmContext(sessionToken, clientID, postLogoutRedirectURI, c.GetHeader("Referer"))
+			if userID != "" {
+				c.Redirect(http.StatusFound, s.buildLogoutConfirmURL(logoutConfirmEntry{
+					UserID:                userID,
+					ClientID:              confirmClientID,
+					AppName:               appName,
+					PostLogoutRedirectURI: verifiedRedirect,
+					State:                 state,
+				}))
+				return
+			}
 			c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "GET logout requires id_token_hint; use POST for browser session logout"})
 			return
 		}
@@ -442,6 +453,111 @@ type logoutFrontChannelEntry struct {
 	URIs                  []string `json:"uris"`
 	PostLogoutRedirectURI string   `json:"post_logout_redirect_uri"`
 	State                 string   `json:"state"`
+}
+
+type logoutConfirmEntry struct {
+	UserID                string `json:"user_id"`
+	ClientID              string `json:"client_id"`
+	AppName               string `json:"app_name"`
+	PostLogoutRedirectURI string `json:"post_logout_redirect_uri"`
+	State                 string `json:"state"`
+}
+
+func (s *Server) storeLogoutConfirmTransaction(entry logoutConfirmEntry) string {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return ""
+	}
+	tx := hex.EncodeToString(buf)
+	payload, err := json.Marshal(entry)
+	if err != nil {
+		return ""
+	}
+	runtimekv.Default().SetEphemeral("logout_confirm", tx, payload, 2*time.Minute)
+	return tx
+}
+
+func (s *Server) buildLogoutConfirmURL(entry logoutConfirmEntry) string {
+	target := strings.TrimRight(s.cfg.HTTP.PublicBase, "/")
+	if s.services != nil && s.services.Settings != nil {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
+			target = strings.TrimRight(strings.TrimSpace(settings.FrontendBaseURL), "/")
+		}
+	}
+	u, err := url.Parse(target + "/logout-complete")
+	if err != nil {
+		return target + "/login"
+	}
+	query := u.Query()
+	if tx := s.storeLogoutConfirmTransaction(entry); tx != "" {
+		query.Set("confirm_tx", tx)
+	}
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
+func (s *Server) handleGetLogoutConfirm(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	tx := strings.TrimSpace(c.Query("tx"))
+	if tx == "" {
+		c.JSON(http.StatusOK, gin.H{"valid": false})
+		return
+	}
+	raw, ok := runtimekv.Default().GetEphemeral("logout_confirm", tx)
+	if !ok {
+		c.JSON(http.StatusOK, gin.H{"valid": false})
+		return
+	}
+	var entry logoutConfirmEntry
+	if err := json.Unmarshal(raw, &entry); err != nil || strings.TrimSpace(entry.UserID) == "" || entry.UserID != user.ID {
+		c.JSON(http.StatusOK, gin.H{"valid": false})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"valid":      true,
+		"app_name":   entry.AppName,
+		"return_url": entry.PostLogoutRedirectURI,
+	})
+}
+
+func (s *Server) handlePostLogoutConfirm(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	sessionToken := s.extractSessionToken(c)
+	var req struct {
+		Tx string `json:"tx" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid logout confirmation token"})
+		return
+	}
+	raw, ok := runtimekv.Default().GetAndDeleteEphemeral("logout_confirm", strings.TrimSpace(req.Tx))
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "logout confirmation expired or invalid"})
+		return
+	}
+	var entry logoutConfirmEntry
+	if err := json.Unmarshal(raw, &entry); err != nil || strings.TrimSpace(entry.UserID) == "" || entry.UserID != user.ID {
+		c.JSON(http.StatusForbidden, gin.H{"error": "logout confirmation user mismatch"})
+		return
+	}
+	result, err := s.services.OAuth.Logout(sessionToken, entry.ClientID, "", entry.PostLogoutRedirectURI, entry.State)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if result.SessionInvalidated || strings.TrimSpace(sessionToken) == "" {
+		s.clearSessionCookie(c)
+	}
+	uris := result.FrontChannelLogoutURIs
+	if uris == nil {
+		uris = []string{}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"valid":                    true,
+		"uris":                     uris,
+		"post_logout_redirect_uri": result.PostLogoutRedirectURI,
+		"state":                    result.State,
+	})
 }
 
 func (s *Server) storeLogoutBridgeTransaction(result service.LogoutResult) string {

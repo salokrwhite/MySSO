@@ -8,6 +8,7 @@ type ReviewActionsProps = {
   disabled?: boolean;
   onDetail: () => void;
   onEdit: () => void;
+  onAccessControl: () => void;
   onHistory: () => void;
   onResetSecret: () => void;
   onSetDisabled: (disabled: boolean) => void;
@@ -23,6 +24,7 @@ export function ReviewActions({
   disabled,
   onDetail,
   onEdit,
+  onAccessControl,
   onHistory,
   onResetSecret,
   onSetDisabled,
@@ -47,6 +49,9 @@ export function ReviewActions({
       </Button>
       <Button block onClick={onEdit}>
         {t("admin.edit")}
+      </Button>
+      <Button block onClick={onAccessControl}>
+        {t("admin.accessGroups")}
       </Button>
       <Button block onClick={onHistory}>
         {t("admin.history")}

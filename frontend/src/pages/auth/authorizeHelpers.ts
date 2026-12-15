@@ -20,6 +20,7 @@ export type PublicApp = {
     name?: string;
     icon_url?: string;
     description?: string;
+    org_locked?: boolean;
   };
 };
 
@@ -30,6 +31,7 @@ export type CurrentUserResponse = {
     phone?: string;
     display_name?: string;
     role?: string;
+    account_type?: "personal" | "managed";
     avatar_url?: string;
   };
   active_org_id?: string;
@@ -38,6 +40,8 @@ export type CurrentUserResponse = {
     name: string;
     slug: string;
     org_type?: string;
+    org_status?: string;
+    member_status?: string;
   }>;
 };
 

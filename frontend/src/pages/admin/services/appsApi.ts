@@ -1,5 +1,5 @@
 import { api } from "../../../api/client";
-import type { AppItem, AppListResponse, AuditLog } from "../types";
+import type { AdminAppAccessControl, AppItem, AppListResponse, AuditLog } from "../types";
 
 export async function fetchAdminApps(
   sessionToken: string,
@@ -7,6 +7,7 @@ export async function fetchAdminApps(
     page?: number;
     pageSize?: number;
     status?: string;
+    ownerType?: string;
     nameKeyword?: string;
   },
   options?: { force?: boolean },
@@ -21,12 +22,44 @@ export async function fetchAdminApps(
   if (query?.status && query.status !== "all") {
     params.set("status", query.status);
   }
+  if (query?.ownerType && query.ownerType !== "all") {
+    params.set("owner_type", query.ownerType);
+  }
   if (query?.nameKeyword?.trim()) {
     params.set("name_keyword", query.nameKeyword.trim());
   }
   return api<AppListResponse>(
     `/admin/apps${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
+    sessionToken,
+  );
+}
+
+export async function fetchAdminAppAccessControl(
+  sessionToken: string,
+  appID: string,
+) {
+  return api<AdminAppAccessControl>(
+    `/admin/apps/${appID}/access-control`,
+    undefined,
+    sessionToken,
+  );
+}
+
+export async function updateAdminAppAccessControl(
+  sessionToken: string,
+  appID: string,
+  input: {
+    access_scope: "all_users" | "org_members" | "restricted_groups";
+    group_ids: string[];
+  },
+) {
+  return api<AdminAppAccessControl>(
+    `/admin/apps/${appID}/access-control`,
+    {
+      method: "PUT",
+      body: JSON.stringify(input),
+    },
     sessionToken,
   );
 }
