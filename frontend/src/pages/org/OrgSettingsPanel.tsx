@@ -1,7 +1,12 @@
+import { ApartmentOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Spin, Switch, Tabs, Typography, message } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { API_BASE } from "../../api/client";
+import { AvatarUploader } from "../../components/AvatarUploader";
+import { fetchAndSyncIdentityContext } from "../../identitySession";
+import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { OrgDeletionSection } from "./OrgDeletionSection";
@@ -27,6 +32,9 @@ export function OrgSettingsPanel({
   const [searchParams, setSearchParams] = useSearchParams();
   const [messageApi, contextHolder] = message.useMessage();
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [clearingAvatar, setClearingAvatar] = useState(false);
+  const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [basicForm] = Form.useForm();
   const [securityForm] = Form.useForm();
   const scrollBodyRef = useRef<HTMLDivElement>(null);
@@ -105,6 +113,42 @@ export function OrgSettingsPanel({
     const next = new URLSearchParams(searchParams);
     next.set("tab", key);
     setSearchParams(next, { replace: true });
+  }
+
+  async function handleUploadOrgAvatar(file: File) {
+    setUploadingAvatar(true);
+    try {
+      await orgApi.uploadOrgAvatar(orgId, file);
+      messageApi.success(
+        t("orgWorkspace.avatarUpdated", { defaultValue: "组织头像已更新" }),
+      );
+      await onUpdated();
+      void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.avatarUploadFailed")),
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleClearOrgAvatar() {
+    setClearingAvatar(true);
+    try {
+      await orgApi.deleteOrgAvatar(orgId);
+      messageApi.success(
+        t("orgWorkspace.avatarCleared", { defaultValue: "组织头像已清除" }),
+      );
+      await onUpdated();
+      void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
+    } catch (err) {
+      messageApi.error(
+        formatOrgApiError(t, err, t("common.loadingFailed")),
+      );
+    } finally {
+      setClearingAvatar(false);
+    }
   }
 
   async function saveBasic(values: {
@@ -220,6 +264,31 @@ export function OrgSettingsPanel({
             className="settings-panel-card"
             title={t("orgWorkspace.settingsBasicTab")}
           >
+            <div style={{ marginBottom: 24, maxWidth: 560 }}>
+              <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
+                {t("orgWorkspace.orgAvatar", { defaultValue: "组织头像" })}
+              </Typography.Text>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
+                {t("orgWorkspace.orgAvatarDesc", {
+                  defaultValue: "上传或清除后立即生效，无需点击保存，将展示在组织身份选择等页面。",
+                })}
+              </Typography.Paragraph>
+              <AvatarUploader
+                avatarUrl={resolveSafeImageURL(organization.logo_url, backendOrigin)}
+                size={56}
+                showEmptyAvatar
+                defaultIcon={<ApartmentOutlined />}
+                defaultAvatarStyle={{ backgroundColor: "#0f766e", color: "#ffffff" }}
+                uploading={uploadingAvatar}
+                clearing={clearingAvatar}
+                disabled={!canWrite}
+                uploadLabel={t("orgWorkspace.uploadAvatar", { defaultValue: "上传头像" })}
+                clearLabel={t("orgWorkspace.clearAvatar", { defaultValue: "清除头像" })}
+                invalidFileMessage={t("profile.cropInvalidFile")}
+                onUpload={(file) => void handleUploadOrgAvatar(file)}
+                onClear={() => void handleClearOrgAvatar()}
+              />
+            </div>
             <Form
               key={`basic-${organization.id}`}
               form={basicForm}

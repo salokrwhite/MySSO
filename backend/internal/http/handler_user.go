@@ -370,6 +370,15 @@ func (s *Server) handleUploadUserAvatar(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: avatarURL}})
 }
 
+func (s *Server) handleDeleteUserAvatar(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	if err := s.services.User.UpdateUserAvatarURL(user.ID, ""); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: ""}})
+}
+
 func (s *Server) handleUpdatePassword(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)

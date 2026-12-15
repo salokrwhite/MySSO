@@ -38,6 +38,7 @@ import { translateAccountError } from "../utils/accountErrors";
 import { clearBrowserSession } from "../utils/session";
 import {
   deletePasskeyRequest,
+  deleteUserAvatarRequest,
   fetchPublicSiteBranding,
   fetchPublicUserSettings,
   fetchUserAccountOverview,
@@ -62,7 +63,6 @@ import {
 } from "../services/userApi";
 
 import {
-  convertImageToWebp,
   type DeletePasskeyValues,
   type PasskeyValues,
   type SaveEmailValues,
@@ -109,6 +109,7 @@ export function useUserPageController() {
   const [batchRevoking, setBatchRevoking] = useState(false);
   const [confirmingBatchRevoke, setConfirmingBatchRevoke] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [clearingAvatar, setClearingAvatar] = useState(false);
   const [editingDisplayName, setEditingDisplayName] = useState(false);
   const [savingDisplayName, setSavingDisplayName] = useState(false);
   const [displayNameDraft, setDisplayNameDraft] = useState("");
@@ -501,8 +502,7 @@ export function useUserPageController() {
   }, [i18n.language]);
 
   async function uploadUserAvatar(file: File) {
-    const webpBlob = await convertImageToWebp(file, t);
-    const nextAvatarURL = await uploadUserAvatarRequest(webpBlob);
+    const nextAvatarURL = await uploadUserAvatarRequest(file);
     setUser((current) => {
       const nextUser = current
         ? { ...current, avatar_url: nextAvatarURL }
@@ -513,6 +513,32 @@ export function useUserPageController() {
       return nextUser;
     });
     messageApi.success(t("common.avatarUpdated"));
+    void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
+  }
+
+  async function clearUserAvatar() {
+    setClearingAvatar(true);
+    setError(undefined);
+    try {
+      await deleteUserAvatarRequest();
+      setUser((current) => {
+        const nextUser = current ? { ...current, avatar_url: "" } : current;
+        if (nextUser) {
+          updateUserOverviewCache(nextUser, sessionToken);
+        }
+        return nextUser;
+      });
+      messageApi.success(t("common.avatarCleared", { defaultValue: "头像已清除" }));
+      void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("common.avatarClearFailed", { defaultValue: "清除头像失败" }),
+      );
+    } finally {
+      setClearingAvatar(false);
+    }
   }
 
   async function revokeConsent(id: string) {
@@ -1118,6 +1144,7 @@ export function useUserPageController() {
     deletingPasskeyItem,
     revokingConsentId,
     uploadingAvatar,
+    clearingAvatar,
     selectedConsentIds,
     setSelectedConsentIds,
     batchRevoking,
@@ -1137,6 +1164,7 @@ export function useUserPageController() {
     deleteAccountForm,
     openSection,
     handleAvatarUpload,
+    clearUserAvatar,
     revokeConsent,
     revokeSelectedConsents,
     saveDisplayName,

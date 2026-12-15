@@ -129,7 +129,11 @@ func (s *UserService) UpdateUserAvatarURL(userID, avatarURL string) error {
 		return err
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", userID)
-	appurl.RemoveReplacedUploadedFileWithPrefix(currentAvatarURL, safeAvatarURL, scopedPrefix)
+	deletePrefix := scopedPrefix
+	if !strings.Contains(currentAvatarURL, "__") {
+		deletePrefix = "user-avatar-"
+	}
+	appurl.RemoveReplacedUploadedFileWithPrefix(currentAvatarURL, safeAvatarURL, deletePrefix)
 	s.deps.AppendUserOperationLog(userID, "user.profile.update_avatar", userID, map[string]any{
 		"previous_avatar_url": currentAvatarURL,
 		"avatar_url":          safeAvatarURL,

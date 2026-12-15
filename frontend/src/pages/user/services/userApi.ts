@@ -343,6 +343,12 @@ export async function uploadUserAvatarRequest(file: Blob) {
   return String(payload?.data?.url || "");
 }
 
+export async function deleteUserAvatarRequest() {
+  await api<{ data?: { url?: string } }>("/me/avatar", {
+    method: "DELETE",
+  });
+}
+
 export async function revokeConsentRequest(
   sessionToken: string | undefined,
   id: string,

@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"image"
-	"image/color"
-	"image/jpeg"
-	"image/png"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/HugoSmits86/nativewebp"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	_ "golang.org/x/image/webp"
-	_ "image/gif"
 )
 
 const (
@@ -37,9 +37,10 @@ var allowedUploadImageFormats = map[string]struct{}{
 }
 
 var allowedUploadSubDirs = map[string]struct{}{
-	"app-icons":  {},
-	"avatars":    {},
-	"site-logos": {},
+	"app-icons":   {},
+	"avatars":     {},
+	"org-avatars": {},
+	"site-logos":  {},
 }
 
 func (s *Server) storeUploadedImage(c *gin.Context, fileField string, subDir string, filePrefix string) (string, error) {
@@ -132,23 +133,13 @@ func normalizeUploadedImageBytes(data []byte) ([]byte, string, error) {
 	}
 
 	var output bytes.Buffer
-	var extension string
-	if hasTransparentPixels(img) {
-		encoder := png.Encoder{CompressionLevel: png.BestSpeed}
-		if err := encoder.Encode(&output, img); err != nil {
-			return nil, "", errors.New("failed to normalize image")
-		}
-		extension = ".png"
-	} else {
-		if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: 85}); err != nil {
-			return nil, "", errors.New("failed to normalize image")
-		}
-		extension = ".jpg"
+	if err := nativewebp.Encode(&output, img, nil); err != nil {
+		return nil, "", errors.New("failed to normalize image")
 	}
 	if output.Len() > maxStoredImageBytes {
 		return nil, "", errors.New("normalized image is too large")
 	}
-	return output.Bytes(), extension, nil
+	return output.Bytes(), ".webp", nil
 }
 
 func readUploadedImageBytes(file multipart.File) ([]byte, error) {
@@ -182,21 +173,6 @@ func isWebPMagic(data []byte) bool {
 		return false
 	}
 	return string(data[0:4]) == "RIFF" && string(data[8:12]) == "WEBP"
-}
-
-func hasTransparentPixels(img image.Image) bool {
-	if opaque, ok := img.(interface{ Opaque() bool }); ok {
-		return !opaque.Opaque()
-	}
-	bounds := img.Bounds()
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			if color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA).A != 255 {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func isRequestBodyTooLarge(err error) bool {

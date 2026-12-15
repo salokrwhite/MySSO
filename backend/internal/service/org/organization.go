@@ -12,8 +12,16 @@ import (
 	"mysso/backend/internal/service/rbac"
 )
 
-func validateSafeImageAssetURL(raw string) (string, error) {
-	return appurl.ValidateSafeImageAssetURLForOwner(raw, "app-icon-")
+func validateSafeOrgLogoURL(orgID, raw string) (string, error) {
+	if strings.TrimSpace(orgID) != "" {
+		scopedPrefix := "org-avatar-" + appurl.UploadOwnerScopeToken(orgID) + "__"
+		return appurl.ValidateSafeImageAssetURLForOwner(raw, scopedPrefix)
+	}
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "/uploads/") {
+		return "", fmt.Errorf("uploaded image belongs to another scope")
+	}
+	return appurl.ValidateSafeImageAssetURLForOwner(raw, "org-avatar-")
 }
 
 func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoURL string, orgType domain.OrganizationType) (domain.Organization, error) {
@@ -21,7 +29,7 @@ func (s *Service) CreateOrganization(ownerUserID, name, slug, description, logoU
 	if name == "" {
 		return domain.Organization{}, fmt.Errorf("organization name is required")
 	}
-	safeLogoURL, err := validateSafeImageAssetURL(logoURL)
+	safeLogoURL, err := validateSafeOrgLogoURL("", logoURL)
 	if err != nil {
 		return domain.Organization{}, err
 	}
@@ -118,7 +126,7 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 	}
 	existing.Description = strings.TrimSpace(description)
 	if logoURL != "" {
-		safeLogoURL, lErr := validateSafeImageAssetURL(logoURL)
+		safeLogoURL, lErr := validateSafeOrgLogoURL(orgID, logoURL)
 		if lErr != nil {
 			return domain.Organization{}, lErr
 		}
@@ -152,6 +160,34 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		_ = s.store.ClearSessionsActiveOrgByOrg(orgID)
 	}
 	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+	return existing, nil
+}
+
+func (s *Service) UpdateOrganizationLogoURL(orgID, logoURL string) (domain.Organization, error) {
+	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
+		return domain.Organization{}, err
+	}
+	scopedPrefix := "org-avatar-" + appurl.UploadOwnerScopeToken(orgID) + "__"
+	safeLogoURL, err := appurl.ValidateSafeImageAssetURLForOwner(logoURL, scopedPrefix)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	existing, err := s.store.GetOrganization(orgID)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+	prevLogoURL := strings.TrimSpace(existing.LogoURL)
+	existing.LogoURL = safeLogoURL
+	existing.UpdatedAt = time.Now().UTC()
+	if err := s.store.UpdateOrganization(existing); err != nil {
+		return domain.Organization{}, err
+	}
+	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
+	deletePrefix := scopedPrefix
+	if !strings.Contains(prevLogoURL, "__") {
+		deletePrefix = "org-avatar-"
+	}
+	appurl.RemoveReplacedUploadedFileWithPrefix(prevLogoURL, safeLogoURL, deletePrefix)
 	return existing, nil
 }
 

@@ -35,6 +35,23 @@ export const orgApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  uploadOrgAvatar: async (orgId: string, file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append("file", file, file.name || "avatar.webp");
+    const payload = await api<{ data?: { url?: string } }>(
+      `/orgs/${orgId}/avatar`,
+      {
+        method: "POST",
+        body: formData,
+      },
+    );
+    return String(payload?.data?.url || "");
+  },
+  deleteOrgAvatar: async (orgId: string): Promise<void> => {
+    await api<{ data?: { url?: string } }>(`/orgs/${orgId}/avatar`, {
+      method: "DELETE",
+    });
+  },
   getDeletionCheck: (orgId: string) =>
     api<OrgDeletionCheck>(`/orgs/${orgId}/deletion-check`),
   requestDeletion: (orgId: string, confirmName: string) =>

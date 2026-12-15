@@ -103,6 +103,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 	}
 	_ = os.MkdirAll(filepath.Join("uploads", "app-icons"), 0o755)
 	_ = os.MkdirAll(filepath.Join("uploads", "avatars"), 0o755)
+	_ = os.MkdirAll(filepath.Join("uploads", "org-avatars"), 0o755)
 	_ = os.MkdirAll(filepath.Join("uploads", "site-logos"), 0o755)
 	engine.Use(func(c *gin.Context) {
 		applySecurityHeaders(c)
@@ -268,6 +269,7 @@ func (s *Server) registerRoutes() {
 	api.POST("/me/organizations/:orgId/leave", s.requireSession(), s.handleLeaveOrganization)
 	api.POST("/me/export-data", s.requireSession(), s.rateLimitIP("me_export_data", 5, time.Hour), s.handleExportUserData)
 	api.POST("/me/avatar", s.requireSession(), s.handleUploadUserAvatar)
+	api.DELETE("/me/avatar", s.requireSession(), s.handleDeleteUserAvatar)
 	api.GET("/consents", s.requireSession(), s.handleConsents)
 	api.POST("/consents/:id/revoke", s.requireSession(), s.handleRevokeConsent)
 	api.POST("/consents/batch-revoke", s.requireSession(), s.handleBatchRevokeConsents)
@@ -292,6 +294,8 @@ func (s *Server) registerRoutes() {
 	orgGroup := api.Group("/orgs/:orgId", s.requireSession())
 	orgGroup.GET("/overview", s.requireOrgPermission(domain.PermOrgOverviewRead), s.handleOrgOverview)
 	orgGroup.PUT("/settings", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgUpdateSettings)
+	orgGroup.POST("/avatar", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleUploadOrgAvatar)
+	orgGroup.DELETE("/avatar", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleDeleteOrgAvatar)
 	orgGroup.GET("/email-domains", s.requireOrgPermission(domain.PermOrgSettingsRead), s.handleOrgListEmailDomains)
 	orgGroup.POST("/email-domains", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgAddEmailDomain)
 	orgGroup.POST("/email-domains/:domain/verify", s.requireOrgPermission(domain.PermOrgSettingsWrite), s.handleOrgVerifyEmailDomain)

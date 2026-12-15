@@ -75,9 +75,10 @@ func ValidateSafeImageAssetURL(raw string) (string, error) {
 }
 
 var allowedUploadSubDirs = map[string]struct{}{
-	"app-icons":  {},
-	"avatars":    {},
-	"site-logos": {},
+	"app-icons":   {},
+	"avatars":     {},
+	"org-avatars": {},
+	"site-logos":  {},
 }
 
 func expectedUploadSubDirForCategory(categoryBase string) string {
@@ -86,6 +87,8 @@ func expectedUploadSubDirForCategory(categoryBase string) string {
 		return "app-icons"
 	case strings.HasPrefix(categoryBase, "user-avatar"):
 		return "avatars"
+	case strings.HasPrefix(categoryBase, "org-avatar"):
+		return "org-avatars"
 	case strings.HasPrefix(categoryBase, "site-logo"):
 		return "site-logos"
 	default:

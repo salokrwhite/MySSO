@@ -29,6 +29,7 @@ type UserSectionContentProps = {
   genderLabel: string;
   preferredLocale: AccountLocale;
   uploadingAvatar: boolean;
+  clearingAvatar?: boolean;
   savingPreferredLocale: boolean;
   exportingUserData: boolean;
   deletingAccount: boolean;
@@ -44,6 +45,7 @@ type UserSectionContentProps = {
   onAddPasskey: () => void;
   onDeletePasskey: (id: string) => void;
   onUploadAvatar: (file: File) => boolean;
+  onClearAvatar?: () => void;
   onEditDisplayName: () => void;
   onEditGender: () => void;
   onPreferredLocaleChange: (value: AccountLocale) => void;
@@ -66,6 +68,7 @@ export function UserSectionContent({
   genderLabel,
   preferredLocale,
   uploadingAvatar,
+  clearingAvatar,
   savingPreferredLocale,
   exportingUserData,
   deletingAccount,
@@ -81,6 +84,7 @@ export function UserSectionContent({
   onAddPasskey,
   onDeletePasskey,
   onUploadAvatar,
+  onClearAvatar,
   onEditDisplayName,
   onEditGender,
   onPreferredLocaleChange,
@@ -118,8 +122,10 @@ export function UserSectionContent({
         genderLabel={genderLabel}
         preferredLocale={preferredLocale}
         uploadingAvatar={uploadingAvatar}
+        clearingAvatar={clearingAvatar}
         savingPreferredLocale={savingPreferredLocale}
         onUploadAvatar={onUploadAvatar}
+        onClearAvatar={onClearAvatar}
         onEditDisplayName={onEditDisplayName}
         onEditGender={onEditGender}
         onPreferredLocaleChange={onPreferredLocaleChange}

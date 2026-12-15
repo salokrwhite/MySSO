@@ -1,12 +1,15 @@
 package http
 
 import (
+	"errors"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/rbac"
 )
 
@@ -66,6 +69,47 @@ func (s *Server) handleOrgUpdateSettings(c *gin.Context) {
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"organization": updated})
+}
+
+func (s *Server) handleUploadOrgAvatar(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	if !s.allowRateLimited(c, "org_avatar_upload:"+orgItem.ID, 15, 10*time.Minute) {
+		return
+	}
+	prefix := "org-avatar-" + appurl.UploadOwnerScopeToken(orgItem.ID) + "__"
+	logoURL, err := s.storeUploadedImage(c, "file", "org-avatars", prefix)
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "missing avatar file"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	targetPath := strings.TrimPrefix(logoURL, "/")
+	if _, err := s.services.Org.UpdateOrganizationLogoURL(orgItem.ID, logoURL); err != nil {
+		_ = os.Remove(targetPath)
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.settings.update", "organization", orgItem.ID, map[string]any{
+		"name": orgItem.Name,
+	})
+	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: logoURL}})
+}
+
+func (s *Server) handleDeleteOrgAvatar(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	user := c.MustGet("user").(domain.User)
+	if _, err := s.services.Org.UpdateOrganizationLogoURL(orgItem.ID, ""); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	s.services.Org.RecordOrgAuditLog(orgItem.ID, user.ID, "org.settings.update", "organization", orgItem.ID, map[string]any{
+		"name": orgItem.Name,
+	})
+	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: ""}})
 }
 
 func stringSlicesEqualFold(a, b []string) bool {

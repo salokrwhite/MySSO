@@ -267,14 +267,19 @@ export function SelectIdentityPage() {
                                 color: "#9ca3af",
                                 flexShrink: 0,
                               }
-                            : {
-                                backgroundColor:
-                                  item.type === "platform_admin"
-                                    ? "#1677ff"
-                                    : "#0f766e",
-                                flexShrink: 0,
-                                boxShadow: "0 4px 12px rgba(15, 23, 42, 0.14)",
-                              }
+                            : avatarSrc
+                              ? {
+                                  backgroundColor: "#f0f2f5",
+                                  flexShrink: 0,
+                                }
+                              : {
+                                  backgroundColor:
+                                    item.type === "platform_admin"
+                                      ? "#1677ff"
+                                      : "#0f766e",
+                                  flexShrink: 0,
+                                  boxShadow: "0 4px 12px rgba(15, 23, 42, 0.14)",
+                                }
                         }
                       />
                       <div style={{ minWidth: 0 }}>

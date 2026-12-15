@@ -143,6 +143,7 @@ export function UserPage() {
               genderLabel={controller.genderLabel}
               preferredLocale={controller.preferredLocaleDraft}
               uploadingAvatar={controller.uploadingAvatar}
+              clearingAvatar={controller.clearingAvatar}
               savingPreferredLocale={controller.savingPreferredLocale}
               exportingUserData={controller.exportingUserData}
               deletingAccount={controller.deletingAccount}
@@ -162,6 +163,7 @@ export function UserPage() {
                 controller.setDeletingPasskeyItem(nextItem);
               }}
               onUploadAvatar={controller.handleAvatarUpload}
+              onClearAvatar={() => void controller.clearUserAvatar()}
               onEditDisplayName={() => {
                 controller.setDisplayNameDraft(
                   controller.user?.display_name || "",
