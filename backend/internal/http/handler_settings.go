@@ -293,10 +293,6 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.LogAutoCleanupEnabled != nil {
 		logAutoCleanupEnabled = *req.LogAutoCleanupEnabled
 	}
-	requirePhoneCodeForAccountDeletion := currentSettings.RequirePhoneCodeForAccountDeletion
-	if req.RequirePhoneCodeForAccountDeletion != nil {
-		requirePhoneCodeForAccountDeletion = *req.RequirePhoneCodeForAccountDeletion
-	}
 	orgBlockedEmailDomains := currentSettings.OrgBlockedEmailDomains
 	if req.OrgBlockedEmailDomains != nil {
 		orgBlockedEmailDomains = append([]string{}, (*req.OrgBlockedEmailDomains)...)
@@ -347,7 +343,6 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		EnablePasskeyLogin:                   enablePasskeyLogin,
 		EnableTOTPMFA:                        enableTOTPMFA,
 		EnablePhoneVerification:              req.EnablePhoneVerification,
-		RequirePhoneCodeForAccountDeletion:   requirePhoneCodeForAccountDeletion,
 		OrgBlockedEmailDomains:               orgBlockedEmailDomains,
 		EnableQRLogin:                        req.EnableQRLogin,
 		APPCurrentVersionCode:                req.APPCurrentVersionCode,

@@ -493,6 +493,9 @@ func (s *AuthService) SendSMSVerificationCode(phone, purpose string) (int, error
 }
 
 func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCooldown bool) (int, error) {
+	if s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
+		return 0, fmt.Errorf("phone verification is disabled")
+	}
 	phone = strings.TrimSpace(phone)
 	purpose = strings.ToLower(strings.TrimSpace(purpose))
 	if phone == "" {

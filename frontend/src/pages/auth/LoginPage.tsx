@@ -24,7 +24,8 @@ import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { OrgLoginForm, type OrgLoginFormValues, type OrgLoginMode, type OrgMagicLinkFormValues } from "./OrgLoginForm";
 import { MagicLinkWaitingPanel, type MagicLinkPendingSession } from "./MagicLinkWaitingPanel";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 
 type LoginTabKey = "password" | "otp" | "magic" | "sms" | "passkey" | "qr";
 
@@ -162,127 +163,7 @@ export function LoginPage() {
   }
 
   function translateLoginError(rawMessage: string) {
-    const normalizedMessage = rawMessage.trim();
-    const lowerCasedMessage = normalizedMessage.toLowerCase();
-    const frozenReasonPrefix = "该账户已冻结，理由 ";
-    const frozenReasonEnglishPrefix = "this account has been frozen. reason:";
-
-    if (normalizedMessage === "该账户已冻结") {
-      return t("errors.accountFrozen");
-    }
-
-    if (normalizedMessage.startsWith(frozenReasonPrefix)) {
-      return t("errors.accountFrozenWithReason", {
-        reason: normalizedMessage.slice(frozenReasonPrefix.length).trim(),
-      });
-    }
-
-    if (lowerCasedMessage === "this account has been frozen") {
-      return t("errors.accountFrozen");
-    }
-
-    if (lowerCasedMessage.startsWith(frozenReasonEnglishPrefix)) {
-      return t("errors.accountFrozenWithReason", {
-        reason: normalizedMessage.slice(frozenReasonEnglishPrefix.length).trim(),
-      });
-    }
-
-    if (
-      normalizedMessage.includes("'email' is required") ||
-      lowerCasedMessage.includes("\"email\" is required") ||
-      lowerCasedMessage.includes("email is required")
-    ) {
-      return t("errors.emailRequiredByServer");
-    }
-
-    if (
-      normalizedMessage.includes("'password' is required") ||
-      lowerCasedMessage.includes("\"password\" is required") ||
-      lowerCasedMessage.includes("password is required")
-    ) {
-      return t("errors.passwordRequiredByServer");
-    }
-
-    const captchaTranslated = translateCaptchaError(normalizedMessage, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-
-    switch (lowerCasedMessage) {
-      case "'email' is required":
-        return t("errors.emailRequiredByServer");
-      case "'password' is required":
-        return t("errors.passwordRequiredByServer");
-      case "invalid credentials":
-        return t("errors.invalidCredentials");
-      case "invalid otp code":
-        return t("errors.invalidOtpCode");
-      case "user not found":
-        return t("errors.userNotFound");
-      case "sms not configured":
-        return t("errors.smsNotConfigured");
-      case "smtp not configured":
-        return t("errors.smtpNotConfigured");
-      case "invalid mfa code":
-        return t("errors.invalidMfaCode");
-      case "cooldown_active":
-        return t("errors.cooldownActive");
-      case "passkey challenge expired":
-        return t("errors.passkeyChallengeExpired");
-      case "passkey verification failed":
-        return t("errors.passkeyVerificationFailed");
-      case "passkey browser unsupported":
-        return t("errors.passkeyBrowserUnsupported");
-      case "invalid login step-up verification code":
-        return t("errors.invalidLoginStepUpVerificationCode");
-      case "login step-up challenge expired or invalid":
-        return t("errors.loginStepUpChallengeExpiredOrInvalid");
-      case "mfa enrollment challenge expired or invalid":
-        return t("errors.mfaEnrollmentChallengeExpiredOrInvalid");
-      case "no available mfa method for current account":
-        return t("errors.noAvailableMfaMethodForCurrentAccount");
-      case "no available login verification target for current account":
-        return t("errors.noAvailableLoginVerificationTargetForCurrentAccount");
-      case "managed account must sign in via organization login":
-        return t("errors.managedAccountMustUseOrgLogin", {
-          defaultValue: "该账号为企业托管账号，请点击下方「组织登录」进行登录",
-        });
-      case "organization not found for email domain":
-        return t("errors.orgNotFoundForEmailDomain", {
-          defaultValue: "未找到与该企业邮箱域名匹配的组织，请改用组织代码登录或联系组织管理员",
-        });
-      case "organization not found":
-        return t("errors.orgNotFound", {
-          defaultValue: "组织不存在，请检查组织代码是否正确",
-        });
-      case "organization is disabled":
-        return t("errors.orgDisabled", {
-          defaultValue: "该组织已被禁用，请联系管理员",
-        });
-      case "account is not a member of this organization":
-        return t("errors.notOrgMember", {
-          defaultValue: "该账号不属于此组织，或成员身份已被移除",
-        });
-      case "organization membership is suspended":
-        return t("errors.orgMembershipSuspended", {
-          defaultValue: "您在该组织的成员身份已被禁用，请联系组织管理员",
-        });
-      case "org_slug is required":
-      case "organization slug is required":
-        return t("auth.orgSlugRequired", { defaultValue: "请输入组织代码" });
-      case "magic link login is disabled":
-      case "magic link login is disabled by organization policy":
-        return t("auth.magicLinkDisabledError", { defaultValue: "当前魔法链接登录已关闭，请使用其他方式登录" });
-      case "password login is disabled by organization policy":
-        return t("errors.orgPasswordLoginDisabled", { defaultValue: "该组织已关闭密码登录，请使用其他方式登录" });
-      case "valid email is required":
-        return t("errors.emailRequiredByServer");
-      default:
-        if (rawMessage.startsWith("user status is ")) {
-          return t("errors.userStatusInvalid");
-        }
-        return rawMessage;
-    }
+    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   function isAccountNotRegisteredError(rawMessage: string) {

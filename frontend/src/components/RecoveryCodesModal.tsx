@@ -124,7 +124,6 @@ export function RecoveryCodesModal({
           {codes.map((code) => (
             <Typography.Text
               key={code}
-              code
               style={{
                 fontSize: 15,
                 textAlign: "center",

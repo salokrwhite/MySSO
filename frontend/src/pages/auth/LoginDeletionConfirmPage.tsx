@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
+import { translateAuthError } from "../../utils/authErrors";
 
 function formatDateTime(value: string) {
   if (!value) {
@@ -59,7 +60,13 @@ export function LoginDeletionConfirmPage() {
       clearAuthChallenge("deletion_confirm");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : t("auth.deletionConfirmFailed"));
+      messageApi.error(
+        translateAuthError(
+          err instanceof Error ? err.message : "",
+          t,
+          t("auth.deletionConfirmFailed"),
+        ),
+      );
     } finally {
       setLoading(false);
     }

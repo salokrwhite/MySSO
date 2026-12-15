@@ -469,7 +469,8 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 				LoginStepUpMode:             string(policy.LoginStepUpMode),
 				HasEmail:                    strings.TrimSpace(u.Email) != "",
 				HasPhone:                    strings.TrimSpace(u.Phone) != "",
-				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u, s.isTOTPMFAEnabled()),
+				PhoneVerificationEnabled:    s.isPhoneVerificationEnabled(),
+				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u, s.isTOTPMFAEnabled(), s.isPhoneVerificationEnabled()),
 			},
 		}
 	}
@@ -536,13 +537,15 @@ func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyV
 		}
 		policy = auth.DefaultUserSecurityPolicy(userID)
 	}
+	phoneEnabled := s.isPhoneVerificationEnabled()
 	return UserSecurityPolicyView{
 		ForcePhoneBindingNextLogin:  policy.ForcePhoneBindingNextLogin,
 		ForceMFAEnrollmentNextLogin: policy.ForceMFAEnrollmentNextLogin,
 		LoginStepUpMode:             string(policy.LoginStepUpMode),
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled()),
+		PhoneVerificationEnabled:    phoneEnabled,
+		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
 }
 
@@ -552,6 +555,18 @@ func (s *AdminService) isTOTPMFAEnabled() bool {
 		return true
 	}
 	return authutil.FallbackBoolSetting(values["enable_totp_mfa"], true)
+}
+
+func (s *AdminService) isPhoneVerificationEnabled() bool {
+	values, err := s.deps.Store.GetSettings("enable_phone_verification", "sms_provider")
+	if err != nil {
+		return false
+	}
+	provider := strings.ToLower(strings.TrimSpace(values["sms_provider"]))
+	if provider == "" || provider == "disabled" {
+		return false
+	}
+	return authutil.FallbackBoolSetting(values["enable_phone_verification"], false)
 }
 
 func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input UpdateUserSecurityPolicyInput) (UserSecurityPolicyView, error) {
@@ -576,6 +591,16 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 		}
 		current = auth.DefaultUserSecurityPolicy(userID)
 	}
+	phoneEnabled := s.isPhoneVerificationEnabled()
+	if !phoneEnabled {
+		if input.ForcePhoneBindingNextLogin && !current.ForcePhoneBindingNextLogin {
+			return UserSecurityPolicyView{}, fmt.Errorf("phone verification is disabled")
+		}
+		if (input.LoginStepUpMode == domain.LoginStepUpModeSMS || input.LoginStepUpMode == domain.LoginStepUpModeEmailAndSMS) &&
+			input.LoginStepUpMode != current.LoginStepUpMode {
+			return UserSecurityPolicyView{}, fmt.Errorf("phone verification is disabled")
+		}
+	}
 	current.ForcePhoneBindingNextLogin = input.ForcePhoneBindingNextLogin
 	current.ForceMFAEnrollmentNextLogin = input.ForceMFAEnrollmentNextLogin
 	current.LoginStepUpMode = input.LoginStepUpMode
@@ -596,6 +621,7 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 		LoginStepUpMode:             string(current.LoginStepUpMode),
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled()),
+		PhoneVerificationEnabled:    phoneEnabled,
+		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
 }

@@ -17,7 +17,8 @@ import { getAllowedCountries } from "../../utils/countries";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 
 export function RegisterPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -42,22 +43,7 @@ export function RegisterPage() {
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function translateSecurityError(rawMessage: string) {
-    const captchaTranslated = translateCaptchaError(rawMessage, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-    switch (rawMessage.toLowerCase()) {
-      case "cooldown_active":
-        return t("errors.cooldownActive");
-      case "agreement and privacy policy must be accepted":
-        return t("auth.legalConsentRequired");
-      case "email domain is restricted by organization policy":
-        return t("errors.emailDomainRestrictedByOrg", {
-          defaultValue: "该企业邮箱域名受所属组织策略限制，不允许在平台注册，请联系组织管理员或使用组织登录",
-        });
-      default:
-        return rawMessage;
-    }
+    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   useEffect(() => {
@@ -93,7 +79,13 @@ export function RegisterPage() {
         if (!active) {
           return;
         }
-        messageApi.error(err instanceof Error ? err.message : t("auth.registerFailed"));
+        messageApi.error(
+          translateAuthError(
+            err instanceof Error ? err.message : "",
+            t,
+            t("auth.registerFailed"),
+          ),
+        );
       });
 
     return () => {

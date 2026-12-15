@@ -86,8 +86,13 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 			return domain.User{}, nil, fmt.Errorf("email must be verified before enabling email mfa")
 		}
 	}
-	if method == "sms" && strings.TrimSpace(user.Phone) == "" {
-		return domain.User{}, nil, fmt.Errorf("phone is not bound")
+	if method == "sms" {
+		if s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
+			return domain.User{}, nil, fmt.Errorf("phone verification is disabled")
+		}
+		if strings.TrimSpace(user.Phone) == "" {
+			return domain.User{}, nil, fmt.Errorf("phone is not bound")
+		}
 	}
 	if !wasMFAEnabled {
 		codeToCheck := resolvedTargetCode
@@ -135,17 +140,25 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 	if len(requestedMethod) > 0 {
 		targetMethod = strings.TrimSpace(requestedMethod[0])
 	}
-	if targetMethod == "" {
+	phoneEnabled := s.settings == nil || s.settings.IsPhoneVerificationEnabled()
+	isExistingMFAReauth := targetMethod == ""
+	if isExistingMFAReauth {
 		if !authutil.EffectiveUserMFAEnabled(user) {
 			return 0, "", fmt.Errorf("mfa is not enabled")
 		}
 		targetMethod = authutil.EffectiveUserMFAMethod(user)
+		if targetMethod == "sms" && !phoneEnabled && strings.TrimSpace(user.Email) != "" {
+			targetMethod = "email"
+		}
 	} else {
 		if !authutil.SupportsUserMFA(user) {
 			return 0, "", fmt.Errorf("mfa is disabled for admin accounts")
 		}
 		if targetMethod != "email" && targetMethod != "sms" {
 			return 0, "", fmt.Errorf("unsupported mfa method")
+		}
+		if targetMethod == "sms" && !phoneEnabled {
+			return 0, "", fmt.Errorf("phone verification is disabled")
 		}
 	}
 	authService := auth.New(s.deps, s.audit, s.settings, s)
@@ -155,7 +168,7 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 		if strings.TrimSpace(user.Email) == "" {
 			return 0, "", fmt.Errorf("email is not bound")
 		}
-		if !authutil.EffectiveUserMFAEnabled(user) || authutil.EffectiveUserMFAMethod(user) != "email" {
+		if !isExistingMFAReauth && (!authutil.EffectiveUserMFAEnabled(user) || authutil.EffectiveUserMFAMethod(user) != "email") {
 			if !user.EmailVerified {
 				return 0, "", fmt.Errorf("email must be verified before enabling email mfa")
 			}
@@ -163,6 +176,9 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 		cooldownSeconds, err := authService.SendEmailVerificationCode(strings.TrimSpace(user.Email), "", "mfa_login")
 		return cooldownSeconds, "email", err
 	case "sms":
+		if !phoneEnabled {
+			return 0, "", fmt.Errorf("phone verification is disabled")
+		}
 		if strings.TrimSpace(user.Phone) == "" {
 			return 0, "", fmt.Errorf("phone is not bound")
 		}
@@ -366,7 +382,7 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (int, error) {
 	phone = strings.TrimSpace(phone)
 	purpose = strings.ToLower(strings.TrimSpace(purpose))
-	if (purpose == "verify_current_phone" || purpose == "change_phone") && !s.settings.IsPhoneVerificationEnabled() {
+	if !s.settings.IsPhoneVerificationEnabled() {
 		return 0, fmt.Errorf("phone verification is disabled")
 	}
 	if phone == "" {

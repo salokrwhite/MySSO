@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 type StepUpMode = "none" | "email" | "sms" | "email_and_sms";
@@ -66,21 +67,8 @@ export function LoginStepUpPage() {
     return t("auth.loginStepUpEmailDesc", { email: maskedEmailTarget });
   }, [maskedEmailTarget, maskedPhoneTarget, stepUpMode, t]);
 
-  function translateError(message: string) {
-    const captchaTranslated = translateCaptchaError(message, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-    switch (message) {
-      case "invalid login step-up verification code":
-        return t("errors.invalidLoginStepUpVerificationCode");
-      case "login step-up challenge expired or invalid":
-        return t("errors.loginStepUpChallengeExpiredOrInvalid");
-      case "no available login verification target for current account":
-        return t("errors.noAvailableLoginVerificationTargetForCurrentAccount");
-      default:
-        return message;
-    }
+  function translateError(messageText: string) {
+    return translateAuthError(messageText, t, messageText);
   }
 
   async function sendCode(channel: "email" | "sms") {

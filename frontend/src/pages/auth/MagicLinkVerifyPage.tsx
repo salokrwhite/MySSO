@@ -28,6 +28,7 @@ import {
   resolveSiteNameForLocale,
 } from "../../siteBranding";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
+import { translateAuthError } from "../../utils/authErrors";
 import { buildSearchString, withUpdatedSearch } from "../../utils/urlState";
 
 type MagicLinkInspectData = {
@@ -68,7 +69,7 @@ export function MagicLinkVerifyPage() {
   const [inspecting, setInspecting] = useState(Boolean(magicToken));
   const [inspectData, setInspectData] = useState<MagicLinkInspectData | null>(null);
   const [submittingAction, setSubmittingAction] = useState<"approve" | "reject" | null>(null);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [rawError, setRawError] = useState("");
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(
@@ -121,41 +122,13 @@ export function MagicLinkVerifyPage() {
   }, [i18n.language]);
 
   function translateActionError(rawMessage: string) {
-    const normalized = rawMessage.trim();
-    const lower = normalized.toLowerCase();
-    if (normalized === "该账户已冻结") {
-      return t("errors.accountFrozen");
+    if (rawMessage === "__magic_link_invalid__") {
+      return t("auth.magicLinkInvalidOrExpired");
     }
-    if (normalized.startsWith("该账户已冻结，理由 ")) {
-      return t("errors.accountFrozenWithReason", {
-        reason: normalized.slice("该账户已冻结，理由 ".length).trim(),
-      });
+    if (rawMessage === "__login_failed__") {
+      return t("auth.loginFailed");
     }
-    switch (lower) {
-      case "magic link is invalid or expired":
-        return t("auth.magicLinkInvalidOrExpired", {
-          defaultValue: "魔法链接无效或已过期，请返回原登录页重新获取。",
-        });
-      case "magic link login is disabled":
-      case "magic link login is disabled by organization policy":
-        return t("auth.magicLinkDisabledError", {
-          defaultValue: "当前魔法链接登录已关闭，请使用其他方式登录。",
-        });
-      case "managed account must sign in via organization login":
-        return t("errors.managedAccountMustUseOrgLogin", {
-          defaultValue: "该账号为企业托管账号，请通过组织登录入口发起登录。",
-        });
-      case "organization is disabled":
-        return t("errors.orgDisabled", {
-          defaultValue: "该组织已被禁用，请联系管理员。",
-        });
-      case "account is not a member of this organization":
-        return t("errors.notOrgMember", {
-          defaultValue: "该账号不属于此组织，或成员身份已被移除。",
-        });
-      default:
-        return normalized || t("auth.loginFailed");
-    }
+    return translateAuthError(rawMessage, t, t("auth.loginFailed"));
   }
 
   useEffect(() => {
@@ -165,7 +138,7 @@ export function MagicLinkVerifyPage() {
     }
     let active = true;
     setInspecting(true);
-    setErrorMessage("");
+    setRawError("");
     void api<{ data: MagicLinkInspectData }>("/auth/magic-link/inspect", {
       method: "POST",
       body: JSON.stringify({ token: magicToken }),
@@ -180,10 +153,10 @@ export function MagicLinkVerifyPage() {
         if (!active) {
           return;
         }
-        setErrorMessage(
-          translateActionError(
-            err instanceof Error ? err.message : t("auth.magicLinkInvalidOrExpired"),
-          ),
+        setRawError(
+          err instanceof Error && err.message.trim()
+            ? err.message
+            : "__magic_link_invalid__",
         );
       })
       .finally(() => {
@@ -201,7 +174,7 @@ export function MagicLinkVerifyPage() {
       return;
     }
     setSubmittingAction("approve");
-    setErrorMessage("");
+    setRawError("");
     try {
       await api<{ approved: boolean }>("/auth/magic-link/approve", {
         method: "POST",
@@ -216,11 +189,12 @@ export function MagicLinkVerifyPage() {
         }),
       );
     } catch (err) {
-      const msg = translateActionError(
-        err instanceof Error ? err.message : t("auth.loginFailed"),
-      );
-      setErrorMessage(msg);
-      messageApi.error(msg);
+      const nextRaw =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "__login_failed__";
+      setRawError(nextRaw);
+      messageApi.error(translateActionError(nextRaw));
     } finally {
       setSubmittingAction(null);
     }
@@ -231,7 +205,7 @@ export function MagicLinkVerifyPage() {
       return;
     }
     setSubmittingAction("reject");
-    setErrorMessage("");
+    setRawError("");
     try {
       await api<{ rejected: boolean }>("/auth/magic-link/reject", {
         method: "POST",
@@ -246,11 +220,12 @@ export function MagicLinkVerifyPage() {
         }),
       );
     } catch (err) {
-      const msg = translateActionError(
-        err instanceof Error ? err.message : t("auth.loginFailed"),
-      );
-      setErrorMessage(msg);
-      messageApi.error(msg);
+      const nextRaw =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "__login_failed__";
+      setRawError(nextRaw);
+      messageApi.error(translateActionError(nextRaw));
     } finally {
       setSubmittingAction(null);
     }
@@ -270,6 +245,7 @@ export function MagicLinkVerifyPage() {
 
   const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
   const currentStatus = inspectData?.status;
+  const errorMessage = rawError ? translateActionError(rawError) : "";
 
   return (
     <div className="center-page login-page login-page--glass">

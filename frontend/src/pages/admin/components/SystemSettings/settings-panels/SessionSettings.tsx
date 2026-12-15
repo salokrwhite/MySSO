@@ -19,6 +19,10 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
     value: item.value
   }));
 
+  const smsProviderConfigured = Boolean(
+    initialValues.sms_provider && initialValues.sms_provider !== "disabled"
+  );
+
   const resolvedInitialValues = {
     ...initialValues,
     allowed_countries:
@@ -83,16 +87,15 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
         <Form.Item
           name="enable_phone_verification"
           valuePropName="checked"
-          extra={t("admin.whenDisabledTheLoginPage")}
+          extra={
+            smsProviderConfigured
+              ? t("admin.whenDisabledTheLoginPage")
+              : t("admin.enablePhoneVerificationRequiresSms")
+          }
         >
-          <Checkbox>{t("admin.enablePhoneVerification")}</Checkbox>
-        </Form.Item>
-        <Form.Item
-          name="require_phone_code_for_account_deletion"
-          valuePropName="checked"
-          extra={t("admin.requirePhoneCodeForAccountDeletionDesc")}
-        >
-          <Checkbox>{t("admin.requirePhoneCodeForAccountDeletion")}</Checkbox>
+          <Checkbox disabled={!smsProviderConfigured}>
+            {t("admin.enablePhoneVerification")}
+          </Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_qr_login"

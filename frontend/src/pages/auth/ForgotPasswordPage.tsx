@@ -20,7 +20,8 @@ import { buildFirstPartyForgotPasswordPath, needsFirstPartyAuthorizationRefresh 
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 
 export function ForgotPasswordPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -46,22 +47,7 @@ export function ForgotPasswordPage() {
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function translateSecurityError(rawMessage: string) {
-    const captchaTranslated = translateCaptchaError(rawMessage, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-    switch (rawMessage) {
-      case "new password must be different from current password":
-        return t("errors.newPasswordMustBeDifferentFromCurrentPassword");
-      case "cooldown_active":
-        return t("errors.cooldownActive");
-      case "managed account password must be reset by organization administrator":
-        return t("errors.managedAccountResetByOrgAdmin", {
-          defaultValue: "该账号为企业托管账号，请联系所属组织管理员重置密码",
-        });
-      default:
-        return rawMessage;
-    }
+    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   useEffect(() => {
@@ -118,7 +104,11 @@ export function ForgotPasswordPage() {
           return;
         }
         messageApi.error(
-          err instanceof Error ? err.message : t("auth.resetPasswordFailed"),
+          translateAuthError(
+            err instanceof Error ? err.message : "",
+            t,
+            t("auth.resetPasswordFailed"),
+          ),
         );
       });
 

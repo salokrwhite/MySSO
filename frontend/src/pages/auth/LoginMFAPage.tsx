@@ -15,7 +15,8 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 
@@ -75,29 +76,7 @@ export function LoginMFAPage() {
   }
 
   function translateLoginError(rawMessage: string) {
-    const captchaTranslated = translateCaptchaError(rawMessage, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-    switch (rawMessage) {
-      case "invalid mfa code":
-        return t("errors.invalidMfaCode");
-      case "mfa challenge expired or invalid":
-        return t("errors.mfaChallengeExpiredOrInvalid");
-      case "unsupported mfa method":
-        return t("errors.unsupportedMfaMethod");
-      case "user not found":
-        return t("errors.userNotFound");
-      case "sms not configured":
-        return t("errors.smsNotConfigured");
-      case "smtp not configured":
-        return t("errors.smtpNotConfigured");
-      default:
-        if (rawMessage.startsWith("user status is ")) {
-          return t("errors.userStatusInvalid");
-        }
-        return rawMessage;
-    }
+    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   useEffect(() => {

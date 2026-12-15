@@ -6,7 +6,8 @@ import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { useTranslation } from "react-i18next";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 export function PhoneBindingRequiredPage() {
@@ -70,9 +71,7 @@ export function PhoneBindingRequiredPage() {
       }
       const rawMessage = err instanceof Error ? err.message : "";
       messageApi.error(
-        (rawMessage ? translateCaptchaError(rawMessage, t) : null) ||
-          rawMessage ||
-          t("auth.sendPhoneBindingCodeFailed"),
+        translateAuthError(rawMessage, t, t("auth.sendPhoneBindingCodeFailed")),
       );
     } finally {
       setSendingCode(false);
@@ -98,7 +97,13 @@ export function PhoneBindingRequiredPage() {
       messageApi.success(t("auth.phoneBindingSuccess"));
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {
-      messageApi.error(err instanceof Error ? err.message : t("auth.phoneBindingFailed"));
+      messageApi.error(
+        translateAuthError(
+          err instanceof Error ? err.message : "",
+          t,
+          t("auth.phoneBindingFailed"),
+        ),
+      );
     } finally {
       setSubmitting(false);
     }

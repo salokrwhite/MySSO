@@ -256,7 +256,6 @@ type updateSystemSettingsRequest struct {
 	EnablePasskeyLogin                   *bool     `json:"enable_passkey_login"`
 	EnableTOTPMFA                        *bool     `json:"enable_totp_mfa"`
 	EnablePhoneVerification              bool      `json:"enable_phone_verification"`
-	RequirePhoneCodeForAccountDeletion   *bool     `json:"require_phone_code_for_account_deletion"`
 	OrgBlockedEmailDomains               *[]string `json:"org_blocked_email_domains"`
 	EnableQRLogin                        bool      `json:"enable_qr_login"`
 	APPCurrentVersionCode                int    `json:"app_current_version_code"`

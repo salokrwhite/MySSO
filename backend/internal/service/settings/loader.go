@@ -264,6 +264,8 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 	aliyunSMSAccessKeySecret := values["aliyun_sms_access_key_secret"]
 	redisPassword := authutil.FallbackSetting(values["redis_password"], baseRedisCfg.Password)
 
+	resolvedSMSProvider := strings.ToLower(strings.TrimSpace(authutil.FallbackSetting(values["sms_provider"], appdefaults.DefaultSMSProvider)))
+
 	sys := SystemSettings{
 		AllowUserRegistration:                authutil.FallbackBoolSetting(values["allow_user_registration"], appdefaults.DefaultAllowUserRegistration),
 		EnablePasswordLogin:                  authutil.FallbackBoolSetting(values["enable_password_login"], true),
@@ -272,8 +274,7 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		MagicLinkTTLMinute:                   clampInt(parseIntSetting(values["magic_link_ttl_minutes"], appdefaults.DefaultMagicLinkTTLMinutes), 1, 60),
 		EnablePasskeyLogin:                   authutil.FallbackBoolSetting(values["enable_passkey_login"], true),
 		EnableTOTPMFA:                        authutil.FallbackBoolSetting(values["enable_totp_mfa"], appdefaults.DefaultEnableTOTPMFA),
-		EnablePhoneVerification:              authutil.FallbackBoolSetting(values["enable_phone_verification"], true),
-		RequirePhoneCodeForAccountDeletion:   authutil.FallbackBoolSetting(values["require_phone_code_for_account_deletion"], true),
+		EnablePhoneVerification:              authutil.FallbackBoolSetting(values["enable_phone_verification"], false) && resolvedSMSProvider != "" && resolvedSMSProvider != "disabled",
 		OrgBlockedEmailDomains:               parseOrgBlockedEmailDomainsSetting(values["org_blocked_email_domains"]),
 		EnableQRLogin:                        authutil.FallbackBoolSetting(values["enable_qr_login"], false),
 		APPCurrentVersionCode:                parseIntSetting(values["app_current_version_code"], 1),

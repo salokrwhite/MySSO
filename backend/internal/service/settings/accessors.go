@@ -76,14 +76,7 @@ func (s *SettingsService) IsPhoneVerificationEnabled() bool {
 }
 
 func (s *SettingsService) IsAccountDeletionPhoneCodeRequired() bool {
-	sys, err := s.GetSystemSettingsReadOnly()
-	if err != nil {
-		return true
-	}
-	if !sys.EnablePhoneVerification {
-		return false
-	}
-	return sys.RequirePhoneCodeForAccountDeletion
+	return s.IsPhoneVerificationEnabled()
 }
 
 func (s *SettingsService) GetOrgBlockedEmailDomains() []string {

@@ -75,6 +75,11 @@ export function UserPage() {
     );
   }
 
+  const effectiveMFAMethod =
+    controller.user?.mfa_method === "sms" && !controller.phoneVerificationEnabled
+      ? "email"
+      : controller.user?.mfa_method;
+
   return (
     <div className="account-page">
       {controller.contextHolder}
@@ -129,7 +134,7 @@ export function UserPage() {
                 className="account-mobile-nav-button"
                 onClick={() => controller.setMobileNavOpen(true)}
               >
-                菜单
+                {controller.t("common.menu", { defaultValue: "菜单" })}
               </Button>
             </div>
           ) : null}
@@ -288,7 +293,7 @@ export function UserPage() {
         saving={controller.savingEmail}
         sendingCode={controller.sendingEmailCode}
         requiresCurrentCode={Boolean(controller.user?.mfa_enabled)}
-        currentMFAMethod={controller.user?.mfa_method}
+        currentMFAMethod={effectiveMFAMethod}
         sendingCurrentCode={controller.sendingCurrentMFACode}
         currentCodeRemainingSeconds={controller.currentMFACodeRemainingSeconds}
         onSendCurrentCode={(currentPassword) => {
@@ -359,7 +364,7 @@ export function UserPage() {
         open={controller.editingPassword}
         saving={controller.savingPassword}
         requiresCurrentCode={Boolean(controller.user?.mfa_enabled)}
-        currentMFAMethod={controller.user?.mfa_method}
+        currentMFAMethod={effectiveMFAMethod}
         sendingCurrentCode={controller.sendingCurrentMFACode}
         currentCodeRemainingSeconds={controller.currentMFACodeRemainingSeconds}
         onSendCurrentCode={(currentPassword) => {
@@ -388,11 +393,11 @@ export function UserPage() {
           controller.getTargetMFACodeRemainingSeconds
         }
         hasEmail={Boolean(controller.user?.email)}
-        hasPhone={Boolean(controller.user?.phone)}
+        hasPhone={Boolean(controller.phoneVerificationEnabled && controller.user?.phone)}
         totpEnabled={controller.totpMFAEnabled}
         totpSetup={controller.totpSetup}
         loadingTotpSetup={controller.loadingTOTPSetup}
-        currentMethod={controller.user?.mfa_method}
+        currentMethod={effectiveMFAMethod}
         onSave={(values) => {
           void controller.saveMFA(values);
         }}
@@ -444,7 +449,7 @@ export function UserPage() {
       <PasskeyManagementModals
         t={controller.t}
         userMfaEnabled={controller.user?.mfa_enabled}
-        userMfaMethod={controller.user?.mfa_method}
+        userMfaMethod={effectiveMFAMethod}
         creatingPasskey={controller.creatingPasskey}
         savingPasskey={controller.savingPasskey}
         deletingPasskey={controller.deletingPasskey}

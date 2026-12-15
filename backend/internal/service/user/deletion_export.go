@@ -92,10 +92,8 @@ func (s *UserService) CheckUserDeletion(userID string) (UserDeletionCheckResult,
 	requirePhoneCode := false
 	isLastSuper := false
 	if user, uErr := s.deps.Store.GetUser(userID); uErr == nil {
-		if strings.TrimSpace(user.Phone) != "" {
-			if s.settings.IsAccountDeletionPhoneCodeRequired() || (authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) == "sms") {
-				requirePhoneCode = true
-			}
+		if strings.TrimSpace(user.Phone) != "" && s.settings.IsPhoneVerificationEnabled() {
+			requirePhoneCode = true
 		}
 		isLastSuper = s.isLastActiveSuperAdmin(user)
 	}

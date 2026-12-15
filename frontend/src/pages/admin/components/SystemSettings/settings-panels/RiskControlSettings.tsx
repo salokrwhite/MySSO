@@ -209,9 +209,13 @@ export function RiskControlSettings({ form, initialValues, saving, onSave }: Ris
           label={t("admin.enablePhoneBindingRiskControl")}
           name="risk_phone_binding_enabled"
           valuePropName="checked"
-          extra={t("admin.whenEnabledUsersRegisteredIn")}
+          extra={
+            initialValues.enable_phone_verification
+              ? t("admin.whenEnabledUsersRegisteredIn")
+              : t("admin.riskPhoneBindingRequiresPhoneVerification")
+          }
         >
-          <Switch />
+          <Switch disabled={!initialValues.enable_phone_verification} />
         </Form.Item>
 
         <Row gutter={16}>

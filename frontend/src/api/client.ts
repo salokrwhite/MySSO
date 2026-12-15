@@ -6,6 +6,7 @@ const BATCH_REQUEST_TIMEOUT_MS = 60000;
 const NOTIFICATION_API_PATHS = [
   "/auth/email-code",
   "/auth/sms-code",
+  "/auth/magic-link/send",
   "/auth/mfa-code",
   "/auth/login-mfa/resend",
   "/auth/login-step-up/code",

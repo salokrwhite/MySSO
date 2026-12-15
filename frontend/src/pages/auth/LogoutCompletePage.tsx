@@ -13,6 +13,7 @@ import {
   resolveSafeExternalRedirectURL,
   sanitizeInternalPath,
 } from "../../utils/safeRedirect";
+import { translateAuthError } from "../../utils/authErrors";
 
 function appendState(target: string, state: string) {
   if (!target || !state) {
@@ -177,9 +178,11 @@ export function LogoutCompletePage() {
     } catch (err) {
       setConfirmState((prev) => ({ ...prev, submitting: false }));
       void messageApi.error(
-        err instanceof Error && err.message
-          ? err.message
-          : t("auth.logoutConfirmFailed"),
+        translateAuthError(
+          err instanceof Error ? err.message : "",
+          t,
+          t("auth.logoutConfirmFailed"),
+        ),
       );
     }
   }

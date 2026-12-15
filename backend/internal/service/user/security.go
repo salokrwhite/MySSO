@@ -58,7 +58,11 @@ func (s *UserService) VerifyCurrentMFA(user domain.User, currentMFACode, ip, dev
 	}
 
 	var err error
-	switch authutil.EffectiveUserMFAMethod(user) {
+	effectiveMethod := authutil.EffectiveUserMFAMethod(user)
+	if effectiveMethod == "sms" && s.settings != nil && !s.settings.IsPhoneVerificationEnabled() && strings.TrimSpace(user.Email) != "" {
+		effectiveMethod = "email"
+	}
+	switch effectiveMethod {
 	case "email":
 		target := strings.TrimSpace(user.Email)
 		var verification domain.EmailVerificationCode
@@ -97,6 +101,9 @@ func (s *UserService) VerifyCurrentMFA(user domain.User, currentMFACode, ip, dev
 func (s *UserService) VerifyTargetMFAChannel(user domain.User, method, code, ip, deviceID string) error {
 	method = strings.TrimSpace(method)
 	code = strings.TrimSpace(code)
+	if method == "sms" && s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
+		return fmt.Errorf("phone verification is disabled")
+	}
 	if code == "" {
 		return fmt.Errorf("mfa verification code is required")
 	}

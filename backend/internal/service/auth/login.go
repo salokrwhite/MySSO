@@ -391,11 +391,19 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 		return 0, "", fmt.Errorf("mfa is not enabled")
 	}
 
-	switch authutil.EffectiveUserMFAMethod(user) {
+	phoneEnabled := s.settings == nil || s.settings.IsPhoneVerificationEnabled()
+	effectiveMethod := authutil.EffectiveUserMFAMethod(user)
+	if effectiveMethod == "sms" && !phoneEnabled && strings.TrimSpace(user.Email) != "" {
+		effectiveMethod = "email"
+	}
+	switch effectiveMethod {
 	case "email":
 		cooldownSeconds, err := s.SendEmailVerificationCode(user.Email, user.Country, "mfa_login")
 		return cooldownSeconds, "email", err
 	case "sms":
+		if !phoneEnabled {
+			return 0, "", fmt.Errorf("phone verification is disabled")
+		}
 		cooldownSeconds, err := s.SendSMSVerificationCode(user.Phone, "mfa_login")
 		return cooldownSeconds, "sms", err
 	default:
@@ -404,7 +412,8 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 }
 
 func (s *AuthService) createMFALoginChallengeWithPrimary(user domain.User, targetOrgID, primaryACR string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
-	method, target, err := resolveMFAMethodAndTarget(user)
+	phoneEnabled := s.settings == nil || s.settings.IsPhoneVerificationEnabled()
+	method, target, err := resolveMFAMethodAndTarget(user, phoneEnabled)
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
 	}
@@ -478,7 +487,7 @@ func (s *AuthService) sendMFALoginCode(method, target string) (int, error) {
 	}
 }
 
-func resolveMFAMethodAndTarget(user domain.User) (string, string, error) {
+func resolveMFAMethodAndTarget(user domain.User, phoneVerificationEnabled bool) (string, string, error) {
 	switch authutil.EffectiveUserMFAMethod(user) {
 	case "email":
 		if strings.TrimSpace(user.Email) == "" {
@@ -486,6 +495,12 @@ func resolveMFAMethodAndTarget(user domain.User) (string, string, error) {
 		}
 		return "email", strings.TrimSpace(user.Email), nil
 	case "sms":
+		if !phoneVerificationEnabled {
+			if strings.TrimSpace(user.Email) != "" {
+				return "email", strings.TrimSpace(user.Email), nil
+			}
+			return "", "", fmt.Errorf("phone verification is disabled")
+		}
 		if strings.TrimSpace(user.Phone) == "" {
 			return "", "", fmt.Errorf("phone is not bound")
 		}
@@ -499,7 +514,7 @@ func resolveMFAMethodAndTarget(user domain.User) (string, string, error) {
 		if strings.TrimSpace(user.Email) != "" {
 			return "email", strings.TrimSpace(user.Email), nil
 		}
-		if strings.TrimSpace(user.Phone) != "" {
+		if phoneVerificationEnabled && strings.TrimSpace(user.Phone) != "" {
 			return "sms", strings.TrimSpace(user.Phone), nil
 		}
 		return "", "", fmt.Errorf("current account uses a manual mfa code")

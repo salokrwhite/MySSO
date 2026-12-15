@@ -132,8 +132,9 @@ export function SessionConflictPage() {
                     borderRadius: 20,
                     display: "grid",
                     placeItems: "center",
-                    background: "linear-gradient(135deg, #1677ff, #58a6ff)",
-                    color: "#fff",
+                    background: "transparent",
+                    border: "none",
+                    color: "#12263a",
                     overflow: "hidden",
                     flexShrink: 0
                   }}

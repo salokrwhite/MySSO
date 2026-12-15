@@ -40,14 +40,18 @@ export function SecuritySection({
   const { t } = useTranslation();
   const showPhoneLoginMethod = phoneVerificationEnabled && (user?.country || "").trim().toUpperCase() === "CN";
   const hasEmail = Boolean(user?.email);
-  const hasPhone = Boolean(user?.phone);
+  const hasPhone = phoneVerificationEnabled && Boolean(user?.phone);
   const canConfigureMFA = hasEmail || hasPhone || totpMFAEnabled || Boolean(user?.mfa_enabled);
+  const effectiveMFAMethod =
+    user?.mfa_method === "sms" && !phoneVerificationEnabled
+      ? "email"
+      : user?.mfa_method;
   const mfaMethodLabel =
-    user?.mfa_method === "sms"
+    effectiveMFAMethod === "sms"
       ? t("security.mfaMethodSMS")
-      : user?.mfa_method === "email"
+      : effectiveMFAMethod === "email"
         ? t("security.mfaMethodEmail")
-        : user?.mfa_method === "totp"
+        : effectiveMFAMethod === "totp"
           ? t("security.mfaMethodTOTP", { defaultValue: "动态口令（TOTP 验证器）" })
           : t("common.unsetShort");
 

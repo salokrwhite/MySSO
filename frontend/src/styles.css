@@ -856,9 +856,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: #12263a;
   font-size: 24px;
-  background: linear-gradient(135deg, #ff6a00, #ff8f1f);
+  background: transparent;
   box-shadow: none;
 }
 

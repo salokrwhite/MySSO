@@ -16,6 +16,7 @@ import (
 	"mysso/backend/internal/service/common/deps"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
+	userservice "mysso/backend/internal/service/user"
 	"mysso/backend/internal/store/memory"
 )
 
@@ -237,5 +238,103 @@ func TestSSRFAndSendLogOTPRedactionGuards(t *testing.T) {
 	masked := deps.RedactVerificationCodes("Your MySSO login code is 849201, valid for 10 minutes.")
 	if strings.Contains(masked, "849201") || !strings.Contains(masked, "******") {
 		t.Fatalf("expected 6-digit OTP to be redacted in send log content, got %q", masked)
+	}
+}
+
+func TestUnifiedPhoneVerificationMasterSwitchAndEmailFallback(t *testing.T) {
+	st := memory.NewStore()
+	_ = st.UpsertSettings(map[string]string{
+		"smtp_verification_code_cooldown_seconds": "0",
+		"enable_phone_verification":               "false",
+		"sms_provider":                            "disabled",
+	})
+
+	mailer := &captureMailer{}
+	smsSender := &captureSMSSender{}
+	cfg := config.Config{
+		OIDC: config.OIDCConfig{
+			FirstPartyClientSecret: "test-fp-secret",
+		},
+	}
+	d := &deps.Deps{
+		Cfg:   &cfg,
+		Store: st,
+		Mail:  mailer,
+		SMS:   smsSender,
+	}
+	auditSvc := audit.New(d)
+	settingsSvc := settings.New(d)
+	userSvc := userservice.New(d, auditSvc, settingsSvc)
+	authSvc := auth.New(d, auditSvc, settingsSvc, userSvc)
+
+	// 1. Enabling phone verification when sms_provider is disabled must be rejected.
+	sys, err := settingsSvc.GetSystemSettings()
+	if err != nil {
+		t.Fatalf("GetSystemSettings: %v", err)
+	}
+	sys.SMSProvider = "disabled"
+	sys.EnablePhoneVerification = true
+	if err := settingsSvc.UpdateSystemSettingsWithPrivilege(sys, true); err == nil {
+		t.Fatalf("expected enabling phone verification without SMS provider to fail")
+	}
+	// Re-attach mock senders after settings check.
+	d.Mail = mailer
+	d.SMS = smsSender
+
+	// 2. Legacy user with MFAMethod == "sms" automatically degrades to email MFA when phone verification is disabled.
+	passHash, _ := security.HashPassword("Password123!")
+	user := domain.User{
+		ID:            "u_legacy_sms_mfa",
+		Email:         "legacy-sms@example.com",
+		EmailVerified: true,
+		Phone:         "13800138999",
+		Password:      passHash,
+		Role:          domain.RoleUser,
+		AccountType:   domain.AccountTypePersonal,
+		Status:        domain.UserActive,
+		MFAEnabled:    true,
+		MFAMethod:     "sms",
+		CreatedAt:     time.Now().UTC(),
+	}
+	_ = st.CreateUser(user)
+
+	loginRes, err := authSvc.StartPasswordLoginWithRisk(user.Email, "Password123!", "198.51.100.30", "dev-1", nil, riskservice.ClientInfo{}, auth.PasswordLoginRiskOptions{})
+	if err != nil {
+		t.Fatalf("login for legacy SMS MFA user failed: %v", err)
+	}
+	if !loginRes.RequiresMFA || loginRes.MFAMethod != "email" {
+		t.Fatalf("expected legacy SMS MFA user to degrade to email MFA, got method=%q requiresMFA=%v", loginRes.MFAMethod, loginRes.RequiresMFA)
+	}
+	if smsSender.lastPhone != "" || mailer.lastTo != user.Email {
+		t.Fatalf("expected email code sent and zero SMS sent; sms=%q mail=%q", smsSender.lastPhone, mailer.lastTo)
+	}
+
+	// 3. AvailableMFAEnrollmentMethods excludes "sms" when phone verification is disabled.
+	methods := auth.AvailableMFAEnrollmentMethods(user, true, false)
+	for _, m := range methods {
+		if m == "sms" {
+			t.Fatalf("expected sms to be excluded from AvailableMFAEnrollmentMethods when disabled, got %v", methods)
+		}
+	}
+
+	// 4. Account deletion check requires NO phone code when phone verification is disabled, even with bound phone + legacy sms MFA.
+	delCheck, err := userSvc.CheckUserDeletion(user.ID)
+	if err != nil {
+		t.Fatalf("CheckUserDeletion: %v", err)
+	}
+	if delCheck.RequirePhoneCode {
+		t.Fatalf("expected RequirePhoneCode=false when phone verification is disabled")
+	}
+
+	// 5. Sending SMS verification code for delete_account or enabling sms MFA is rejected.
+	if _, err := userSvc.SendPhoneVerificationCode(user.ID, user.Phone, "delete_account"); err == nil {
+		t.Fatalf("expected SendPhoneVerificationCode(delete_account) to be rejected when disabled")
+	}
+	if _, _, err := userSvc.SendCurrentMFACode(user.ID, "Password123!", "198.51.100.30", "dev-1", "sms"); err == nil {
+		t.Fatalf("expected explicit sms MFA target send to be rejected when disabled")
+	}
+	// Sending current MFA code (no requestedMethod) for legacy sms MFA user degrades cleanly to email.
+	if _, method, err := userSvc.SendCurrentMFACode(user.ID, "Password123!", "198.51.100.30", "dev-1"); err != nil || method != "email" {
+		t.Fatalf("expected SendCurrentMFACode to degrade to email, got method=%q err=%v", method, err)
 	}
 }

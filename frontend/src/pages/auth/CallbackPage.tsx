@@ -29,46 +29,73 @@ import {
   resolvePostLoginPath,
 } from "../../identitySession";
 import { sanitizeInternalPath } from "../../utils/safeRedirect";
+import { translateAuthError } from "../../utils/authErrors";
+import { translateAuthorizeError } from "./authorizeHelpers";
 
 const OIDC_EXCHANGE_LOCK_PREFIX = "oidc_exchange_lock_";
 const OIDC_CALLBACK_TIMEOUT_MS = 15000;
 
-type CallbackErrorState = {
-  title: string;
-  description: string;
-};
+type CallbackErrorState =
+  | {
+      kind: "authorize";
+      authorizeError: string;
+      authorizeErrorDescription: string;
+    }
+  | { kind: "missing_params" }
+  | { kind: "context_expired" }
+  | { kind: "exchange_failed"; rawMessage?: string };
 
-function formatCallbackError(
-  errorCode: string,
-  errorDescription: string,
-  messages: {
-    appRejected: string;
-    appRejectedWithReason: string;
-    appNotFound: string;
-    accessDenied: string;
-    tokenExchangeFailed: string;
+function resolveCallbackErrorDisplay(
+  state: CallbackErrorState,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): { title: string; description: string } {
+  switch (state.kind) {
+    case "missing_params":
+      return {
+        title: t("auth.callbackMissingParams"),
+        description: t("auth.callbackActionHint"),
+      };
+    case "context_expired":
+      return {
+        title: t("auth.callbackContextExpiredTitle"),
+        description: t("auth.callbackContextExpiredDesc"),
+      };
+    case "authorize": {
+      const description = state.authorizeErrorDescription.trim();
+      const code = state.authorizeError.trim();
+      let title = "";
+      if (description) {
+        const authorizeTranslated = translateAuthorizeError(description, t);
+        title =
+          authorizeTranslated !== description
+            ? authorizeTranslated
+            : translateAuthError(description, t, description);
+      } else if (code === "access_denied") {
+        title = t("auth.accessDenied");
+      } else if (code) {
+        const authorizeTranslated = translateAuthorizeError(code, t);
+        title =
+          authorizeTranslated !== code
+            ? authorizeTranslated
+            : translateAuthError(code, t, code);
+      } else {
+        title = t("auth.tokenExchangeFailed");
+      }
+      return {
+        title,
+        description: t("auth.callbackActionHint"),
+      };
+    }
+    case "exchange_failed": {
+      const raw = (state.rawMessage || "").trim();
+      return {
+        title: raw
+          ? translateAuthError(raw, t, t("auth.tokenExchangeFailed"))
+          : t("auth.tokenExchangeFailed"),
+        description: t("auth.callbackActionHint"),
+      };
+    }
   }
-) {
-  const description = errorDescription.trim();
-  const code = errorCode.trim();
-
-  if (description.startsWith("application rejected:")) {
-    const reason = description.replace(/^application rejected:\s*/i, "").trim();
-    return reason ? messages.appRejectedWithReason.replace("{{reason}}", reason) : messages.appRejected;
-  }
-  if (description === "application rejected") {
-    return messages.appRejected;
-  }
-  if (description === "application not found") {
-    return messages.appNotFound;
-  }
-  if (description) {
-    return description;
-  }
-  if (code === "access_denied") {
-    return messages.accessDenied;
-  }
-  return code || messages.tokenExchangeFailed;
 }
 
 function getRoleHomePathByRole(role?: string) {
@@ -174,17 +201,11 @@ export function CallbackPage() {
 
       try {
         if (authorizeError || authorizeErrorDescription) {
-          const messageText = formatCallbackError(authorizeError, authorizeErrorDescription, {
-            appRejected: t("auth.appRejected"),
-            appRejectedWithReason: t("auth.appRejectedWithReason"),
-            appNotFound: t("auth.appNotFound"),
-            accessDenied: t("auth.accessDenied"),
-            tokenExchangeFailed: t("auth.tokenExchangeFailed")
-          });
           if (!cancelled) {
             setErrorState({
-              title: messageText,
-              description: t("auth.callbackActionHint")
+              kind: "authorize",
+              authorizeError,
+              authorizeErrorDescription,
             });
           }
           return;
@@ -192,10 +213,7 @@ export function CallbackPage() {
 
         if (!code || !state) {
           if (!cancelled) {
-            setErrorState({
-              title: t("auth.callbackMissingParams"),
-              description: t("auth.callbackActionHint")
-            });
+            setErrorState({ kind: "missing_params" });
           }
           return;
         }
@@ -209,10 +227,7 @@ export function CallbackPage() {
             }
           }
           if (!cancelled) {
-            setErrorState({
-              title: t("auth.callbackContextExpiredTitle"),
-              description: t("auth.callbackContextExpiredDesc")
-            });
+            setErrorState({ kind: "context_expired" });
           }
           return;
         }
@@ -281,21 +296,16 @@ export function CallbackPage() {
             }
           }
           if (!cancelled) {
-            setErrorState({
-              title: t("auth.callbackContextExpiredTitle"),
-              description: t("auth.callbackContextExpiredDesc")
-            });
+            setErrorState({ kind: "context_expired" });
           }
           return;
         }
-        const nextError =
-          err instanceof Error && err.name === "AbortError"
-            ? t("auth.tokenExchangeFailed")
-            : rawMessage || t("auth.tokenExchangeFailed");
+        const nextRawError =
+          err instanceof Error && err.name === "AbortError" ? "" : rawMessage;
         if (!cancelled) {
           setErrorState({
-            title: nextError,
-            description: t("auth.callbackActionHint")
+            kind: "exchange_failed",
+            rawMessage: nextRawError,
           });
         }
       }
@@ -321,6 +331,8 @@ export function CallbackPage() {
     return null;
   }
 
+  const resolvedError = resolveCallbackErrorDisplay(errorState, t);
+
   return (
     <div className="center-page">
       <div className="auth-page-toolbar">
@@ -336,8 +348,8 @@ export function CallbackPage() {
           <Alert
             type="warning"
             showIcon
-            message={errorState.title}
-            description={errorState.description}
+            message={resolvedError.title}
+            description={resolvedError.description}
           />
           <Space wrap style={{ width: "100%", justifyContent: "center" }}>
             <Button type="primary" loading={retrying} onClick={() => void handleRetryLogin()}>

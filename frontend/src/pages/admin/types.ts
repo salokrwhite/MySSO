@@ -49,6 +49,7 @@ export type UserSecurityPolicy = {
   login_step_up_mode: "none" | "email" | "sms" | "email_and_sms";
   has_email: boolean;
   has_phone: boolean;
+  phone_verification_enabled?: boolean;
   available_mfa_methods: Array<"email" | "sms" | "totp">;
 };
 
@@ -399,7 +400,6 @@ export type SystemSettings = {
   enable_passkey_login: boolean;
   enable_totp_mfa: boolean;
   enable_phone_verification: boolean;
-  require_phone_code_for_account_deletion: boolean;
   org_blocked_email_domains: string[];
   enable_qr_login: boolean;
   app_current_version_code: number;

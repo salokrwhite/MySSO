@@ -301,7 +301,6 @@ export function useSystemSettings(
       "enable_passkey_login",
       "enable_totp_mfa",
       "enable_phone_verification",
-      "require_phone_code_for_account_deletion",
       "org_blocked_email_domains",
       "allowed_countries",
       "enable_qr_login",

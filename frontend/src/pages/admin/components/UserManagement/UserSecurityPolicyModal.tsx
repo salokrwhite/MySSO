@@ -113,16 +113,42 @@ export function UserSecurityPolicyModal({
               label={t("admin.requirePhoneBindingOnNext")}
               name="force_phone_binding_next_login"
               valuePropName="checked"
+              extra={
+                policy?.phone_verification_enabled === false
+                  ? t("admin.policyPhoneVerificationDisabledHint")
+                  : undefined
+              }
             >
-              <Switch />
+              <Switch
+                disabled={
+                  policy?.phone_verification_enabled === false &&
+                  !policy?.force_phone_binding_next_login
+                }
+              />
             </Form.Item>
             <Form.Item label={t("admin.loginStepUpVerification")} name="login_step_up_mode">
               <Radio.Group>
                 <Space direction="vertical">
                   <Radio value="none">{t("admin.disabled4")}</Radio>
                   <Radio value="email">{t("admin.emailVerification")}</Radio>
-                  <Radio value="sms">{t("admin.phoneVerification")}</Radio>
-                  <Radio value="email_and_sms">{t("admin.emailPhoneVerification")}</Radio>
+                  <Radio
+                    value="sms"
+                    disabled={
+                      policy?.phone_verification_enabled === false &&
+                      policy?.login_step_up_mode !== "sms"
+                    }
+                  >
+                    {t("admin.phoneVerification")}
+                  </Radio>
+                  <Radio
+                    value="email_and_sms"
+                    disabled={
+                      policy?.phone_verification_enabled === false &&
+                      policy?.login_step_up_mode !== "email_and_sms"
+                    }
+                  >
+                    {t("admin.emailPhoneVerification")}
+                  </Radio>
                 </Space>
               </Radio.Group>
             </Form.Item>

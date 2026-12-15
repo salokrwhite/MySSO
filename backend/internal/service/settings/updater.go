@@ -24,14 +24,27 @@ import (
 )
 
 func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings, actorIsSuperAdmin bool) error {
-	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnableMagicLinkLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
-		return fmt.Errorf("at least one login method must remain enabled")
-	}
 	currentBundle, err := s.loadSystemSettingsBundleFromStore()
 	if err != nil {
 		return err
 	}
 	currentSettings := currentBundle.value
+
+	normalizedSMSProvider := strings.ToLower(strings.TrimSpace(input.SMSProvider))
+	if normalizedSMSProvider == "" {
+		normalizedSMSProvider = "disabled"
+	}
+	if normalizedSMSProvider == "disabled" {
+		if input.EnablePhoneVerification && !currentSettings.EnablePhoneVerification {
+			return fmt.Errorf("please configure an sms provider before enabling phone verification")
+		}
+		// Automatically turn off phone verification if the SMS provider is disabled so the invariant never drifts.
+		input.EnablePhoneVerification = false
+	}
+
+	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnableMagicLinkLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
+		return fmt.Errorf("at least one login method must remain enabled")
+	}
 	currentOIDCFirstPartyClientSecret := currentBundle.rawFirstPartySecret
 	currentSMTPPassword := currentBundle.rawSMTPPassword
 	currentSMSPassword := currentBundle.rawSMSPassword
@@ -414,7 +427,6 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"enable_passkey_login":                          strconv.FormatBool(input.EnablePasskeyLogin),
 		"enable_totp_mfa":                               strconv.FormatBool(input.EnableTOTPMFA),
 		"enable_phone_verification":                     strconv.FormatBool(input.EnablePhoneVerification),
-		"require_phone_code_for_account_deletion":       strconv.FormatBool(input.RequirePhoneCodeForAccountDeletion),
 		"org_blocked_email_domains":                     string(orgBlockedDomainsJSON),
 		"enable_qr_login":                               strconv.FormatBool(input.EnableQRLogin),
 		"app_current_version_code":                      strconv.Itoa(input.APPCurrentVersionCode),

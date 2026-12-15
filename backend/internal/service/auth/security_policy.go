@@ -319,7 +319,8 @@ func riskBlockCanUseStepUp(assessment riskservice.Assessment) bool {
 }
 
 func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr, targetOrgID string, clientRisk ...riskservice.ClientInfo) (PasswordLoginResult, bool, error) {
-	effectiveMode, err := resolveStepUpModeForUser(user, policy.LoginStepUpMode)
+	phoneEnabled := s.settings == nil || s.settings.IsPhoneVerificationEnabled()
+	effectiveMode, err := resolveStepUpModeForUser(user, policy.LoginStepUpMode, phoneEnabled)
 	if err != nil {
 		return PasswordLoginResult{}, false, err
 	}
@@ -364,7 +365,8 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 		return PasswordLoginResult{}, false, nil
 	}
 	totpEnabled := s.settings == nil || s.settings.IsTOTPMFAEnabled()
-	methods := AvailableMFAEnrollmentMethods(user, totpEnabled)
+	phoneEnabled := s.settings == nil || s.settings.IsPhoneVerificationEnabled()
+	methods := AvailableMFAEnrollmentMethods(user, totpEnabled, phoneEnabled)
 	if len(methods) == 0 {
 		return PasswordLoginResult{}, false, fmt.Errorf("no available mfa method for current account")
 	}
@@ -390,7 +392,7 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 	}, true, nil
 }
 
-func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode) (domain.LoginStepUpMode, error) {
+func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode, phoneVerificationEnabled bool) (domain.LoginStepUpMode, error) {
 	switch desired {
 	case "", domain.LoginStepUpModeNone:
 		return domain.LoginStepUpModeNone, nil
@@ -400,13 +402,19 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode) 
 		}
 		return domain.LoginStepUpModeEmail, nil
 	case domain.LoginStepUpModeSMS:
+		if !phoneVerificationEnabled {
+			if strings.TrimSpace(user.Email) != "" {
+				return domain.LoginStepUpModeEmail, nil
+			}
+			return domain.LoginStepUpModeNone, nil
+		}
 		if strings.TrimSpace(user.Phone) == "" {
 			return domain.LoginStepUpModeNone, fmt.Errorf("no available login verification target for current account")
 		}
 		return domain.LoginStepUpModeSMS, nil
 	case domain.LoginStepUpModeEmailAndSMS:
 		hasEmail := strings.TrimSpace(user.Email) != ""
-		hasPhone := strings.TrimSpace(user.Phone) != ""
+		hasPhone := phoneVerificationEnabled && strings.TrimSpace(user.Phone) != ""
 		switch {
 		case hasEmail && hasPhone:
 			return domain.LoginStepUpModeEmailAndSMS, nil
@@ -415,6 +423,9 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode) 
 		case hasPhone:
 			return domain.LoginStepUpModeSMS, nil
 		default:
+			if !phoneVerificationEnabled {
+				return domain.LoginStepUpModeNone, nil
+			}
 			return domain.LoginStepUpModeNone, fmt.Errorf("no available login verification target for current account")
 		}
 	default:
@@ -422,20 +433,24 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode) 
 	}
 }
 
-func AvailableMFAEnrollmentMethods(user domain.User, totpEnabled ...bool) []string {
+func AvailableMFAEnrollmentMethods(user domain.User, flags ...bool) []string {
 	if !authutil.SupportsUserMFA(user) {
 		return nil
+	}
+	allowTOTP := true
+	if len(flags) > 0 {
+		allowTOTP = flags[0]
+	}
+	allowSMS := true
+	if len(flags) > 1 {
+		allowSMS = flags[1]
 	}
 	items := make([]string, 0, 3)
 	if strings.TrimSpace(user.Email) != "" {
 		items = append(items, "email")
 	}
-	if strings.TrimSpace(user.Phone) != "" {
+	if allowSMS && strings.TrimSpace(user.Phone) != "" {
 		items = append(items, "sms")
-	}
-	allowTOTP := true
-	if len(totpEnabled) > 0 {
-		allowTOTP = totpEnabled[0]
 	}
 	if allowTOTP {
 		items = append(items, "totp")
@@ -532,6 +547,9 @@ func (s *AuthService) SendLoginMFAEnrollmentCode(challengeToken, method string) 
 		cooldownSeconds, err := s.SendEmailVerificationCode(user.Email, user.Country, "login_mfa_enrollment")
 		return cooldownSeconds, maskMFATarget("email", user.Email), err
 	case "sms":
+		if s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
+			return 0, "", fmt.Errorf("phone verification is disabled")
+		}
 		if strings.TrimSpace(user.Phone) == "" {
 			return 0, "", fmt.Errorf("phone is not bound")
 		}
@@ -616,8 +634,13 @@ func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method
 	if method == "email" && strings.TrimSpace(user.Email) == "" {
 		return PasswordLoginResult{}, fmt.Errorf("email is not bound")
 	}
-	if method == "sms" && strings.TrimSpace(user.Phone) == "" {
-		return PasswordLoginResult{}, fmt.Errorf("phone is not bound")
+	if method == "sms" {
+		if s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
+			return PasswordLoginResult{}, fmt.Errorf("phone verification is disabled")
+		}
+		if strings.TrimSpace(user.Phone) == "" {
+			return PasswordLoginResult{}, fmt.Errorf("phone is not bound")
+		}
 	}
 	if method == "totp" && s.settings != nil && !s.settings.IsTOTPMFAEnabled() {
 		return PasswordLoginResult{}, fmt.Errorf("totp mfa is disabled")

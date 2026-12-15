@@ -123,10 +123,7 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
               })}
             </Typography.Text>
             <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
-              <Typography.Text
-                code
-                style={{ wordBreak: "break-all", fontSize: 13 }}
-              >
+              <Typography.Text style={{ wordBreak: "break-all", fontSize: 13 }}>
                 {setup.secret}
               </Typography.Text>
               <Space size={6}>

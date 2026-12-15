@@ -122,6 +122,7 @@ type UserSecurityPolicyView struct {
 	LoginStepUpMode             string   `json:"login_step_up_mode"`
 	HasEmail                    bool     `json:"has_email"`
 	HasPhone                    bool     `json:"has_phone"`
+	PhoneVerificationEnabled    bool     `json:"phone_verification_enabled"`
 	AvailableMFAMethods         []string `json:"available_mfa_methods"`
 }
 

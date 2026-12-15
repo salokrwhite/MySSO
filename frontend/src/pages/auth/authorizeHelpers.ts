@@ -1,4 +1,5 @@
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
+import { translateCommonBackendError } from "../../utils/authErrors";
 
 export type PublicSettings = {
   data?: {
@@ -275,11 +276,13 @@ export function translateAuthorizeError(rawMessage: string, t: (key: string, opt
       return t("auth.authorize.errors.loadAuthorizationSettingsFailed");
     case "network request failed":
       return t("auth.authorize.errors.networkRequestFailed");
-    default:
+    default: {
       if (lowerCasedMessage.startsWith("api endpoint returned html instead of json")) {
         return t("auth.authorize.errors.apiReturnedHtml");
       }
-      return rawMessage;
+      const commonTranslated = translateCommonBackendError(normalizedMessage, t);
+      return commonTranslated || rawMessage;
+    }
   }
 }
 

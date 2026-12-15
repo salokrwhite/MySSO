@@ -8,7 +8,8 @@ import { TOTPSetupPanel, type TOTPSetupData } from "../../components/TOTPSetupPa
 import { getStoredSiteName } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
+import { isCaptchaCancelledError } from "../../utils/captcha";
+import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 type EnrollmentMFAMethod = "email" | "sms" | "totp";
@@ -49,34 +50,7 @@ export function ForcedMFAEnrollmentPage() {
   const selectedMethod = Form.useWatch("method", form) || availableMethods[0] || "email";
 
   function translateError(rawMessage: string) {
-    const captchaTranslated = translateCaptchaError(rawMessage, t);
-    if (captchaTranslated) {
-      return captchaTranslated;
-    }
-    switch (rawMessage) {
-      case "mfa enrollment challenge expired or invalid":
-        return t("errors.mfaEnrollmentChallengeExpiredOrInvalid");
-      case "no available mfa method for current account":
-        return t("errors.noAvailableMfaMethodForCurrentAccount");
-      case "unsupported mfa method":
-        return t("errors.unsupportedMfaMethod");
-      case "email is not bound":
-        return t("errors.emailNotBound");
-      case "phone is not bound":
-        return t("errors.phoneNotBound");
-      case "invalid mfa enrollment verification code":
-        return t("errors.invalidMfaEnrollmentVerificationCode");
-      case "totp setup session expired, please generate a new QR code":
-        return t("security.totpSetupExpired", {
-          defaultValue: "二维码绑定会话已过期，请点击重新生成二维码。",
-        });
-      case "totp mfa is disabled":
-        return t("security.totpDisabledError", {
-          defaultValue: "系统当前已关闭新绑定 TOTP 动态口令。",
-        });
-      default:
-        return rawMessage;
-    }
+    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   const prepareTOTPSetup = useCallback(async () => {
