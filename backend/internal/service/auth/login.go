@@ -78,6 +78,8 @@ func resolveCompletedMFAAuthContext(primaryACR string) (loginMethod string, fina
 		return "sms_otp", "urn:mysso:acr:sms-otp+mfa"
 	case "urn:mysso:acr:qr-login":
 		return "qr_login", "urn:mysso:acr:qr-login+mfa"
+	case "urn:mysso:acr:magic-link":
+		return "magic_link", "urn:mysso:acr:magic-link+mfa"
 	default:
 		return "password", "urn:mysso:acr:password+mfa"
 	}
@@ -122,6 +124,16 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 		}
 		if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
 			return PasswordLoginResult{}, err
+		}
+	case "totp":
+		if err := s.verifyLoginTOTPOrRecoveryCode(user, otp); err != nil {
+			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+				return PasswordLoginResult{}, limitErr
+			}
+			return PasswordLoginResult{}, fmt.Errorf("invalid mfa code")
+		}
+		if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
+			user = refreshed
 		}
 	default:
 		return PasswordLoginResult{}, fmt.Errorf("unsupported mfa method")
@@ -317,6 +329,9 @@ func (s *AuthService) ResendPasswordLoginMFAChallenge(challengeToken, ip, device
 	if err != nil {
 		return 0, "", "", err
 	}
+	if challenge.Method == "totp" {
+		return 0, "totp", "", fmt.Errorf("authenticator app codes do not need to be resent")
+	}
 	attempt := authAttemptAuditContext{
 		Kind:       "mfa_resend",
 		Identifier: user.ID,
@@ -393,13 +408,15 @@ func (s *AuthService) createMFALoginChallengeWithPrimary(user domain.User, targe
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
 	}
-	if verifyMFACaptcha != nil {
-		if err := verifyMFACaptcha(); err != nil {
+	if method != "totp" {
+		if verifyMFACaptcha != nil {
+			if err := verifyMFACaptcha(); err != nil {
+				return domain.MFALoginChallenge{}, err
+			}
+		}
+		if _, err := s.sendMFALoginCode(method, target); err != nil {
 			return domain.MFALoginChallenge{}, err
 		}
-	}
-	if _, err := s.sendMFALoginCode(method, target); err != nil {
-		return domain.MFALoginChallenge{}, err
 	}
 	if strings.TrimSpace(primaryACR) == "" {
 		primaryACR = "urn:mysso:acr:password"
@@ -473,6 +490,11 @@ func resolveMFAMethodAndTarget(user domain.User) (string, string, error) {
 			return "", "", fmt.Errorf("phone is not bound")
 		}
 		return "sms", strings.TrimSpace(user.Phone), nil
+	case "totp":
+		if strings.TrimSpace(user.MFASecret) == "" {
+			return "", "", fmt.Errorf("totp is not configured")
+		}
+		return "totp", "authenticator", nil
 	default:
 		if strings.TrimSpace(user.Email) != "" {
 			return "email", strings.TrimSpace(user.Email), nil
@@ -504,6 +526,8 @@ func maskMFATarget(method, target string) string {
 			return digits
 		}
 		return digits[:3] + "****" + digits[len(digits)-4:]
+	case "totp":
+		return ""
 	default:
 		return target
 	}

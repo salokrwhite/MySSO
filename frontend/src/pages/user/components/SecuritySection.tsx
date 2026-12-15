@@ -7,10 +7,13 @@ import { formatDateTime } from "../utils";
 type SecuritySectionProps = {
   user?: CurrentUser;
   phoneVerificationEnabled: boolean;
+  totpMFAEnabled?: boolean;
   onEditPhone: () => void;
   onEditEmail: () => void;
   onEditPassword: () => void;
   onToggleMFA: (checked: boolean) => void;
+  onChangeMFAMethod?: () => void;
+  onRegenerateRecoveryCodes?: () => void;
   mfaUpdating: boolean;
   passkeys: PasskeyItem[];
   passkeySupported: boolean;
@@ -21,10 +24,13 @@ type SecuritySectionProps = {
 export function SecuritySection({
   user,
   phoneVerificationEnabled,
+  totpMFAEnabled = true,
   onEditPhone,
   onEditEmail,
   onEditPassword,
   onToggleMFA,
+  onChangeMFAMethod,
+  onRegenerateRecoveryCodes,
   mfaUpdating,
   passkeys,
   passkeySupported,
@@ -35,14 +41,15 @@ export function SecuritySection({
   const showPhoneLoginMethod = phoneVerificationEnabled && (user?.country || "").trim().toUpperCase() === "CN";
   const hasEmail = Boolean(user?.email);
   const hasPhone = Boolean(user?.phone);
-  const canUseMFA = user?.role !== "admin";
-  const canConfigureMFA = hasEmail || hasPhone;
+  const canConfigureMFA = hasEmail || hasPhone || totpMFAEnabled || Boolean(user?.mfa_enabled);
   const mfaMethodLabel =
     user?.mfa_method === "sms"
       ? t("security.mfaMethodSMS")
       : user?.mfa_method === "email"
         ? t("security.mfaMethodEmail")
-        : t("common.unsetShort");
+        : user?.mfa_method === "totp"
+          ? t("security.mfaMethodTOTP", { defaultValue: "动态口令（TOTP 验证器）" })
+          : t("common.unsetShort");
 
   return (
     <div className="account-panel">
@@ -99,23 +106,44 @@ export function SecuritySection({
               {t("common.edit")}
             </Button>
           </div>
-          {canUseMFA ? (
-            <div className="account-info-row">
-              <div className="account-info-main">
-                <span className="account-info-icon icon-green">
-                  <SafetyCertificateOutlined />
-                </span>
-                <div>
-                  <Typography.Text strong>{t("security.mfa")}</Typography.Text>
-                  <Typography.Paragraph type="secondary">{t("security.mfaDesc")}</Typography.Paragraph>
-                  {Boolean(user?.mfa_enabled) ? <Typography.Text type="secondary">{mfaMethodLabel}</Typography.Text> : null}
-                </div>
+          <div className="account-info-row">
+            <div className="account-info-main">
+              <span className="account-info-icon icon-green">
+                <SafetyCertificateOutlined />
+              </span>
+              <div>
+                <Typography.Text strong>{t("security.mfa")}</Typography.Text>
+                <Typography.Paragraph type="secondary">{t("security.mfaDesc")}</Typography.Paragraph>
+                {Boolean(user?.mfa_enabled) ? (
+                  <Space size={8} wrap>
+                    <Typography.Text type="secondary">{mfaMethodLabel}</Typography.Text>
+                    {user?.mfa_method === "totp" ? (
+                      <Typography.Text type="secondary">
+                        ·{" "}
+                        {t("security.recoveryCodesRemaining", {
+                          count: user?.mfa_recovery_codes_remaining ?? 0,
+                          defaultValue: "剩余应急恢复码：{{count}} 个",
+                        })}
+                      </Typography.Text>
+                    ) : null}
+                  </Space>
+                ) : null}
               </div>
-              <Space size={12}>
-                <Switch checked={Boolean(user?.mfa_enabled)} loading={mfaUpdating} disabled={!canConfigureMFA} onChange={onToggleMFA} />
-              </Space>
             </div>
-          ) : null}
+            <Space size={8} wrap>
+              {Boolean(user?.mfa_enabled) && user?.mfa_method === "totp" && onRegenerateRecoveryCodes ? (
+                <Button type="link" size="small" onClick={onRegenerateRecoveryCodes}>
+                  {t("security.regenerateRecoveryCodes", { defaultValue: "重置恢复码" })}
+                </Button>
+              ) : null}
+              {Boolean(user?.mfa_enabled) && onChangeMFAMethod ? (
+                <Button type="link" size="small" onClick={onChangeMFAMethod}>
+                  {t("security.changeMfaMethod", { defaultValue: "切换方式" })}
+                </Button>
+              ) : null}
+              <Switch checked={Boolean(user?.mfa_enabled)} loading={mfaUpdating} disabled={!canConfigureMFA} onChange={onToggleMFA} />
+            </Space>
+          </div>
           <div className="account-info-row">
             <div className="account-info-main">
               <span className="account-info-icon icon-blue">

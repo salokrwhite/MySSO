@@ -39,7 +39,10 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	captchaEnabled := appdefaults.DefaultCaptchaEnabled
 	passwordLoginEnabled := true
 	emailOTPLoginEnabled := true
+	magicLinkLoginEnabled := appdefaults.DefaultEnableMagicLinkLogin
+	magicLinkTTLMinutes := appdefaults.DefaultMagicLinkTTLMinutes
 	passkeyLoginEnabled := true
+	totpMFAEnabled := appdefaults.DefaultEnableTOTPMFA
 	qrLoginEnabled := false
 	appCurrentVersionCode := 1
 	appCurrentVersionName := ""
@@ -76,7 +79,12 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			captchaEnabled = settings.CaptchaEnabled
 			passwordLoginEnabled = settings.EnablePasswordLogin
 			emailOTPLoginEnabled = settings.EnableEmailOTPLogin
+			magicLinkLoginEnabled = settings.EnableMagicLinkLogin
+			if settings.MagicLinkTTLMinute > 0 {
+				magicLinkTTLMinutes = settings.MagicLinkTTLMinute
+			}
 			passkeyLoginEnabled = settings.EnablePasskeyLogin
+			totpMFAEnabled = settings.EnableTOTPMFA
 			qrLoginEnabled = settings.EnableQRLogin
 			appCurrentVersionCode = settings.APPCurrentVersionCode
 			appCurrentVersionName = strings.TrimSpace(settings.APPCurrentVersionName)
@@ -109,7 +117,10 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			"allow_user_registration":                 allowUserRegistration,
 			"enable_password_login":                   passwordLoginEnabled,
 			"enable_email_otp_login":                  emailOTPLoginEnabled,
+			"enable_magic_link_login":                 magicLinkLoginEnabled,
+			"magic_link_ttl_minutes":                  magicLinkTTLMinutes,
 			"enable_passkey_login":                    passkeyLoginEnabled,
+			"enable_totp_mfa":                         totpMFAEnabled,
 			"enable_phone_verification":               enablePhoneVerification,
 			"enable_qr_login":                         qrLoginEnabled,
 			"app_current_version_code":                appCurrentVersionCode,
@@ -262,9 +273,21 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.EnableEmailOTPLogin != nil {
 		enableEmailOTPLogin = *req.EnableEmailOTPLogin
 	}
+	enableMagicLinkLogin := currentSettings.EnableMagicLinkLogin
+	if req.EnableMagicLinkLogin != nil {
+		enableMagicLinkLogin = *req.EnableMagicLinkLogin
+	}
+	magicLinkTTLMinute := currentSettings.MagicLinkTTLMinute
+	if req.MagicLinkTTLMinute != nil {
+		magicLinkTTLMinute = *req.MagicLinkTTLMinute
+	}
 	enablePasskeyLogin := currentSettings.EnablePasskeyLogin
 	if req.EnablePasskeyLogin != nil {
 		enablePasskeyLogin = *req.EnablePasskeyLogin
+	}
+	enableTOTPMFA := currentSettings.EnableTOTPMFA
+	if req.EnableTOTPMFA != nil {
+		enableTOTPMFA = *req.EnableTOTPMFA
 	}
 	logAutoCleanupEnabled := currentSettings.LogAutoCleanupEnabled
 	if req.LogAutoCleanupEnabled != nil {
@@ -319,7 +342,10 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		AllowUserRegistration:                req.AllowUserRegistration,
 		EnablePasswordLogin:                  enablePasswordLogin,
 		EnableEmailOTPLogin:                  enableEmailOTPLogin,
+		EnableMagicLinkLogin:                 enableMagicLinkLogin,
+		MagicLinkTTLMinute:                   magicLinkTTLMinute,
 		EnablePasskeyLogin:                   enablePasskeyLogin,
+		EnableTOTPMFA:                        enableTOTPMFA,
 		EnablePhoneVerification:              req.EnablePhoneVerification,
 		RequirePhoneCodeForAccountDeletion:   requirePhoneCodeForAccountDeletion,
 		OrgBlockedEmailDomains:               orgBlockedEmailDomains,
@@ -394,6 +420,10 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		ChangeEmailCodeBodyTemplate:          req.ChangeEmailCodeBodyTemplate,
 		ChangeEmailCodeSubjectTemplateEN:     req.ChangeEmailCodeSubjectTemplateEN,
 		ChangeEmailCodeBodyTemplateEN:        req.ChangeEmailCodeBodyTemplateEN,
+		MagicLinkSubjectTemplate:             req.MagicLinkSubjectTemplate,
+		MagicLinkBodyTemplate:                req.MagicLinkBodyTemplate,
+		MagicLinkSubjectTemplateEN:           req.MagicLinkSubjectTemplateEN,
+		MagicLinkBodyTemplateEN:              req.MagicLinkBodyTemplateEN,
 		SMSProvider:                          req.SMSProvider,
 		SMSTemplateProvider:                  req.SMSTemplateProvider,
 		SMSAPIBase:                           req.SMSAPIBase,

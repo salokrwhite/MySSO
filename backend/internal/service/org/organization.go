@@ -133,7 +133,7 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		existing.LogoURL = safeLogoURL
 	}
 	if settings != nil {
-		if !settings.EnablePasswordLogin && !settings.EnableEmailOTPLogin && !settings.EnablePasskeyLogin {
+		if !settings.EnablePasswordLogin && !settings.EnableEmailOTPLogin && !settings.EnableMagicLinkLogin && !settings.EnablePasskeyLogin {
 			return domain.Organization{}, fmt.Errorf("at least one organization login method must remain enabled")
 		}
 		verifiedDomains, dErr := s.listVerifiedDomainNames(orgID)

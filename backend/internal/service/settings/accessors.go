@@ -35,6 +35,30 @@ func (s *SettingsService) IsEmailOTPLoginEnabled() bool {
 	return sys.EnableEmailOTPLogin
 }
 
+func (s *SettingsService) IsMagicLinkLoginEnabled() bool {
+	sys, err := s.GetSystemSettingsReadOnly()
+	if err != nil {
+		return appdefaults.DefaultEnableMagicLinkLogin
+	}
+	return sys.EnableMagicLinkLogin
+}
+
+func (s *SettingsService) GetMagicLinkTTL() time.Duration {
+	sys, err := s.GetSystemSettingsReadOnly()
+	if err != nil || sys == nil || sys.MagicLinkTTLMinute <= 0 {
+		return time.Duration(appdefaults.DefaultMagicLinkTTLMinutes) * time.Minute
+	}
+	return time.Duration(clampInt(sys.MagicLinkTTLMinute, 1, 60)) * time.Minute
+}
+
+func (s *SettingsService) IsTOTPMFAEnabled() bool {
+	sys, err := s.GetSystemSettingsReadOnly()
+	if err != nil {
+		return appdefaults.DefaultEnableTOTPMFA
+	}
+	return sys.EnableTOTPMFA
+}
+
 func (s *SettingsService) IsPasskeyLoginEnabled() bool {
 	sys, err := s.GetSystemSettingsReadOnly()
 	if err != nil {

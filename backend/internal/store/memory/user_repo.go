@@ -37,6 +37,7 @@ func (s *MemoryStore) CreateUser(user domain.User) error {
 	if user.Status != domain.UserFrozen {
 		user.FreezeSource = ""
 	}
+	user.MFARecoveryCodesRemaining = len(user.MFARecoveryCodeHashes)
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
 	return nil
@@ -189,10 +190,54 @@ func (s *MemoryStore) UpdateUser(user domain.User) error {
 	if user.Status != domain.UserFrozen {
 		user.FreezeSource = ""
 	}
+	user.MFARecoveryCodesRemaining = len(user.MFARecoveryCodeHashes)
 	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
 	return nil
+}
+
+func (s *MemoryStore) ClaimUserTOTPStep(userID string, step int64) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if strings.TrimSpace(userID) == "" || step <= 0 {
+		return false, nil
+	}
+	u, ok := s.users[userID]
+	if !ok {
+		return false, ErrNotFound
+	}
+	if u.TOTPLastStep >= step {
+		return false, nil
+	}
+	u.TOTPLastStep = step
+	s.users[userID] = u
+	return true, nil
+}
+
+func (s *MemoryStore) ConsumeUserMFARecoveryCode(userID, codeHash string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok || len(u.MFARecoveryCodeHashes) == 0 {
+		return 0, ErrNotFound
+	}
+	next := make([]string, 0, len(u.MFARecoveryCodeHashes))
+	matched := false
+	for _, h := range u.MFARecoveryCodeHashes {
+		if !matched && h == codeHash {
+			matched = true
+			continue
+		}
+		next = append(next, h)
+	}
+	if !matched {
+		return 0, ErrNotFound
+	}
+	u.MFARecoveryCodeHashes = next
+	u.MFARecoveryCodesRemaining = len(next)
+	s.users[userID] = u
+	return len(next), nil
 }
 
 func (s *MemoryStore) UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error {
@@ -327,6 +372,7 @@ func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	if user.Status != domain.UserFrozen {
 		user.FreezeSource = ""
 	}
+	user.MFARecoveryCodesRemaining = len(user.MFARecoveryCodeHashes)
 	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
@@ -347,6 +393,11 @@ func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	for token, challenge := range s.authChallenges {
 		if challenge.UserID == user.ID {
 			delete(s.authChallenges, token)
+		}
+	}
+	for tokenHash, challenge := range s.magicLinkChallenges {
+		if challenge.UserID == user.ID {
+			delete(s.magicLinkChallenges, tokenHash)
 		}
 	}
 	for codeValue, code := range s.authCodes {
@@ -396,6 +447,11 @@ func (s *MemoryStore) DeleteUser(id string) error {
 	for token, challenge := range s.authChallenges {
 		if challenge.UserID == id {
 			delete(s.authChallenges, token)
+		}
+	}
+	for tokenHash, challenge := range s.magicLinkChallenges {
+		if challenge.UserID == id {
+			delete(s.magicLinkChallenges, tokenHash)
 		}
 	}
 	for passkeyID, passkey := range s.passkeys {

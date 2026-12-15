@@ -38,10 +38,6 @@ func buildUserResponse(
 ) gin.H {
 	mfaEnabled := user.MFAEnabled
 	mfaMethod := user.MFAMethod
-	if user.Role == domain.RoleAdmin {
-		mfaEnabled = false
-		mfaMethod = ""
-	}
 	accountType := user.AccountType
 	if accountType == "" {
 		accountType = domain.AccountTypePersonal
@@ -62,6 +58,7 @@ func buildUserResponse(
 		"status":                        user.Status,
 		"mfa_enabled":                   mfaEnabled,
 		"mfa_method":                    mfaMethod,
+		"mfa_recovery_codes_remaining":  user.MFARecoveryCodesRemaining,
 		"last_login_at":                 user.LastLoginAt,
 		"last_device_ip":                user.LastDeviceIP,
 		"created_at":                    user.CreatedAt,

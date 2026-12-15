@@ -77,6 +77,8 @@ func (s *UserService) VerifyCurrentMFA(user domain.User, currentMFACode, ip, dev
 		} else {
 			err = s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
 		}
+	case "totp":
+		err = s.verifyUserTOTPOrRecoveryCode(user, currentMFACode)
 	default:
 		if strings.TrimSpace(user.MFASecret) == "" || strings.TrimSpace(user.MFASecret) != currentMFACode {
 			err = fmt.Errorf("invalid current mfa code")

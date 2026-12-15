@@ -16,58 +16,48 @@ import (
 )
 
 func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, currentPassword, currentMFACode, ip, deviceID string, targetMFACode ...string) (domain.User, error) {
-	method = strings.TrimSpace(method)
 	resolvedTargetCode := ""
 	if len(targetMFACode) > 0 {
 		resolvedTargetCode = strings.TrimSpace(targetMFACode[0])
 	}
+	updated, _, err := s.UpdateUserMFAWithTOTP(userID, enabled, method, currentPassword, currentMFACode, resolvedTargetCode, "", ip, deviceID)
+	return updated, err
+}
+
+func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method, currentPassword, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID string) (domain.User, []string, error) {
+	method = strings.ToLower(strings.TrimSpace(method))
+	resolvedTargetCode := strings.TrimSpace(targetMFACode)
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	wasMFAEnabled := authutil.EffectiveUserMFAEnabled(user)
 	previousMFAMethod := authutil.EffectiveUserMFAMethod(user)
 	if wasMFAEnabled {
 		if err := s.VerifyCurrentMFA(user, currentMFACode, ip, deviceID); err != nil {
-			return domain.User{}, err
+			return domain.User{}, nil, err
+		}
+		// Refresh user state in case VerifyCurrentMFA updated totp_last_step or consumed a recovery code.
+		if refreshed, rErr := s.deps.Store.GetUser(userID); rErr == nil {
+			user = refreshed
 		}
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "update_mfa"); err != nil {
-		return domain.User{}, err
-	}
-	if !authutil.SupportsUserMFA(user) {
-		if enabled {
-			return domain.User{}, fmt.Errorf("mfa is disabled for admin accounts")
-		}
-		changed := user.MFAEnabled || strings.TrimSpace(user.MFAMethod) != "" || strings.TrimSpace(user.MFASecret) != ""
-		user.MFAEnabled = false
-		user.MFAMethod = ""
-		user.MFASecret = ""
-		if changed {
-			if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
-				return domain.User{}, err
-			}
-		}
-		s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
-			"enabled": false,
-			"method":  "",
-		})
-		s.deps.AppendUserOperationLog(user.ID, "user.profile.update_mfa", user.ID, map[string]any{
-			"enabled": false,
-			"method":  "",
-		})
-		return user, nil
+		return domain.User{}, nil, err
 	}
 
 	if !enabled {
 		user.MFAEnabled = false
 		user.MFAMethod = ""
 		user.MFASecret = ""
+		user.MFARecoveryCodeHashes = nil
+		user.MFARecoveryCodesRemaining = 0
+		user.TOTPLastStep = 0
 		if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
-			return domain.User{}, err
+			return domain.User{}, nil, err
 		}
 		s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
 			"enabled": false,
@@ -77,22 +67,27 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 			"enabled": false,
 			"method":  "",
 		})
-		return user, nil
+		return user, nil, nil
 	}
 
-	if method != "email" && method != "sms" {
-		return domain.User{}, fmt.Errorf("unsupported mfa method")
+	if method != "email" && method != "sms" && method != "totp" {
+		return domain.User{}, nil, fmt.Errorf("unsupported mfa method")
 	}
+
+	if method == "totp" {
+		return s.completeUserTOTPEnablement(user, wasMFAEnabled, previousMFAMethod, currentMFACode, resolvedTargetCode, totpSetupToken, ip, deviceID)
+	}
+
 	if method == "email" {
 		if strings.TrimSpace(user.Email) == "" {
-			return domain.User{}, fmt.Errorf("email is not bound")
+			return domain.User{}, nil, fmt.Errorf("email is not bound")
 		}
 		if !user.EmailVerified {
-			return domain.User{}, fmt.Errorf("email must be verified before enabling email mfa")
+			return domain.User{}, nil, fmt.Errorf("email must be verified before enabling email mfa")
 		}
 	}
 	if method == "sms" && strings.TrimSpace(user.Phone) == "" {
-		return domain.User{}, fmt.Errorf("phone is not bound")
+		return domain.User{}, nil, fmt.Errorf("phone is not bound")
 	}
 	if !wasMFAEnabled {
 		codeToCheck := resolvedTargetCode
@@ -100,18 +95,22 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 			codeToCheck = strings.TrimSpace(currentMFACode)
 		}
 		if err := s.VerifyTargetMFAChannel(user, method, codeToCheck, ip, deviceID); err != nil {
-			return domain.User{}, err
+			return domain.User{}, nil, err
 		}
 	} else if method != previousMFAMethod {
 		if err := s.VerifyTargetMFAChannel(user, method, resolvedTargetCode, ip, deviceID); err != nil {
-			return domain.User{}, err
+			return domain.User{}, nil, err
 		}
 	}
 
 	user.MFAEnabled = true
 	user.MFAMethod = method
+	user.MFASecret = ""
+	user.MFARecoveryCodeHashes = nil
+	user.MFARecoveryCodesRemaining = 0
+	user.TOTPLastStep = 0
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
-		return domain.User{}, err
+		return domain.User{}, nil, err
 	}
 	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
 		"enabled": true,
@@ -121,7 +120,7 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 		"enabled": true,
 		"method":  method,
 	})
-	return user, nil
+	return user, nil, nil
 }
 
 func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID string, requestedMethod ...string) (int, string, error) {
@@ -209,6 +208,9 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 	if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
 		return domain.User{}, err
 	}
+	if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
+		user = refreshed
+	}
 
 	attempt := userAttemptAuditContext{
 		Kind:       "email_code_verify",
@@ -285,6 +287,9 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 		}
 		if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
 			return domain.User{}, err
+		}
+		if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
+			user = refreshed
 		}
 	}
 	attempt := userAttemptAuditContext{
@@ -505,6 +510,9 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 	}
 	if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
 		return err
+	}
+	if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
+		user = refreshed
 	}
 	if security.VerifyPassword(newPassword, user.Password) {
 		return fmt.Errorf("new password must be different from current password")

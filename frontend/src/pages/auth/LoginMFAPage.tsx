@@ -15,6 +15,7 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 
@@ -53,7 +54,8 @@ export function LoginMFAPage() {
     }),
   );
   const challengeToken = challengeState.challengeToken;
-  const mfaMethod = challengeState.mfaMethod as "email" | "sms" | "";
+  const mfaMethod = challengeState.mfaMethod as "email" | "sms" | "totp" | "";
+  const isTotpMfa = mfaMethod === "totp";
   const maskedTarget = challengeState.maskedTarget;
   const cooldownTarget = useMemo(() => `${mfaMethod}:${maskedTarget}:${challengeToken}`, [challengeToken, maskedTarget, mfaMethod]);
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(cooldownTarget, "login");
@@ -73,6 +75,10 @@ export function LoginMFAPage() {
   }
 
   function translateLoginError(rawMessage: string) {
+    const captchaTranslated = translateCaptchaError(rawMessage, t);
+    if (captchaTranslated) {
+      return captchaTranslated;
+    }
     switch (rawMessage) {
       case "invalid mfa code":
         return t("errors.invalidMfaCode");
@@ -128,7 +134,7 @@ export function LoginMFAPage() {
         setSiteName(nextSiteName);
         setSiteLogoDataUrl(nextSiteLogo);
         localStorage.setItem("site_logo_data_url", nextSiteLogo);
-        if (!initialCooldownApplied && challengeToken && cooldownTarget && cooldownSeconds > 0) {
+        if (!isTotpMfa && !initialCooldownApplied && challengeToken && cooldownTarget && cooldownSeconds > 0) {
           startCooldown(cooldownSeconds, cooldownTarget);
           setInitialCooldownApplied(true);
         }
@@ -152,6 +158,9 @@ export function LoginMFAPage() {
       clearAuthChallenge("mfa");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (err) {
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.loginFailed")));
     } finally {
       setLoading(false);
@@ -183,6 +192,9 @@ export function LoginMFAPage() {
           return;
         }
       }
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.loginFailed")));
     } finally {
       setSending(false);
@@ -204,15 +216,16 @@ export function LoginMFAPage() {
   const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
 
   return (
-    <div className="center-page">
+    <div className="center-page login-page login-page--glass">
       {contextHolder}
       {captchaModal}
+      <div className="login-page__backdrop" aria-hidden="true" />
       <div className="auth-page-toolbar">
         <Button type="link" className="auth-language-button" onClick={() => setLanguageModalOpen(true)}>
           {accountLocaleLabel[accountLocale]}
         </Button>
       </div>
-      <Card className="auth-card">
+      <Card className="auth-card auth-card--glass">
         <Space direction="vertical" size={20} style={{ width: "100%" }}>
           <div className="auth-brand">
             {siteLogoUrl ? (
@@ -229,19 +242,53 @@ export function LoginMFAPage() {
               {t("auth.mfaVerifyTitle")}
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              {t(mfaMethod === "sms" ? "auth.mfaVerifyPhoneHint" : "auth.mfaVerifyEmailHint", { target: maskedTarget })}
+              {isTotpMfa
+                ? t("auth.mfaVerifyTotpHint", {
+                    defaultValue:
+                      "请打开您的验证器应用输入 6 位动态口令；若无法访问设备，也可直接输入 8 位应急恢复码。",
+                  })
+                : t(mfaMethod === "sms" ? "auth.mfaVerifyPhoneHint" : "auth.mfaVerifyEmailHint", { target: maskedTarget })}
             </Typography.Paragraph>
           </div>
           <Form form={form} layout="vertical" onFinish={(values) => void submit(values)}>
-            <Form.Item label={t(mfaMethod === "sms" ? "auth.phoneOtpCode" : "auth.otpCode")} required>
-              <Space.Compact style={{ width: "100%" }}>
-                <Form.Item name="otp" noStyle rules={[{ required: true }]}>
-                  <Input />
+            <Form.Item
+              label={
+                isTotpMfa
+                  ? t("security.totpCodeOrRecoveryLabel", { defaultValue: "动态口令 / 应急恢复码" })
+                  : t(mfaMethod === "sms" ? "auth.phoneOtpCode" : "auth.otpCode")
+              }
+              required
+            >
+              {isTotpMfa ? (
+                <Form.Item
+                  name="otp"
+                  noStyle
+                  rules={[
+                    {
+                      required: true,
+                      message: t("security.totpCodeOrRecoveryPlaceholder", {
+                        defaultValue: "请输入 6 位动态口令或 8 位恢复码",
+                      }),
+                    },
+                  ]}
+                >
+                  <Input
+                    autoComplete="one-time-code"
+                    placeholder={t("security.totpCodeOrRecoveryPlaceholder", {
+                      defaultValue: "请输入 6 位动态口令或 8 位恢复码",
+                    })}
+                  />
                 </Form.Item>
-                <Button onClick={() => void resendCode()} loading={sending} disabled={remainingSeconds > 0}>
-                  {remainingSeconds > 0 ? `${remainingSeconds}s` : t(mfaMethod === "sms" ? "auth.sendPhoneOtpCode" : "auth.sendOtpCode")}
-                </Button>
-              </Space.Compact>
+              ) : (
+                <Space.Compact style={{ width: "100%" }}>
+                  <Form.Item name="otp" noStyle rules={[{ required: true }]}>
+                    <Input />
+                  </Form.Item>
+                  <Button onClick={() => void resendCode()} loading={sending} disabled={remainingSeconds > 0}>
+                    {remainingSeconds > 0 ? `${remainingSeconds}s` : t(mfaMethod === "sms" ? "auth.sendPhoneOtpCode" : "auth.sendOtpCode")}
+                  </Button>
+                </Space.Compact>
+              )}
             </Form.Item>
             <Button type="primary" htmlType="submit" block loading={loading}>
               {t("auth.verifyAndLogin")}

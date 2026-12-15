@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Form, Select } from "antd";
+import { Button, Card, Checkbox, Form, InputNumber, Select } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
@@ -52,11 +52,33 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
           <Checkbox>{t("admin.enableEmailOtpLogin")}</Checkbox>
         </Form.Item>
         <Form.Item
+          name="enable_magic_link_login"
+          valuePropName="checked"
+          extra={t("admin.whenDisabledMagicLinkLogin")}
+        >
+          <Checkbox>{t("admin.enableMagicLinkLogin")}</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="magic_link_ttl_minutes"
+          label={t("admin.magicLinkTtlMinutes")}
+          extra={t("admin.magicLinkTtlMinutesDesc")}
+          rules={[{ required: true, type: "number", min: 1, max: 60, message: t("admin.magicLinkTtlMinutesRange") }]}
+        >
+          <InputNumber min={1} max={60} precision={0} style={{ width: 200 }} />
+        </Form.Item>
+        <Form.Item
           name="enable_passkey_login"
           valuePropName="checked"
           extra={t("admin.whenDisabledPasskeyLoginIs")}
         >
           <Checkbox>{t("admin.enablePasskeyLogin")}</Checkbox>
+        </Form.Item>
+        <Form.Item
+          name="enable_totp_mfa"
+          valuePropName="checked"
+          extra={t("admin.whenDisabledTotpMfa")}
+        >
+          <Checkbox>{t("admin.enableTotpMfa")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="enable_phone_verification"

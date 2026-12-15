@@ -220,23 +220,17 @@ func (s *PasskeyService) PrepareRegistration(userID, currentPassword, currentMFA
 	}, nil
 }
 
-func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, currentMFACode, ip, deviceID string) (domain.Passkey, error) {
+func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, _ string, ip, deviceID string) (domain.Passkey, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.Passkey{}, err
 	}
+	challenge, err := s.deps.Store.GetPasskeyRegistrationChallenge(challengeToken)
+	if err != nil || challenge.UserID != user.ID {
+		return domain.Passkey{}, fmt.Errorf("passkey challenge expired")
+	}
 	if err := s.user.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return domain.Passkey{}, err
-	}
-	if err := s.user.VerifyCurrentMFA(user, currentMFACode, ip, deviceID); err != nil {
-		return domain.Passkey{}, err
-	}
-	challenge, err := s.deps.Store.GetPasskeyRegistrationChallenge(challengeToken)
-	if err != nil {
-		return domain.Passkey{}, fmt.Errorf("passkey challenge expired")
-	}
-	if challenge.UserID != user.ID {
-		return domain.Passkey{}, fmt.Errorf("passkey challenge expired")
 	}
 
 	var sessionData webauthn.SessionData

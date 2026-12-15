@@ -17,6 +17,7 @@ import { getAllowedCountries } from "../../utils/countries";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 
 export function RegisterPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -41,6 +42,10 @@ export function RegisterPage() {
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function translateSecurityError(rawMessage: string) {
+    const captchaTranslated = translateCaptchaError(rawMessage, t);
+    if (captchaTranslated) {
+      return captchaTranslated;
+    }
     switch (rawMessage.toLowerCase()) {
       case "cooldown_active":
         return t("errors.cooldownActive");
@@ -147,6 +152,9 @@ export function RegisterPage() {
       startCooldown(Number(result.cooldown_seconds || 0), values.email);
       messageApi.success(t("auth.sendRegisterCodeSuccess"));
     } catch (err) {
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(err instanceof Error ? translateSecurityError(err.message) : t("auth.sendRegisterCodeFailed"));
     } finally {
       setSendingCode(false);

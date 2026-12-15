@@ -5,7 +5,10 @@ export const defaultSettings: SystemSettings = {
   allow_user_registration: true,
   enable_password_login: true,
   enable_email_otp_login: true,
+  enable_magic_link_login: true,
+  magic_link_ttl_minutes: 10,
   enable_passkey_login: true,
+  enable_totp_mfa: true,
   enable_phone_verification: true,
   require_phone_code_for_account_deletion: true,
   org_blocked_email_domains: [],
@@ -91,6 +94,12 @@ export const defaultSettings: SystemSettings = {
   change_email_code_subject_template_en: "MySSO Email Change Verification Code",
   change_email_code_body_template_en:
     "Hello,\n\nYou are changing the email address bound to your MySSO account. Your verification code is {{code}} and it is valid for {{minutes}} minutes.\n\nNew email: {{email}}\n\nIf this was not you, please ignore this email.",
+  magic_link_subject_template: "[{{site_name}}] 魔法链接登录确认",
+  magic_link_body_template:
+    "你好，\n\n你正在申请通过魔法链接登录 {{site_name}}。请点击下方链接完成登录（{{minutes}} 分钟内单次有效）：\n\n{{magic_link}}\n\n登录账号：{{email}}\n\n如果这不是你的本人操作，请直接忽略此邮件，你的账号依然安全。",
+  magic_link_subject_template_en: "[{{site_name}}] Sign in with Magic Link",
+  magic_link_body_template_en:
+    "Hello,\n\nYou requested to sign in to {{site_name}} using a magic link. Click the link below to complete sign-in (valid once for {{minutes}} minutes):\n\n{{magic_link}}\n\nAccount email: {{email}}\n\nIf you did not request this, you can safely ignore this email.",
   sms_provider: "disabled",
   sms_template_provider: "disabled",
   sms_api_base: "http://api.smsbao.com/",

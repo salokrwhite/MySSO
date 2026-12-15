@@ -109,29 +109,33 @@ export function PasskeyManagementModals({
                   },
                 ]}
               >
-                <Space.Compact style={{ width: "100%" }}>
+                {userMfaMethod === "email" || userMfaMethod === "sms" ? (
+                  <Space.Compact style={{ width: "100%" }}>
+                    <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                    <Button
+                      loading={sendingCurrentMFACode}
+                      disabled={currentMFACodeRemainingSeconds > 0}
+                      onClick={() => {
+                        void createPasskeyForm
+                          .validateFields(["current_password"])
+                          .then((values) => {
+                            onSendCurrentMFACode(values.current_password);
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {currentMFACodeRemainingSeconds > 0
+                        ? `${currentMFACodeRemainingSeconds}s`
+                        : t(
+                            userMfaMethod === "sms"
+                              ? "auth.sendPhoneOtpCode"
+                              : "auth.sendOtpCode",
+                          )}
+                    </Button>
+                  </Space.Compact>
+                ) : (
                   <Input placeholder={t("security.currentMfaCodePlaceholder")} />
-                  <Button
-                    loading={sendingCurrentMFACode}
-                    disabled={currentMFACodeRemainingSeconds > 0}
-                    onClick={() => {
-                      void createPasskeyForm
-                        .validateFields(["current_password"])
-                        .then((values) => {
-                          onSendCurrentMFACode(values.current_password);
-                        })
-                        .catch(() => undefined);
-                    }}
-                  >
-                    {currentMFACodeRemainingSeconds > 0
-                      ? `${currentMFACodeRemainingSeconds}s`
-                      : t(
-                          userMfaMethod === "sms"
-                            ? "auth.sendPhoneOtpCode"
-                            : "auth.sendOtpCode",
-                        )}
-                  </Button>
-                </Space.Compact>
+                )}
               </Form.Item>
             ) : null}
           </Form>
@@ -185,29 +189,33 @@ export function PasskeyManagementModals({
                   },
                 ]}
               >
-                <Space.Compact style={{ width: "100%" }}>
+                {userMfaMethod === "email" || userMfaMethod === "sms" ? (
+                  <Space.Compact style={{ width: "100%" }}>
+                    <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                    <Button
+                      loading={sendingCurrentMFACode}
+                      disabled={currentMFACodeRemainingSeconds > 0}
+                      onClick={() => {
+                        void deletePasskeyForm
+                          .validateFields(["current_password"])
+                          .then((values) => {
+                            onSendCurrentMFACode(values.current_password);
+                          })
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {currentMFACodeRemainingSeconds > 0
+                        ? `${currentMFACodeRemainingSeconds}s`
+                        : t(
+                            userMfaMethod === "sms"
+                              ? "auth.sendPhoneOtpCode"
+                              : "auth.sendOtpCode",
+                          )}
+                    </Button>
+                  </Space.Compact>
+                ) : (
                   <Input placeholder={t("security.currentMfaCodePlaceholder")} />
-                  <Button
-                    loading={sendingCurrentMFACode}
-                    disabled={currentMFACodeRemainingSeconds > 0}
-                    onClick={() => {
-                      void deletePasskeyForm
-                        .validateFields(["current_password"])
-                        .then((values) => {
-                          onSendCurrentMFACode(values.current_password);
-                        })
-                        .catch(() => undefined);
-                    }}
-                  >
-                    {currentMFACodeRemainingSeconds > 0
-                      ? `${currentMFACodeRemainingSeconds}s`
-                      : t(
-                          userMfaMethod === "sms"
-                            ? "auth.sendPhoneOtpCode"
-                            : "auth.sendOtpCode",
-                        )}
-                  </Button>
-                </Space.Compact>
+                )}
               </Form.Item>
             ) : null}
           </Form>

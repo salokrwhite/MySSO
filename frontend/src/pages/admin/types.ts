@@ -49,7 +49,7 @@ export type UserSecurityPolicy = {
   login_step_up_mode: "none" | "email" | "sms" | "email_and_sms";
   has_email: boolean;
   has_phone: boolean;
-  available_mfa_methods: Array<"email" | "sms">;
+  available_mfa_methods: Array<"email" | "sms" | "totp">;
 };
 
 export type UpdateUserSecurityPolicyInput = {
@@ -394,7 +394,10 @@ export type SystemSettings = {
   allow_user_registration: boolean;
   enable_password_login: boolean;
   enable_email_otp_login: boolean;
+  enable_magic_link_login: boolean;
+  magic_link_ttl_minutes: number;
   enable_passkey_login: boolean;
+  enable_totp_mfa: boolean;
   enable_phone_verification: boolean;
   require_phone_code_for_account_deletion: boolean;
   org_blocked_email_domains: string[];
@@ -471,6 +474,10 @@ export type SystemSettings = {
   change_email_code_body_template: string;
   change_email_code_subject_template_en: string;
   change_email_code_body_template_en: string;
+  magic_link_subject_template: string;
+  magic_link_body_template: string;
+  magic_link_subject_template_en: string;
+  magic_link_body_template_en: string;
   sms_provider: string;
   sms_template_provider: string;
   sms_api_base: string;

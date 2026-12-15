@@ -58,6 +58,14 @@ const templateSections: Array<{
     bodyField: "change_email_code_body_template",
     subjectFieldEn: "change_email_code_subject_template_en",
     bodyFieldEn: "change_email_code_body_template_en"
+  },
+  {
+    key: "magic-link",
+    title: "admin.magicLinkLoginEmail",
+    subjectField: "magic_link_subject_template",
+    bodyField: "magic_link_body_template",
+    subjectFieldEn: "magic_link_subject_template_en",
+    bodyFieldEn: "magic_link_body_template_en"
   }
 ];
 
@@ -78,8 +86,11 @@ export function InternationalizationSettings({
         <Typography.Paragraph style={{ marginBottom: 8 }}>
           {t("admin.mainlandChinaHongKongSar")}
         </Typography.Paragraph>
-        <Typography.Text type="secondary">
+        <Typography.Paragraph type="secondary" style={{ marginBottom: 6 }}>
           {t("admin.isTheVerificationCodeIs")}
+        </Typography.Paragraph>
+        <Typography.Text type="secondary">
+          {t("admin.magicLinkTemplateVariablesDesc")}
         </Typography.Text>
       </Card>
 

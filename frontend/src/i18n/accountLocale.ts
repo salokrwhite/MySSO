@@ -234,10 +234,13 @@ function isAuthenticationRoute(pathname: string) {
   return [
     "/",
     "/login",
+    "/login/magic",
     "/register",
     "/forgot-password",
     "/authorize",
     "/login-mfa",
+    "/login-step-up",
+    "/forced-mfa-enrollment",
     "/phone-binding-required",
     "/login-deletion-confirm",
     "/logout-complete",

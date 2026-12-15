@@ -10,8 +10,10 @@ import { EditPasswordModal } from "./components/EditPasswordModal";
 import { EditPhoneModal } from "./components/EditPhoneModal";
 import { PasskeyManagementModals } from "./components/PasskeyManagementModals";
 import { PrivacyActionModals } from "./components/PrivacyActionModals";
+import { RegenerateRecoveryCodesModal } from "./components/RegenerateRecoveryCodesModal";
 import { UserSectionContent } from "./components/UserSectionContent";
 import { UserSidebar } from "./components/UserSidebar";
+import { RecoveryCodesModal } from "../../components/RecoveryCodesModal";
 import { useUserPageController } from "./hooks/useUserPageController";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 
@@ -136,6 +138,7 @@ export function UserPage() {
               activeSection={controller.activeSection}
               user={controller.user}
               phoneVerificationEnabled={controller.phoneVerificationEnabled}
+              totpMFAEnabled={controller.totpMFAEnabled}
               passkeys={controller.passkeys}
               passkeySupported={controller.passkeySupported}
               avatarUrl={controller.avatarUrl}
@@ -155,6 +158,10 @@ export function UserPage() {
               onEditEmail={() => controller.setEditingEmail(true)}
               onEditPassword={() => controller.setEditingPassword(true)}
               onToggleMFA={controller.toggleMFA}
+              onChangeMFAMethod={controller.openChangeMFAMethod}
+              onRegenerateRecoveryCodes={() =>
+                controller.setRegeneratingRecoveryCodes(true)
+              }
               mfaUpdating={controller.savingMFA}
               onAddPasskey={() => controller.setCreatingPasskey(true)}
               onDeletePasskey={(id) => {
@@ -382,6 +389,9 @@ export function UserPage() {
         }
         hasEmail={Boolean(controller.user?.email)}
         hasPhone={Boolean(controller.user?.phone)}
+        totpEnabled={controller.totpMFAEnabled}
+        totpSetup={controller.totpSetup}
+        loadingTotpSetup={controller.loadingTOTPSetup}
         currentMethod={controller.user?.mfa_method}
         onSave={(values) => {
           void controller.saveMFA(values);
@@ -392,16 +402,43 @@ export function UserPage() {
         onSendTargetCode={(currentPassword, method) => {
           void controller.sendTargetMFACode(currentPassword, method);
         }}
+        onPrepareTOTPSetup={(currentPassword) => {
+          void controller.prepareTOTPSetup(currentPassword);
+        }}
         onCancel={() => {
           if (
             controller.savingMFA ||
+            controller.loadingTOTPSetup ||
             controller.sendingCurrentMFACode ||
             controller.sendingTargetMFACode
           ) {
             return;
           }
+          controller.setTotpSetup(null);
           controller.setEditingMFA(false);
         }}
+      />
+
+      <RegenerateRecoveryCodesModal
+        open={controller.regeneratingRecoveryCodes}
+        saving={controller.savingRegenerateRecoveryCodes}
+        onSubmit={(values) => {
+          void controller.regenerateRecoveryCodes(values);
+        }}
+        onCancel={() => {
+          if (controller.savingRegenerateRecoveryCodes) {
+            return;
+          }
+          controller.setRegeneratingRecoveryCodes(false);
+        }}
+      />
+
+      <RecoveryCodesModal
+        open={controller.pendingRecoveryCodes.length > 0}
+        codes={controller.pendingRecoveryCodes}
+        siteName={controller.siteName}
+        accountEmail={controller.user?.email}
+        onConfirmSaved={controller.confirmRecoveryCodesSaved}
       />
 
       <PasskeyManagementModals

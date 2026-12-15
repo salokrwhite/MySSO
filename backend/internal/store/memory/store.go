@@ -37,6 +37,7 @@ type MemoryStore struct {
 	emailCodes            map[string]domain.EmailVerificationCode
 	smsCodes              map[string]domain.SMSVerificationCode
 	authChallenges        map[string]domain.AuthChallenge
+	magicLinkChallenges   map[string]domain.MagicLinkChallenge
 	passkeys              map[string]domain.Passkey
 	passkeyUsageLogs      []domain.PasskeyUsageLog
 	userSecurityPolicies map[string]domain.UserSecurityPolicy
@@ -167,6 +168,7 @@ func NewStore() *MemoryStore {
 		emailCodes:            map[string]domain.EmailVerificationCode{},
 		smsCodes:              map[string]domain.SMSVerificationCode{},
 		authChallenges:        map[string]domain.AuthChallenge{},
+		magicLinkChallenges:   map[string]domain.MagicLinkChallenge{},
 		passkeys:              map[string]domain.Passkey{},
 		passkeyUsageLogs:      []domain.PasskeyUsageLog{},
 		userSecurityPolicies:  map[string]domain.UserSecurityPolicy{},

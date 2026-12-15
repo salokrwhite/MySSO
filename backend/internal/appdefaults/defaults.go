@@ -29,6 +29,13 @@ const (
 	DefaultChangeEmailCodeBodyTemplate        = "你好，\n\n你正在修改 MySSO 账号绑定邮箱，验证码是 {{code}} ，{{minutes}} 分钟内有效。\n\n新邮箱：{{email}}\n\n如果这不是你的操作，请忽略此邮件。"
 	DefaultChangeEmailCodeSubjectTemplateEN   = "MySSO Email Change Verification Code"
 	DefaultChangeEmailCodeBodyTemplateEN      = "Hello,\n\nYou are changing the email address bound to your MySSO account. Your verification code is {{code}} and it is valid for {{minutes}} minutes.\n\nNew email: {{email}}\n\nIf this was not you, please ignore this email."
+	DefaultMagicLinkSubjectTemplate           = "[{{site_name}}] 批准魔法链接登录请求"
+	DefaultMagicLinkBodyTemplate              = "你好，\n\n你正在申请通过魔法链接登录 {{site_name}}。请核对以下信息后点击下方链接批准原页面登录（{{minutes}} 分钟内单次有效）：\n\n登录账号：{{email}}\n发起 IP：{{ip}}\n发起设备：{{device}}\n本次登录核对码：{{verify_code}}\n\n{{magic_link}}\n\n如果这不是你的本人操作，请勿批准或直接在页面中拒绝本次登录，你的账号依然安全。"
+	DefaultMagicLinkSubjectTemplateEN         = "[{{site_name}}] Approve Magic Link Sign-In"
+	DefaultMagicLinkBodyTemplateEN            = "Hello,\n\nYou requested to sign in to {{site_name}} using a magic link. Verify the details below and click the link to approve sign-in on your original browser (valid once for {{minutes}} minutes):\n\nAccount email: {{email}}\nRequesting IP: {{ip}}\nRequesting device: {{device}}\nVerification code: {{verify_code}}\n\n{{magic_link}}\n\nIf you did not request this, do not approve it (or click Reject on the page). Your account remains safe."
+	DefaultEnableMagicLinkLogin               = true
+	DefaultMagicLinkTTLMinutes                = 10
+	DefaultEnableTOTPMFA                      = true
 	DefaultVerificationCodeCooldownSeconds    = 60
 	DefaultVerificationCodeTTLMinutes         = 10
 	DefaultEmailVerificationCodeDailyLimit    = 0

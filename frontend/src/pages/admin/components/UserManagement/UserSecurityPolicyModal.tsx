@@ -49,6 +49,7 @@ export function UserSecurityPolicyModal({
     ? [
         policy.has_email ? t("admin.emailBound") : t("admin.emailNotBound"),
         policy.has_phone ? t("admin.phoneBound") : t("admin.phoneNotBound"),
+        ...(policy.available_mfa_methods?.includes("totp") ? [t("admin.totpAuthenticatorSupported")] : []),
       ]
     : [];
 

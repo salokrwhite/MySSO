@@ -245,14 +245,68 @@ func (d *Deps) LookupUserEmailByPhone(phone string) string {
 	return strings.TrimSpace(user.Email)
 }
 
-var sixDigitOTPPattern = regexp.MustCompile(`(^|[^\d])\d{6}([^\d]|$)`)
+var (
+	sixDigitOTPPattern     = regexp.MustCompile(`(^|[^\d])\d{6}([^\d]|$)`)
+	magicTokenQueryPattern = regexp.MustCompile(`magic_token=[A-Za-z0-9._~%-]+`)
+)
 
-// RedactVerificationCodes masks 6-digit verification codes in send log payloads so send_logs readers cannot hijack accounts.
+const (
+	totpSecretKeyPurpose    = "mysso:totp-secret:v1"
+	magicLinkPollKeyPurpose = "mysso:magic-link-poll:v1"
+)
+
+func (d *Deps) MagicLinkPollSigningKey() []byte {
+	if d != nil && d.Cfg != nil && strings.TrimSpace(d.Cfg.HTTP.DeviceCookieSecret) != "" {
+		return crypto.DeriveKeyFromMaterial(magicLinkPollKeyPurpose, strings.TrimSpace(d.Cfg.HTTP.DeviceCookieSecret))
+	}
+	if d != nil && d.JWT != nil {
+		if key, err := d.JWT.DeriveSymmetricKey(magicLinkPollKeyPurpose); err == nil && len(key) == 32 {
+			return key
+		}
+	}
+	return crypto.DeriveKeyFromMaterial(magicLinkPollKeyPurpose, "mysso-dev-fallback-magic-poll-key")
+}
+
+func (d *Deps) totpEncryptionKeys() [][]byte {
+	keys := make([][]byte, 0, 2)
+	if d != nil && d.Cfg != nil && strings.TrimSpace(d.Cfg.HTTP.DeviceCookieSecret) != "" {
+		keys = append(keys, crypto.DeriveKeyFromMaterial(totpSecretKeyPurpose, strings.TrimSpace(d.Cfg.HTTP.DeviceCookieSecret)))
+	}
+	if d != nil && d.JWT != nil {
+		if key, err := d.JWT.DeriveSymmetricKey(totpSecretKeyPurpose); err == nil && len(key) == 32 {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		keys = append(keys, crypto.DeriveKeyFromMaterial(totpSecretKeyPurpose, "mysso-dev-fallback-totp-key"))
+	}
+	return keys
+}
+
+func (d *Deps) EncryptTOTPSecret(plaintext string) (string, error) {
+	keys := d.totpEncryptionKeys()
+	return crypto.EncryptSecretWithKey(keys[0], plaintext)
+}
+
+func (d *Deps) DecryptTOTPSecret(stored string) (string, error) {
+	var lastErr error
+	for _, key := range d.totpEncryptionKeys() {
+		decrypted, err := crypto.DecryptSecretWithKey(key, stored)
+		if err == nil {
+			return decrypted, nil
+		}
+		lastErr = err
+	}
+	return "", lastErr
+}
+
+// RedactVerificationCodes masks 6-digit verification codes and magic_token query values in send log payloads so send_logs readers cannot hijack accounts.
 func RedactVerificationCodes(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
 	}
+	trimmed = magicTokenQueryPattern.ReplaceAllString(trimmed, "magic_token=******")
 	for i := 0; i < 2; i++ {
 		trimmed = sixDigitOTPPattern.ReplaceAllStringFunc(trimmed, func(match string) string {
 			runes := []rune(match)

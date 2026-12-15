@@ -65,6 +65,9 @@ type PasswordLoginResult struct {
 	RiskAction                   string
 	RiskMessage                  string
 	RiskScore                    int
+	RecoveryCodes                []string
+	OIDCQuery                    string
+	TargetOrg                    *domain.Organization
 	Session                      domain.Session
 	User                         domain.User
 }

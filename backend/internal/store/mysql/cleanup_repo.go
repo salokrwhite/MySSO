@@ -38,6 +38,8 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		{query: `DELETE FROM verification_codes WHERE expires_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE expires_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM auth_challenges WHERE consumed_at IS NOT NULL AND consumed_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
+		{query: `DELETE FROM magic_link_challenges WHERE expires_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
+		{query: `DELETE FROM magic_link_challenges WHERE consumed_at IS NOT NULL AND consumed_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM verification_daily_quotas WHERE day_date < ? LIMIT 5000`, args: []any{plan.ExpiredBefore.Add(-7 * 24 * time.Hour).Format("2006-01-02")}},
 		{query: `DELETE FROM ip_blacklist WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore}},
 		{query: `DELETE FROM org_email_domains WHERE status = 'pending' AND created_at < ? LIMIT 5000`, args: []any{plan.ExpiredBefore.Add(-72 * time.Hour)}},

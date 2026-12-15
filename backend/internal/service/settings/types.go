@@ -15,7 +15,10 @@ type SystemSettings struct {
 	AllowUserRegistration                bool     `json:"allow_user_registration"`
 	EnablePasswordLogin                  bool     `json:"enable_password_login"`
 	EnableEmailOTPLogin                  bool     `json:"enable_email_otp_login"`
+	EnableMagicLinkLogin                 bool     `json:"enable_magic_link_login"`
+	MagicLinkTTLMinute                   int      `json:"magic_link_ttl_minutes"`
 	EnablePasskeyLogin                   bool     `json:"enable_passkey_login"`
+	EnableTOTPMFA                        bool     `json:"enable_totp_mfa"`
 	EnablePhoneVerification              bool     `json:"enable_phone_verification"`
 	RequirePhoneCodeForAccountDeletion   bool     `json:"require_phone_code_for_account_deletion"`
 	OrgBlockedEmailDomains               []string `json:"org_blocked_email_domains"`
@@ -92,6 +95,10 @@ type SystemSettings struct {
 	ChangeEmailCodeBodyTemplate          string   `json:"change_email_code_body_template"`
 	ChangeEmailCodeSubjectTemplateEN     string   `json:"change_email_code_subject_template_en"`
 	ChangeEmailCodeBodyTemplateEN        string   `json:"change_email_code_body_template_en"`
+	MagicLinkSubjectTemplate             string   `json:"magic_link_subject_template"`
+	MagicLinkBodyTemplate                string   `json:"magic_link_body_template"`
+	MagicLinkSubjectTemplateEN           string   `json:"magic_link_subject_template_en"`
+	MagicLinkBodyTemplateEN              string   `json:"magic_link_body_template_en"`
 	SMSProvider                          string   `json:"sms_provider"`
 	SMSTemplateProvider                  string   `json:"sms_template_provider"`
 	SMSAPIBase                           string   `json:"sms_api_base"`

@@ -293,7 +293,17 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	updatedUser, err := s.services.User.UpdateUserMFA(user.ID, req.Enabled, req.Method, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID, req.TargetMFACode)
+	updatedUser, recoveryCodes, err := s.services.User.UpdateUserMFAWithTOTP(
+		user.ID,
+		req.Enabled,
+		req.Method,
+		req.CurrentPassword,
+		req.CurrentMFACode,
+		req.TargetMFACode,
+		req.TOTPSetupToken,
+		c.ClientIP(),
+		deviceID,
+	)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return
@@ -302,7 +312,54 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		return
 	}
 	s.clearSessionCookie(c)
-	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent))})
+	resp := gin.H{
+		"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent)),
+	}
+	if len(recoveryCodes) > 0 {
+		resp["recovery_codes"] = recoveryCodes
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (s *Server) handleBeginTOTPSetup(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req beginTOTPSetupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	payload, err := s.services.User.BeginTOTPSetup(user.ID, req.CurrentPassword, c.ClientIP(), deviceID)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": payload})
+}
+
+func (s *Server) handleRegenerateTOTPRecoveryCodes(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req regenerateTOTPRecoveryCodesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	updatedUser, codes, err := s.services.User.RegenerateTOTPRecoveryCodes(user.ID, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"user":           buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent)),
+		"recovery_codes": codes,
+	})
 }
 
 func (s *Server) handleSendCurrentMFACode(c *gin.Context) {

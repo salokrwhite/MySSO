@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 type StepUpMode = "none" | "email" | "sms" | "email_and_sms";
@@ -66,6 +67,10 @@ export function LoginStepUpPage() {
   }, [maskedEmailTarget, maskedPhoneTarget, stepUpMode, t]);
 
   function translateError(message: string) {
+    const captchaTranslated = translateCaptchaError(message, t);
+    if (captchaTranslated) {
+      return captchaTranslated;
+    }
     switch (message) {
       case "invalid login step-up verification code":
         return t("errors.invalidLoginStepUpVerificationCode");
@@ -125,6 +130,9 @@ export function LoginStepUpPage() {
           return;
         }
       }
+      if (isCaptchaCancelledError(error)) {
+        return;
+      }
       messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));
     } finally {
       if (channel === "email") {
@@ -153,6 +161,9 @@ export function LoginStepUpPage() {
       clearAuthChallenge("step_up");
       await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
     } catch (error) {
+      if (isCaptchaCancelledError(error)) {
+        return;
+      }
       messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));
     } finally {
       setSubmitting(false);
@@ -160,10 +171,11 @@ export function LoginStepUpPage() {
   }
 
   return (
-    <div className="center-page">
+    <div className="center-page login-page login-page--glass">
       {contextHolder}
       {captchaModal}
-      <Card className="auth-card">
+      <div className="login-page__backdrop" aria-hidden="true" />
+      <Card className="auth-card auth-card--glass">
         <Space direction="vertical" size={20} style={{ width: "100%" }}>
           <div>
             <Typography.Title level={3} style={{ marginBottom: 8 }}>

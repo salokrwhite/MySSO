@@ -198,6 +198,23 @@ func (s *Server) handleSendLoginMFAEnrollmentCode(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sent": true, "cooldown_seconds": cooldownSeconds, "masked_target": maskedTarget})
 }
 
+func (s *Server) handleBeginLoginMFAEnrollmentTOTPSetup(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	var req beginLoginMFAEnrollmentTOTPSetupRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	payload, err := s.services.Auth.BeginLoginMFAEnrollmentTOTPSetup(req.ChallengeToken)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": payload})
+}
+
 func (s *Server) handleCompleteLoginMFAEnrollment(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
@@ -208,8 +225,11 @@ func (s *Server) handleCompleteLoginMFAEnrollment(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	result, err := s.services.Auth.CompleteForcedMFAEnrollment(req.ChallengeToken, req.Method, req.OTP, c.ClientIP(), deviceID, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
+	result, err := s.services.Auth.CompleteForcedMFAEnrollmentWithTOTP(req.ChallengeToken, req.Method, req.OTP, req.TOTPSetupToken, c.ClientIP(), deviceID, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
 	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
 		if strings.Contains(err.Error(), "access_denied") {
 			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return

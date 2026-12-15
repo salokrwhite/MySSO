@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
@@ -108,6 +109,8 @@ func deriveLoginMethodFromACR(acr string) string {
 		return "email_otp"
 	case strings.Contains(acr, "sms-otp"):
 		return "sms_otp"
+	case strings.Contains(acr, "magic-link"):
+		return "magic_link"
 	default:
 		return "password"
 	}
@@ -360,7 +363,8 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 		}
 		return PasswordLoginResult{}, false, nil
 	}
-	methods := AvailableMFAEnrollmentMethods(user)
+	totpEnabled := s.settings == nil || s.settings.IsTOTPMFAEnabled()
+	methods := AvailableMFAEnrollmentMethods(user, totpEnabled)
 	if len(methods) == 0 {
 		return PasswordLoginResult{}, false, fmt.Errorf("no available mfa method for current account")
 	}
@@ -418,16 +422,23 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode) 
 	}
 }
 
-func AvailableMFAEnrollmentMethods(user domain.User) []string {
+func AvailableMFAEnrollmentMethods(user domain.User, totpEnabled ...bool) []string {
 	if !authutil.SupportsUserMFA(user) {
 		return nil
 	}
-	items := make([]string, 0, 2)
+	items := make([]string, 0, 3)
 	if strings.TrimSpace(user.Email) != "" {
 		items = append(items, "email")
 	}
 	if strings.TrimSpace(user.Phone) != "" {
 		items = append(items, "sms")
+	}
+	allowTOTP := true
+	if len(totpEnabled) > 0 {
+		allowTOTP = totpEnabled[0]
+	}
+	if allowTOTP {
+		items = append(items, "totp")
 	}
 	return items
 }
@@ -589,13 +600,17 @@ func (s *AuthService) CompleteLoginStepUp(challengeToken, emailOTP, smsOTP, ip, 
 }
 
 func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	return s.CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method, otp, "", ip, deviceID, binding...)
+}
+
+func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method, otp, totpSetupToken, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	challenge, user, err := s.loadLoginMFAEnrollmentChallenge(challengeToken)
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}
-	method = strings.TrimSpace(method)
+	method = strings.ToLower(strings.TrimSpace(method))
 	otp = strings.TrimSpace(otp)
-	if method != "email" && method != "sms" {
+	if method != "email" && method != "sms" && method != "totp" {
 		return PasswordLoginResult{}, fmt.Errorf("unsupported mfa method")
 	}
 	if method == "email" && strings.TrimSpace(user.Email) == "" {
@@ -603,6 +618,9 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 	}
 	if method == "sms" && strings.TrimSpace(user.Phone) == "" {
 		return PasswordLoginResult{}, fmt.Errorf("phone is not bound")
+	}
+	if method == "totp" && s.settings != nil && !s.settings.IsTOTPMFAEnabled() {
+		return PasswordLoginResult{}, fmt.Errorf("totp mfa is disabled")
 	}
 	if !authutil.SupportsUserMFA(user) {
 		return PasswordLoginResult{}, fmt.Errorf("mfa is disabled for admin accounts")
@@ -617,6 +635,7 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 	if err := s.checkAuthAttempt(attempt); err != nil {
 		return PasswordLoginResult{}, err
 	}
+	var recoveryCodes []string
 	switch method {
 	case "email":
 		if err := s.verifyLoginMFAEnrollmentEmail(user.Email, otp); err != nil {
@@ -625,6 +644,10 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 			}
 			return PasswordLoginResult{}, err
 		}
+		user.MFASecret = ""
+		user.MFARecoveryCodeHashes = nil
+		user.MFARecoveryCodesRemaining = 0
+		user.TOTPLastStep = 0
 	case "sms":
 		if err := s.verifyLoginMFAEnrollmentSMS(user.Phone, otp); err != nil {
 			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
@@ -632,6 +655,23 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 			}
 			return PasswordLoginResult{}, err
 		}
+		user.MFASecret = ""
+		user.MFARecoveryCodeHashes = nil
+		user.MFARecoveryCodesRemaining = 0
+		user.TOTPLastStep = 0
+	case "totp":
+		encryptedSecret, matchedStep, plainCodes, codeHashes, tErr := s.verifyAndFinalizeLoginTOTPEnrollment(challenge.Token, totpSetupToken, otp)
+		if tErr != nil {
+			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
+				return PasswordLoginResult{}, limitErr
+			}
+			return PasswordLoginResult{}, tErr
+		}
+		user.MFASecret = encryptedSecret
+		user.MFARecoveryCodeHashes = codeHashes
+		user.MFARecoveryCodesRemaining = len(codeHashes)
+		user.TOTPLastStep = matchedStep
+		recoveryCodes = plainCodes
 	}
 	if err := s.deps.Store.ConsumeLoginMFAEnrollmentChallenge(challenge.Token, time.Now().UTC()); err != nil {
 		return PasswordLoginResult{}, err
@@ -643,6 +683,8 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 	if err := s.deps.Store.UpdateUserAndInvalidateAuth(user); err != nil {
 		return PasswordLoginResult{}, err
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+	runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	if err := s.clearUserSecurityPolicy(user.ID, false, false, true); err != nil {
 		return PasswordLoginResult{}, err
 	}
@@ -659,7 +701,14 @@ func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, i
 	} else if !authutil.IsMultiFactorOrPasskeyACR(enrolledACR) {
 		enrolledACR += "+mfa"
 	}
-	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, enrolledACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
+	result, err := s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, enrolledACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
+	if err != nil {
+		return PasswordLoginResult{}, err
+	}
+	if len(recoveryCodes) > 0 {
+		result.RecoveryCodes = recoveryCodes
+	}
+	return result, nil
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentEmail(email, otp string) error {

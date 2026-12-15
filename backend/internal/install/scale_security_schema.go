@@ -147,3 +147,62 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 	}
 	return nil
 }
+
+func ensureTOTPAndMagicLinkSchema(db *sql.DB) error {
+	if err := ensureColumn(db, "users", "mfa_recovery_codes_json", `ALTER TABLE users ADD COLUMN mfa_recovery_codes_json TEXT NULL AFTER mfa_secret`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "users", "totp_last_step", `ALTER TABLE users ADD COLUMN totp_last_step BIGINT NOT NULL DEFAULT 0 AFTER mfa_recovery_codes_json`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS magic_link_challenges (
+			id VARCHAR(64) NOT NULL,
+			token_hash CHAR(64) NOT NULL,
+			poll_token_hash CHAR(64) NOT NULL DEFAULT '',
+			user_id VARCHAR(64) NOT NULL,
+			email VARCHAR(255) NOT NULL,
+			target_org_id VARCHAR(64) NOT NULL DEFAULT '',
+			oidc_query TEXT NOT NULL,
+			request_ip VARCHAR(64) NOT NULL DEFAULT '',
+			request_device_id VARCHAR(128) NOT NULL DEFAULT '',
+			request_ua VARCHAR(128) NOT NULL DEFAULT '',
+			verify_code VARCHAR(8) NOT NULL DEFAULT '',
+			status VARCHAR(16) NOT NULL DEFAULT 'pending',
+			approved_at DATETIME NULL,
+			approved_ip VARCHAR(64) NOT NULL DEFAULT '',
+			expires_at DATETIME NOT NULL,
+			consumed_at DATETIME NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uniq_magic_link_token_hash (token_hash),
+			KEY idx_magic_link_poll_token_hash (poll_token_hash),
+			KEY idx_magic_link_email_created (email, created_at),
+			KEY idx_magic_link_user_id (user_id),
+			KEY idx_magic_link_expires_at (expires_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	magicLinkCols := []struct {
+		col   string
+		query string
+	}{
+		{"poll_token_hash", `ALTER TABLE magic_link_challenges ADD COLUMN poll_token_hash CHAR(64) NOT NULL DEFAULT '' AFTER token_hash`},
+		{"request_device_id", `ALTER TABLE magic_link_challenges ADD COLUMN request_device_id VARCHAR(128) NOT NULL DEFAULT '' AFTER request_ip`},
+		{"request_ua", `ALTER TABLE magic_link_challenges ADD COLUMN request_ua VARCHAR(128) NOT NULL DEFAULT '' AFTER request_device_id`},
+		{"verify_code", `ALTER TABLE magic_link_challenges ADD COLUMN verify_code VARCHAR(8) NOT NULL DEFAULT '' AFTER request_ua`},
+		{"status", `ALTER TABLE magic_link_challenges ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'pending' AFTER verify_code`},
+		{"approved_at", `ALTER TABLE magic_link_challenges ADD COLUMN approved_at DATETIME NULL AFTER status`},
+		{"approved_ip", `ALTER TABLE magic_link_challenges ADD COLUMN approved_ip VARCHAR(64) NOT NULL DEFAULT '' AFTER approved_at`},
+	}
+	for _, c := range magicLinkCols {
+		if err := ensureColumn(db, "magic_link_challenges", c.col, c.query); err != nil {
+			return err
+		}
+	}
+	if err := ensureIndex(db, "magic_link_challenges", "idx_magic_link_poll_token_hash", `ALTER TABLE magic_link_challenges ADD INDEX idx_magic_link_poll_token_hash (poll_token_hash)`); err != nil {
+		return err
+	}
+	return nil
+}

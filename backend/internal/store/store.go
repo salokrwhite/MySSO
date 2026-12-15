@@ -50,6 +50,8 @@ type UserStore interface {
 	MarkManagedOrgUsersEmailVerifiedByDomains(orgID string, domains []string) error
 	UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error
 	UpdateUserAndInvalidateAuth(user domain.User) error
+	ClaimUserTOTPStep(userID string, step int64) (bool, error)
+	ConsumeUserMFARecoveryCode(userID, codeHash string) (int, error)
 	DeleteUser(id string) error
 	ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error)
 	CreateUserNotification(item domain.UserNotification) error
@@ -84,6 +86,13 @@ type VerificationStore interface {
 	GetDeletionLoginChallenge(token string) (domain.DeletionLoginChallenge, error)
 	ConsumeDeletionLoginChallenge(token string, consumedAt time.Time) error
 	DeleteDeletionLoginChallenge(token string) error
+	SaveMagicLinkChallengeWithinDailyLimit(challenge domain.MagicLinkChallenge, startAt, endAt time.Time, limit int) (bool, error)
+	GetLatestMagicLinkChallenge(email string) (domain.MagicLinkChallenge, error)
+	GetMagicLinkChallengeByTokenHash(tokenHash string) (domain.MagicLinkChallenge, error)
+	GetMagicLinkChallengeByPollTokenHash(pollTokenHash string) (domain.MagicLinkChallenge, error)
+	ApproveMagicLinkChallenge(tokenHash, approvedIP string, now time.Time) (domain.MagicLinkChallenge, error)
+	RejectMagicLinkChallenge(tokenHash, rejectedIP string, now time.Time) (domain.MagicLinkChallenge, error)
+	ConsumeApprovedMagicLinkChallenge(pollTokenHash string, now time.Time) (domain.MagicLinkChallenge, error)
 }
 
 type PasskeyStore interface {

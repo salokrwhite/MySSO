@@ -20,6 +20,7 @@ import { buildFirstPartyForgotPasswordPath, needsFirstPartyAuthorizationRefresh 
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 
 export function ForgotPasswordPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -45,6 +46,10 @@ export function ForgotPasswordPage() {
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function translateSecurityError(rawMessage: string) {
+    const captchaTranslated = translateCaptchaError(rawMessage, t);
+    if (captchaTranslated) {
+      return captchaTranslated;
+    }
     switch (rawMessage) {
       case "new password must be different from current password":
         return t("errors.newPasswordMustBeDifferentFromCurrentPassword");
@@ -163,6 +168,9 @@ export function ForgotPasswordPage() {
       startCooldown(Number(result.cooldown_seconds || 0), values.email);
       messageApi.success(t("auth.sendResetCodeSuccess"));
     } catch (err) {
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(
         err instanceof Error
           ? translateSecurityError(err.message)

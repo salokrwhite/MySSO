@@ -6,6 +6,7 @@ import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { useTranslation } from "react-i18next";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
 export function PhoneBindingRequiredPage() {
@@ -64,7 +65,15 @@ export function PhoneBindingRequiredPage() {
           return;
         }
       }
-      messageApi.error(err instanceof Error ? err.message : t("auth.sendPhoneBindingCodeFailed"));
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
+      const rawMessage = err instanceof Error ? err.message : "";
+      messageApi.error(
+        (rawMessage ? translateCaptchaError(rawMessage, t) : null) ||
+          rawMessage ||
+          t("auth.sendPhoneBindingCodeFailed"),
+      );
     } finally {
       setSendingCode(false);
     }
@@ -96,10 +105,11 @@ export function PhoneBindingRequiredPage() {
   }
 
   return (
-    <div className="center-page">
+    <div className="center-page login-page login-page--glass">
       {contextHolder}
       {captchaModal}
-      <Card className="auth-card">
+      <div className="login-page__backdrop" aria-hidden="true" />
+      <Card className="auth-card auth-card--glass">
         <Space direction="vertical" size={20} style={{ width: "100%" }}>
           <div>
             <Typography.Title level={2}>{t("auth.phoneBindingPageTitle")}</Typography.Title>

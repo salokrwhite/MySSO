@@ -145,6 +145,8 @@ export function OrgEmailDomainsSection({
             organization.settings?.enable_password_login ?? true,
           enable_email_otp_login:
             organization.settings?.enable_email_otp_login ?? true,
+          enable_magic_link_login:
+            organization.settings?.enable_magic_link_login ?? true,
           enable_passkey_login:
             organization.settings?.enable_passkey_login ?? true,
           restrict_app_login_to_org:

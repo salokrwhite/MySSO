@@ -21,15 +21,18 @@ import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { browserSupportsPasskey, getPasskeyAssertion } from "../../utils/webauthn";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
-import { OrgLoginForm, type OrgLoginFormValues, type OrgLoginMode } from "./OrgLoginForm";
+import { OrgLoginForm, type OrgLoginFormValues, type OrgLoginMode, type OrgMagicLinkFormValues } from "./OrgLoginForm";
+import { MagicLinkWaitingPanel, type MagicLinkPendingSession } from "./MagicLinkWaitingPanel";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
+import { isCaptchaCancelledError, translateCaptchaError } from "../../utils/captcha";
 
-type LoginTabKey = "password" | "otp" | "sms" | "passkey" | "qr";
+type LoginTabKey = "password" | "otp" | "magic" | "sms" | "passkey" | "qr";
 
 type StoredLoginSwitches = {
   allow_user_registration: boolean;
   enable_password_login: boolean;
   enable_email_otp_login: boolean;
+  enable_magic_link_login: boolean;
   enable_passkey_login: boolean;
   enable_phone_verification: boolean;
   enable_qr_login: boolean;
@@ -51,6 +54,7 @@ function readStoredLoginSwitches(): StoredLoginSwitches | null {
       allow_user_registration: parsed.allow_user_registration === true,
       enable_password_login: parsed.enable_password_login === true,
       enable_email_otp_login: parsed.enable_email_otp_login === true,
+      enable_magic_link_login: parsed.enable_magic_link_login !== false,
       enable_passkey_login: parsed.enable_passkey_login === true,
       enable_phone_verification: parsed.enable_phone_verification === true,
       enable_qr_login: parsed.enable_qr_login === true,
@@ -84,6 +88,9 @@ export function LoginPage() {
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
+  const [magicSending, setMagicSending] = useState(false);
+  const [magicPendingSession, setMagicPendingSession] = useState<MagicLinkPendingSession | null>(null);
+  const [magicTargetEmail, setMagicTargetEmail] = useState("");
   const [smsSending, setSMSSending] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [qrLoading, setQRLoading] = useState(false);
@@ -95,10 +102,13 @@ export function LoginPage() {
   const searchParams = pickAllowedSearchParams(location.search);
   const { t, i18n } = useTranslation();
   const [otpForm] = Form.useForm();
+  const [magicForm] = Form.useForm<{ email: string }>();
   const [smsForm] = Form.useForm();
   const otpEmail = Form.useWatch("email", otpForm) || "";
+  const magicEmail = Form.useWatch("email", magicForm) || magicTargetEmail;
   const smsPhone = Form.useWatch("phone", smsForm) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(otpEmail, "login");
+  const { remainingSeconds: magicRemainingSeconds, startCooldown: startMagicCooldown } = useEmailCodeCooldown(magicEmail, "login");
   const { remainingSeconds: smsRemainingSeconds, startCooldown: startSMSCooldown } = useEmailCodeCooldown(smsPhone, "login");
   const authSearch = buildSearchString(location.search);
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
@@ -106,12 +116,14 @@ export function LoginPage() {
   const orgLoginMode = requestedTab === "org" || requestedTab === "org_email";
   const orgLoginSubMode: OrgLoginMode = requestedTab === "org_email" ? "email_domain" : "slug";
   const loginTab: LoginTabKey =
-    requestedTab === "otp" || requestedTab === "sms" || requestedTab === "passkey" || requestedTab === "qr" ? requestedTab : "password";
+    requestedTab === "otp" || requestedTab === "magic" || requestedTab === "sms" || requestedTab === "passkey" || requestedTab === "qr" ? requestedTab : "password";
   const initialSwitches = readStoredLoginSwitches();
   const [settingsReady, setSettingsReady] = useState(initialSwitches !== null);
   const [registrationAllowed, setRegistrationAllowed] = useState(initialSwitches?.allow_user_registration ?? false);
   const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(initialSwitches?.enable_password_login ?? false);
   const [emailOTPLoginEnabled, setEmailOTPLoginEnabled] = useState(initialSwitches?.enable_email_otp_login ?? false);
+  const [magicLinkLoginEnabled, setMagicLinkLoginEnabled] = useState(initialSwitches?.enable_magic_link_login ?? true);
+  const [magicLinkTTLMinutes, setMagicLinkTTLMinutes] = useState(10);
   const [passkeyLoginEnabled, setPasskeyLoginEnabled] = useState(initialSwitches?.enable_passkey_login ?? false);
   const [phoneVerificationEnabled, setPhoneVerificationEnabled] = useState(initialSwitches?.enable_phone_verification ?? false);
   const [qrLoginEnabled, setQRLoginEnabled] = useState(initialSwitches?.enable_qr_login ?? false);
@@ -126,6 +138,7 @@ export function LoginPage() {
   const enabledLoginTabs: LoginTabKey[] = [
     ...(passwordLoginEnabled ? (["password"] as const) : []),
     ...(emailOTPLoginEnabled ? (["otp"] as const) : []),
+    ...(magicLinkLoginEnabled ? (["magic"] as const) : []),
     ...(supportsSMSLogin ? (["sms"] as const) : []),
     ...(passkeyLoginEnabled ? (["passkey"] as const) : []),
     ...(qrLoginEnabled ? (["qr"] as const) : []),
@@ -190,6 +203,11 @@ export function LoginPage() {
       return t("errors.passwordRequiredByServer");
     }
 
+    const captchaTranslated = translateCaptchaError(normalizedMessage, t);
+    if (captchaTranslated) {
+      return captchaTranslated;
+    }
+
     switch (lowerCasedMessage) {
       case "'email' is required":
         return t("errors.emailRequiredByServer");
@@ -250,7 +268,15 @@ export function LoginPage() {
           defaultValue: "您在该组织的成员身份已被禁用，请联系组织管理员",
         });
       case "org_slug is required":
+      case "organization slug is required":
         return t("auth.orgSlugRequired", { defaultValue: "请输入组织代码" });
+      case "magic link login is disabled":
+      case "magic link login is disabled by organization policy":
+        return t("auth.magicLinkDisabledError", { defaultValue: "当前魔法链接登录已关闭，请使用其他方式登录" });
+      case "password login is disabled by organization policy":
+        return t("errors.orgPasswordLoginDisabled", { defaultValue: "该组织已关闭密码登录，请使用其他方式登录" });
+      case "valid email is required":
+        return t("errors.emailRequiredByServer");
       default:
         if (rawMessage.startsWith("user status is ")) {
           return t("errors.userStatusInvalid");
@@ -301,6 +327,7 @@ export function LoginPage() {
             allow_user_registration: data.allow_user_registration !== false,
             enable_password_login: data.enable_password_login !== false,
             enable_email_otp_login: data.enable_email_otp_login !== false,
+            enable_magic_link_login: data.enable_magic_link_login !== false,
             enable_passkey_login: data.enable_passkey_login !== false,
             enable_phone_verification: data.enable_phone_verification !== false,
             enable_qr_login: data.enable_qr_login === true,
@@ -309,6 +336,10 @@ export function LoginPage() {
           setRegistrationAllowed(nextSwitches.allow_user_registration);
           setPasswordLoginEnabled(nextSwitches.enable_password_login);
           setEmailOTPLoginEnabled(nextSwitches.enable_email_otp_login);
+          setMagicLinkLoginEnabled(nextSwitches.enable_magic_link_login);
+          if (typeof data.magic_link_ttl_minutes === "number" && data.magic_link_ttl_minutes > 0) {
+            setMagicLinkTTLMinutes(data.magic_link_ttl_minutes);
+          }
           setPasskeyLoginEnabled(nextSwitches.enable_passkey_login);
           setPhoneVerificationEnabled(nextSwitches.enable_phone_verification);
           setQRLoginEnabled(nextSwitches.enable_qr_login);
@@ -595,9 +626,149 @@ export function LoginPage() {
       startCooldown(Number(result.cooldown_seconds || 0), email);
       messageApi.success(t("auth.sendOtpCodeSuccess"));
     } catch (err) {
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.sendOtpCodeFailed")));
     } finally {
       setOtpSending(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!magicPendingSession || magicPendingSession.status !== "pending" || !magicPendingSession.pollToken) {
+      return undefined;
+    }
+    let active = true;
+    let inFlight = false;
+    const pollToken = magicPendingSession.pollToken;
+
+    async function pollOnce() {
+      if (!active || inFlight) {
+        return;
+      }
+      inFlight = true;
+      try {
+        const res = await api<
+          { status?: "pending" | "rejected" | "expired" | "completed" } & Partial<LoginFlowResponse>
+        >("/auth/magic-link/poll", {
+          method: "POST",
+          body: JSON.stringify({ poll_token: pollToken }),
+        });
+        if (!active) {
+          return;
+        }
+        if (res.status === "completed") {
+          setMagicPendingSession(null);
+          await handleLoginFlowResult(res as LoginFlowResponse, {
+            locationSearch: location.search,
+            navigate,
+          });
+          return;
+        }
+        if (res.status === "rejected" || res.status === "expired") {
+          const nextStatus = res.status;
+          setMagicPendingSession((current) =>
+            current && current.pollToken === pollToken
+              ? { ...current, status: nextStatus }
+              : current,
+          );
+        }
+      } catch (err) {
+        if (!active) {
+          return;
+        }
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 400)) {
+          setMagicPendingSession((current) =>
+            current && current.pollToken === pollToken
+              ? { ...current, status: "expired" }
+              : current,
+          );
+          if (err.message) {
+            messageApi.error(translateLoginError(err.message));
+          }
+        }
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      void pollOnce();
+    }, 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [location.search, magicPendingSession, messageApi, navigate]);
+
+  async function sendMagicLink(emailRaw?: string, orgOpts?: OrgMagicLinkFormValues) {
+    const email = (emailRaw || "").trim().toLowerCase();
+    if (!email) {
+      messageApi.error(t("auth.sendOtpCodeEmailRequired"));
+      return;
+    }
+    setMagicTargetEmail(email);
+    setMagicSending(true);
+    try {
+      const captchaPayload = await requestCaptcha({
+        flow: "magic_link",
+        purpose: "magic_link",
+        target: email,
+      });
+      const result = await api<{
+        cooldown_seconds?: number;
+        poll_token?: string;
+        verify_code?: string;
+        expires_at?: string;
+      }>("/auth/magic-link/send", {
+        method: "POST",
+        body: JSON.stringify({
+          email,
+          locale: accountLocale,
+          oidc_query: location.search,
+          ...(orgOpts
+            ? {
+                org_mode: orgOpts.mode,
+                org_slug: orgOpts.org_slug || "",
+              }
+            : {}),
+          ...captchaPayload,
+        }),
+      });
+      startMagicCooldown(Number(result.cooldown_seconds || 0), email);
+      setMagicPendingSession({
+        email,
+        pollToken: result.poll_token || "",
+        verifyCode: result.verify_code || "",
+        expiresAt: result.expires_at || "",
+        status: "pending",
+        orgMode: orgOpts?.mode,
+        orgSlug: orgOpts?.org_slug,
+      });
+      messageApi.success(
+        t("auth.magicLinkSentToast", {
+          defaultValue: "如该邮箱可用，登录确认链接已发送，请前往邮箱核对确认码并批准登录。",
+        }),
+      );
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
+        if (retryAfterSeconds > 0) {
+          startMagicCooldown(retryAfterSeconds, email);
+          return;
+        }
+      }
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
+      messageApi.error(
+        translateLoginError(
+          err instanceof Error ? err.message : t("auth.sendOtpCodeFailed"),
+        ),
+      );
+    } finally {
+      setMagicSending(false);
     }
   }
 
@@ -624,6 +795,9 @@ export function LoginPage() {
       startSMSCooldown(Number(result.cooldown_seconds || 0), phone);
       messageApi.success(t("auth.sendPhoneOtpCodeSuccess"));
     } catch (err) {
+      if (isCaptchaCancelledError(err)) {
+        return;
+      }
       messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.sendPhoneOtpCodeFailed")));
     } finally {
       setSMSSending(false);
@@ -726,7 +900,14 @@ export function LoginPage() {
                 );
               }}
               loading={loading}
+              magicLinkEnabled={magicLinkLoginEnabled}
+              magicSending={magicSending}
+              magicRemainingSeconds={magicRemainingSeconds}
+              magicPendingSession={magicPendingSession?.orgMode ? magicPendingSession : null}
+              magicTTLMinutes={magicLinkTTLMinutes}
               onSubmit={(values) => submitOrgLogin(values)}
+              onSendMagicLink={(values) => sendMagicLink(values.email, values)}
+              onResetMagicLink={() => setMagicPendingSession(null)}
               onBack={() => {
                 navigate(
                   {
@@ -744,6 +925,7 @@ export function LoginPage() {
             <Tabs
               activeKey={activeLoginTab}
               onChange={(key) => {
+                setMagicPendingSession(null);
                 navigate(
                   {
                     pathname: location.pathname,
@@ -820,6 +1002,58 @@ export function LoginPage() {
                           </Form>
                         )
                       }
+                    ]
+                  : []),
+                ...(magicLinkLoginEnabled
+                  ? [
+                      {
+                        key: "magic",
+                        label: t("auth.magicLinkLogin", { defaultValue: "魔法链接" }),
+                        children:
+                          magicPendingSession && !magicPendingSession.orgMode ? (
+                            <MagicLinkWaitingPanel
+                              session={magicPendingSession}
+                              ttlMinutes={magicLinkTTLMinutes}
+                              sending={magicSending}
+                              remainingSeconds={magicRemainingSeconds}
+                              onResend={() => void sendMagicLink(magicPendingSession.email)}
+                              onReset={() => setMagicPendingSession(null)}
+                            />
+                          ) : (
+                            <Form
+                              form={magicForm}
+                              layout="vertical"
+                              onFinish={(values: { email: string }) => void sendMagicLink(values.email)}
+                            >
+                              <Form.Item
+                                label={t("auth.email")}
+                                name="email"
+                                rules={[{ required: true, message: t("auth.emailRequired") }]}
+                              >
+                                <Input />
+                              </Form.Item>
+                              <Space direction="vertical" size={12} style={{ width: "100%" }}>
+                                <Typography.Text type="secondary">
+                                  {t("auth.magicLinkLoginHint", {
+                                    defaultValue:
+                                      "无需输入密码。系统将向您的邮箱发送登录确认链接，您可在任意设备邮箱中点击批准，当前页面将自动完成登录。",
+                                  })}
+                                </Typography.Text>
+                                <Button
+                                  type="primary"
+                                  htmlType="submit"
+                                  block
+                                  loading={magicSending}
+                                  disabled={magicRemainingSeconds > 0}
+                                >
+                                  {magicRemainingSeconds > 0
+                                    ? `${t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })} (${magicRemainingSeconds}s)`
+                                    : t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })}
+                                </Button>
+                              </Space>
+                            </Form>
+                          ),
+                      },
                     ]
                   : []),
               ...(supportsSMSLogin
@@ -920,22 +1154,24 @@ export function LoginPage() {
                 : [])
             ]}
           />
-          <Button
-            icon={<ApartmentOutlined />}
-            block
-            style={{ marginTop: 12 }}
-            onClick={() => {
-              navigate(
-                {
-                  pathname: location.pathname,
-                  search: withUpdatedSearch(location.search, { tab: "org" }),
-                },
-                { replace: true },
-              );
-            }}
-          >
-            {t("auth.orgLoginButton", { defaultValue: "组织登录" })}
-          </Button>
+          {!(activeLoginTab === "magic" && magicPendingSession && !magicPendingSession.orgMode) ? (
+            <Button
+              icon={<ApartmentOutlined />}
+              block
+              style={{ marginTop: 12 }}
+              onClick={() => {
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: withUpdatedSearch(location.search, { tab: "org" }),
+                  },
+                  { replace: true },
+                );
+              }}
+            >
+              {t("auth.orgLoginButton", { defaultValue: "组织登录" })}
+            </Button>
+          ) : null}
           </div>
           )}
         </Space>

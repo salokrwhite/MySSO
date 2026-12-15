@@ -15,6 +15,11 @@ import { lazyWithRetry } from "./utils/lazyWithRetry";
 const LoginPage = lazyWithRetry(() =>
   import("./pages/auth/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
+const MagicLinkVerifyPage = lazyWithRetry(() =>
+  import("./pages/auth/MagicLinkVerifyPage").then((m) => ({
+    default: m.MagicLinkVerifyPage,
+  })),
+);
 const LoginMFAPage = lazyWithRetry(() =>
   import("./pages/auth/LoginMFAPage").then((m) => ({ default: m.LoginMFAPage })),
 );
@@ -472,6 +477,7 @@ export function App() {
       <Route path="/" element={<RedirectToLoginPreservingSearch />} />
       <Route path="/install" element={<InstallPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/login/magic" element={<MagicLinkVerifyPage />} />
       <Route path="/login-mfa" element={<LoginMFAPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route

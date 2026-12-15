@@ -1,7 +1,8 @@
-import { Button, Form, Input, Modal, Space } from "antd";
+import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { Button, Form, Input, Modal, Space, message } from "antd";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchCaptchaChallenge, isCaptchaEnabled, type CaptchaChallenge, type CaptchaContext, type CaptchaPayload } from "../utils/captcha";
+import { fetchCaptchaChallenge, isCaptchaEnabled, translateCaptchaError, type CaptchaChallenge, type CaptchaContext, type CaptchaPayload } from "../utils/captcha";
 
 type PendingRequest = {
   resolve: (payload: CaptchaPayload) => void;
@@ -73,24 +74,61 @@ export function useCaptchaGate() {
     setOpen(false);
   }, [challenge?.ticket, form, loadChallenge]);
 
+  const handleRefresh = useCallback(() => {
+    void loadChallenge().catch((err: unknown) => {
+      const rawMessage = err instanceof Error ? err.message : "";
+      const translated = rawMessage ? translateCaptchaError(rawMessage, t) : null;
+      void message.error(translated || rawMessage || t("captcha.challengeInvalidOrExpired"));
+    });
+  }, [loadChallenge, t]);
+
   const modal = useMemo(
     () => (
       <Modal
-        title={t("captcha.securityVerification")}
+        className="captcha-modal"
+        classNames={{ container: "auth-card--glass" }}
+        mask={{ blur: false }}
+        styles={{
+          mask: {
+            backgroundColor: "rgba(230, 239, 251, 0.42)",
+          },
+        }}
+        centered
+        width={400}
+        title={
+          <span className="captcha-modal__title">
+            <SafetyCertificateOutlined className="captcha-modal__title-icon" />
+            <span>{t("captcha.securityVerification")}</span>
+          </span>
+        }
         open={open}
         onOk={() => void handleOk()}
         onCancel={handleCancel}
         okText={t("common.confirm")}
         cancelText={t("common.cancel")}
+        okButtonProps={{ size: "large" }}
+        cancelButtonProps={{ size: "large" }}
         confirmLoading={loading}
         destroyOnClose
       >
-        <Space direction="vertical" size={12} style={{ width: "100%" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, width: "100%" }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              {challenge?.image ? <img src={challenge.image} alt="captcha" style={{ maxWidth: "100%", display: "block" }} /> : null}
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <div className="captcha-modal__preview-row">
+            <div className="captcha-modal__image-box">
+              {challenge?.image ? (
+                <img
+                  src={challenge.image}
+                  alt={t("captcha.imageCaptcha")}
+                  className="captcha-modal__image"
+                />
+              ) : null}
             </div>
-            <Button onClick={() => void loadChallenge()} loading={loading}>
+            <Button
+              size="large"
+              icon={<ReloadOutlined />}
+              className="captcha-modal__refresh-btn"
+              onClick={handleRefresh}
+              loading={loading}
+            >
               {t("captcha.refresh")}
             </Button>
           </div>
@@ -98,15 +136,22 @@ export function useCaptchaGate() {
             <Form.Item
               name="captcha"
               label={t("captcha.imageCaptcha")}
+              style={{ marginBottom: 4 }}
               rules={[{ required: true, message: t("captcha.imageCaptchaRequired") }]}
             >
-              <Input autoComplete="off" />
+              <Input
+                size="large"
+                autoComplete="off"
+                autoFocus
+                placeholder={t("captcha.imageCaptchaRequired")}
+                onPressEnter={() => void handleOk()}
+              />
             </Form.Item>
           </Form>
         </Space>
       </Modal>
     ),
-    [challenge?.image, form, handleCancel, handleOk, loadChallenge, loading, open, t]
+    [challenge?.image, form, handleCancel, handleOk, handleRefresh, loading, open, t]
   );
 
   return { requestCaptcha, captchaModal: modal };

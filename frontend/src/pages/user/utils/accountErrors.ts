@@ -1,6 +1,12 @@
+import { translateCaptchaError } from "../../../utils/captcha";
+
 type TranslateFn = (key: string) => string;
 
 export function translateAccountError(rawMessage: string, t: TranslateFn) {
+  const captchaTranslated = translateCaptchaError(rawMessage, t);
+  if (captchaTranslated) {
+    return captchaTranslated;
+  }
   switch (rawMessage) {
     case "invalid or expired current phone verification code":
       return t("errors.invalidCurrentPhoneVerificationCode");
@@ -46,7 +52,13 @@ export function translateAccountError(rawMessage: string, t: TranslateFn) {
       return t("security.currentMfaCodePlaceholder");
     case "invalid current mfa code":
     case "invalid mfa code":
+    case "invalid or expired totp verification code":
       return t("errors.invalidMfaCode");
+    case "totp setup token is required":
+    case "totp setup session expired, please generate a new QR code":
+      return t("security.totpSetupExpired");
+    case "totp mfa is disabled":
+      return t("security.totpDisabledError");
     case "current account uses a manual mfa code":
       return t("errors.manualMfaCodeNotSendable");
     case "passkey challenge expired":

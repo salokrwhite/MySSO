@@ -95,10 +95,13 @@ type User struct {
 	Status                 UserStatus              `json:"status"`
 	FreezeReason           string                  `json:"freeze_reason,omitempty"`
 	FreezeSource           string                  `json:"freeze_source,omitempty"`
-	MFAEnabled             bool                    `json:"mfa_enabled"`
-	MFAMethod              string                  `json:"mfa_method,omitempty"`
-	MFASecret              string                  `json:"-"`
-	AnnouncementEnabled    bool                    `json:"-"`
+	MFAEnabled                bool                    `json:"mfa_enabled"`
+	MFAMethod                 string                  `json:"mfa_method,omitempty"`
+	MFASecret                 string                  `json:"-"`
+	MFARecoveryCodeHashes     []string                `json:"-"`
+	MFARecoveryCodesRemaining int                     `json:"mfa_recovery_codes_remaining"`
+	TOTPLastStep              int64                   `json:"-"`
+	AnnouncementEnabled       bool                    `json:"-"`
 	AnnouncementContent    string                  `json:"-"`
 	SecurityPolicy         *UserSecurityPolicy     `json:"-"`
 	AuthVersion            int                     `json:"-"`
@@ -343,6 +346,35 @@ type AuthChallenge struct {
 	ConsumedAt    *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     *time.Time
+}
+
+type MagicLinkStatus string
+
+const (
+	MagicLinkStatusPending  MagicLinkStatus = "pending"
+	MagicLinkStatusApproved MagicLinkStatus = "approved"
+	MagicLinkStatusRejected MagicLinkStatus = "rejected"
+	MagicLinkStatusConsumed MagicLinkStatus = "consumed"
+)
+
+type MagicLinkChallenge struct {
+	ID              string
+	TokenHash       string
+	PollTokenHash   string
+	UserID          string
+	Email           string
+	TargetOrgID     string
+	OIDCQuery       string
+	RequestIP       string
+	RequestDeviceID string
+	RequestUA       string
+	VerifyCode      string
+	Status          MagicLinkStatus
+	ApprovedAt      *time.Time
+	ApprovedIP      string
+	ExpiresAt       time.Time
+	ConsumedAt      *time.Time
+	CreatedAt       time.Time
 }
 
 type QRLoginStatus string

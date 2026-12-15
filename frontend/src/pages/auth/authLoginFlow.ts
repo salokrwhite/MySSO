@@ -32,7 +32,7 @@ export type LoginFlowResponse = {
   requires_step_up_verification?: boolean;
   requires_mfa_enrollment_setup?: boolean;
   challenge_token?: string;
-  mfa_method?: "email" | "sms";
+  mfa_method?: "email" | "sms" | "totp";
   masked_target?: string;
   phone_binding_challenge_token?: string;
   phone_binding_reason?: string;
@@ -43,7 +43,9 @@ export type LoginFlowResponse = {
   masked_email_target?: string;
   masked_phone_target?: string;
   mfa_enrollment_challenge_token?: string;
-  available_mfa_methods?: Array<"email" | "sms">;
+  available_mfa_methods?: Array<"email" | "sms" | "totp">;
+  recovery_codes?: string[];
+  oidc_query?: string;
   org_id?: string;
   org_slug?: string;
   entry_path?: string;

@@ -56,10 +56,10 @@ func (s *MySQLStore) SaveEmailVerificationCodeWithinDailyLimit(code domain.Email
 func (s *MySQLStore) CountEmailVerificationCodes(email string, startAt, endAt time.Time) (int, error) {
 	var count int
 	err := s.db.QueryRow(`
-		SELECT COUNT(*)
-		FROM verification_codes
-		WHERE channel = 'email' AND target = ? AND created_at >= ? AND created_at < ?
-	`, email, startAt, endAt).Scan(&count)
+		SELECT
+			(SELECT COUNT(*) FROM verification_codes WHERE channel = 'email' AND target = ? AND created_at >= ? AND created_at < ?) +
+			(SELECT COUNT(*) FROM magic_link_challenges WHERE email = ? AND created_at >= ? AND created_at < ?)
+	`, email, startAt, endAt, email, startAt, endAt).Scan(&count)
 	return count, err
 }
 
@@ -238,13 +238,25 @@ func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, count
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, err := tx.ExecContext(ctx, `
-		INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
-		SELECT ?, ?, ?, COUNT(*), ?
-		FROM verification_codes
-		WHERE channel = ? AND target = ? AND created_at >= ? AND created_at < ?
-	`, channel, targetKey, dayDate, createdAt, channel, target, startAt, endAt); err != nil {
-		return false, err
+	if channel == "email" {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
+			SELECT ?, ?, ?, (
+				(SELECT COUNT(*) FROM verification_codes WHERE channel = 'email' AND target = ? AND created_at >= ? AND created_at < ?) +
+				(SELECT COUNT(*) FROM magic_link_challenges WHERE email = ? AND created_at >= ? AND created_at < ?)
+			), ?
+		`, channel, targetKey, dayDate, target, startAt, endAt, target, startAt, endAt, createdAt); err != nil {
+			return false, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
+			SELECT ?, ?, ?, COUNT(*), ?
+			FROM verification_codes
+			WHERE channel = ? AND target = ? AND created_at >= ? AND created_at < ?
+		`, channel, targetKey, dayDate, createdAt, channel, target, startAt, endAt); err != nil {
+			return false, err
+		}
 	}
 
 	res, err := tx.ExecContext(ctx, `

@@ -21,6 +21,17 @@ func marshalOrgCreationApp(app *domain.OrgCreationApplication) any {
 	return string(raw)
 }
 
+func marshalRecoveryCodeHashes(hashes []string) any {
+	if len(hashes) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(hashes)
+	if err != nil {
+		return nil
+	}
+	return string(raw)
+}
+
 func extractOrgCreationAppStatus(app *domain.OrgCreationApplication) string {
 	if app == nil {
 		return ""
@@ -43,9 +54,9 @@ func (s *MySQLStore) CreateUser(user domain.User) error {
 		user.FreezeSource = ""
 	}
 	_, err := s.db.Exec(`
-		INSERT INTO users (id, country, gender, preferred_locale, email, email_verified, phone, display_name, avatar_url, password_hash, role, account_type, home_org_id, can_create_org, org_creation_status, org_creation_application_json, status, freeze_reason, freeze_source, mfa_enabled, mfa_method, mfa_secret, announcement_enabled, announcement_content, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, strings.TrimSpace(user.AvatarURL), user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, user.AnnouncementEnabled, user.AnnouncementContent, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
+		INSERT INTO users (id, country, gender, preferred_locale, email, email_verified, phone, display_name, avatar_url, password_hash, role, account_type, home_org_id, can_create_org, org_creation_status, org_creation_application_json, status, freeze_reason, freeze_source, mfa_enabled, mfa_method, mfa_secret, mfa_recovery_codes_json, totp_last_step, announcement_enabled, announcement_content, auth_version, last_login_at, last_device_ip, deletion_requested_at, deletion_scheduled_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, user.ID, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, strings.TrimSpace(user.AvatarURL), user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, marshalRecoveryCodeHashes(user.MFARecoveryCodeHashes), user.TOTPLastStep, user.AnnouncementEnabled, user.AnnouncementContent, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.CreatedAt, user.CreatedAt)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
 			return fmt.Errorf("user already exists")
@@ -218,10 +229,76 @@ func (s *MySQLStore) UpdateUser(user domain.User) error {
 	}
 	_, err := s.db.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, email_verified = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_status = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, freeze_source = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, email_verified = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_status = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, freeze_source = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, mfa_recovery_codes_json = ?, totp_last_step = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, marshalRecoveryCodeHashes(user.MFARecoveryCodeHashes), user.TOTPLastStep, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID)
 	return err
+}
+
+func (s *MySQLStore) ClaimUserTOTPStep(userID string, step int64) (bool, error) {
+	if strings.TrimSpace(userID) == "" || step <= 0 {
+		return false, nil
+	}
+	res, err := s.db.Exec(`
+		UPDATE users
+		SET totp_last_step = ?, updated_at = UTC_TIMESTAMP()
+		WHERE id = ? AND COALESCE(totp_last_step, 0) < ?
+	`, step, strings.TrimSpace(userID), step)
+	if err != nil {
+		return false, err
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
+}
+
+func (s *MySQLStore) ConsumeUserMFARecoveryCode(userID, codeHash string) (int, error) {
+	userID = strings.TrimSpace(userID)
+	codeHash = strings.TrimSpace(codeHash)
+	if userID == "" || codeHash == "" {
+		return 0, ErrNotFound
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var raw sql.NullString
+	if err := tx.QueryRow(`SELECT mfa_recovery_codes_json FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&raw); err != nil {
+		if err == sql.ErrNoRows {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
+		return 0, ErrNotFound
+	}
+	var hashes []string
+	if err := json.Unmarshal([]byte(raw.String), &hashes); err != nil || len(hashes) == 0 {
+		return 0, ErrNotFound
+	}
+	next := make([]string, 0, len(hashes))
+	matched := false
+	for _, h := range hashes {
+		if !matched && h == codeHash {
+			matched = true
+			continue
+		}
+		next = append(next, h)
+	}
+	if !matched {
+		return 0, ErrNotFound
+	}
+	if _, err := tx.Exec(`UPDATE users SET mfa_recovery_codes_json = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, marshalRecoveryCodeHashes(next), userID); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return len(next), nil
 }
 
 func (s *MySQLStore) UpdateUserAvatar(userID, avatarURL string) error {
@@ -357,9 +434,9 @@ func (s *MySQLStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	}
 	if _, err := tx.Exec(`
 		UPDATE users
-		SET country = ?, gender = ?, preferred_locale = ?, email = ?, email_verified = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_status = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, freeze_source = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
+		SET country = ?, gender = ?, preferred_locale = ?, email = ?, email_verified = ?, phone = ?, display_name = ?, password_hash = ?, role = ?, account_type = ?, home_org_id = ?, can_create_org = ?, org_creation_status = ?, org_creation_application_json = ?, status = ?, freeze_reason = ?, freeze_source = ?, mfa_enabled = ?, mfa_method = ?, mfa_secret = ?, mfa_recovery_codes_json = ?, totp_last_step = ?, auth_version = ?, last_login_at = ?, last_device_ip = ?, deletion_requested_at = ?, deletion_scheduled_at = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
-	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
+	`, user.Country, user.Gender, user.PreferredLocale, user.Email, user.EmailVerified, user.Phone, user.DisplayName, user.Password, user.Role, user.AccountType, user.HomeOrgID, user.CanCreateOrg, extractOrgCreationAppStatus(user.OrgCreationApplication), marshalOrgCreationApp(user.OrgCreationApplication), user.Status, user.FreezeReason, user.FreezeSource, user.MFAEnabled, user.MFAMethod, user.MFASecret, marshalRecoveryCodeHashes(user.MFARecoveryCodeHashes), user.TOTPLastStep, authVersion, nullableTime(user.LastLoginAt), user.LastDeviceIP, nullableTime(user.DeletionRequestedAt), nullableTime(user.DeletionScheduledAt), user.ID); err != nil {
 		return err
 	}
 
@@ -370,6 +447,7 @@ func (s *MySQLStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 		{query: `DELETE FROM sessions WHERE user_id = ?`, args: []any{user.ID}},
 		{query: `UPDATE refresh_tokens SET revoked = 1, revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked = 0`, args: []any{user.ID}},
 		{query: `DELETE FROM auth_challenges WHERE user_id = ?`, args: []any{user.ID}},
+		{query: `DELETE FROM magic_link_challenges WHERE user_id = ?`, args: []any{user.ID}},
 		{query: `DELETE FROM authorization_codes WHERE user_id = ?`, args: []any{user.ID}},
 	}
 	for _, stmt := range statements {
@@ -528,6 +606,7 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM sessions WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM refresh_tokens WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM auth_challenges WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM magic_link_challenges WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM passkeys WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE user_id = ?`, args: []any{id}},

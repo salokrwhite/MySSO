@@ -106,6 +106,8 @@ func isAllowedCaptchaContext(flow, purpose string) bool {
 		return purpose == "mfa_login"
 	case "password_login_risk":
 		return purpose == "risk_login"
+	case "magic_link":
+		return purpose == "magic_link"
 	}
 	return false
 }

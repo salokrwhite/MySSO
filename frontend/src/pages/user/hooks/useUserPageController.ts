@@ -26,6 +26,7 @@ import {
   createPasskeyCredential,
 } from "../../../utils/webauthn";
 import { useCaptchaGate } from "../../../hooks/useCaptchaGate";
+import type { TOTPSetupData } from "../../../components/TOTPSetupPanel";
 import { getSectionItems } from "../constants";
 import type {
   Consent,
@@ -36,6 +37,7 @@ import type {
 import { translateAccountError } from "../utils/accountErrors";
 import { clearBrowserSession } from "../utils/session";
 import {
+  beginUserTOTPSetup,
   deletePasskeyRequest,
   deleteUserAvatarRequest,
   fetchPublicSiteBranding,
@@ -44,6 +46,7 @@ import {
   fetchUserConsents,
   fetchUserPasskeys,
   preparePasskeyRegistration,
+  regenerateUserTOTPRecoveryCodes,
   revokeBatchConsentsRequest,
   revokeConsentRequest,
   sendCurrentMFACodeRequest,
@@ -97,6 +100,7 @@ export function useUserPageController() {
     useState("");
   const [phoneVerificationEnabled, setPhoneVerificationEnabled] =
     useState(true);
+  const [totpMFAEnabled, setTotpMFAEnabled] = useState(true);
   const [user, setUser] = useState<CurrentUser>();
   const [consents, setConsents] = useState<Consent[]>([]);
   const [error, setError] = useState<string>();
@@ -137,6 +141,15 @@ export function useUserPageController() {
     useState<PasskeyItem | null>(null);
   const [mfaAction, setMFAAction] = useState<"enable" | "disable">("enable");
   const [savingMFA, setSavingMFA] = useState(false);
+  const [totpSetup, setTotpSetup] = useState<TOTPSetupData | null>(null);
+  const [loadingTOTPSetup, setLoadingTOTPSetup] = useState(false);
+  const [regeneratingRecoveryCodes, setRegeneratingRecoveryCodes] =
+    useState(false);
+  const [savingRegenerateRecoveryCodes, setSavingRegenerateRecoveryCodes] =
+    useState(false);
+  const [pendingRecoveryCodes, setPendingRecoveryCodes] = useState<string[]>([]);
+  const [redirectAfterRecoveryCodesClose, setRedirectAfterRecoveryCodesClose] =
+    useState(false);
   const [sendingCurrentMFACode, setSendingCurrentMFACode] = useState(false);
   const [sendingTargetMFACode, setSendingTargetMFACode] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -414,6 +427,7 @@ export function useUserPageController() {
         setPhoneVerificationEnabled(
           result.data?.enable_phone_verification !== false,
         );
+        setTotpMFAEnabled(result.data?.enable_totp_mfa !== false);
       })
       .catch(() => {
         if (!active) {
@@ -422,6 +436,7 @@ export function useUserPageController() {
         setUserCenterAnnouncementEnabled(false);
         setUserCenterAnnouncementContent("");
         setPhoneVerificationEnabled(true);
+        setTotpMFAEnabled(true);
       });
     return () => {
       active = false;
@@ -958,6 +973,25 @@ export function useUserPageController() {
     }
   }
 
+  async function prepareTOTPSetup(currentPassword: string) {
+    try {
+      setLoadingTOTPSetup(true);
+      const res = await beginUserTOTPSetup(sessionToken, {
+        current_password: currentPassword.trim(),
+      });
+      setTotpSetup(res.data);
+    } catch (err) {
+      messageApi.error(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
+    } finally {
+      setLoadingTOTPSetup(false);
+    }
+  }
+
   async function saveMFA(values: SaveMFAValues) {
     try {
       setSavingMFA(true);
@@ -967,11 +1001,18 @@ export function useUserPageController() {
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code?.trim() || "",
         target_mfa_code: values.target_mfa_code?.trim() || "",
+        totp_setup_token: values.totp_setup_token?.trim() || "",
       });
       setUser(result.user);
       updateUserOverviewCache(result.user, sessionToken);
       setEditingMFA(false);
+      setTotpSetup(null);
       messageApi.success(t("common.profileUpdated"));
+      if (result.recovery_codes && result.recovery_codes.length > 0) {
+        setPendingRecoveryCodes(result.recovery_codes);
+        setRedirectAfterRecoveryCodesClose(true);
+        return;
+      }
       window.setTimeout(() => {
         void redirectToLogin();
       }, 800);
@@ -984,6 +1025,43 @@ export function useUserPageController() {
       );
     } finally {
       setSavingMFA(false);
+    }
+  }
+
+  async function regenerateRecoveryCodes(values: {
+    current_password: string;
+    current_mfa_code: string;
+  }) {
+    try {
+      setSavingRegenerateRecoveryCodes(true);
+      const result = await regenerateUserTOTPRecoveryCodes(sessionToken, {
+        current_password: values.current_password.trim(),
+        current_mfa_code: values.current_mfa_code.trim(),
+      });
+      setUser(result.user);
+      updateUserOverviewCache(result.user, sessionToken);
+      setRegeneratingRecoveryCodes(false);
+      setPendingRecoveryCodes(result.recovery_codes || []);
+      setRedirectAfterRecoveryCodesClose(false);
+      messageApi.success(t("common.profileUpdated"));
+    } catch (err) {
+      messageApi.error(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+          t,
+        ),
+      );
+    } finally {
+      setSavingRegenerateRecoveryCodes(false);
+    }
+  }
+
+  function confirmRecoveryCodesSaved() {
+    const shouldRedirect = redirectAfterRecoveryCodesClose;
+    setPendingRecoveryCodes([]);
+    setRedirectAfterRecoveryCodesClose(false);
+    if (shouldRedirect) {
+      void redirectToLogin();
     }
   }
 
@@ -1059,7 +1137,14 @@ export function useUserPageController() {
   }
 
   function toggleMFA(checked: boolean) {
+    setTotpSetup(null);
     setMFAAction(checked ? "enable" : "disable");
+    setEditingMFA(true);
+  }
+
+  function openChangeMFAMethod() {
+    setTotpSetup(null);
+    setMFAAction("enable");
     setEditingMFA(true);
   }
 
@@ -1094,6 +1179,7 @@ export function useUserPageController() {
     isMobile,
     passkeySupported,
     phoneVerificationEnabled,
+    totpMFAEnabled,
     userCenterAnnouncementEnabled,
     userCenterAnnouncementContent,
     user,
@@ -1133,6 +1219,13 @@ export function useUserPageController() {
     editingMFA,
     mfaAction,
     savingMFA,
+    totpSetup,
+    setTotpSetup,
+    loadingTOTPSetup,
+    regeneratingRecoveryCodes,
+    setRegeneratingRecoveryCodes,
+    savingRegenerateRecoveryCodes,
+    pendingRecoveryCodes,
     sendingCurrentMFACode,
     sendingTargetMFACode,
     currentMFACodeRemainingSeconds,
@@ -1176,6 +1269,10 @@ export function useUserPageController() {
     savePhone,
     savePassword,
     toggleMFA,
+    openChangeMFAMethod,
+    prepareTOTPSetup,
+    regenerateRecoveryCodes,
+    confirmRecoveryCodesSaved,
     sendCurrentMFACode,
     sendTargetMFACode,
     saveMFA,

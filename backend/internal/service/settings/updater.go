@@ -24,7 +24,7 @@ import (
 )
 
 func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings, actorIsSuperAdmin bool) error {
-	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
+	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnableMagicLinkLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
 		return fmt.Errorf("at least one login method must remain enabled")
 	}
 	currentBundle, err := s.loadSystemSettingsBundleFromStore()
@@ -88,11 +88,25 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	}
 	input.RedisKeyPrefix = runtimekv.SanitizeKeyPrefix(input.RedisKeyPrefix)
 
-	// Guard security-critical platform infrastructure fields strictly to Super Administrators (preventing
-	// delegated PermPlatformSettingsWrite operators from hijacking CORS / first-party OIDC / Redis).
+	// Guard security-critical platform infrastructure and outbound authentication delivery channels strictly
+	// to Super Administrators (preventing delegated PermPlatformSettingsWrite operators from hijacking CORS,
+	// first-party OIDC, Redis, or redirecting SMTP/SMS channels to capture Super Admin Magic Links / OTPs).
 	if !actorIsSuperAdmin {
 		normalizedAutoIDs := templateutil.NormalizeListSetting(input.OIDCAutoApproveClientIDs)
 		normalizedAutoHosts := templateutil.NormalizeListSetting(input.OIDCAutoApproveRedirectHosts)
+		nextSMTPPort := strings.TrimSpace(input.SMTPPort)
+		if nextSMTPPort == "" {
+			nextSMTPPort = appdefaults.DefaultSMTPPort
+		}
+		nextSMSBase := strings.TrimRight(strings.TrimSpace(input.SMSAPIBase), "/")
+		if nextSMSBase == "" {
+			nextSMSBase = strings.TrimRight(appdefaults.DefaultSMSAPIBase, "/")
+		}
+		currSMSBase := strings.TrimRight(strings.TrimSpace(currentSettings.SMSAPIBase), "/")
+		nextAliyunEp := strings.TrimSpace(input.AliyunSMSEndpoint)
+		if nextAliyunEp == "" {
+			nextAliyunEp = appdefaults.DefaultAliyunSMSEndpoint
+		}
 		isChangingInfra := strings.TrimSpace(input.PublicBaseURL) != strings.TrimSpace(currentSettings.PublicBaseURL) ||
 			strings.TrimSpace(input.FrontendBaseURL) != strings.TrimSpace(currentSettings.FrontendBaseURL) ||
 			strings.TrimSpace(input.OIDCFirstPartyClientID) != strings.TrimSpace(currentSettings.OIDCFirstPartyClientID) ||
@@ -107,7 +121,21 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 			input.RedisClearPassword ||
 			input.RedisDB != currentSettings.RedisDB ||
 			input.RedisTLSEnabled != currentSettings.RedisTLSEnabled ||
-			input.RedisKeyPrefix != currentSettings.RedisKeyPrefix
+			input.RedisKeyPrefix != currentSettings.RedisKeyPrefix ||
+			!strings.EqualFold(strings.TrimSpace(input.SMTPHost), strings.TrimSpace(currentSettings.SMTPHost)) ||
+			nextSMTPPort != strings.TrimSpace(currentSettings.SMTPPort) ||
+			strings.TrimSpace(input.SMTPUsername) != strings.TrimSpace(currentSettings.SMTPUsername) ||
+			strings.TrimSpace(input.SMTPPassword) != "" ||
+			strings.TrimSpace(input.SMTPFrom) != strings.TrimSpace(currentSettings.SMTPFrom) ||
+			input.SMTPForceSSL != currentSettings.SMTPForceSSL ||
+			strings.TrimSpace(input.SMSProvider) != strings.TrimSpace(currentSettings.SMSProvider) ||
+			strings.TrimSpace(input.SMSTemplateProvider) != strings.TrimSpace(currentSettings.SMSTemplateProvider) ||
+			!strings.EqualFold(nextSMSBase, currSMSBase) ||
+			strings.TrimSpace(input.SMSUsername) != strings.TrimSpace(currentSettings.SMSUsername) ||
+			strings.TrimSpace(input.SMSPassword) != "" ||
+			strings.TrimSpace(input.AliyunSMSAccessKeyID) != strings.TrimSpace(currentSettings.AliyunSMSAccessKeyID) ||
+			strings.TrimSpace(input.AliyunSMSAccessKeySecret) != "" ||
+			!strings.EqualFold(nextAliyunEp, strings.TrimSpace(currentSettings.AliyunSMSEndpoint))
 		if isChangingInfra {
 			return appurl.ErrForbidden
 		}
@@ -190,6 +218,10 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	if input.SMTPVerificationCodeTTLMinute <= 0 {
 		input.SMTPVerificationCodeTTLMinute = appdefaults.DefaultVerificationCodeTTLMinutes
 	}
+	if input.MagicLinkTTLMinute <= 0 {
+		input.MagicLinkTTLMinute = appdefaults.DefaultMagicLinkTTLMinutes
+	}
+	input.MagicLinkTTLMinute = clampInt(input.MagicLinkTTLMinute, 1, 60)
 	if input.SMTPVerificationCodeCooldownSecond < 0 {
 		input.SMTPVerificationCodeCooldownSecond = 0
 	}
@@ -281,6 +313,18 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	if strings.TrimSpace(input.ChangeEmailCodeBodyTemplateEN) == "" {
 		input.ChangeEmailCodeBodyTemplateEN = appdefaults.DefaultChangeEmailCodeBodyTemplateEN
 	}
+	if strings.TrimSpace(input.MagicLinkSubjectTemplate) == "" {
+		input.MagicLinkSubjectTemplate = appdefaults.DefaultMagicLinkSubjectTemplate
+	}
+	if strings.TrimSpace(input.MagicLinkBodyTemplate) == "" {
+		input.MagicLinkBodyTemplate = appdefaults.DefaultMagicLinkBodyTemplate
+	}
+	if strings.TrimSpace(input.MagicLinkSubjectTemplateEN) == "" {
+		input.MagicLinkSubjectTemplateEN = appdefaults.DefaultMagicLinkSubjectTemplateEN
+	}
+	if strings.TrimSpace(input.MagicLinkBodyTemplateEN) == "" {
+		input.MagicLinkBodyTemplateEN = appdefaults.DefaultMagicLinkBodyTemplateEN
+	}
 	if strings.TrimSpace(input.SMSProvider) == "" {
 		input.SMSProvider = appdefaults.DefaultSMSProvider
 	}
@@ -365,7 +409,10 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
 		"enable_password_login":                         strconv.FormatBool(input.EnablePasswordLogin),
 		"enable_email_otp_login":                        strconv.FormatBool(input.EnableEmailOTPLogin),
+		"enable_magic_link_login":                       strconv.FormatBool(input.EnableMagicLinkLogin),
+		"magic_link_ttl_minutes":                        strconv.Itoa(input.MagicLinkTTLMinute),
 		"enable_passkey_login":                          strconv.FormatBool(input.EnablePasskeyLogin),
+		"enable_totp_mfa":                               strconv.FormatBool(input.EnableTOTPMFA),
 		"enable_phone_verification":                     strconv.FormatBool(input.EnablePhoneVerification),
 		"require_phone_code_for_account_deletion":       strconv.FormatBool(input.RequirePhoneCodeForAccountDeletion),
 		"org_blocked_email_domains":                     string(orgBlockedDomainsJSON),
@@ -440,6 +487,10 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"change_email_code_body_template":               input.ChangeEmailCodeBodyTemplate,
 		"change_email_code_subject_template_en":         strings.TrimSpace(input.ChangeEmailCodeSubjectTemplateEN),
 		"change_email_code_body_template_en":            input.ChangeEmailCodeBodyTemplateEN,
+		"magic_link_subject_template":                   strings.TrimSpace(input.MagicLinkSubjectTemplate),
+		"magic_link_body_template":                      input.MagicLinkBodyTemplate,
+		"magic_link_subject_template_en":                strings.TrimSpace(input.MagicLinkSubjectTemplateEN),
+		"magic_link_body_template_en":                   input.MagicLinkBodyTemplateEN,
 		"sms_provider":                                  strings.TrimSpace(input.SMSProvider),
 		"sms_template_provider":                         strings.TrimSpace(input.SMSTemplateProvider),
 		"sms_api_base":                                  strings.TrimSpace(input.SMSAPIBase),

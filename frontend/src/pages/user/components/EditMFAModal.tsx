@@ -1,12 +1,16 @@
 import { Button, Form, Input, Modal, Radio, Space, Typography } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { TOTPSetupPanel, type TOTPSetupData } from "../../../components/TOTPSetupPanel";
+
+type MFAMethod = "email" | "sms" | "totp";
 
 type MFAFormValues = {
-  method?: "email" | "sms";
+  method?: MFAMethod;
   current_password: string;
   current_mfa_code?: string;
   target_mfa_code?: string;
+  totp_setup_token?: string;
 };
 
 type EditMFAModalProps = {
@@ -14,6 +18,9 @@ type EditMFAModalProps = {
   saving: boolean;
   hasEmail: boolean;
   hasPhone: boolean;
+  totpEnabled?: boolean;
+  totpSetup?: TOTPSetupData | null;
+  loadingTotpSetup?: boolean;
   currentMethod?: string;
   mode: "enable" | "disable";
   requiresCurrentCode: boolean;
@@ -24,6 +31,7 @@ type EditMFAModalProps = {
   onSave: (values: MFAFormValues) => void;
   onSendCurrentCode: (currentPassword: string) => void;
   onSendTargetCode?: (currentPassword: string, method: "email" | "sms") => void;
+  onPrepareTOTPSetup?: (currentPassword: string) => void;
   onCancel: () => void;
 };
 
@@ -32,6 +40,9 @@ export function EditMFAModal({
   saving,
   hasEmail,
   hasPhone,
+  totpEnabled = true,
+  totpSetup = null,
+  loadingTotpSetup = false,
   currentMethod,
   mode,
   requiresCurrentCode,
@@ -42,50 +53,83 @@ export function EditMFAModal({
   onSave,
   onSendCurrentCode,
   onSendTargetCode,
-  onCancel
+  onPrepareTOTPSetup,
+  onCancel,
 }: EditMFAModalProps) {
   const { t } = useTranslation();
   const [form] = Form.useForm<MFAFormValues>();
   const selectedMethod = Form.useWatch("method", form);
-  const currentCodeSendable = requiresCurrentCode && (currentMethod === "email" || currentMethod === "sms");
+  const currentCodeSendable =
+    requiresCurrentCode && (currentMethod === "email" || currentMethod === "sms");
+  const isTotpSelected = mode === "enable" && selectedMethod === "totp";
   const requiresTargetCode =
     mode === "enable" &&
     Boolean(selectedMethod) &&
-    (!requiresCurrentCode || selectedMethod !== currentMethod);
+    (selectedMethod === "totp" ||
+      !requiresCurrentCode ||
+      selectedMethod !== currentMethod);
   const targetRemainingSeconds =
-    selectedMethod && getTargetCodeRemainingSeconds
+    selectedMethod &&
+    (selectedMethod === "email" || selectedMethod === "sms") &&
+    getTargetCodeRemainingSeconds
       ? getTargetCodeRemainingSeconds(selectedMethod)
       : 0;
-  const modalTitle = t(mode === "enable" ? "security.mfaTitleEnable" : "security.mfaTitleDisable");
-  const modalHint = t(mode === "enable" ? "security.mfaHintEnable" : "security.mfaHintDisable");
+  const modalTitle = t(
+    mode === "enable" ? "security.mfaTitleEnable" : "security.mfaTitleDisable",
+  );
+  const modalHint = t(
+    mode === "enable" ? "security.mfaHintEnable" : "security.mfaHintDisable",
+  );
   const currentMFAHint =
     currentMethod === "sms"
       ? t("security.currentMfaCodeHintSMS")
       : currentMethod === "email"
         ? t("security.currentMfaCodeHintEmail")
-        : t("security.currentMfaCodeHintManual");
+        : currentMethod === "totp"
+          ? t("security.currentMfaCodeHintTOTP", {
+              defaultValue:
+                "保存前需要输入当前验证器 6 位动态口令（或 8 位应急恢复码）。",
+            })
+          : t("security.currentMfaCodeHintManual");
 
   useEffect(() => {
     if (open) {
-      form.setFieldsValue({
-        method:
-          mode === "enable"
-            ? currentMethod === "sms" && hasPhone
+      const defaultMethod: MFAMethod | undefined =
+        mode === "enable"
+          ? currentMethod === "totp" && totpEnabled
+            ? "totp"
+            : currentMethod === "sms" && hasPhone
               ? "sms"
               : hasEmail
                 ? "email"
                 : hasPhone
                   ? "sms"
-                  : undefined
-            : undefined,
+                  : totpEnabled
+                    ? "totp"
+                    : undefined
+          : undefined;
+      form.setFieldsValue({
+        method: defaultMethod,
         current_password: "",
         current_mfa_code: "",
-        target_mfa_code: ""
+        target_mfa_code: "",
       });
       return;
     }
     form.resetFields();
-  }, [currentMethod, form, hasEmail, hasPhone, mode, open]);
+  }, [currentMethod, form, hasEmail, hasPhone, mode, open, totpEnabled]);
+
+  function triggerPrepareTOTP() {
+    if (!onPrepareTOTPSetup) {
+      return;
+    }
+    void form
+      .validateFields(["current_password"])
+      .then((values) => {
+        onPrepareTOTPSetup(values.current_password);
+      })
+      .catch(() => undefined);
+  }
 
   return (
     <Modal
@@ -95,8 +139,18 @@ export function EditMFAModal({
       okText={saving ? t("common.saving") : t("common.save")}
       cancelText={t("common.cancel")}
       confirmLoading={saving}
+      okButtonProps={{
+        disabled: isTotpSelected && !totpSetup?.setup_token,
+      }}
       onOk={() => {
-        void form.validateFields().then((values) => onSave(values));
+        void form.validateFields().then((values) =>
+          onSave({
+            ...values,
+            ...(isTotpSelected && totpSetup
+              ? { totp_setup_token: totpSetup.setup_token }
+              : {}),
+          }),
+        );
       }}
       onCancel={onCancel}
     >
@@ -106,17 +160,31 @@ export function EditMFAModal({
           <Form.Item
             name="current_password"
             label={t("security.currentPassword")}
-            rules={[{ required: true, message: t("security.currentPasswordPlaceholder") }]}
+            rules={[
+              {
+                required: true,
+                message: t("security.currentPasswordPlaceholder"),
+              },
+            ]}
           >
-            <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
+            <Input.Password
+              autoComplete="current-password"
+              placeholder={t("security.currentPasswordPlaceholder")}
+            />
           </Form.Item>
+
           {requiresCurrentCode ? (
             <>
               <Typography.Text type="secondary">{currentMFAHint}</Typography.Text>
               <Form.Item
                 name="current_mfa_code"
                 label={t("security.currentMfaCode")}
-                rules={[{ required: true, message: t("security.currentMfaCodePlaceholder") }]}
+                rules={[
+                  {
+                    required: true,
+                    message: t("security.currentMfaCodePlaceholder"),
+                  },
+                ]}
               >
                 {currentCodeSendable ? (
                   <Space.Compact style={{ width: "100%" }}>
@@ -135,30 +203,105 @@ export function EditMFAModal({
                     >
                       {currentCodeRemainingSeconds > 0
                         ? `${currentCodeRemainingSeconds}s`
-                        : t(currentMethod === "sms" ? "auth.sendPhoneOtpCode" : "auth.sendOtpCode")}
+                        : t(
+                            currentMethod === "sms"
+                              ? "auth.sendPhoneOtpCode"
+                              : "auth.sendOtpCode",
+                          )}
                     </Button>
                   </Space.Compact>
                 ) : (
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Input
+                    placeholder={
+                      currentMethod === "totp"
+                        ? t("security.totpCodeOrRecoveryPlaceholder", {
+                            defaultValue: "请输入 6 位动态口令或 8 位恢复码",
+                          })
+                        : t("security.currentMfaCodePlaceholder")
+                    }
+                  />
                 )}
               </Form.Item>
             </>
           ) : null}
+
           {mode === "enable" ? (
             <>
-              <Form.Item name="method" label={t("security.mfaMethod")} rules={[{ required: true }]}>
+              <Form.Item
+                name="method"
+                label={t("security.mfaMethod")}
+                rules={[{ required: true }]}
+              >
                 <Radio.Group
                   onChange={() => {
                     form.setFieldValue("target_mfa_code", "");
                   }}
                 >
                   <Space direction="vertical" size={12}>
-                    {hasEmail ? <Radio value="email">{t("security.mfaMethodEmail")}</Radio> : null}
-                    {hasPhone ? <Radio value="sms">{t("security.mfaMethodSMS")}</Radio> : null}
+                    {hasEmail ? (
+                      <Radio value="email">{t("security.mfaMethodEmail")}</Radio>
+                    ) : null}
+                    {hasPhone ? (
+                      <Radio value="sms">{t("security.mfaMethodSMS")}</Radio>
+                    ) : null}
+                    {totpEnabled ? (
+                      <Radio value="totp">
+                        {t("security.mfaMethodTOTP", {
+                          defaultValue: "动态口令（TOTP 验证器）",
+                        })}
+                      </Radio>
+                    ) : null}
                   </Space>
                 </Radio.Group>
               </Form.Item>
-              {requiresTargetCode && selectedMethod ? (
+
+              {isTotpSelected ? (
+                <Space direction="vertical" size={14} style={{ width: "100%" }}>
+                  {!totpSetup && !loadingTotpSetup ? (
+                    <Button
+                      type="dashed"
+                      block
+                      onClick={triggerPrepareTOTP}
+                    >
+                      {t("security.totpGenerateQrButton", {
+                        defaultValue: "验证当前密码并生成绑定二维码",
+                      })}
+                    </Button>
+                  ) : (
+                    <TOTPSetupPanel
+                      setup={totpSetup}
+                      loading={loadingTotpSetup}
+                      onRefresh={triggerPrepareTOTP}
+                    />
+                  )}
+                  {totpSetup ? (
+                    <Form.Item
+                      name="target_mfa_code"
+                      label={t("security.totpCodeLabel", {
+                        defaultValue: "验证器 6 位动态口令",
+                      })}
+                      style={{ marginBottom: 0 }}
+                      rules={[
+                        {
+                          required: true,
+                          message: t("security.totpCodePlaceholder", {
+                            defaultValue: "请输入 6 位动态口令",
+                          }),
+                        },
+                      ]}
+                    >
+                      <Input
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                        placeholder={t("security.totpCodePlaceholder", {
+                          defaultValue: "请输入 6 位动态口令",
+                        })}
+                      />
+                    </Form.Item>
+                  ) : null}
+                </Space>
+              ) : requiresTargetCode &&
+                (selectedMethod === "email" || selectedMethod === "sms") ? (
                 <Form.Item
                   name="target_mfa_code"
                   label={

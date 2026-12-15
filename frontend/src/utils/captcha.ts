@@ -58,3 +58,28 @@ export async function fetchCaptchaChallenge(context: CaptchaContext) {
     sign,
   };
 }
+
+export function isCaptchaCancelledError(err: unknown): boolean {
+  return err instanceof Error && err.message.trim().toLowerCase() === "captcha cancelled";
+}
+
+export function translateCaptchaError(
+  rawMessage: string,
+  t: (key: string) => string,
+): string | null {
+  switch (rawMessage.trim().toLowerCase()) {
+    case "captcha is invalid or expired":
+      return t("captcha.invalidOrExpired");
+    case "captcha challenge is invalid or expired":
+    case "captcha context is required":
+      return t("captcha.challengeInvalidOrExpired");
+    case "captcha request rate limit exceeded":
+      return t("captcha.rateLimitExceeded");
+    case "captcha is disabled":
+      return t("captcha.disabled");
+    case "captcha cancelled":
+      return t("captcha.cancelled");
+    default:
+      return null;
+  }
+}

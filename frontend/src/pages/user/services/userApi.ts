@@ -1,5 +1,6 @@
 import { api, apiBlob } from "../../../api/client";
 import type { Consent, CurrentUser, PasskeyItem } from "../types";
+import type { TOTPSetupData } from "../../../components/TOTPSetupPanel";
 import { fetchPublicSettings, type PublicSettings } from "../../../publicSettings";
 
 export type PublicUserSettings = Pick<
@@ -7,6 +8,7 @@ export type PublicUserSettings = Pick<
   | "user_center_announcement_enabled"
   | "user_center_announcement_content"
   | "enable_phone_verification"
+  | "enable_totp_mfa"
 >;
 
 export type PublicSiteBranding = Pick<
@@ -83,6 +85,7 @@ export async function fetchPublicUserSettings() {
       user_center_announcement_content:
         settings.user_center_announcement_content,
       enable_phone_verification: settings.enable_phone_verification,
+      enable_totp_mfa: settings.enable_totp_mfa,
     } satisfies PublicUserSettings,
   };
 }
@@ -260,10 +263,38 @@ export async function updateUserMFA(
   sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<{ user: CurrentUser }>(
+  return api<{ user: CurrentUser; recovery_codes?: string[] }>(
     "/me/mfa",
     {
       method: "PUT",
+      body: JSON.stringify(payload),
+    },
+    sessionToken,
+  );
+}
+
+export async function beginUserTOTPSetup(
+  sessionToken: string | undefined,
+  payload: { current_password: string },
+) {
+  return api<{ data: TOTPSetupData }>(
+    "/me/mfa/totp/setup",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+    sessionToken,
+  );
+}
+
+export async function regenerateUserTOTPRecoveryCodes(
+  sessionToken: string | undefined,
+  payload: { current_password: string; current_mfa_code: string },
+) {
+  return api<{ user: CurrentUser; recovery_codes: string[] }>(
+    "/me/mfa/totp/recovery-codes/regenerate",
+    {
+      method: "POST",
       body: JSON.stringify(payload),
     },
     sessionToken,

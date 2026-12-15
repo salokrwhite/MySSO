@@ -101,6 +101,8 @@ export function OrgSettingsPanel({
           organization.settings?.enable_password_login ?? true,
         enable_email_otp_login:
           organization.settings?.enable_email_otp_login ?? true,
+        enable_magic_link_login:
+          organization.settings?.enable_magic_link_login ?? true,
         enable_passkey_login:
           organization.settings?.enable_passkey_login ?? true,
         restrict_app_login_to_org:
@@ -168,6 +170,8 @@ export function OrgSettingsPanel({
             organization?.settings?.enable_password_login ?? true,
           enable_email_otp_login:
             organization?.settings?.enable_email_otp_login ?? true,
+          enable_magic_link_login:
+            organization?.settings?.enable_magic_link_login ?? true,
           enable_passkey_login:
             organization?.settings?.enable_passkey_login ?? true,
           restrict_app_login_to_org:
@@ -194,6 +198,7 @@ export function OrgSettingsPanel({
     require_mfa?: boolean;
     enable_password_login?: boolean;
     enable_email_otp_login?: boolean;
+    enable_magic_link_login?: boolean;
     enable_passkey_login?: boolean;
     restrict_app_login_to_org?: boolean;
   }) {
@@ -208,6 +213,7 @@ export function OrgSettingsPanel({
           require_mfa: Boolean(values.require_mfa),
           enable_password_login: Boolean(values.enable_password_login),
           enable_email_otp_login: Boolean(values.enable_email_otp_login),
+          enable_magic_link_login: Boolean(values.enable_magic_link_login),
           enable_passkey_login: Boolean(values.enable_passkey_login),
           restrict_app_login_to_org: Boolean(values.restrict_app_login_to_org),
           allowed_email_domains:
@@ -346,6 +352,8 @@ export function OrgSettingsPanel({
                   organization.settings?.enable_password_login ?? true,
                 enable_email_otp_login:
                   organization.settings?.enable_email_otp_login ?? true,
+                enable_magic_link_login:
+                  organization.settings?.enable_magic_link_login ?? true,
                 enable_passkey_login:
                   organization.settings?.enable_passkey_login ?? true,
                 restrict_app_login_to_org:
@@ -370,6 +378,13 @@ export function OrgSettingsPanel({
               <Form.Item
                 name="enable_email_otp_login"
                 label={t("orgWorkspace.enableEmailOTPLogin")}
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+              <Form.Item
+                name="enable_magic_link_login"
+                label={t("orgWorkspace.enableMagicLinkLogin", { defaultValue: "允许魔法链接登录" })}
                 valuePropName="checked"
               >
                 <Switch />

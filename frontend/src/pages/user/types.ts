@@ -10,6 +10,7 @@ export type CurrentUser = {
   status: string;
   mfa_enabled?: boolean;
   mfa_method?: string;
+  mfa_recovery_codes_remaining?: number;
   last_login_at?: string;
   last_device_ip?: string;
   created_at: string;

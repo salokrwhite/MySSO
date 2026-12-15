@@ -52,6 +52,12 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 		}
 	}
 
+	for tokenHash, item := range s.magicLinkChallenges {
+		if item.ExpiresAt.Before(plan.ExpiredBefore) || (item.ConsumedAt != nil && item.ConsumedAt.Before(plan.ExpiredBefore)) {
+			delete(s.magicLinkChallenges, tokenHash)
+		}
+	}
+
 	if !plan.PasskeyUsageLogBefore.IsZero() {
 		s.passkeyUsageLogs = filterPasskeyUsageLogsByCreatedAt(s.passkeyUsageLogs, plan.PasskeyUsageLogBefore)
 	}

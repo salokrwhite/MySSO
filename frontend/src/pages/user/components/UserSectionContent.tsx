@@ -22,6 +22,7 @@ type UserSectionContentProps = {
   activeSection: UserSectionKey;
   user?: CurrentUser;
   phoneVerificationEnabled: boolean;
+  totpMFAEnabled?: boolean;
   passkeys: PasskeyItem[];
   passkeySupported: boolean;
   avatarUrl: string;
@@ -41,6 +42,8 @@ type UserSectionContentProps = {
   onEditEmail: () => void;
   onEditPassword: () => void;
   onToggleMFA: (checked: boolean) => void;
+  onChangeMFAMethod?: () => void;
+  onRegenerateRecoveryCodes?: () => void;
   mfaUpdating: boolean;
   onAddPasskey: () => void;
   onDeletePasskey: (id: string) => void;
@@ -61,6 +64,7 @@ export function UserSectionContent({
   activeSection,
   user,
   phoneVerificationEnabled,
+  totpMFAEnabled,
   passkeys,
   passkeySupported,
   avatarUrl,
@@ -80,6 +84,8 @@ export function UserSectionContent({
   onEditEmail,
   onEditPassword,
   onToggleMFA,
+  onChangeMFAMethod,
+  onRegenerateRecoveryCodes,
   mfaUpdating,
   onAddPasskey,
   onDeletePasskey,
@@ -100,10 +106,13 @@ export function UserSectionContent({
       <SecuritySection
         user={user}
         phoneVerificationEnabled={phoneVerificationEnabled}
+        totpMFAEnabled={totpMFAEnabled}
         onEditPhone={onEditPhone}
         onEditEmail={onEditEmail}
         onEditPassword={onEditPassword}
         onToggleMFA={onToggleMFA}
+        onChangeMFAMethod={onChangeMFAMethod}
+        onRegenerateRecoveryCodes={onRegenerateRecoveryCodes}
         mfaUpdating={mfaUpdating}
         passkeys={passkeys}
         passkeySupported={passkeySupported}

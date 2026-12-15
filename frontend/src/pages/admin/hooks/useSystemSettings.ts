@@ -277,7 +277,11 @@ export function useSystemSettings(
       "change_email_code_subject_template",
       "change_email_code_body_template",
       "change_email_code_subject_template_en",
-      "change_email_code_body_template_en"
+      "change_email_code_body_template_en",
+      "magic_link_subject_template",
+      "magic_link_body_template",
+      "magic_link_subject_template_en",
+      "magic_link_body_template_en"
     ]);
     await saveSystemSettings(values, "admin.internationalizationSettingsSaved");
   }, [intlForm, saveSystemSettings]);
@@ -292,7 +296,10 @@ export function useSystemSettings(
       "allow_user_registration",
       "enable_password_login",
       "enable_email_otp_login",
+      "enable_magic_link_login",
+      "magic_link_ttl_minutes",
       "enable_passkey_login",
+      "enable_totp_mfa",
       "enable_phone_verification",
       "require_phone_code_for_account_deletion",
       "org_blocked_email_domains",
@@ -302,6 +309,7 @@ export function useSystemSettings(
     if (
       !values.enable_password_login &&
       !values.enable_email_otp_login &&
+      !values.enable_magic_link_login &&
       !values.enable_passkey_login &&
       !values.enable_phone_verification &&
       !values.enable_qr_login
@@ -314,7 +322,10 @@ export function useSystemSettings(
       allow_user_registration: values.allow_user_registration,
       enable_password_login: values.enable_password_login,
       enable_email_otp_login: values.enable_email_otp_login,
+      enable_magic_link_login: values.enable_magic_link_login,
+      magic_link_ttl_minutes: values.magic_link_ttl_minutes,
       enable_passkey_login: values.enable_passkey_login,
+      enable_totp_mfa: values.enable_totp_mfa,
       enable_phone_verification: values.enable_phone_verification,
       enable_qr_login: values.enable_qr_login,
       ...(Array.isArray(values.allowed_countries) ? { allowed_countries: values.allowed_countries } : {}),

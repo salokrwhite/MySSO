@@ -16,7 +16,10 @@ export type PublicSettings = {
   allow_user_registration?: boolean;
   enable_password_login?: boolean;
   enable_email_otp_login?: boolean;
+  enable_magic_link_login?: boolean;
+  magic_link_ttl_minutes?: number;
   enable_passkey_login?: boolean;
+  enable_totp_mfa?: boolean;
   enable_phone_verification?: boolean;
   enable_qr_login?: boolean;
   app_current_version_code?: number;

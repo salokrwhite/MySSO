@@ -7,6 +7,7 @@ import (
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/auth"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/store"
 	"strings"
 	"time"
@@ -468,7 +469,7 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 				LoginStepUpMode:             string(policy.LoginStepUpMode),
 				HasEmail:                    strings.TrimSpace(u.Email) != "",
 				HasPhone:                    strings.TrimSpace(u.Phone) != "",
-				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u),
+				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u, s.isTOTPMFAEnabled()),
 			},
 		}
 	}
@@ -541,8 +542,16 @@ func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyV
 		LoginStepUpMode:             string(policy.LoginStepUpMode),
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user),
+		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled()),
 	}, nil
+}
+
+func (s *AdminService) isTOTPMFAEnabled() bool {
+	values, err := s.deps.Store.GetSettings("enable_totp_mfa")
+	if err != nil {
+		return true
+	}
+	return authutil.FallbackBoolSetting(values["enable_totp_mfa"], true)
 }
 
 func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input UpdateUserSecurityPolicyInput) (UserSecurityPolicyView, error) {
@@ -552,9 +561,6 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 	}
 	if !input.ActorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 		return UserSecurityPolicyView{}, fmt.Errorf("forbidden: only super administrators can modify administrator security policy")
-	}
-	if user.Role == domain.RoleAdmin && input.ForceMFAEnrollmentNextLogin {
-		return UserSecurityPolicyView{}, fmt.Errorf("mfa is disabled for admin accounts")
 	}
 	switch input.LoginStepUpMode {
 	case "", domain.LoginStepUpModeNone:
@@ -590,6 +596,6 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 		LoginStepUpMode:             string(current.LoginStepUpMode),
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user),
+		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled()),
 	}, nil
 }

@@ -92,6 +92,11 @@ const ACTION_KEY_MAP: Record<string, string> = {
   "auth.sms_otp_login.failed": "log.action.auth.sms_otp_login.failed",
   "auth.mfa_login.failed": "log.action.auth.mfa_login.failed",
   "auth.mfa_resend.sent": "log.action.auth.mfa_resend.sent",
+  "auth.magic_link.send": "log.action.auth.magic_link.send",
+  "auth.magic_link.approve": "log.action.auth.magic_link.approve",
+  "auth.magic_link.reject": "log.action.auth.magic_link.reject",
+  "auth.magic_link.login": "log.action.auth.magic_link.login",
+  "auth.magic_link_verify.failed": "log.action.auth.magic_link_verify.failed",
   "user.login": "log.action.user.login",
   "user.register": "log.action.user.register",
   "user.email.verify": "log.action.user.email.verify",
@@ -107,6 +112,9 @@ const ACTION_KEY_MAP: Record<string, string> = {
   "user.profile.update_email": "log.action.user.profile.update_email",
   "user.profile.update_gender": "log.action.user.profile.update_gender",
   "user.profile.update_mfa": "log.action.user.profile.update_mfa",
+  "user.mfa.totp.setup_initiated": "log.action.user.mfa.totp.setup_initiated",
+  "user.mfa.recovery_codes.regenerate": "log.action.user.mfa.recovery_codes.regenerate",
+  "user.mfa.recovery_code.used": "log.action.user.mfa.recovery_code.used",
   "user.profile.update_password": "log.action.user.profile.update_password",
   "user.profile.update_phone": "log.action.user.profile.update_phone",
   "user.profile.update_preferred_locale": "log.action.user.profile.update_preferred_locale",
@@ -267,7 +275,13 @@ const DETAIL_FIELD_KEY_MAP: Record<string, string> = {
   created: "log.field.created",
   updated: "log.field.updated",
   slug: "log.field.slug",
-  decision: "log.field.decision"
+  decision: "log.field.decision",
+  target_org_id: "log.field.target_org_id",
+  request_ip: "log.field.request_ip",
+  approved_ip: "log.field.approved_ip",
+  rejected_ip: "log.field.rejected_ip",
+  context: "log.field.context",
+  remaining: "log.field.remaining"
 };
 
 export function formatLogAction(action: string, t: (key: string) => string): string {

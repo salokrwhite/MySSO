@@ -20,10 +20,11 @@ export type SavePasswordValues = {
 };
 
 export type SaveMFAValues = {
-  method?: "email" | "sms";
+  method?: "email" | "sms" | "totp";
   current_password: string;
   current_mfa_code?: string;
   target_mfa_code?: string;
+  totp_setup_token?: string;
 };
 
 export type PasskeyValues = {

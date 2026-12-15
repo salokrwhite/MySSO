@@ -13,6 +13,20 @@ func writeLoginFlowResponse(c *gin.Context, s *Server, result service.PasswordLo
 	writeLoginFlowPayload(c, s, result, http.StatusOK)
 }
 
+func attachExtraLoginFlowMeta(payload gin.H, result service.PasswordLoginResult) {
+	if len(result.RecoveryCodes) > 0 {
+		payload["recovery_codes"] = result.RecoveryCodes
+	}
+	if strings.TrimSpace(result.OIDCQuery) != "" {
+		payload["oidc_query"] = result.OIDCQuery
+	}
+	if result.TargetOrg != nil {
+		payload["org_id"] = result.TargetOrg.ID
+		payload["org_slug"] = result.TargetOrg.Slug
+		payload["entry_path"] = "/org/" + result.TargetOrg.ID + "/overview"
+	}
+}
+
 func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 	if result.RequiresMFA {
 		payload := gin.H{
@@ -22,21 +36,26 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"masked_target":   result.MaskedTarget,
 		}
 		addRiskPayload(payload, result)
+		attachExtraLoginFlowMeta(payload, result)
 		return payload, false
 	}
 	if result.RequiresDeletionConfirmation {
-		return gin.H{
+		payload := gin.H{
 			"requires_deletion_confirmation": true,
 			"deletion_challenge_token":       result.DeletionChallengeToken,
 			"deletion_scheduled_at":          result.DeletionScheduledAt,
-		}, false
+		}
+		attachExtraLoginFlowMeta(payload, result)
+		return payload, false
 	}
 	if result.RequiresPhoneBinding {
-		return gin.H{
+		payload := gin.H{
 			"requires_phone_binding":        true,
 			"phone_binding_challenge_token": result.PhoneBindingChallengeToken,
 			"phone_binding_reason":          result.PhoneBindingReason,
-		}, false
+		}
+		attachExtraLoginFlowMeta(payload, result)
+		return payload, false
 	}
 	if result.RequiresStepUpVerification {
 		payload := gin.H{
@@ -47,17 +66,28 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 			"masked_phone_target":           result.MaskedPhoneTarget,
 		}
 		addRiskPayload(payload, result)
+		attachExtraLoginFlowMeta(payload, result)
 		return payload, false
 	}
 	if result.RequiresMFAEnrollmentSetup {
-		return gin.H{
+		payload := gin.H{
 			"requires_mfa_enrollment_setup":  true,
 			"mfa_enrollment_challenge_token": result.MFAEnrollmentChallengeToken,
 			"available_mfa_methods":          result.AvailableMFAMethods,
-		}, false
+		}
+		attachExtraLoginFlowMeta(payload, result)
+		return payload, false
 	}
-	payload := gin.H{"user": result.User}
+	payload := gin.H{
+		"user": buildUserResponse(
+			result.User,
+			strings.TrimSpace(result.User.AvatarURL),
+			result.User.AnnouncementEnabled,
+			strings.TrimSpace(result.User.AnnouncementContent),
+		),
+	}
 	addRiskPayload(payload, result)
+	attachExtraLoginFlowMeta(payload, result)
 	return payload, true
 }
 
@@ -401,5 +431,181 @@ func (s *Server) handleOrgLogin(c *gin.Context) {
 		return
 	}
 	s.setSessionCookie(c, result.Session.Token, result.Session.ExpiresAt)
+	c.JSON(http.StatusOK, payload)
+}
+
+func (s *Server) handleSendMagicLink(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsMagicLinkLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "magic link login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req sendMagicLinkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	targetEmail := strings.ToLower(strings.TrimSpace(req.Email))
+	if !s.requireCaptchaForCodeSend(c, captchaContext{
+		Flow:    "magic_link",
+		Purpose: "magic_link",
+		Target:  targetEmail,
+	}, captchaProof{
+		Ticket:    req.CaptchaTicket,
+		Answer:    req.Captcha,
+		Challenge: req.CaptchaChallenge,
+		Sign:      req.CaptchaSign,
+	}) {
+		return
+	}
+	sendResult, err := s.services.Auth.SendMagicLink(service.SendMagicLinkInput{
+		Email:     targetEmail,
+		Locale:    req.Locale,
+		OIDCQuery: req.OIDCQuery,
+		OrgMode:   req.OrgMode,
+		OrgSlug:   req.OrgSlug,
+		IP:        c.ClientIP(),
+		DeviceID:  deviceID,
+		UserAgent: c.GetHeader("User-Agent"),
+	})
+	if err != nil {
+		var cooldownErr *service.VerificationCooldownError
+		if errors.As(err, &cooldownErr) {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error":               err.Error(),
+				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
+				"cooldown_seconds":    sendResult.CooldownSeconds,
+			})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"sent":             true,
+		"cooldown_seconds": sendResult.CooldownSeconds,
+		"poll_token":       sendResult.PollToken,
+		"verify_code":      sendResult.VerifyCode,
+		"expires_at":       sendResult.ExpiresAt,
+	})
+}
+
+func (s *Server) handleInspectMagicLink(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsMagicLinkLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "magic link login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req magicLinkTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	info, err := s.services.Auth.InspectMagicLink(req.Token, c.ClientIP(), deviceID)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": info})
+}
+
+func (s *Server) handleApproveMagicLink(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsMagicLinkLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "magic link login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req magicLinkTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err := s.services.Auth.ApproveMagicLink(req.Token, c.ClientIP(), deviceID); err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"approved": true})
+}
+
+func (s *Server) handleRejectMagicLink(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsMagicLinkLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "magic link login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req magicLinkTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err := s.services.Auth.RejectMagicLink(req.Token, c.ClientIP(), deviceID); err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"rejected": true})
+}
+
+func (s *Server) handlePollMagicLink(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	if !s.services.Settings.IsMagicLinkLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "magic link login is disabled"})
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req pollMagicLinkRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	pollRes, err := s.services.Auth.PollMagicLinkWithRisk(
+		req.PollToken,
+		c.ClientIP(),
+		deviceID,
+		clientRiskWithServerDevice(c, deviceID),
+		deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey),
+	)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		if strings.Contains(err.Error(), "access_denied") {
+			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
+			return
+		}
+		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	if pollRes.Status != "completed" || pollRes.Login == nil {
+		c.JSON(http.StatusOK, gin.H{"status": pollRes.Status})
+		return
+	}
+	payload, hasSession := buildLoginFlowPayload(*pollRes.Login)
+	payload["status"] = "completed"
+	if hasSession {
+		s.setSessionCookie(c, pollRes.Login.Session.Token, pollRes.Login.Session.ExpiresAt)
+	}
 	c.JSON(http.StatusOK, payload)
 }

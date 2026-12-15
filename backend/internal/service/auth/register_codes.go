@@ -202,6 +202,9 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		user.MFAEnabled = false
 		user.MFAMethod = ""
 		user.MFASecret = ""
+		user.MFARecoveryCodeHashes = nil
+		user.MFARecoveryCodesRemaining = 0
+		user.TOTPLastStep = 0
 		user.DeletionRequestedAt = nil
 		user.DeletionScheduledAt = nil
 		if strings.TrimSpace(user.DisplayName) == "" {

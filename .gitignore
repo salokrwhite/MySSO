@@ -15,6 +15,10 @@ backend/.cache/
 backend/.env
 backend/.env.*
 !backend/.env.example
+backend/data/
+tmp_key
+*.pem
+llms-full.txt
 
 # Android app
 APP/.gradle/

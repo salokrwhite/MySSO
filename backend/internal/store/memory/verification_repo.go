@@ -30,6 +30,11 @@ func (s *MemoryStore) SaveEmailVerificationCodeWithinDailyLimit(code domain.Emai
 				count++
 			}
 		}
+		for _, item := range s.magicLinkChallenges {
+			if strings.EqualFold(item.Email, code.Email) && !item.CreatedAt.Before(startAt) && item.CreatedAt.Before(endAt) {
+				count++
+			}
+		}
 		if count >= limit {
 			return false, nil
 		}
@@ -49,6 +54,11 @@ func (s *MemoryStore) CountEmailVerificationCodes(email string, startAt, endAt t
 	defer s.mu.RUnlock()
 	count := 0
 	for _, item := range s.emailCodes {
+		if strings.EqualFold(item.Email, email) && !item.CreatedAt.Before(startAt) && item.CreatedAt.Before(endAt) {
+			count++
+		}
+	}
+	for _, item := range s.magicLinkChallenges {
 		if strings.EqualFold(item.Email, email) && !item.CreatedAt.Before(startAt) && item.CreatedAt.Before(endAt) {
 			count++
 		}

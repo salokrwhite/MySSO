@@ -50,14 +50,20 @@ func SupportsUserMFA(_ domain.User) bool {
 }
 
 func EffectiveUserMFAEnabled(user domain.User) bool {
-	return SupportsUserMFA(user) && user.MFAEnabled
+	if !SupportsUserMFA(user) || !user.MFAEnabled {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(user.MFAMethod), "totp") && strings.TrimSpace(user.MFASecret) == "" {
+		return false
+	}
+	return true
 }
 
 func EffectiveUserMFAMethod(user domain.User) string {
 	if !EffectiveUserMFAEnabled(user) {
 		return ""
 	}
-	return strings.TrimSpace(user.MFAMethod)
+	return strings.ToLower(strings.TrimSpace(user.MFAMethod))
 }
 
 func AllowsAuthenticatedAccess(user domain.User) bool {

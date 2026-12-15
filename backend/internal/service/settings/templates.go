@@ -180,6 +180,64 @@ func (s *SettingsService) BuildVerificationEmailContent(purpose, email, country,
 	return templateutil.RenderTemplate(subjectTemplate, replacements), templateutil.RenderTemplate(bodyTemplate, replacements)
 }
 
+func (s *SettingsService) BuildMagicLinkEmailContent(email, country, locale, magicLink, requestIP, requestDevice, verifyCode string, ttlMinutes int) (string, string) {
+	language := verificationEmailLanguage(country)
+	if trimmedLocale := strings.ToLower(strings.TrimSpace(locale)); trimmedLocale != "" {
+		if strings.HasPrefix(trimmedLocale, "zh") {
+			language = "zh"
+		} else {
+			language = "en"
+		}
+	}
+	if ttlMinutes <= 0 {
+		ttlMinutes = appdefaults.DefaultMagicLinkTTLMinutes
+	}
+
+	subjectTemplate := appdefaults.DefaultMagicLinkSubjectTemplate
+	bodyTemplate := appdefaults.DefaultMagicLinkBodyTemplate
+	if language == "en" {
+		subjectTemplate = appdefaults.DefaultMagicLinkSubjectTemplateEN
+		bodyTemplate = appdefaults.DefaultMagicLinkBodyTemplateEN
+	}
+	siteName := appdefaults.DefaultSiteName
+
+	if sys, err := s.GetSystemSettingsReadOnly(); err == nil && sys != nil {
+		if language == "en" {
+			subjectTemplate = authutilFallbackTemplate(sys.MagicLinkSubjectTemplateEN, appdefaults.DefaultMagicLinkSubjectTemplateEN)
+			bodyTemplate = authutilFallbackTemplate(sys.MagicLinkBodyTemplateEN, appdefaults.DefaultMagicLinkBodyTemplateEN)
+			if strings.TrimSpace(sys.SiteNameEN) != "" {
+				siteName = strings.TrimSpace(sys.SiteNameEN)
+			} else if strings.TrimSpace(sys.SiteName) != "" {
+				siteName = strings.TrimSpace(sys.SiteName)
+			}
+		} else {
+			subjectTemplate = authutilFallbackTemplate(sys.MagicLinkSubjectTemplate, appdefaults.DefaultMagicLinkSubjectTemplate)
+			bodyTemplate = authutilFallbackTemplate(sys.MagicLinkBodyTemplate, appdefaults.DefaultMagicLinkBodyTemplate)
+			if strings.TrimSpace(sys.SiteName) != "" {
+				siteName = strings.TrimSpace(sys.SiteName)
+			}
+		}
+	}
+
+	replacements := map[string]string{
+		"{{magic_link}}":  magicLink,
+		"{{minutes}}":     strconv.Itoa(ttlMinutes),
+		"{{email}}":       email,
+		"{{site_name}}":   siteName,
+		"{{ip}}":          strings.TrimSpace(requestIP),
+		"{{device}}":      strings.TrimSpace(requestDevice),
+		"{{verify_code}}": strings.TrimSpace(verifyCode),
+	}
+	return templateutil.RenderTemplate(subjectTemplate, replacements), templateutil.RenderTemplate(bodyTemplate, replacements)
+}
+
+func authutilFallbackTemplate(raw, fallback string) string {
+	if strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	return raw
+}
+
 func verificationEmailLanguage(country string) string {
 	switch strings.ToUpper(strings.TrimSpace(country)) {
 	case "CN", "HK", "MO", "TW":
