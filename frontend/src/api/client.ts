@@ -35,6 +35,85 @@ function resolveDefaultTimeoutMs(path: string): number {
   return REQUEST_TIMEOUT_MS;
 }
 
+let sessionExpiredRedirectInFlight = false;
+
+const PUBLIC_AUTH_ROUTE_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/callback",
+  "/authorize",
+  "/logout-complete",
+  "/account-session-conflict",
+  "/install",
+  "/legal",
+  "/phone-binding-required",
+  "/forced-mfa-enrollment",
+];
+
+function isProtectedApiPath(path: string): boolean {
+  const normalizedPath = path.split("?")[0];
+  return (
+    normalizedPath.startsWith("/me") ||
+    normalizedPath.startsWith("/admin") ||
+    normalizedPath.startsWith("/orgs") ||
+    normalizedPath.startsWith("/consents") ||
+    normalizedPath.startsWith("/developer") ||
+    normalizedPath.startsWith("/invitations") ||
+    normalizedPath.startsWith("/rbac")
+  );
+}
+
+function isPublicAuthPage(pathname: string): boolean {
+  return PUBLIC_AUTH_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function clearLocalSessionStateOnUnauthorized() {
+  try {
+    window.localStorage.removeItem("user_role");
+    window.localStorage.removeItem("session_authenticated_at");
+    window.localStorage.removeItem("browser_session_meta");
+    window.localStorage.removeItem("first_party_session_context");
+    window.sessionStorage.removeItem("session_runtime_marker");
+    window.sessionStorage.removeItem("tab_session_meta");
+    window.sessionStorage.removeItem("mysso_identity_context");
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function handleProtectedUnauthorized(path: string, status: number) {
+  if (
+    typeof window === "undefined" ||
+    status !== 401 ||
+    !isProtectedApiPath(path)
+  ) {
+    return;
+  }
+  const currentPathname = window.location.pathname || "/";
+  if (isPublicAuthPage(currentPathname)) {
+    return;
+  }
+  clearLocalSessionStateOnUnauthorized();
+  if (sessionExpiredRedirectInFlight) {
+    return;
+  }
+  sessionExpiredRedirectInFlight = true;
+  const currentTarget = `${currentPathname}${window.location.search || ""}`;
+  const params = new URLSearchParams();
+  if (currentTarget && currentTarget !== "/") {
+    params.set("redirect", currentTarget);
+  }
+  const locale = new URLSearchParams(window.location.search).get("locale");
+  if (locale) {
+    params.set("locale", locale);
+  }
+  const query = params.toString();
+  window.location.replace(query ? `/login?${query}` : "/login");
+}
+
 function assertNoCrossTabAccountConflict(path: string, method?: string) {
   if (typeof window === "undefined") {
     return;
@@ -264,6 +343,7 @@ export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?
 
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({ error: response.statusText }))) as Record<string, unknown>;
+    handleProtectedUnauthorized(path, response.status);
     throw new ApiError(String(payload.error || "request failed"), response.status, payload);
   }
 
@@ -357,6 +437,7 @@ export async function apiBlob(
       string,
       unknown
     >;
+    handleProtectedUnauthorized(path, response.status);
     throw new ApiError(
       String(payload.error || "request failed"),
       response.status,

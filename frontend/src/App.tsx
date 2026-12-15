@@ -99,8 +99,10 @@ function RouteLoadingFallback() {
     </div>
   );
 }
+import { ApiError } from "./api/client";
 import { withUpdatedSearch } from "./utils/urlState";
 import {
+  clearAllSessionMeta,
   performFullLogout,
   readBrowserSessionMeta,
   readSessionToken,
@@ -222,6 +224,7 @@ function RequireRoleRouteMatch() {
     readIdentityContext(),
   );
   const [loadingCtx, setLoadingCtx] = useState<boolean>(() => !readIdentityContext());
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     const syncFromStorage = () => {
@@ -248,8 +251,12 @@ function RequireRoleRouteMatch() {
           setCtx(next);
         }
       })
-      .catch(() => {
-        // fallback to existing role guard if /me transiently fails
+      .catch((err) => {
+        if (active && err instanceof ApiError && err.status === 401) {
+          clearAllSessionMeta();
+          persistIdentityContext(null, { broadcast: false });
+          setSessionExpired(true);
+        }
       })
       .finally(() => {
         if (active) {
@@ -260,6 +267,20 @@ function RequireRoleRouteMatch() {
       active = false;
     };
   }, [ctx]);
+
+  if (sessionExpired) {
+    return (
+      <Navigate
+        to={{
+          pathname: "/login",
+          search: withUpdatedSearch(location.search, {
+            redirect: `${location.pathname}${location.search}`,
+          }),
+        }}
+        replace
+      />
+    );
+  }
 
   if (loadingCtx) {
     return <RouteLoadingFallback />;
