@@ -210,10 +210,6 @@ type requestAccountDeletionRequest struct {
 	PhoneCode       string `json:"phone_code"`
 }
 
-type exportUserDataRequest struct {
-	CurrentPassword string `json:"current_password"`
-}
-
 type updateSystemSettingsRequest struct {
 	AllowUserRegistration                bool   `json:"allow_user_registration"`
 	EnablePasswordLogin                  *bool  `json:"enable_password_login"`

@@ -219,10 +219,6 @@ func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 	return existing, nil
 }
 
-func (s *Service) DeleteDepartment(orgID, deptID string) error {
-	return s.DeleteDepartmentForActor(rbac.SystemActor(), orgID, deptID)
-}
-
 func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptID string) error {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return err

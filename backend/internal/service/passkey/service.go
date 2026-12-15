@@ -349,14 +349,6 @@ func (s *PasskeyService) PrepareLogin() (*PreparePasskeyOptionsResult, error) {
 	}, nil
 }
 
-func (s *PasskeyService) CompleteLogin(challengeToken, credentialResponse, ip, deviceID, userAgent string, binding ...settings.DeviceBindingInput) (auth.PasswordLoginResult, error) {
-	return s.CompleteLoginWithRisk(challengeToken, credentialResponse, ip, deviceID, userAgent, riskservice.ClientInfo{
-		ClientType:  "web",
-		Fingerprint: strings.TrimSpace(deviceID),
-		UserAgent:   strings.TrimSpace(userAgent),
-	}, binding...)
-}
-
 func (s *PasskeyService) CompleteLoginWithRisk(challengeToken, credentialResponse, ip, deviceID, userAgent string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (auth.PasswordLoginResult, error) {
 	challenge, err := s.deps.Store.GetPasskeyLoginChallenge(challengeToken)
 	if err != nil {

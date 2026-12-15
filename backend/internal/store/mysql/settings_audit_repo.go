@@ -493,10 +493,6 @@ func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	return tx.Commit()
 }
 
-func (s *MySQLStore) DeletePolicy(id string) error {
-	return s.DeletePolicyByOrg("", id)
-}
-
 func (s *MySQLStore) DeletePolicyByOrg(orgID, id string) error {
 	res, err := s.db.Exec(`DELETE FROM gateway_policies WHERE org_id = ? AND id = ?`, orgID, id)
 	if err != nil {

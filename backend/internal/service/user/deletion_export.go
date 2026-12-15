@@ -247,10 +247,6 @@ func (s *UserService) CleanupExpiredDeletionRequests() error {
 	return firstErr
 }
 
-func (s *UserService) ExportUserDataCSV(userID, currentPassword, ip, deviceID string) ([]byte, string, error) {
-	return s.ExportUserDataCSVWithMFA(userID, currentPassword, "", "urn:mysso:acr:mfa", ip, deviceID)
-}
-
 func (s *UserService) ExportUserDataCSVWithMFA(userID, currentPassword, mfaCode, sessionACR, ip, deviceID string) ([]byte, string, error) {
 	currentPassword = strings.TrimSpace(currentPassword)
 	if currentPassword == "" {

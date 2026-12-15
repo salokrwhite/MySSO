@@ -582,10 +582,6 @@ func (s *Service) UpdateMemberForActor(actor rbac.ActorContext, orgID, userID st
 	return s.store.GetOrgMember(orgID, userID)
 }
 
-func (s *Service) ResetManagedMemberPassword(orgID, userID, newPassword string) error {
-	return s.ResetManagedMemberPasswordForActor(rbac.SystemActor(), orgID, userID, newPassword)
-}
-
 func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, orgID, userID, newPassword string) error {
 	if len(newPassword) < 8 {
 		return fmt.Errorf("password must be at least 8 characters")

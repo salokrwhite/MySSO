@@ -180,10 +180,6 @@ func (s *OAuthService) verifyAppClientSecret(app domain.ClientApp, providedSecre
 	return matchesClientSecret(providedSecret, app.ClientSecret)
 }
 
-func (s *OAuthService) authenticateConfidentialClient(clientID, clientSecret string) (domain.ClientApp, error) {
-	return s.authenticateConfidentialClientWithIP(clientID, clientSecret, "")
-}
-
 func (s *OAuthService) authenticateConfidentialClientWithIP(clientID, clientSecret, ip string) (domain.ClientApp, error) {
 	clientID = strings.TrimSpace(clientID)
 	clientSecret = strings.TrimSpace(clientSecret)

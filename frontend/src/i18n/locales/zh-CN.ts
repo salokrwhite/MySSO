@@ -320,7 +320,6 @@ const locale = {
       orgSlugPlaceholder: "例如 acme-corp",
       enterpriseEmail: "企业邮箱",
       enterpriseEmailPlaceholder: "name@company.com",
-      orgLoginSubmit: "登录组织",
     },
     nav: {
       security: "登录与安全",
@@ -543,7 +542,6 @@ const locale = {
       deleteWarningSecondary:
         "提交注销申请后，7 天内再次登录将视为取消注销；7 天内未登录则系统自动删除账号和授权数据。",
       deleteAction: "已阅读并承担后果",
-      passwordVerifyTitle: "验证当前密码",
       passwordVerifyDesc:
         "请输入当前登录密码，并完成邮箱验证码校验；如果已绑定手机号，还需要完成手机号验证码校验。",
       passwordVerifyEmailOnlyDesc:
@@ -790,7 +788,6 @@ const locale = {
     },
     orgMeta: {
       "typeEnterprise": "企业组织",
-      "typePersonalWorkspace": "个人工作台",
       "statusActive": "正常",
       "statusDisabled": "已禁用"
     },
@@ -921,11 +918,7 @@ const locale = {
     },
     orgWorkspace: {
       "workspaceTitle": "组织工作台",
-      "enterpriseEmailDomainsTitle": "企业邮箱与登录域",
-      "enterpriseEmailDomainsLabel": "企业邮箱根域名",
-      "enterpriseEmailDomainsTooltip": "配置后，成员可在登录页通过「组织登录 → 企业邮箱登录」直接输入该域名下的邮箱与密码进入本组织工作台。支持多个域名，不支持常见公共邮箱域名。",
       "enterpriseEmailDomainsPlaceholder": "输入根域名后按回车，如 acme.com",
-      "enterpriseEmailDomainsHint": "可留空；若填写多个域名请逐个回车添加，域名全局唯一且不可与公共邮箱域名（如 gmail.com、qq.com）冲突。",
       "restrictEmailDomainPlatformRegisterLabel": "禁止企业邮箱域名走平台注册",
       "restrictEmailDomainPlatformRegisterTooltip": "开启后，使用上述企业邮箱根域名的邮箱将被禁止通过平台注册接口自助注册个人账号，仅能由组织管理员统一开通或通过组织登录接入。",
       "overviewMenu": "工作台概览",
@@ -992,8 +985,6 @@ const locale = {
       "deleteGroupConfirm": "确认删除该自定义用户组？",
       "groupName": "用户组名称",
       "description": "描述",
-      "memberCount": "成员数",
-      "manageMembers": "管理成员",
       "rolesListTab": "角色列表",
       "roleBindingsTab": "权限绑定",
       "createRole": "新建角色",
@@ -1059,9 +1050,6 @@ const locale = {
       "accessScopeRestrictedGroupsShort": "仅指定用户组",
       "restrictedGroupsEmptyWarning": "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
       "resetSecret": "重置密钥",
-      "resetSecretConfirm": "确认重置 Client Secret？旧密钥将立即失效。",
-      "deleteAppConfirm": "确认删除该应用？",
-      "secretOnceNotice": "请立即妥善保存此 Client Secret，关闭弹窗后将无法再次查看明文。",
       "delete": "删除",
       "disable": "禁用",
       "enable": "启用",

@@ -283,11 +283,6 @@ func (s *MySQLStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs []
 	return totalRemoved, nil
 }
 
-func (s *MySQLStore) RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error) {
-	ids, err := s.RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID)
-	return len(ids), err
-}
-
 func (s *MySQLStore) RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error) {
 	tx, err := s.db.Begin()
 	if err != nil {

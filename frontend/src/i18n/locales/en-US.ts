@@ -351,7 +351,6 @@ const locale = {
       orgSlugPlaceholder: "e.g. acme-corp",
       enterpriseEmail: "Enterprise Email",
       enterpriseEmailPlaceholder: "name@company.com",
-      orgLoginSubmit: "Sign in to Organization",
     },
     nav: {
       security: "Sign-in & Security",
@@ -622,7 +621,6 @@ const locale = {
       deleteWarningSecondary:
         "After the request is submitted, signing in again within 7 days cancels the deletion. If you do not sign in within 7 days, the system deletes the account and consent data automatically.",
       deleteAction: "I Have Read and Accept the Consequences",
-      passwordVerifyTitle: "Verify Current Password",
       passwordVerifyDesc:
         "Enter your current sign-in password and complete email verification. If a phone number is bound, phone verification is also required.",
       passwordVerifyEmailOnlyDesc:
@@ -880,7 +878,6 @@ const locale = {
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -1011,11 +1008,7 @@ const locale = {
     },
     orgWorkspace: {
       "workspaceTitle": "Organization Workspace",
-      "enterpriseEmailDomainsTitle": "Enterprise Email & Sign-in Domains",
-      "enterpriseEmailDomainsLabel": "Enterprise Email Root Domains",
-      "enterpriseEmailDomainsTooltip": "Once configured, members can sign in directly via \"Organization Sign-in → Enterprise Email\" on the login page. Multiple domains supported; public email providers are not allowed.",
       "enterpriseEmailDomainsPlaceholder": "Type a root domain and press Enter, e.g. acme.com",
-      "enterpriseEmailDomainsHint": "Optional. Press Enter after each domain. Domains must be globally unique and cannot be public email domains (e.g. gmail.com, qq.com).",
       "restrictEmailDomainPlatformRegisterLabel": "Block Enterprise Email Domains from Platform Registration",
       "restrictEmailDomainPlatformRegisterTooltip": "When enabled, addresses under these enterprise domains cannot self-register personal platform accounts and must be provisioned by the organization.",
       "overviewMenu": "Overview",
@@ -1082,8 +1075,6 @@ const locale = {
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -1149,9 +1140,6 @@ const locale = {
       "accessScopeRestrictedGroupsShort": "Specific Groups",
       "restrictedGroupsEmptyWarning": "No access groups selected. Saving will deny all users from signing into this app.",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

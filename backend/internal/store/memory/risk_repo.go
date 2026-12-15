@@ -263,25 +263,6 @@ func riskLevelFromScore(score, eventCount, mediumThreshold, highThreshold, criti
 	}
 }
 
-func (s *MemoryStore) CountRiskEventsSince(eventType, identifierHash, ip string, since time.Time) (int, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	count := 0
-	for _, event := range s.riskEvents {
-		if event.EventType != eventType || event.CreatedAt.Before(since) {
-			continue
-		}
-		if ip != "" && event.IPAddress != ip {
-			continue
-		}
-		if identifierHash != "" && event.IdentifierHash != identifierHash {
-			continue
-		}
-		count++
-	}
-	return count, nil
-}
-
 func (s *MemoryStore) UpsertDeviceProfile(profile domain.DeviceProfile) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -435,10 +416,6 @@ func (s *MemoryStore) ListRecentSuccessfulLogins(userID string, since time.Time,
 		items = items[:limit]
 	}
 	return items, nil
-}
-
-func (s *MemoryStore) CountFailedLogins(identifierHash, ip string, since time.Time) (int, error) {
-	return s.CountRiskEventsSince("login_failed", identifierHash, ip, since)
 }
 
 func (s *MemoryStore) AddIPBlacklist(entry domain.IPBlacklistEntry) error {

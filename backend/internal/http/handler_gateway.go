@@ -457,26 +457,3 @@ func gatewayClaimString(val any) string {
 		return strings.TrimSpace(fmt.Sprint(v))
 	}
 }
-
-func extractStringListClaim(val any) []string {
-	switch typed := val.(type) {
-	case []string:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if t := strings.TrimSpace(item); t != "" {
-				out = append(out, t)
-			}
-		}
-		return out
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if t := strings.TrimSpace(fmt.Sprint(item)); t != "" {
-				out = append(out, t)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
-}

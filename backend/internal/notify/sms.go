@@ -34,10 +34,6 @@ type SendOptions struct {
 
 type DisabledSMSSender struct{}
 
-type ReservedSMSSender struct {
-	provider string
-}
-
 type AliyunSender struct {
 	client *dypnsapi.Client
 	cfg    config.SMSConfig
@@ -193,12 +189,6 @@ func (DisabledSMSSender) Send(_, _, _ string, _ SendOptions) error {
 }
 
 func (DisabledSMSSender) Enabled() bool { return false }
-
-func (s ReservedSMSSender) Send(_, _, _ string, _ SendOptions) error {
-	return fmt.Errorf("%s sms sender is reserved but not implemented yet", s.provider)
-}
-
-func (ReservedSMSSender) Enabled() bool { return true }
 
 func (s AliyunSender) Enabled() bool { return s.client != nil }
 

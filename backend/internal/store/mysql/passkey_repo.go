@@ -96,36 +96,6 @@ func (s *MySQLStore) CountPasskeysByUsers(userIDs []string) (map[string]int, err
 	return out, nil
 }
 
-func (s *MySQLStore) ListAllPasskeys() []domain.Passkey {
-	rows, err := s.db.Query(`
-		SELECT id, user_id, name, credential_id, credential_json, sign_count, aaguid, transports_json, last_used_at, created_at, updated_at
-		FROM passkeys
-		ORDER BY created_at DESC
-		LIMIT 1000
-	`)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-
-	items := make([]domain.Passkey, 0)
-	for rows.Next() {
-		item, scanErr := scanPasskey(rows)
-		if scanErr != nil {
-			continue
-		}
-		items = append(items, item)
-	}
-	return items
-}
-
-func (s *MySQLStore) GetPasskeyByID(id string) (domain.Passkey, error) {
-	return scanPasskey(s.db.QueryRow(`
-		SELECT id, user_id, name, credential_id, credential_json, sign_count, aaguid, transports_json, last_used_at, created_at, updated_at
-		FROM passkeys WHERE id = ?
-	`, id))
-}
-
 func (s *MySQLStore) GetPasskeyByCredentialID(credentialID string) (domain.Passkey, error) {
 	return scanPasskey(s.db.QueryRow(`
 		SELECT id, user_id, name, credential_id, credential_json, sign_count, aaguid, transports_json, last_used_at, created_at, updated_at
@@ -218,28 +188,6 @@ func (s *MySQLStore) ConsumePasskeyRegistrationChallenge(token string, consumedA
 	return s.consumeAuthChallenge(token, authChallengeTypePasskeyRegistration, consumedAt)
 }
 
-func (s *MySQLStore) ListPasskeyRegistrationChallenges() []domain.PasskeyRegistrationChallenge {
-	rows, err := s.listAuthChallenges(authChallengeTypePasskeyRegistration, 1000)
-	if err != nil {
-		return nil
-	}
-	items := make([]domain.PasskeyRegistrationChallenge, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, domain.PasskeyRegistrationChallenge{
-			Token:           row.Token,
-			UserID:          row.UserID,
-			SessionDataJSON: row.PayloadJSON,
-			ExpiresAt:       row.ExpiresAt,
-			CreatedAt:       row.CreatedAt,
-		})
-	}
-	return items
-}
-
-func (s *MySQLStore) DeletePasskeyRegistrationChallenges(tokens []string) error {
-	return s.deleteAuthChallenges(tokens, authChallengeTypePasskeyRegistration)
-}
-
 func (s *MySQLStore) SavePasskeyLoginChallenge(challenge domain.PasskeyLoginChallenge) error {
 	return s.saveAuthChallenge(domain.AuthChallenge{
 		Token:         challenge.Token,
@@ -269,27 +217,6 @@ func (s *MySQLStore) DeletePasskeyLoginChallenge(token string) error {
 
 func (s *MySQLStore) ConsumePasskeyLoginChallenge(token string, consumedAt time.Time) error {
 	return s.consumeAuthChallenge(token, authChallengeTypePasskeyLogin, consumedAt)
-}
-
-func (s *MySQLStore) ListPasskeyLoginChallenges() []domain.PasskeyLoginChallenge {
-	rows, err := s.listAuthChallenges(authChallengeTypePasskeyLogin, 1000)
-	if err != nil {
-		return nil
-	}
-	items := make([]domain.PasskeyLoginChallenge, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, domain.PasskeyLoginChallenge{
-			Token:           row.Token,
-			SessionDataJSON: row.PayloadJSON,
-			ExpiresAt:       row.ExpiresAt,
-			CreatedAt:       row.CreatedAt,
-		})
-	}
-	return items
-}
-
-func (s *MySQLStore) DeletePasskeyLoginChallenges(tokens []string) error {
-	return s.deleteAuthChallenges(tokens, authChallengeTypePasskeyLogin)
 }
 
 const passkeyUsageActionPrefix = "passkey_usage."
@@ -351,30 +278,6 @@ func (s *MySQLStore) AppendPasskeyUsageLog(log domain.PasskeyUsageLog) error {
 	return err
 }
 
-func (s *MySQLStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
-	rows, err := s.db.Query(`
-		SELECT id, user_id, action, target_id, detail_json, created_at
-		FROM user_operation_logs
-		WHERE action LIKE ? ESCAPE '\\'
-		ORDER BY created_at DESC
-		LIMIT 1000
-	`, escapeLikePattern(passkeyUsageActionPrefix)+"%")
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-
-	items := make([]domain.PasskeyUsageLog, 0)
-	for rows.Next() {
-		item, err := scanPasskeyUsageLogRow(rows)
-		if err != nil {
-			continue
-		}
-		items = append(items, item)
-	}
-	return items
-}
-
 func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyUsageLog {
 	rows, err := s.db.Query(`
 		SELECT id, user_id, action, target_id, detail_json, created_at
@@ -397,25 +300,4 @@ func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyU
 		items = append(items, item)
 	}
 	return items
-}
-
-func (s *MySQLStore) DeletePasskeyUsageLogs(ids []string) error {
-	likePrefix := escapeLikePattern(passkeyUsageActionPrefix) + "%"
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk)+1)
-		args = append(args, likePrefix)
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args = append(args, id)
-		}
-		// #nosec G201 -- placeholders are generated from slice length; values are bound parameters.
-		if _, err := s.db.Exec(
-			fmt.Sprintf(`DELETE FROM user_operation_logs WHERE action LIKE ? ESCAPE '\\' AND id IN (%s)`, strings.Join(placeholders, ",")),
-			args...,
-		); err != nil {
-			return err
-		}
-	}
-	return nil
 }

@@ -509,10 +509,6 @@ func (s *MemoryStore) DeleteUser(id string) error {
 	return nil
 }
 
-func (s *MemoryStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
-	return s.ListUsersPendingDeletionLimited(before, 0)
-}
-
 func (s *MemoryStore) ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

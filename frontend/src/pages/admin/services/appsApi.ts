@@ -10,7 +10,6 @@ export async function fetchAdminApps(
     ownerType?: string;
     nameKeyword?: string;
   },
-  options?: { force?: boolean },
 ) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {

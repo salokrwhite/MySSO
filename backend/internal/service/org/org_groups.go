@@ -163,10 +163,6 @@ func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userID
 	s.bumpAndRevokeTokensForAppIDsAndUsers(orgID, appIDs, userIDs)
 }
 
-func (s *Service) DeleteOrgGroup(orgID, groupID string) error {
-	return s.DeleteOrgGroupForActor(rbac.SystemActor(), orgID, groupID)
-}
-
 func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID string) error {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
@@ -182,14 +178,6 @@ func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID
 	s.bumpAppsEpochAndInvalidate(orgID, appIDs)
 	s.invalidateOrgGroupCaches(orgID)
 	return nil
-}
-
-func (s *Service) ListOrgGroupMembers(orgID, groupID string) ([]string, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
-	if err != nil || existing.OrgID != orgID {
-		return nil, fmt.Errorf("group not found in organization")
-	}
-	return s.store.ListDeveloperGroupMembers(groupID)
 }
 
 func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID string, userIDs []string) ([]string, error) {
@@ -228,10 +216,6 @@ func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID 
 		}
 	}
 	return out, nil
-}
-
-func (s *Service) ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
-	return s.ListOrgGroupMembersPageForActor(rbac.SystemActor(), orgID, groupID, filter)
 }
 
 func (s *Service) ListOrgGroupMembersPageForActor(actor rbac.ActorContext, orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
@@ -299,10 +283,6 @@ func dedupeStrings(raw []string) []string {
 	return out
 }
 
-func (s *Service) BatchAddOrgGroupMembers(orgID, groupID string, userIDs []string, departmentID string, includeSubDepts bool) (int, int, error) {
-	return s.BatchAddOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs, departmentID, includeSubDepts)
-}
-
 func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, departmentID string, includeSubDepts bool) (int, int, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
@@ -343,10 +323,6 @@ func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID
 	return added, skipped, nil
 }
 
-func (s *Service) BatchRemoveOrgGroupMembers(orgID, groupID string, userIDs []string, removeSuspended bool) (int, error) {
-	return s.BatchRemoveOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs, removeSuspended)
-}
-
 func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, removeSuspended bool) (int, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
@@ -379,10 +355,6 @@ func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, or
 		s.invalidateOrgGroupCaches(orgID)
 	}
 	return removedCount, nil
-}
-
-func (s *Service) BatchTransferOrgGroupMembers(orgID, sourceGroupID, targetGroupID string, userIDs []string, mode string) (int, int, int, error) {
-	return s.BatchTransferOrgGroupMembersForActor(rbac.SystemActor(), orgID, sourceGroupID, targetGroupID, userIDs, mode)
 }
 
 func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, orgID, sourceGroupID, targetGroupID string, userIDs []string, mode string) (int, int, int, error) {
@@ -445,10 +417,6 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 	return added, skipped, removed, nil
 }
 
-func (s *Service) CheckOrgGroupMembership(orgID, groupID string, userIDs []string) ([]string, error) {
-	return s.CheckOrgGroupMembershipForActor(rbac.SystemActor(), orgID, groupID, userIDs)
-}
-
 func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) ([]string, error) {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
@@ -473,10 +441,6 @@ func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID
 		}
 	}
 	return out, nil
-}
-
-func (s *Service) ResolveOrgGroupMemberIdentifiers(orgID, groupID string, identifiers []string) ([]domain.OrgGroupResolveItem, []string, error) {
-	return s.ResolveOrgGroupMemberIdentifiersForActor(rbac.SystemActor(), orgID, groupID, identifiers)
 }
 
 func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorContext, orgID, groupID string, identifiers []string) ([]domain.OrgGroupResolveItem, []string, error) {
@@ -559,10 +523,6 @@ func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorConte
 	return matched, notFound, nil
 }
 
-func (s *Service) ReplaceOrgGroupMembers(orgID, groupID string, userIDs []string) error {
-	return s.ReplaceOrgGroupMembersForActor(rbac.SystemActor(), orgID, groupID, userIDs)
-}
-
 func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) error {
 	existing, err := s.store.GetDeveloperGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
@@ -604,10 +564,6 @@ func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID,
 		s.invalidateOrgGroupCaches(orgID)
 	}
 	return nil
-}
-
-func (s *Service) ListOrgAccessLogs(orgID string, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
-	return s.store.ListDeveloperAccessLogsByOrgPaginated(orgID, false, page, pageSize)
 }
 
 func (s *Service) ListOrgManagedUsers(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string) ([]domain.DeveloperManagedUser, int, error) {

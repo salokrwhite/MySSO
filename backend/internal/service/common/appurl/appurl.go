@@ -70,10 +70,6 @@ func UploadOwnerScopeToken(scopeID string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func ValidateSafeImageAssetURL(raw string) (string, error) {
-	return ValidateSafeImageAssetURLForOwner(raw, "")
-}
-
 var allowedUploadSubDirs = map[string]struct{}{
 	"app-icons":   {},
 	"avatars":     {},
@@ -179,10 +175,6 @@ func ValidateSafeImageAssetURLForOwner(raw string, requiredScopedPrefix string) 
 	return trimmed, nil
 }
 
-func RemoveReplacedUploadedFile(previousURL, nextURL string) {
-	RemoveReplacedUploadedFileWithPrefix(previousURL, nextURL, "")
-}
-
 func RemoveReplacedUploadedFileWithPrefix(previousURL, nextURL, requiredPrefix string) {
 	previousURL = strings.TrimSpace(previousURL)
 	nextURL = strings.TrimSpace(nextURL)
@@ -261,16 +253,6 @@ func NormalizeAppOAuthURLs(redirectURIs, postLogoutRedirectURIs []string, frontC
 	return normalizedRedirects, normalizedPostLogout, normalizedFrontChannel, nil
 }
 
-func SanitizeStoredAppOAuthURLs(redirectURIs, postLogoutRedirectURIs []string, frontChannelLogoutURI string) ([]string, []string, string) {
-	normalizedRedirects := sanitizeStoredAppCallbackURLs(redirectURIs)
-	normalizedPostLogout := sanitizeStoredAppCallbackURLs(postLogoutRedirectURIs)
-	normalizedFrontChannel, err := normalizeFrontChannelLogoutURL(frontChannelLogoutURI, normalizedRedirects, normalizedPostLogout)
-	if err != nil {
-		normalizedFrontChannel = ""
-	}
-	return normalizedRedirects, normalizedPostLogout, normalizedFrontChannel
-}
-
 func IsSafeFrontChannelLogoutURL(value string, redirectURIs, postLogoutRedirectURIs []string) bool {
 	normalized, err := normalizeAbsoluteHTTPURL(value)
 	if err != nil || normalized == "" {
@@ -309,23 +291,6 @@ func normalizeAppCallbackURLs(values []string) ([]string, error) {
 		normalized = append(normalized, item)
 	}
 	return normalized, nil
-}
-
-func sanitizeStoredAppCallbackURLs(values []string) []string {
-	normalized := make([]string, 0, len(values))
-	seen := make(map[string]struct{}, len(values))
-	for _, raw := range values {
-		item, err := normalizeAbsoluteHTTPURL(raw)
-		if err != nil || item == "" {
-			continue
-		}
-		if _, ok := seen[item]; ok {
-			continue
-		}
-		seen[item] = struct{}{}
-		normalized = append(normalized, item)
-	}
-	return normalized
 }
 
 func normalizeFrontChannelLogoutURL(value string, redirectURIs, postLogoutRedirectURIs []string) (string, error) {

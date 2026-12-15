@@ -23,10 +23,6 @@ import (
 	"mysso/backend/internal/service/common/templateutil"
 )
 
-func (s *SettingsService) UpdateSystemSettings(input SystemSettings) error {
-	return s.UpdateSystemSettingsWithPrivilege(input, true)
-}
-
 func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings, actorIsSuperAdmin bool) error {
 	if !input.EnablePasswordLogin && !input.EnableEmailOTPLogin && !input.EnablePasskeyLogin && !input.EnablePhoneVerification && !input.EnableQRLogin {
 		return fmt.Errorf("at least one login method must remain enabled")

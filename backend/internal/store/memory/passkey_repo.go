@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -35,37 +34,6 @@ func (s *MemoryStore) CountPasskeysByUsers(userIDs []string) (map[string]int, er
 		}
 	}
 	return out, nil
-}
-
-func (s *MemoryStore) ListAllPasskeys() []domain.Passkey {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	items := make([]domain.Passkey, 0, len(s.passkeys))
-	for _, passkey := range s.passkeys {
-		items = append(items, passkey)
-	}
-	slices.SortFunc(items, func(a, b domain.Passkey) int {
-		if a.CreatedAt.Equal(b.CreatedAt) {
-			return strings.Compare(b.ID, a.ID)
-		}
-		if a.CreatedAt.After(b.CreatedAt) {
-			return -1
-		}
-		return 1
-	})
-	return items
-}
-
-func (s *MemoryStore) GetPasskeyByID(id string) (domain.Passkey, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	passkey, ok := s.passkeys[id]
-	if !ok {
-		return domain.Passkey{}, ErrNotFound
-	}
-	return passkey, nil
 }
 
 func (s *MemoryStore) GetPasskeyByCredentialID(credentialID string) (domain.Passkey, error) {
@@ -183,40 +151,6 @@ func (s *MemoryStore) ConsumePasskeyRegistrationChallenge(token string, consumed
 	return s.consumeAuthChallengeLocked(token, authChallengeTypePasskeyRegistration, consumedAt)
 }
 
-func (s *MemoryStore) ListPasskeyRegistrationChallenges() []domain.PasskeyRegistrationChallenge {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	rows := s.listAuthChallengesLocked(authChallengeTypePasskeyRegistration)
-	items := make([]domain.PasskeyRegistrationChallenge, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, domain.PasskeyRegistrationChallenge{
-			Token:           row.Token,
-			UserID:          row.UserID,
-			SessionDataJSON: row.PayloadJSON,
-			ExpiresAt:       row.ExpiresAt,
-			CreatedAt:       row.CreatedAt,
-		})
-	}
-	return items
-}
-
-func (s *MemoryStore) DeletePasskeyRegistrationChallenges(tokens []string) error {
-	if len(tokens) == 0 {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	for _, token := range tokens {
-		item, ok := s.authChallenges[token]
-		if ok && item.ChallengeType == authChallengeTypePasskeyRegistration {
-			delete(s.authChallenges, token)
-		}
-	}
-	return nil
-}
-
 func (s *MemoryStore) SavePasskeyLoginChallenge(challenge domain.PasskeyLoginChallenge) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -257,50 +191,11 @@ func (s *MemoryStore) ConsumePasskeyLoginChallenge(token string, consumedAt time
 	return s.consumeAuthChallengeLocked(token, authChallengeTypePasskeyLogin, consumedAt)
 }
 
-func (s *MemoryStore) ListPasskeyLoginChallenges() []domain.PasskeyLoginChallenge {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	rows := s.listAuthChallengesLocked(authChallengeTypePasskeyLogin)
-	items := make([]domain.PasskeyLoginChallenge, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, domain.PasskeyLoginChallenge{
-			Token:           row.Token,
-			SessionDataJSON: row.PayloadJSON,
-			ExpiresAt:       row.ExpiresAt,
-			CreatedAt:       row.CreatedAt,
-		})
-	}
-	return items
-}
-
-func (s *MemoryStore) DeletePasskeyLoginChallenges(tokens []string) error {
-	if len(tokens) == 0 {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	for _, token := range tokens {
-		item, ok := s.authChallenges[token]
-		if ok && item.ChallengeType == authChallengeTypePasskeyLogin {
-			delete(s.authChallenges, token)
-		}
-	}
-	return nil
-}
-
 func (s *MemoryStore) AppendPasskeyUsageLog(log domain.PasskeyUsageLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.passkeyUsageLogs = append([]domain.PasskeyUsageLog{log}, s.passkeyUsageLogs...)
 	return nil
-}
-
-func (s *MemoryStore) ListPasskeyUsageLogs() []domain.PasskeyUsageLog {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return slices.Clone(s.passkeyUsageLogs)
 }
 
 func (s *MemoryStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyUsageLog {
@@ -314,26 +209,4 @@ func (s *MemoryStore) ListPasskeyUsageLogsByUser(userID string) []domain.Passkey
 		}
 	}
 	return items
-}
-
-func (s *MemoryStore) DeletePasskeyUsageLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	idSet := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		idSet[id] = struct{}{}
-	}
-	filtered := s.passkeyUsageLogs[:0]
-	for _, item := range s.passkeyUsageLogs {
-		if _, shouldDelete := idSet[item.ID]; shouldDelete {
-			continue
-		}
-		filtered = append(filtered, item)
-	}
-	s.passkeyUsageLogs = filtered
-	return nil
 }

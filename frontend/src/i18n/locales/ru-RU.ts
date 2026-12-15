@@ -588,7 +588,6 @@ securityP3:
       deleteWarningSecondary:
         "После отправки запроса повторный вход в течение 7 дней отменит удаление. Если вы не войдёте в течение 7 дней, система автоматически удалит аккаунт и данные авторизаций.",
       deleteAction: "Я прочитал(а) и принимаю последствия",
-      passwordVerifyTitle: "Подтвердите текущий пароль",
       passwordVerifyDesc:
         "Введите текущий пароль и пройдите подтверждение по электронной почте. Если привязан номер телефона, также требуется SMS-подтверждение.",
       emailVerifyCode: "Код подтверждения электронной почты",
@@ -793,7 +792,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -929,8 +927,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -953,9 +949,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

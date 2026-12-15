@@ -703,20 +703,6 @@ func (s *Server) requireSession() gin.HandlerFunc {
 	}
 }
 
-func (s *Server) requireRole(role domain.Role) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if !s.requireInstalled(c) {
-			return
-		}
-		user := c.MustGet("user").(domain.User)
-		if user.Role != role {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
-			return
-		}
-		c.Next()
-	}
-}
-
 func (s *Server) requireBearerScope(scope string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !s.requireInstalled(c) {

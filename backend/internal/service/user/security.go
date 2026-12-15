@@ -11,10 +11,6 @@ import (
 	riskservice "mysso/backend/internal/service/risk"
 )
 
-func AllowsAuthenticatedAccess(user domain.User) bool {
-	return authutil.AllowsAuthenticatedAccess(user)
-}
-
 func (s *UserService) VerifyCurrentPassword(user domain.User, currentPassword, ip, deviceID string) error {
 	currentPassword = strings.TrimSpace(currentPassword)
 	if currentPassword == "" {

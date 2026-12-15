@@ -102,7 +102,6 @@ export function LoginPage() {
   const { remainingSeconds: smsRemainingSeconds, startCooldown: startSMSCooldown } = useEmailCodeCooldown(smsPhone, "login");
   const authSearch = buildSearchString(location.search);
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
-  const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
   const requestedTab = searchParams.get("tab");
   const orgLoginMode = requestedTab === "org" || requestedTab === "org_email";
   const orgLoginSubMode: OrgLoginMode = requestedTab === "org_email" ? "email_domain" : "slug";

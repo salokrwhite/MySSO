@@ -301,14 +301,6 @@ func (s *MySQLStore) ReplaceRoleBindingsBySubjectProtected(scope domain.RoleScop
 	return tx.Commit()
 }
 
-func (s *MySQLStore) DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error {
-	_, err := s.db.Exec(`
-		DELETE FROM role_bindings
-		WHERE scope = ? AND org_id = ? AND subject_type = ? AND subject_id = ?
-	`, scope, orgID, subjectType, subjectID)
-	return err
-}
-
 func (s *MySQLStore) ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -390,44 +382,6 @@ func (s *MySQLStore) ListRoleBindingsBySubjects(scope domain.RoleScope, orgID st
 		rows.Close()
 	}
 	return items, nil
-}
-
-func (s *MySQLStore) ListRoleBindingsByOrgsAndUser(orgIDs []string, userID string) (map[string][]domain.RoleBinding, error) {
-	out := make(map[string][]domain.RoleBinding)
-	userID = strings.TrimSpace(userID)
-	if len(orgIDs) == 0 || userID == "" {
-		return out, nil
-	}
-	for _, batch := range chunkStrings(orgIDs, defaultSQLInBatchSize) {
-		placeholders := strings.TrimRight(strings.Repeat("?,", len(batch)), ",")
-		args := make([]any, 0, len(batch)+1)
-		args = append(args, userID)
-		for _, oid := range batch {
-			args = append(args, oid)
-		}
-		// #nosec G202 -- placeholders are generated strictly from slice length.
-		rows, err := s.db.Query(`
-			SELECT b.id, b.scope, b.org_id, b.subject_type, b.subject_id, b.role_id,
-			       COALESCE(r.code, ''), COALESCE(r.name, ''), b.created_at
-			FROM role_bindings b
-			LEFT JOIN roles r ON r.id = b.role_id
-			WHERE b.scope = 'org'
-			  AND b.subject_type = 'user'
-			  AND b.subject_id = ?
-			  AND b.org_id IN (`+placeholders+`)
-		`, args...)
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var b domain.RoleBinding
-			if err := rows.Scan(&b.ID, &b.Scope, &b.OrgID, &b.SubjectType, &b.SubjectID, &b.RoleID, &b.RoleCode, &b.RoleName, &b.CreatedAt); err == nil {
-				out[b.OrgID] = append(out[b.OrgID], b)
-			}
-		}
-		_ = rows.Close()
-	}
-	return out, nil
 }
 
 func (s *MySQLStore) ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error) {

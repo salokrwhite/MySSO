@@ -543,28 +543,6 @@ func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDep
 	return items, total, nil
 }
 
-func (s *MySQLStore) ListOrgMembersByUser(userID string) ([]domain.OrgMember, error) {
-	rows, err := s.db.Query(`
-		SELECT id, org_id, user_id, status, employee_no, title, joined_at, updated_at
-		FROM org_members
-		WHERE user_id = ?
-		ORDER BY joined_at ASC
-	`, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	items := []domain.OrgMember{}
-	for rows.Next() {
-		var m domain.OrgMember
-		if err := rows.Scan(&m.ID, &m.OrgID, &m.UserID, &m.Status, &m.EmployeeNo, &m.Title, &m.JoinedAt, &m.UpdatedAt); err == nil {
-			items = append(items, m)
-		}
-	}
-	return items, nil
-}
-
 func (s *MySQLStore) DeleteOrgMember(orgID, userID string) error {
 	tx, err := s.db.Begin()
 	if err != nil {

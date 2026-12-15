@@ -26,14 +26,6 @@ end
 return {1, 0}
 `)
 
-var luaIncrementFailure = redis.NewScript(`
-local current = redis.call("INCR", KEYS[1])
-if current == 1 then
-    redis.call("PEXPIRE", KEYS[1], ARGV[1])
-end
-return current
-`)
-
 var luaIncrementFailuresMulti = redis.NewScript(`
 local ttl = ARGV[1]
 local res = {}
@@ -109,14 +101,6 @@ func (m *Manager) AllowRateLimit(bucket, key string, limit int, window time.Dura
 	return m.mem.allowSliding(composite, limit, window, time.Now())
 }
 
-func (m *Manager) RecordFailure(key string, window time.Duration) int {
-	counts := m.RecordFailuresMulti([]string{key}, window)
-	if len(counts) == 0 {
-		return 0
-	}
-	return counts[0]
-}
-
 // RecordFailuresMulti atomically increments multiple failure keys in 1 Redis Lua RTT (cutting 3 RTTs to 1).
 func (m *Manager) RecordFailuresMulti(keys []string, window time.Duration) []int {
 	out := make([]int, len(keys))
@@ -151,14 +135,6 @@ func (m *Manager) RecordFailuresMulti(keys []string, window time.Duration) []int
 		}
 	}
 	return out
-}
-
-func (m *Manager) CountFailures(key string, window time.Duration) int {
-	counts := m.CountFailuresMulti([]string{key}, window)
-	if len(counts) == 0 {
-		return 0
-	}
-	return counts[0]
 }
 
 // CountFailuresMulti reads multiple failure keys in 1 Redis MGET RTT (cutting 3 RTTs to 1).

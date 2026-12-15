@@ -1,10 +1,5 @@
 import type {
   AdminDashboardSummary,
-  AppItem,
-  AuditLog,
-  DeveloperAccessLog,
-  EmailSendLog,
-  PhoneSendLog,
   Policy,
   ScopeDefinition,
   SystemSettings,
@@ -70,26 +65,6 @@ export async function loadCachedResource<T>(
   return currentCache.inflight;
 }
 
-const appsCache: SessionScopedCache<AppItem[]> = {
-  value: null,
-  inflight: null,
-};
-const auditLogsCache: SessionScopedCache<AuditLog[]> = {
-  value: null,
-  inflight: null,
-};
-const developerAccessLogsCache: SessionScopedCache<DeveloperAccessLog[]> = {
-  value: null,
-  inflight: null,
-};
-const emailSendLogsCache: SessionScopedCache<EmailSendLog[]> = {
-  value: null,
-  inflight: null,
-};
-const phoneSendLogsCache: SessionScopedCache<PhoneSendLog[]> = {
-  value: null,
-  inflight: null,
-};
 export const policiesCache: SessionScopedCache<Policy[]> = {
   value: null,
   inflight: null,
@@ -106,31 +81,4 @@ export const dashboardSummaryCache: SessionScopedCache<AdminDashboardSummary> = 
   value: null,
   inflight: null,
 };
-
-
-export function updateAdminScopesCache(
-  sessionToken: string,
-  scopes: ScopeDefinition[],
-) {
-  readSessionScopedCache(scopesCache, sessionToken).value = scopes;
-}
-
-export function updateAdminSystemSettingsCache(
-  sessionToken: string,
-  settings: SystemSettings,
-) {
-  readSessionScopedCache(systemSettingsCache, sessionToken).value = settings;
-}
-
-export function clearAdminResourceCaches(sessionToken: string) {
-  readSessionScopedCache(dashboardSummaryCache, sessionToken).value = null;
-  readSessionScopedCache(appsCache, sessionToken).value = null;
-  readSessionScopedCache(auditLogsCache, sessionToken).value = null;
-  readSessionScopedCache(developerAccessLogsCache, sessionToken).value = null;
-  readSessionScopedCache(emailSendLogsCache, sessionToken).value = null;
-  readSessionScopedCache(phoneSendLogsCache, sessionToken).value = null;
-  readSessionScopedCache(policiesCache, sessionToken).value = null;
-  readSessionScopedCache(scopesCache, sessionToken).value = null;
-  readSessionScopedCache(systemSettingsCache, sessionToken).value = null;
-}
 

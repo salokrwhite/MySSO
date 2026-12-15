@@ -16,7 +16,6 @@ import i18n, {
 import { clearAllSessionMeta, readBrowserSessionMeta, readSessionToken } from "../../../authSession";
 import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import { fetchAndSyncIdentityContext } from "../../../identitySession";
-import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 import {
   getStoredSiteName,
   persistSiteBranding,

@@ -2,7 +2,6 @@ package memory
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"time"
 
@@ -55,25 +54,6 @@ func (s *MemoryStore) consumeAuthChallengeLocked(token, challengeType string, co
 	item.ConsumedAt = &consumedAt
 	s.authChallenges[strings.TrimSpace(token)] = item
 	return nil
-}
-
-func (s *MemoryStore) listAuthChallengesLocked(challengeType string) []domain.AuthChallenge {
-	items := make([]domain.AuthChallenge, 0)
-	for _, item := range s.authChallenges {
-		if item.ChallengeType == challengeType {
-			items = append(items, item)
-		}
-	}
-	slices.SortFunc(items, func(a, b domain.AuthChallenge) int {
-		if a.CreatedAt.Equal(b.CreatedAt) {
-			return strings.Compare(b.Token, a.Token)
-		}
-		if a.CreatedAt.After(b.CreatedAt) {
-			return -1
-		}
-		return 1
-	})
-	return items
 }
 
 func authChallengePayload(value any) (string, error) {

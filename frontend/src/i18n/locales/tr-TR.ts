@@ -572,7 +572,6 @@ securityP3:
       deleteWarningSecondary:
         "Talep gönderildikten sonra, 7 gün içinde tekrar giriş yapmak silme işlemini iptal edecektir; 7 gün içinde giriş yapmazsanız, sistem otomatik olarak hesabı ve izin verilerini siler.",
       deleteAction: "Okudum ve Sonuçları Kabul Ediyorum",
-      passwordVerifyTitle: "Mevcut Parolayı Doğrula",
       passwordVerifyDesc:
         "Lütfen mevcut giriş parolanızı girin ve e-posta doğrulamasını tamamlayın. Telefon numarası bağlanmışsa, telefon doğrulaması da gereklidir.",
       emailVerifyCode: "E-posta Doğrulama Kodu",
@@ -773,7 +772,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -909,8 +907,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -933,9 +929,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

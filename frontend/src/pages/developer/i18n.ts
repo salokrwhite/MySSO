@@ -12,12 +12,6 @@ const remoteLocaleEnabled = import.meta.env.VITE_REMOTE_LOCALE === "1";
 type DeveloperLocale = "zh-CN" | "en-US";
 type DeveloperMessages = {
   menu: {
-    dashboard: string;
-    profile: string;
-    console: string;
-    userAccess: string;
-    auditLogs: string;
-    analytics: string;
     integration: string;
     docsManual: string;
     docsQuickstart: string;
@@ -29,7 +23,6 @@ type DeveloperMessages = {
     docsExamples: string;
   };
   appLayout: {
-    title: string;
     role: string;
   };
 };
@@ -68,12 +61,6 @@ const localeLoaders = remoteLocaleEnabled ? remoteLocaleLoaders : localLocaleLoa
 const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
   "zh-CN": {
     menu: {
-      dashboard: "首页仪表盘",
-      profile: "个人信息",
-      console: "开发者控制台",
-      userAccess: "用户分组与访问",
-      auditLogs: "审计日志",
-      analytics: "用户分析",
       integration: "对接文档",
       docsManual: "开发手册",
       docsQuickstart: "快速开始与端点",
@@ -85,18 +72,11 @@ const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
       docsExamples: "语言示例",
     },
     appLayout: {
-      title: "开发者后台",
       role: "开发者",
     },
   },
   "en-US": {
     menu: {
-      dashboard: "Dashboard",
-      profile: "Profile",
-      console: "Developer Console",
-      userAccess: "User Access",
-      auditLogs: "Audit Logs",
-      analytics: "User Analytics",
       integration: "Integration Docs",
       docsManual: "Developer Manual",
       docsQuickstart: "Quick Start & Endpoints",
@@ -108,7 +88,6 @@ const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
       docsExamples: "Language Examples",
     },
     appLayout: {
-      title: "Developer Portal",
       role: "Developer",
     },
   },

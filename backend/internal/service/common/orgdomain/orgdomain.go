@@ -27,36 +27,6 @@ func LoadBlockedEmailDomains(st store.Store) []string {
 	return parsed
 }
 
-func EnsureEmailDomainsUnique(st store.Store, excludeOrgID string, domains []string) error {
-	for _, raw := range domains {
-		d := strings.ToLower(strings.TrimSpace(raw))
-		if d == "" {
-			continue
-		}
-		rec, err := st.GetOrgEmailDomain(d)
-		if err == nil && rec.OrgID != excludeOrgID && rec.Status == domain.OrgEmailDomainVerified {
-			return fmt.Errorf("email domain %s is already bound to another organization", d)
-		}
-	}
-	return nil
-}
-
-func IsDomainVerifiedByOrg(st store.Store, orgID, emailOrDomain string) bool {
-	orgID = strings.TrimSpace(orgID)
-	if orgID == "" {
-		return false
-	}
-	d := strings.ToLower(strings.TrimSpace(emailOrDomain))
-	if strings.Contains(d, "@") {
-		d = domain.ExtractEmailDomain(d)
-	}
-	if d == "" {
-		return false
-	}
-	rec, err := st.GetOrgEmailDomain(d)
-	return err == nil && rec.OrgID == orgID && rec.Status == domain.OrgEmailDomainVerified
-}
-
 func FindActiveOrgByEmailDomain(st store.Store, email string) (domain.Organization, bool) {
 	emailDomain := domain.ExtractEmailDomain(email)
 	if emailDomain == "" {

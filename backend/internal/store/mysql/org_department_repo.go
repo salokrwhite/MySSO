@@ -95,19 +95,6 @@ func (s *MySQLStore) UpdateOrgDepartment(dept domain.OrgDepartment) error {
 	return err
 }
 
-func (s *MySQLStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error {
-	if strings.TrimSpace(oldPrefix) == "" {
-		return nil
-	}
-	likePrefix := escapeLikePattern(oldPrefix) + "/%"
-	_, err := s.db.Exec(`
-		UPDATE org_departments
-		SET path = CONCAT(?, SUBSTRING(path, CHAR_LENGTH(?) + 1))
-		WHERE org_id = ? AND (path = ? OR path LIKE ? ESCAPE '\\')
-	`, newPrefix, oldPrefix, orgID, oldPrefix, likePrefix)
-	return err
-}
-
 func (s *MySQLStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, _, _ string) error {
 	tx, err := s.db.Begin()
 	if err != nil {

@@ -587,7 +587,6 @@ securityP3:
       deleteWarningSecondary:
         "Após enviar a solicitação, fazer login novamente dentro de 7 dias cancela a exclusão. Se você não fizer login dentro de 7 dias, o sistema excluirá automaticamente a conta e os dados de consentimento.",
       deleteAction: "Li e aceito as consequências",
-      passwordVerifyTitle: "Verificar senha atual",
       passwordVerifyDesc:
         "Digite sua senha de login atual e complete a verificação de e-mail. Se um número de telefone estiver vinculado, a verificação de telefone também é necessária.",
       emailVerifyCode: "Código de verificação de e-mail",
@@ -792,7 +791,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -928,8 +926,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -952,9 +948,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

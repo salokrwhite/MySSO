@@ -113,10 +113,6 @@ func deriveLoginMethodFromACR(acr string) string {
 	}
 }
 
-func (s *AuthService) ContinuePostAuthenticationWithRisk(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.continuePostAuthenticationWithRisk(user, ip, loginMethod, acr, clientRisk, binding...)
-}
-
 func (s *AuthService) continuePostAuthenticationWithRisk(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	return s.continuePostAuthenticationWithRiskOptions(user, ip, loginMethod, acr, clientRisk, postAuthRiskOptions{}, binding...)
 }

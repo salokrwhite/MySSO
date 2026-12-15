@@ -51,7 +51,6 @@ type UserStore interface {
 	UpdateUserOrgCreationApplication(userID string, canCreateOrg bool, app *domain.OrgCreationApplication) error
 	UpdateUserAndInvalidateAuth(user domain.User) error
 	DeleteUser(id string) error
-	ListUsersPendingDeletion(before time.Time) ([]domain.User, error)
 	ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error)
 	CreateUserNotification(item domain.UserNotification) error
 	ListUserNotifications(userID string, limit, offset int) ([]domain.UserNotification, int, int, error)
@@ -90,8 +89,6 @@ type VerificationStore interface {
 type PasskeyStore interface {
 	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
 	CountPasskeysByUsers(userIDs []string) (map[string]int, error)
-	ListAllPasskeys() []domain.Passkey
-	GetPasskeyByID(id string) (domain.Passkey, error)
 	GetPasskeyByCredentialID(credentialID string) (domain.Passkey, error)
 	CreatePasskey(passkey domain.Passkey) error
 	UpdatePasskeyUsage(passkeyID string, signCount uint32, lastUsedAt time.Time, credentialJSON string) error
@@ -101,18 +98,12 @@ type PasskeyStore interface {
 	GetPasskeyRegistrationChallenge(token string) (domain.PasskeyRegistrationChallenge, error)
 	ConsumePasskeyRegistrationChallenge(token string, consumedAt time.Time) error
 	DeletePasskeyRegistrationChallenge(token string) error
-	ListPasskeyRegistrationChallenges() []domain.PasskeyRegistrationChallenge
-	DeletePasskeyRegistrationChallenges(tokens []string) error
 	SavePasskeyLoginChallenge(challenge domain.PasskeyLoginChallenge) error
 	GetPasskeyLoginChallenge(token string) (domain.PasskeyLoginChallenge, error)
 	ConsumePasskeyLoginChallenge(token string, consumedAt time.Time) error
 	DeletePasskeyLoginChallenge(token string) error
-	ListPasskeyLoginChallenges() []domain.PasskeyLoginChallenge
-	DeletePasskeyLoginChallenges(tokens []string) error
 	AppendPasskeyUsageLog(log domain.PasskeyUsageLog) error
-	ListPasskeyUsageLogs() []domain.PasskeyUsageLog
 	ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyUsageLog
-	DeletePasskeyUsageLogs(ids []string) error
 }
 
 type PhoneBindingChallengeStore interface {
@@ -182,7 +173,6 @@ type OAuthStore interface {
 	GetRefreshToken(value string) (domain.RefreshToken, error)
 	RotateRefreshToken(oldToken, expectedClientID string, next domain.RefreshToken) (domain.RefreshToken, error)
 	RevokeRefreshToken(value string) error
-	RevokeRefreshTokensByUser(userID string) error
 	RevokeRefreshTokensByUserClient(userID, clientID string) error
 	BatchRevokeRefreshTokensForClientsAndUsers(clientIDs, userIDs []string) error
 	RevokeRefreshTokensByUserAndOrg(userID, orgID string) error
@@ -202,7 +192,6 @@ type DeveloperAccessStore interface {
 	ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error)
 	BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
 	BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error)
-	RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error)
 	RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error)
 	ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error)
 	FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]string, error)
@@ -262,7 +251,6 @@ type AuditSettingsStore interface {
 	ListPoliciesByOrg(orgID string) []domain.GatewayPolicy
 	GetPolicy(id string) (domain.GatewayPolicy, error)
 	UpsertPolicy(policy domain.GatewayPolicy) error
-	DeletePolicy(id string) error
 	DeletePolicyByOrg(orgID, id string) error
 	CountPolicies() (int, error)
 	GetSettings(keys ...string) (map[string]string, error)
@@ -274,7 +262,6 @@ type RiskStore interface {
 	ListRiskEvents(page, pageSize int, userID, eventType, level string) ([]domain.RiskEvent, int, error)
 	ListRiskAccountSummaries(page, pageSize int, userID, level string, mediumThreshold, highThreshold, criticalThreshold, scoreWindowDays, failedLoginScoreWeight, failedLoginScoreCap int) ([]domain.RiskAccountSummary, int, error)
 	DeleteRiskEvents(startAt, endAt *time.Time) (int64, error)
-	CountRiskEventsSince(eventType, identifierHash, ip string, since time.Time) (int, error)
 	UpsertDeviceProfile(profile domain.DeviceProfile) error
 	GetDeviceProfile(userID, fingerprint string) (domain.DeviceProfile, error)
 	CountUserDevicesSince(userID string, since time.Time) (int, error)
@@ -285,7 +272,6 @@ type RiskStore interface {
 	InsertLoginHistory(history domain.LoginHistory) error
 	GetLastLoginHistory(userID string) (domain.LoginHistory, error)
 	ListRecentSuccessfulLogins(userID string, since time.Time, limit int) ([]domain.LoginHistory, error)
-	CountFailedLogins(identifierHash, ip string, since time.Time) (int, error)
 	AddIPBlacklist(entry domain.IPBlacklistEntry) error
 	RemoveIPBlacklist(ip string) error
 	IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistEntry, bool, error)
@@ -319,7 +305,6 @@ type OrganizationStore interface {
 	GetOrgMember(orgID, userID string) (domain.OrgMember, error)
 	ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error)
 	ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error)
-	ListOrgMembersByUser(userID string) ([]domain.OrgMember, error)
 	DeleteOrgMember(orgID, userID string) error
 	CreateOrgInvitation(inv domain.OrgInvitation) error
 	GetOrgInvitationByID(id string) (domain.OrgInvitation, error)
@@ -338,7 +323,6 @@ type OrganizationStore interface {
 	GetOrgDepartment(id string) (domain.OrgDepartment, error)
 	ListOrgDepartments(orgID string) ([]domain.OrgDepartment, error)
 	UpdateOrgDepartment(dept domain.OrgDepartment) error
-	UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error
 	MoveOrgDepartmentAtomic(dept domain.OrgDepartment, oldPrefix, newPrefix string) error
 	DeleteOrgDepartment(orgID, id string) error
 	ReplaceOrgMemberDepartments(orgID, userID string, departmentIDs []string, primaryDeptID string, createdAt time.Time) error
@@ -366,12 +350,10 @@ type RBACStore interface {
 	CreateRoleBinding(binding domain.RoleBinding) error
 	DeleteRoleBinding(id string) error
 	DeleteRoleBindingProtected(id string, guardLastActiveOwnerOrSuper bool) error
-	DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error
 	ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error
 	ReplaceRoleBindingsBySubjectProtected(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding, guardLastActiveOwnerOrSuper bool) error
 	ListRoleBindings(scope domain.RoleScope, orgID string) ([]domain.RoleBinding, error)
 	ListRoleBindingsBySubjects(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectIDs []string) ([]domain.RoleBinding, error)
-	ListRoleBindingsByOrgsAndUser(orgIDs []string, userID string) (map[string][]domain.RoleBinding, error)
 	ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error)
 }
 

@@ -590,13 +590,6 @@ export function ConsoleAppLayout() {
     }
   }
 
-  function buildLegalURL(kind: "agreement" | "privacy") {
-    const search = new URLSearchParams(location.search);
-    search.set("back_to", `${location.pathname}${location.search}`);
-    const query = search.toString();
-    return `/legal/${kind}${query ? `?${query}` : ""}`;
-  }
-
   useEffect(() => {
     const search = new URLSearchParams(location.search);
     const rawLocale = search.get("locale");

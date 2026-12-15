@@ -3,7 +3,6 @@ import { Button, Card, Form, Input, Space, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE, ApiError, api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
-import { buildSearchString, pickAllowedSearchParams } from "../../utils/urlState";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   accountLocaleLabel,
@@ -11,7 +10,6 @@ import {
   type AccountLocale
 } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
-import { withUpdatedSearch } from "../../utils/urlState";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
@@ -36,7 +34,6 @@ export function LoginMFAPage() {
   const [sending, setSending] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const searchParams = pickAllowedSearchParams(location.search);
   const { t, i18n } = useTranslation();
   const [form] = Form.useForm<{ otp: string }>();
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
@@ -60,9 +57,6 @@ export function LoginMFAPage() {
   const maskedTarget = challengeState.maskedTarget;
   const cooldownTarget = useMemo(() => `${mfaMethod}:${maskedTarget}:${challengeToken}`, [challengeToken, maskedTarget, mfaMethod]);
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(cooldownTarget, "login");
-  const authSearch = buildSearchString(location.search);
-  const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
-  const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   function buildMFASearch(overrides?: Record<string, string | null>) {

@@ -525,7 +525,6 @@ securityP3:
       deleteWarningSecondary:
         "بعد تقديم طلب الحذف، خلال 7 أيام إذا سجلت الدخول مرة أخرى سيعتبر إلغاء للحذف؛ إذا لم تسجل الدخول خلال 7 أيام فسيحذف النظام الحساب وبيانات التفويض تلقائيًا.",
       deleteAction: "لقد قرأت وتتحمل العواقب",
-      passwordVerifyTitle: "التحقق من كلمة المرور الحالية",
       passwordVerifyDesc:
         "يرجى إدخال كلمة مرور تسجيل الدخول الحالية، وإكمال التحقق من رمز التحقق للبريد الإلكتروني؛ إذا كان مرتبطًا برقم هاتف، فسيكون مطلوبًا أيضًا التحقق من رمز التحقق لرقم الهاتف.",
       emailVerifyCode: "رمز التحقق للبريد الإلكتروني",
@@ -720,7 +719,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -856,8 +854,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -880,9 +876,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

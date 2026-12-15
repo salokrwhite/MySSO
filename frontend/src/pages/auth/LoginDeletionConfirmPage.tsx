@@ -3,7 +3,6 @@ import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import { pickAllowedSearchParams } from "../../utils/urlState";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
@@ -30,7 +29,6 @@ export function LoginDeletionConfirmPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const searchParams = pickAllowedSearchParams(location.search);
   const [challengeState] = useState(() =>
     readAndStripAuthChallenge<{
       challengeToken: string;
@@ -42,8 +40,6 @@ export function LoginDeletionConfirmPage() {
   );
   const challengeToken = challengeState.challengeToken;
   const deletionScheduledAt = challengeState.deletionScheduledAt;
-  const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
-  const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
 
   const scheduledTimeLabel = useMemo(() => formatDateTime(deletionScheduledAt), [deletionScheduledAt]);
 

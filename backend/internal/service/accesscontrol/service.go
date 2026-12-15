@@ -56,18 +56,6 @@ func (s *Service) GetCurrentLoadedAppAccessVersion(app domain.ClientApp, userID 
 	return effectiveAppEpochOffset(app.AccessEpoch) + userVer
 }
 
-func (s *Service) GetCurrentAppAccessVersion(appID, userID string) int {
-	epoch := 1
-	if app, err := s.deps.Store.GetApp(appID); err == nil && app.AccessEpoch > 1 {
-		epoch = app.AccessEpoch
-	}
-	userVer := 1
-	if item, err := s.deps.Store.GetAppUserAccessVersion(appID, userID); err == nil {
-		userVer = effectiveAppAccessVersion(item)
-	}
-	return effectiveAppEpochOffset(epoch) + userVer
-}
-
 func (s *Service) isFirstPartyClientID(clientID string) bool {
 	clientID = strings.TrimSpace(clientID)
 	if clientID == "" {

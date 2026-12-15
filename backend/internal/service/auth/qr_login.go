@@ -34,10 +34,6 @@ type QRLoginStatusResult struct {
 	RequesterUserAgent string
 }
 
-func (s *AuthService) CreateQRLoginChallenge(ip, userAgent string) (QRLoginCreateResult, error) {
-	return s.CreateQRLoginChallengeWithContext(ip, userAgent, "", settings.DeviceBindingInput{})
-}
-
 func (s *AuthService) CreateQRLoginChallengeWithContext(ip, userAgent, fingerprint string, binding settings.DeviceBindingInput) (QRLoginCreateResult, error) {
 	if s.settings == nil || !s.settings.IsQRLoginEnabled() {
 		return QRLoginCreateResult{}, fmt.Errorf("qr login is disabled")

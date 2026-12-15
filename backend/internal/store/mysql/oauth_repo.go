@@ -356,15 +356,6 @@ func (s *MySQLStore) RevokeRefreshToken(value string) error {
 	return err
 }
 
-func (s *MySQLStore) RevokeRefreshTokensByUser(userID string) error {
-	_, err := s.db.Exec(`
-		UPDATE refresh_tokens
-		SET revoked = 1, revoked_at = UTC_TIMESTAMP()
-		WHERE user_id = ? AND revoked = 0
-	`, userID)
-	return err
-}
-
 func (s *MySQLStore) RevokeRefreshTokensByUserClient(userID, clientID string) error {
 	_, err := s.db.Exec(`
 		UPDATE refresh_tokens

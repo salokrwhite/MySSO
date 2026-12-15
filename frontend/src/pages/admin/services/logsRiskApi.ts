@@ -16,7 +16,6 @@ export async function fetchAdminAuditLogs(
     page?: number;
     pageSize?: number;
   },
-  options?: { force?: boolean },
 ) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {
@@ -38,7 +37,6 @@ export async function fetchAdminDeveloperAccessLogs(
     page?: number;
     pageSize?: number;
   },
-  options?: { force?: boolean },
 ) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {

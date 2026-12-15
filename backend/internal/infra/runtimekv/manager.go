@@ -379,17 +379,3 @@ func (m *Manager) retireState(old *activeRedisState) {
 func (m *Manager) IsRedisActive() bool {
 	return m.redisState.Load() != nil
 }
-
-func (m *Manager) Close() {
-	m.reconfigMu.Lock()
-	defer m.reconfigMu.Unlock()
-	old := m.redisState.Swap(nil)
-	if old != nil {
-		if old.cancelSub != nil {
-			old.cancelSub()
-		}
-		if old.client != nil {
-			_ = old.client.Close()
-		}
-	}
-}

@@ -513,10 +513,6 @@ func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) erro
 	return nil
 }
 
-func (s *AdminService) VerifyGatewaySecret(provided string) bool {
-	return s.VerifyGatewaySecretForOrg("", provided)
-}
-
 func (s *AdminService) VerifyGatewaySecretForOrg(orgID, provided string) bool {
 	ok, _ := s.VerifyGatewaySecretWithStatusForOrg(orgID, provided)
 	return ok
@@ -650,46 +646,6 @@ func normalizeRequestPath(rawPath string) string {
 	return cleaned
 }
 
-// matchPolicyPath returns (matched, specificityScore) using case-insensitive path matching.
-// Higher score wins: exact match (10000+len) > prefix wildcard (1000+prefixLen) > segment wildcard (100+len).
-func matchPolicyPath(pattern, reqPath string) (bool, int) {
-	p := strings.ToLower(normalizeRequestPath(pattern))
-	r := strings.ToLower(reqPath)
-	if !strings.Contains(p, "*") {
-		if p == r {
-			return true, 10000 + len(p)
-		}
-		return false, 0
-	}
-	if strings.HasSuffix(p, "/*") && !strings.Contains(strings.TrimSuffix(p, "/*"), "*") {
-		prefix := strings.TrimSuffix(p, "/*")
-		if prefix == "" {
-			return true, 1000
-		}
-		if r == prefix || strings.HasPrefix(r, prefix+"/") {
-			return true, 1000 + len(prefix)
-		}
-		return false, 0
-	}
-	// Segment wildcard matching (e.g. /api/*/items)
-	pSegs := strings.Split(strings.Trim(p, "/"), "/")
-	rSegs := strings.Split(strings.Trim(r, "/"), "/")
-	if len(pSegs) != len(rSegs) {
-		return false, 0
-	}
-	exactSegs := 0
-	for i := range pSegs {
-		if pSegs[i] == "*" {
-			continue
-		}
-		if pSegs[i] != rSegs[i] {
-			return false, 0
-		}
-		exactSegs++
-	}
-	return true, 100 + exactSegs*10 + len(p)
-}
-
 func matchCompiledGatewayPolicy(entry gatewayCacheEntry, method, rawPath string) (*domain.GatewayPolicy, bool) {
 	reqMethod := strings.ToUpper(strings.TrimSpace(method))
 	if reqMethod == "" {
@@ -755,44 +711,6 @@ func matchCompiledGatewayPolicy(entry gatewayCacheEntry, method, rawPath string)
 		}
 		if matched {
 			consider(cp, 100+cp.exactSegCount*10+len(cp.normLowerPath))
-		}
-	}
-	return best, best != nil
-}
-
-func matchGatewayPolicyFromList(policies []domain.GatewayPolicy, method, rawPath string) (*domain.GatewayPolicy, bool) {
-	reqMethod := strings.ToUpper(strings.TrimSpace(method))
-	if reqMethod == "" {
-		reqMethod = "GET"
-	}
-	reqPath := normalizeRequestPath(rawPath)
-
-	var best *domain.GatewayPolicy
-	bestScore := -1
-	bestMethodExact := false
-
-	for i := range policies {
-		policy := policies[i]
-		if !policy.Enabled {
-			continue
-		}
-		policyMethod := strings.ToUpper(strings.TrimSpace(policy.Method))
-		if policyMethod == "" {
-			policyMethod = "ANY"
-		}
-		if policyMethod != "ANY" && policyMethod != reqMethod {
-			continue
-		}
-		matched, score := matchPolicyPath(policy.Path, reqPath)
-		if !matched {
-			continue
-		}
-		methodExact := policyMethod == reqMethod
-		if best == nil || score > bestScore || (score == bestScore && methodExact && !bestMethodExact) {
-			copied := policy
-			best = &copied
-			bestScore = score
-			bestMethodExact = methodExact
 		}
 	}
 	return best, best != nil

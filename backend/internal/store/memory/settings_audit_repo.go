@@ -371,10 +371,6 @@ func (s *MemoryStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	return nil
 }
 
-func (s *MemoryStore) DeletePolicy(id string) error {
-	return s.DeletePolicyByOrg("", id)
-}
-
 func (s *MemoryStore) DeletePolicyByOrg(orgID, id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

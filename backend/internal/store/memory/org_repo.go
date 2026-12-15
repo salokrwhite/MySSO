@@ -492,18 +492,6 @@ func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, 
 	return items[start:end], total, nil
 }
 
-func (s *MemoryStore) ListOrgMembersByUser(userID string) ([]domain.OrgMember, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	items := []domain.OrgMember{}
-	for _, m := range s.orgMembers {
-		if m.UserID == userID {
-			items = append(items, m)
-		}
-	}
-	return items, nil
-}
-
 func (s *MemoryStore) DeleteOrgMember(orgID, userID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -852,21 +840,6 @@ func (s *MemoryStore) UpdateOrgDepartment(dept domain.OrgDepartment) error {
 		return ErrNotFound
 	}
 	s.orgDepartments[dept.ID] = dept
-	return nil
-}
-
-func (s *MemoryStore) UpdateOrgDepartmentPaths(orgID, oldPrefix, newPrefix string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, d := range s.orgDepartments {
-		if d.OrgID != orgID {
-			continue
-		}
-		if d.Path == oldPrefix || strings.HasPrefix(d.Path, oldPrefix+"/") {
-			d.Path = newPrefix + strings.TrimPrefix(d.Path, oldPrefix)
-			s.orgDepartments[id] = d
-		}
-	}
 	return nil
 }
 

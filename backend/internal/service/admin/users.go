@@ -59,10 +59,6 @@ func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool 
 	return err == nil && len(bindings) > 0
 }
 
-func (s *AdminService) UpdateUserAnnouncement(adminID, userID string, enabled bool, content string) error {
-	return s.UpdateUserAnnouncementWithActor(adminID, true, userID, enabled, content)
-}
-
 func (s *AdminService) UpdateUserAnnouncementWithActor(adminID string, actorIsSuperAdmin bool, userID string, enabled bool, content string) error {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
@@ -158,14 +154,6 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 		"freeze_reason": user.FreezeReason,
 	})
 	return user, nil
-}
-
-func (s *AdminService) GetUserAnnouncement(userID string) (bool, string, error) {
-	u, err := s.deps.Store.GetUser(userID)
-	if err != nil {
-		return false, "", err
-	}
-	return u.AnnouncementEnabled, strings.TrimSpace(u.AnnouncementContent), nil
 }
 
 func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput) (domain.User, error) {
@@ -292,10 +280,6 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	return user, nil
 }
 
-func (s *AdminService) FreezeUser(adminID, userID string, frozen bool, reason string) (domain.User, error) {
-	return s.FreezeUserWithActor(adminID, true, userID, frozen, reason)
-}
-
 func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin bool, userID string, frozen bool, reason string) (domain.User, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
@@ -350,10 +334,6 @@ func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin boo
 	return user, nil
 }
 
-func (s *AdminService) BatchFreezeUsers(adminID string, userIDs []string, frozen bool, reason string) error {
-	return s.BatchFreezeUsersWithActor(adminID, true, userIDs, frozen, reason)
-}
-
 func (s *AdminService) BatchFreezeUsersWithActor(adminID string, actorIsSuperAdmin bool, userIDs []string, frozen bool, reason string) error {
 	if len(userIDs) == 0 {
 		return fmt.Errorf("no users selected")
@@ -372,10 +352,6 @@ func normalizeFreezeReason(value string) string {
 		value = string([]rune(value)[:500])
 	}
 	return value
-}
-
-func (s *AdminService) DeleteUsers(adminID string, userIDs []string) error {
-	return s.DeleteUsersWithActor(adminID, true, userIDs)
 }
 
 func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bool, userIDs []string) error {
@@ -499,27 +475,6 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 	return out, nil
 }
 
-func (s *AdminService) ListUserPasskeys(userID string) ([]domain.Passkey, error) {
-	return s.deps.Store.ListPasskeysByUser(userID)
-}
-
-func (s *AdminService) ListUserAuthorizedApps(userID string) []AdminAuthorizedApp {
-	consents := s.deps.Store.ListConsentsByUser(userID)
-	items := make([]AdminAuthorizedApp, 0, len(consents))
-	for _, consent := range consents {
-		items = append(items, AdminAuthorizedApp{
-			ID:        consent.ID,
-			ClientID:  consent.ClientID,
-			AppName:   consent.AppName,
-			IconURL:   consent.IconURL,
-			Scopes:    consent.Scopes,
-			CreatedAt: consent.CreatedAt,
-			RevokedAt: consent.RevokedAt,
-		})
-	}
-	return items
-}
-
 func (s *AdminService) ListUserOperationLogs(userID string, page, pageSize int) (UserOperationLogListResult, error) {
 	if _, err := s.deps.Store.GetUser(userID); err != nil {
 		return UserOperationLogListResult{}, err
@@ -535,10 +490,6 @@ func (s *AdminService) ListUserOperationLogs(userID string, page, pageSize int) 
 		Page:     page,
 		PageSize: pageSize,
 	}, nil
-}
-
-func (s *AdminService) DeleteUserOperationLogs(adminID, userID string, deleteAll bool, startAt, endAt *time.Time) (int64, error) {
-	return s.DeleteUserOperationLogsWithActor(adminID, true, userID, deleteAll, startAt, endAt)
 }
 
 func (s *AdminService) DeleteUserOperationLogsWithActor(adminID string, actorIsSuperAdmin bool, userID string, deleteAll bool, startAt, endAt *time.Time) (int64, error) {

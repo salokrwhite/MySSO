@@ -523,7 +523,6 @@ securityP3:
       deleteWarningSecondary:
         "Setelah mengajukan permintaan penghapusan, login kembali dalam 7 hari akan dianggap membatalkan penghapusan; jika tidak login dalam 7 hari, sistem akan secara otomatis menghapus akun dan data otorisasi.",
       deleteAction: "Saya telah membaca dan menerima konsekuensinya",
-      passwordVerifyTitle: "Verifikasi Kata Sandi Saat Ini",
       passwordVerifyDesc:
         "Silakan masukkan kata sandi login saat ini, dan selesaikan verifikasi kode email; jika nomor telepon telah diikat, juga perlu selesaikan verifikasi kode nomor telepon.",
       emailVerifyCode: "Kode Verifikasi Email",
@@ -718,7 +717,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -854,8 +852,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -878,9 +874,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

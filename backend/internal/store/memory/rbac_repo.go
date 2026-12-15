@@ -175,17 +175,6 @@ func (s *MemoryStore) DeleteRoleBindingProtected(id string, guardLastActiveOwner
 	return nil
 }
 
-func (s *MemoryStore) DeleteRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for bk, b := range s.roleBindings {
-		if b.Scope == scope && b.OrgID == orgID && b.SubjectType == subjectType && b.SubjectID == subjectID {
-			delete(s.roleBindings, bk)
-		}
-	}
-	return nil
-}
-
 func (s *MemoryStore) ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error {
 	return s.ReplaceRoleBindingsBySubjectProtected(scope, orgID, subjectType, subjectID, bindings, false)
 }
@@ -268,28 +257,6 @@ func (s *MemoryStore) ListRoleBindingsBySubjects(scope domain.RoleScope, orgID s
 		}
 	}
 	return items, nil
-}
-
-func (s *MemoryStore) ListRoleBindingsByOrgsAndUser(orgIDs []string, userID string) (map[string][]domain.RoleBinding, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	wantOrgs := make(map[string]struct{}, len(orgIDs))
-	for _, oid := range orgIDs {
-		wantOrgs[oid] = struct{}{}
-	}
-	out := make(map[string][]domain.RoleBinding)
-	for _, b := range s.roleBindings {
-		if b.Scope == domain.RoleScopeOrg && b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
-			if _, ok := wantOrgs[b.OrgID]; ok {
-				if r, exists := s.roles[b.RoleID]; exists {
-					b.RoleCode = r.Code
-					b.RoleName = r.Name
-				}
-				out[b.OrgID] = append(out[b.OrgID], b)
-			}
-		}
-	}
-	return out, nil
 }
 
 func (s *MemoryStore) ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error) {

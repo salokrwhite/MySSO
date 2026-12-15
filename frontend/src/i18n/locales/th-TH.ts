@@ -572,7 +572,6 @@ securityP3:
       deleteWarningSecondary:
         "หลังจากส่งคำขอลบ การเข้าสู่ระบบอีกครั้งภายใน 7 วันจะถือว่ายกเลิกการลบ; หากไม่ได้เข้าสู่ระบบภายใน 7 วัน ระบบจะลบบัญชีและข้อมูลการให้สิทธิ์โดยอัตโนมัติ",
       deleteAction: "ฉันได้อ่านและยอมรับผลที่ตามมา",
-      passwordVerifyTitle: "ตรวจสอบรหัสผ่านปัจจุบัน",
       passwordVerifyDesc:
         "โปรดป้อนรหัสผ่านการเข้าสู่ระบบปัจจุบัน และผ่านการตรวจสอบรหัสยืนยันอีเมล; หากผูกเบอร์โทรศัพท์แล้ว ยังต้องผ่านการตรวจสอบรหัสยืนยันเบอร์โทรศัพท์",
       emailVerifyCode: "รหัสยืนยันอีเมล",
@@ -773,7 +772,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -909,8 +907,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -933,9 +929,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

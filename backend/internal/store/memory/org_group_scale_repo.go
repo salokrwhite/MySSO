@@ -184,11 +184,6 @@ func (s *MemoryStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs [
 	return removed, nil
 }
 
-func (s *MemoryStore) RemoveSuspendedOrgGroupMembers(orgID, groupID string) (int, error) {
-	ids, err := s.RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID)
-	return len(ids), err
-}
-
 func (s *MemoryStore) RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

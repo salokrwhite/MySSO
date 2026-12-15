@@ -199,20 +199,6 @@ func (s *MemoryStore) RevokeRefreshToken(value string) error {
 	return nil
 }
 
-func (s *MemoryStore) RevokeRefreshTokensByUser(userID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now().UTC()
-	for key, token := range s.refreshTokens {
-		if token.UserID == userID && !token.Revoked {
-			token.Revoked = true
-			token.RevokedAt = &now
-			s.refreshTokens[key] = token
-		}
-	}
-	return nil
-}
-
 func (s *MemoryStore) RevokeRefreshTokensByUserClient(userID, clientID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

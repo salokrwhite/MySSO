@@ -19,7 +19,6 @@ export async function fetchAdminUsers(
     status?: string;
     userID?: string;
   },
-  options?: { force?: boolean },
 ) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {

@@ -30,14 +30,6 @@ func (s *UserService) SetRiskService(risk *riskservice.Service) {
 	s.risk = risk
 }
 
-func (s *UserService) GetUserAnnouncement(userID string) (bool, string, error) {
-	u, err := s.deps.Store.GetUser(userID)
-	if err != nil {
-		return false, "", err
-	}
-	return u.AnnouncementEnabled, strings.TrimSpace(u.AnnouncementContent), nil
-}
-
 func (s *UserService) UpdateUserPreferredLocale(userID, preferredLocale string) (domain.User, error) {
 	preferredLocale = strings.TrimSpace(preferredLocale)
 	if preferredLocale == "" {

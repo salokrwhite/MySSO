@@ -29,7 +29,6 @@ const (
 
 var (
 	ErrDisabled         = errors.New("captcha is disabled")
-	ErrInvalid          = errors.New("captcha is invalid or expired")
 	ErrInvalidChallenge = errors.New("captcha challenge is invalid or expired")
 	ErrChallengeUsed    = errors.New("captcha challenge is already used")
 )

@@ -388,10 +388,6 @@ func (s *AuthService) SendPasswordLoginMFAChallenge(email, password, ip, deviceI
 	}
 }
 
-func (s *AuthService) createMFALoginChallengeWithRisk(user domain.User, targetOrgID string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
-	return s.createMFALoginChallengeWithPrimary(user, targetOrgID, "urn:mysso:acr:password", verifyMFACaptcha, clientRisk)
-}
-
 func (s *AuthService) createMFALoginChallengeWithPrimary(user domain.User, targetOrgID, primaryACR string, verifyMFACaptcha func() error, clientRisk riskservice.ClientInfo) (domain.MFALoginChallenge, error) {
 	method, target, err := resolveMFAMethodAndTarget(user)
 	if err != nil {

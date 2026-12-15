@@ -523,7 +523,6 @@ securityP3:
       deleteWarningSecondary:
         "Sau khi gửi yêu cầu hủy, đăng nhập lại trong vòng 7 ngày sẽ được coi là hủy bỏ việc hủy; nếu không đăng nhập trong vòng 7 ngày, hệ thống sẽ tự động xóa tài khoản và dữ liệu ủy quyền.",
       deleteAction: "Đã đọc và chấp nhận hậu quả",
-      passwordVerifyTitle: "Xác minh mật khẩu hiện tại",
       passwordVerifyDesc:
         "Vui lòng nhập mật khẩu đăng nhập hiện tại, và hoàn thành xác minh mã xác thực email; nếu đã liên kết số điện thoại, còn cần hoàn thành xác minh mã xác thực số điện thoại.",
       emailVerifyCode: "Mã xác thực email",
@@ -718,7 +717,6 @@ securityP3:
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -854,8 +852,6 @@ securityP3:
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -878,9 +874,6 @@ securityP3:
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

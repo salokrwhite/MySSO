@@ -42,10 +42,6 @@ type BatchManagedMemberInput struct {
 	DepartmentIDs []string `json:"department_ids"`
 }
 
-func (s *Service) BatchInviteMembers(orgID, inviterUserID string, emails []string, roleID, departmentID string) (BatchOperationResult, error) {
-	return s.BatchInviteMembersForActor(rbac.SystemActor(), orgID, inviterUserID, emails, roleID, departmentID)
-}
-
 func (s *Service) BatchInviteMembersForActor(actor rbac.ActorContext, orgID, inviterUserID string, emails []string, roleID, departmentID string) (BatchOperationResult, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return BatchOperationResult{}, err
@@ -114,10 +110,6 @@ func (s *Service) BatchInviteMembersForActor(actor rbac.ActorContext, orgID, inv
 		})
 	}
 	return res, nil
-}
-
-func (s *Service) BatchCreateManagedMembers(orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string) (BatchOperationResult, error) {
-	return s.BatchCreateManagedMembersForActor(rbac.SystemActor(), orgID, items, defaultRoleID, defaultDepartmentIDs)
 }
 
 func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string) (BatchOperationResult, error) {

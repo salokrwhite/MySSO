@@ -630,23 +630,6 @@ func scanRiskEvent(scanner interface{ Scan(dest ...any) error }) (domain.RiskEve
 	return event, nil
 }
 
-func (s *MySQLStore) CountRiskEventsSince(eventType, identifierHash, ip string, since time.Time) (int, error) {
-	conditions := []string{"event_type = ?", "created_at >= ?"}
-	args := []any{eventType, since}
-	if trimmedIP := strings.TrimSpace(ip); trimmedIP != "" {
-		conditions = append(conditions, "ip_address = ?")
-		args = append(args, trimmedIP)
-	}
-	if trimmedHash := strings.TrimSpace(identifierHash); trimmedHash != "" {
-		conditions = append(conditions, "identifier_hash = ?")
-		args = append(args, trimmedHash)
-	}
-	var count int
-	// #nosec G202 -- conditions are fixed column predicates with '?' placeholders.
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE `+strings.Join(conditions, " AND "), args...).Scan(&count)
-	return count, err
-}
-
 func (s *MySQLStore) UpsertDeviceProfile(profile domain.DeviceProfile) error {
 	if profile.ID == "" {
 		profile.ID = uuid.NewString()
@@ -786,23 +769,6 @@ func (s *MySQLStore) ListRecentSuccessfulLogins(userID string, since time.Time, 
 		items = append(items, h)
 	}
 	return items, rows.Err()
-}
-
-func (s *MySQLStore) CountFailedLogins(identifierHash, ip string, since time.Time) (int, error) {
-	conditions := []string{"event_type = 'login_failed'", "created_at >= ?"}
-	args := []any{since}
-	if trimmedIP := strings.TrimSpace(ip); trimmedIP != "" {
-		conditions = append(conditions, "ip_address = ?")
-		args = append(args, trimmedIP)
-	}
-	if trimmedHash := strings.TrimSpace(identifierHash); trimmedHash != "" {
-		conditions = append(conditions, "identifier_hash = ?")
-		args = append(args, trimmedHash)
-	}
-	var count int
-	// #nosec G202 -- conditions are fixed column predicates with '?' placeholders.
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM risk_events WHERE `+strings.Join(conditions, " AND "), args...).Scan(&count)
-	return count, err
 }
 
 func (s *MySQLStore) AddIPBlacklist(entry domain.IPBlacklistEntry) error {

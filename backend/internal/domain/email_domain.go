@@ -90,11 +90,6 @@ func DefaultBlockedOrgEmailDomains() []string {
 	return out
 }
 
-func IsPublicEmailDomain(domainName string) bool {
-	_, blocked := publicEmailDomainBlacklist[strings.ToLower(strings.TrimSpace(domainName))]
-	return blocked
-}
-
 func NormalizeEmailDomainList(raw []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(raw))
 	out := make([]string, 0, len(raw))
@@ -138,8 +133,4 @@ func NormalizeAndValidateOrgEmailDomainsWithBlacklist(raw []string, blocked []st
 		}
 	}
 	return normalized, nil
-}
-
-func NormalizeAndValidateOrgEmailDomains(raw []string) ([]string, error) {
-	return NormalizeAndValidateOrgEmailDomainsWithBlacklist(raw, nil)
 }

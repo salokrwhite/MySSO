@@ -90,10 +90,6 @@ func (s *Service) createValidatedOrgInvitation(org domain.Organization, inviterU
 	return inv, nil
 }
 
-func (s *Service) ListInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
-	return s.store.ListOrgInvitationsByOrgPaged(orgID, page, pageSize)
-}
-
 func (s *Service) ListInvitationsByOrgPagedForActor(actor rbac.ActorContext, orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
 	if page < 1 {
 		page = 1
@@ -140,10 +136,6 @@ func (s *Service) ListPendingInvitationsForUser(email string) ([]domain.OrgInvit
 	return s.store.ListPendingOrgInvitationsByEmail(email)
 }
 
-func (s *Service) RevokeInvitation(orgID, invID string) error {
-	return s.RevokeInvitationForActor(rbac.SystemActor(), orgID, invID)
-}
-
 func (s *Service) RevokeInvitationForActor(actor rbac.ActorContext, orgID, invID string) error {
 	inv, err := s.store.GetOrgInvitationByID(strings.TrimSpace(invID))
 	if err != nil || inv.OrgID != orgID {
@@ -155,10 +147,6 @@ func (s *Service) RevokeInvitationForActor(actor rbac.ActorContext, orgID, invID
 	return s.store.UpdateOrgInvitationStatus(inv.ID, domain.OrgInvitationRevoked, nil)
 }
 
-func (s *Service) DeleteInvitation(orgID, invID string) error {
-	return s.DeleteInvitationForActor(rbac.SystemActor(), orgID, invID)
-}
-
 func (s *Service) DeleteInvitationForActor(actor rbac.ActorContext, orgID, invID string) error {
 	inv, err := s.store.GetOrgInvitationByID(strings.TrimSpace(invID))
 	if err != nil || inv.OrgID != orgID {
@@ -168,10 +156,6 @@ func (s *Service) DeleteInvitationForActor(actor rbac.ActorContext, orgID, invID
 		return err
 	}
 	return s.store.DeleteOrgInvitation(orgID, inv.ID)
-}
-
-func (s *Service) BatchDeleteInvitations(orgID string, ids []string) (int64, error) {
-	return s.BatchDeleteInvitationsForActor(rbac.SystemActor(), orgID, ids)
 }
 
 func (s *Service) BatchDeleteInvitationsForActor(actor rbac.ActorContext, orgID string, ids []string) (int64, error) {

@@ -526,7 +526,6 @@ const locale = {
       deleteWarningSecondary:
         "提交註銷申請後，7 天內再次登入將視為取消註銷；7 天內未登入則系統自動刪除帳號和授權數據。",
       deleteAction: "已閱讀並承擔後果",
-      passwordVerifyTitle: "驗證當前密碼",
       passwordVerifyDesc:
         "請輸入當前登入密碼，並完成郵箱驗證碼校驗；如果已綁定手機號，還需要完成手機號驗證碼校驗。",
       emailVerifyCode: "郵箱驗證碼",
@@ -730,7 +729,6 @@ const locale = {
     },
     orgMeta: {
       "typeEnterprise": "企業組織",
-      "typePersonalWorkspace": "個人工作台",
       "statusActive": "正常",
       "statusDisabled": "已停用"
     },
@@ -866,8 +864,6 @@ const locale = {
       "deleteGroupConfirm": "确认删除该自定义用户组？",
       "groupName": "用户组名称",
       "description": "描述",
-      "memberCount": "成员数",
-      "manageMembers": "管理成员",
       "rolesListTab": "角色列表",
       "roleBindingsTab": "权限绑定",
       "createRole": "新建角色",
@@ -931,9 +927,6 @@ const locale = {
       "statusOff": "已關閉",
       "accessGroups": "访问控制组",
       "resetSecret": "重置密钥",
-      "resetSecretConfirm": "确认重置 Client Secret？旧密钥将立即失效。",
-      "deleteAppConfirm": "确认删除该应用？",
-      "secretOnceNotice": "请立即妥善保存此 Client Secret，关闭弹窗后将无法再次查看明文。",
       "delete": "删除",
       "disable": "禁用",
       "enable": "启用",

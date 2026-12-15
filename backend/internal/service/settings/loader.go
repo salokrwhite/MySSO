@@ -16,14 +16,6 @@ import (
 	"mysso/backend/internal/service/common/authutil"
 )
 
-func (s *SettingsService) loadSystemSettingsFromStore() (SystemSettings, error) {
-	bundle, err := s.loadSystemSettingsBundleFromStore()
-	if err != nil {
-		return SystemSettings{}, err
-	}
-	return bundle.value, nil
-}
-
 func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
 	raw := fmt.Sprintf(
 		"redis:%v|%s|%s|%s|%d|%v|%s||smtp:%s|%s|%s|%s|%s|%v|%d||sms:%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",

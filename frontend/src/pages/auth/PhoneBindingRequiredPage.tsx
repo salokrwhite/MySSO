@@ -3,7 +3,6 @@ import { Button, Card, Form, Input, Space, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
-import { withUpdatedSearch } from "../../utils/urlState";
 import { useTranslation } from "react-i18next";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
@@ -14,7 +13,6 @@ export function PhoneBindingRequiredPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const searchParams = new URLSearchParams(location.search);
   const [form] = Form.useForm<{ phone: string; code: string }>();
   const [sendingCode, setSendingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -33,8 +31,6 @@ export function PhoneBindingRequiredPage() {
   const reason = challengeState.reason;
   const phone = Form.useWatch("phone", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(phone, "risk_phone_binding");
-  const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
-  const usesAuthorizationFlowSession = searchParams.get("auth_flow") === "authorization";
   const { requestCaptcha, captchaModal } = useCaptchaGate();
 
   async function sendCode() {

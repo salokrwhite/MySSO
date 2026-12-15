@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/service/accesscontrol"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/store"
@@ -366,10 +365,6 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	}, nil
 }
 
-func (s *OAuthService) RevokeTokenByClient(clientID, clientSecret, token string) error {
-	return s.RevokeTokenByClientWithIP(clientID, clientSecret, token, "")
-}
-
 func (s *OAuthService) RevokeTokenByClientWithIP(clientID, clientSecret, token, ip string) error {
 	clientID = strings.TrimSpace(clientID)
 	token = strings.TrimSpace(token)
@@ -496,37 +491,4 @@ func tokenVersionMatchesUser(claims map[string]any, user domain.User) bool {
 		return false
 	}
 	return claimVersion == effectiveAuthVersion(user.AuthVersion)
-}
-
-func (s *OAuthService) tokenClaimsStillValid(claims map[string]any, user domain.User) bool {
-	if !tokenVersionMatchesUser(claims, user) {
-		return false
-	}
-	clientID := claimString(claims["azp"])
-	if clientID == "" {
-		return false
-	}
-	app, err := s.deps.Store.FindAppByClientID(clientID)
-	if err != nil || app.Status != domain.AppApproved {
-		return false
-	}
-	if claimOrgID := claimString(claims["org_id"]); claimOrgID != "" {
-		orgItem, orgErr := s.deps.Store.GetOrganization(claimOrgID)
-		if orgErr != nil || orgItem.Status != domain.OrgStatusActive {
-			return false
-		}
-		member, mErr := s.deps.Store.GetOrgMember(claimOrgID, user.ID)
-		if mErr != nil || member.Status != domain.OrgMemberActive {
-			return false
-		}
-	}
-	accessStatus, _, _, _, accessErr := s.accessControl.EvaluateLoadedUserAppAccess(app, user, time.Now().UTC())
-	if accessErr != nil || accessStatus != accesscontrol.ConsentAccessStatusNormal {
-		return false
-	}
-	claimAppVersion := claimInt(claims["app_ver"])
-	if claimAppVersion <= 0 {
-		return false
-	}
-	return claimAppVersion == s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID)
 }

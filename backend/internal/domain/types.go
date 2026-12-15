@@ -117,7 +117,6 @@ type Passkey struct {
 	CredentialJSON string     `json:"-"`
 	SignCount      uint32     `json:"-"`
 	AAGUID         string     `json:"-"`
-	TransportsJSON string     `json:"-"`
 	Transports     []string   `json:"-"`
 	LastUsedAt     *time.Time `json:"last_used_at,omitempty"`
 	LastUsedIP     string     `json:"last_used_ip,omitempty"`
@@ -214,7 +213,6 @@ type LoginMFAEnrollmentChallenge struct {
 type AppStatus string
 
 const (
-	AppDraft    AppStatus = "draft"
 	AppPending  AppStatus = "pending_review"
 	AppApproved AppStatus = "approved"
 	AppRejected AppStatus = "rejected"

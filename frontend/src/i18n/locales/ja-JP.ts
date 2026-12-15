@@ -523,7 +523,6 @@ const locale = {
       deleteWarningSecondary:
         "削除申請を提出した後、7日以内に再度ログインすると削除がキャンセルされます。7日以内にログインしない場合、システムは自動的にアカウントと承認データを削除します。",
       deleteAction: "内容を確認し、結果を承知しました",
-      passwordVerifyTitle: "現在のパスワードを確認",
       passwordVerifyDesc:
         "現在のログインパスワードを入力し、メール認証コードの確認を完了してください。携帯電話番号がバインドされている場合、携帯電話認証コードの確認も必要です。",
       emailVerifyCode: "メール認証コード",
@@ -717,7 +716,6 @@ const locale = {
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -853,8 +851,6 @@ const locale = {
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -877,9 +873,6 @@ const locale = {
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",

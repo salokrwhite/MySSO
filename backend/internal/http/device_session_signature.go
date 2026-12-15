@@ -3,15 +3,12 @@ package http
 import (
 	"bytes"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/asn1"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
-	"math/big"
 	"net/http"
 	"strings"
 	"time"
@@ -119,23 +116,4 @@ func parseECDSAPublicKeyPEM(value string) (*ecdsa.PublicKey, error) {
 		return nil, fmt.Errorf("not ecdsa public key")
 	}
 	return ecdsaKey, nil
-}
-
-func signDevicePayloadForTest(privateKey *ecdsa.PrivateKey, payload string) (string, error) {
-	digest := sha256.Sum256([]byte(payload))
-	r, s, err := ecdsa.Sign(rand.Reader, privateKey, digest[:])
-	if err != nil {
-		return "", err
-	}
-	signature, err := encodeECDSASignature(r, s)
-	if err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(signature), nil
-}
-
-func encodeECDSASignature(r, s *big.Int) ([]byte, error) {
-	return asn1.Marshal(struct {
-		R, S *big.Int
-	}{r, s})
 }

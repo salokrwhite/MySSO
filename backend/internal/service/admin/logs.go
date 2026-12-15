@@ -6,10 +6,6 @@ import (
 	"time"
 )
 
-func (s *AdminService) ListAuditLogs() []domain.AuditLog {
-	return s.deps.Store.ListAudit()
-}
-
 func (s *AdminService) ListAuditLogsPaginated(page, pageSize int) (AuditLogListResult, error) {
 	page, pageSize = normalizePagination(page, pageSize)
 	items, total, err := s.deps.Store.ListAuditPaginated(page, pageSize)
@@ -43,26 +39,10 @@ func (s *AdminService) ListAppAuditLogsPaginated(appID string, page, pageSize in
 	}, nil
 }
 
-func (s *AdminService) ListAppAuditLogs(appID string) []domain.AuditLog {
-	res, err := s.ListAppAuditLogsPaginated(appID, 1, 200)
-	if err != nil {
-		return []domain.AuditLog{}
-	}
-	return res.Items
-}
-
-func (s *AdminService) ListEmailSendLogs() []domain.EmailSendLog {
-	return s.deps.Store.ListEmailSendLogs()
-}
-
 func (s *AdminService) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, int, int, error) {
 	page, pageSize = normalizePagination(page, pageSize)
 	items, total, err := s.deps.Store.ListEmailSendLogsPaginated(page, pageSize, keyword)
 	return items, total, page, pageSize, err
-}
-
-func (s *AdminService) ListPhoneSendLogs() []domain.PhoneSendLog {
-	return s.deps.Store.ListPhoneSendLogs()
 }
 
 func (s *AdminService) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, int, int, error) {

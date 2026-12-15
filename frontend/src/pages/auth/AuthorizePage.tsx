@@ -275,41 +275,28 @@ export function AuthorizePage() {
   }, [thirdPartyIconUrl]);
 
   useEffect(() => {
-    let active = true;
-
     if (hasSession) {
       if (promptValues.has("login") && !promptLoginSatisfied) {
         navigateToLoginForNewAccount();
-        return () => {
-          active = false;
-        };
+        return;
       }
       if (!hasRequiredParams) {
         navigate(getRoleHome(), { replace: true });
       }
-      return () => {
-        active = false;
-      };
+      return;
     }
 
     if (hasRequiredParams) {
       if (promptValues.has("none")) {
         setError("login_required");
-        return () => {
-          active = false;
-        };
+        return;
       }
       setError("");
-      return () => {
-        active = false;
-      };
+      return;
     }
 
     setError("");
     navigate(getRoleHome(), { replace: true });
-    return () => {
-      active = false;
-    };
   }, [currentRole, hasRequiredParams, navigate, promptLoginSatisfied, promptValues, hasSession]);
 
   useEffect(() => {

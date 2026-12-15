@@ -68,7 +68,6 @@ const (
 	DefaultAliyunSMSResetTemplateCode         = ""
 	DefaultAliyunSMSBindPhoneTemplateCode     = ""
 	DefaultAliyunSMSDeleteTemplateCode        = ""
-	DefaultPublicBaseURL                      = "http://localhost:8080"
 	DefaultFrontendBaseURL                    = "http://localhost:5173"
 	DefaultSiteLogoDataURL                    = ""
 	DefaultSiteICPRecordNumber                = ""
@@ -82,7 +81,6 @@ const (
 	DefaultDeveloperAnnouncementContent       = ""
 	DefaultOIDCAutoApproveClientIDs           = ""
 	DefaultOIDCAutoApproveRedirectHosts       = ""
-	DefaultSMTPVerificationCodeCooldownText   = "60"
 	DefaultRiskControlEnabled                 = false
 	DefaultRiskPhoneBindingEnabled            = false
 	DefaultRiskImmediateBindProbability       = 50

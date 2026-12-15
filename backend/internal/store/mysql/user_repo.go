@@ -599,10 +599,6 @@ func (s *MySQLStore) ListOrgCreationApplications(statusFilter string) ([]domain.
 	return items, nil
 }
 
-func (s *MySQLStore) ListUsersPendingDeletion(before time.Time) ([]domain.User, error) {
-	return s.ListUsersPendingDeletionLimited(before, 0)
-}
-
 func (s *MySQLStore) ListUsersPendingDeletionLimited(before time.Time, limit int) ([]domain.User, error) {
 	query := `
 		SELECT ` + userSelectColumns + `

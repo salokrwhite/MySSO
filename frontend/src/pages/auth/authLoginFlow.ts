@@ -102,12 +102,9 @@ export async function handleLoginSuccessResult(
       await authorizeAndRedirect(authorizationParams, resolvedActiveOrgId);
       return true;
     }
-    const prompt = searchParams.get("prompt") || "";
     navigate({
       pathname: "/authorize",
-      search: prompt.split(/\s+/).includes("login")
-        ? withUpdatedSearch(locationSearch, { prompt_login_satisfied: "1" })
-        : withUpdatedSearch(locationSearch, { prompt_login_satisfied: "1" }),
+      search: withUpdatedSearch(locationSearch, { prompt_login_satisfied: "1" }),
     });
     return true;
   }

@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	PendingOrgEmailDomainClaimTTL = 72 * time.Hour
-	dnsTXTVerifyTimeout           = 5 * time.Second
-	dnsTXTPerResolverTimeout      = 2 * time.Second
+	dnsTXTVerifyTimeout      = 5 * time.Second
+	dnsTXTPerResolverTimeout = 2 * time.Second
 )
 
 // Priority order: AliDNS -> Tencent DNSPod -> Cloudflare -> Google (followed by system default).

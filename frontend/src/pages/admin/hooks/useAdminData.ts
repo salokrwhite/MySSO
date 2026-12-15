@@ -123,7 +123,7 @@ export function useAdminData(
       }
 
       if (pageType === "users") {
-        const nextUsers = await fetchAdminUsers(sessionToken, usersQuery, options);
+        const nextUsers = await fetchAdminUsers(sessionToken, usersQuery);
         setUsers(nextUsers.items);
         setUsersTotal(nextUsers.total);
         return;
@@ -131,7 +131,7 @@ export function useAdminData(
 
       if (pageType === "apps") {
         const [nextApps, nextScopes] = await Promise.all([
-          fetchAdminApps(sessionToken, appsQuery, options),
+          fetchAdminApps(sessionToken, appsQuery),
           fetchAdminScopes(sessionToken, options),
         ]);
         setApps(nextApps.items);
@@ -141,14 +141,14 @@ export function useAdminData(
       }
 
       if (pageType === "auditLogs") {
-        const nextLogs = await fetchAdminAuditLogs(sessionToken, auditLogsQuery, options);
+        const nextLogs = await fetchAdminAuditLogs(sessionToken, auditLogsQuery);
         setLogs(nextLogs.items);
         setLogsTotal(nextLogs.total);
         return;
       }
 
       if (pageType === "developerAccessLogs") {
-        const nextLogs = await fetchAdminDeveloperAccessLogs(sessionToken, developerAccessLogsQuery, options);
+        const nextLogs = await fetchAdminDeveloperAccessLogs(sessionToken, developerAccessLogsQuery);
         setDeveloperAccessLogs(nextLogs.items);
         setDeveloperAccessLogsTotal(nextLogs.total);
         return;

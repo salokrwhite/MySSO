@@ -523,7 +523,6 @@ const locale = {
       deleteWarningSecondary:
         "삭제 요청을 제출한 후 7일 이내에 다시 로그인하면 삭제가 취소됩니다. 7일 이내에 로그인하지 않으면 시스템이 자동으로 계정과 권한 부여 데이터를 삭제합니다.",
       deleteAction: "읽었으며 결과를 인지합니다",
-      passwordVerifyTitle: "현재 비밀번호 확인",
       passwordVerifyDesc:
         "현재 로그인 비밀번호를 입력하고 이메일 인증 코드 확인을 완료하세요. 휴대폰 번호를 연결한 경우 휴대폰 인증 코드 확인도 필요합니다.",
       emailVerifyCode: "이메일 인증 코드",
@@ -718,7 +717,6 @@ const locale = {
     },
     orgMeta: {
       "typeEnterprise": "Enterprise Organization",
-      "typePersonalWorkspace": "Personal Workspace",
       "statusActive": "Active",
       "statusDisabled": "Disabled"
     },
@@ -854,8 +852,6 @@ const locale = {
       "deleteGroupConfirm": "Delete this custom group?",
       "groupName": "Group Name",
       "description": "Description",
-      "memberCount": "Members",
-      "manageMembers": "Manage Members",
       "rolesListTab": "Roles",
       "roleBindingsTab": "Role Bindings",
       "createRole": "New Role",
@@ -878,9 +874,6 @@ const locale = {
       "appName": "Application Name",
       "accessGroups": "Access Groups",
       "resetSecret": "Reset Secret",
-      "resetSecretConfirm": "Reset Client Secret? The old secret will stop working immediately.",
-      "deleteAppConfirm": "Delete this application?",
-      "secretOnceNotice": "Copy and store this Client Secret now. It will not be shown again.",
       "delete": "Delete",
       "disable": "Disable",
       "enable": "Enable",
