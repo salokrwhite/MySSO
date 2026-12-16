@@ -70,7 +70,11 @@ const PERMISSION_KEYS: Record<string, string> = {
   "platform.risk:read": "platform_risk_read",
   "platform.risk:write": "platform_risk_write",
   "platform.audit:read": "platform_audit_read",
+  "platform.audit:write": "platform_audit_write",
   "platform.send_logs:read": "platform_send_logs_read",
+  "platform.send_logs:write": "platform_send_logs_write",
+  "platform.gateway:read": "platform_gateway_read",
+  "platform.gateway:write": "platform_gateway_write",
   "platform.settings:read": "platform_settings_read",
   "platform.settings:write": "platform_settings_write",
   "org:*": "org_wildcard",
@@ -148,6 +152,51 @@ export function formatPermissionLabel(
     });
   }
   return (fallbackLabel || trimmed).trim();
+}
+
+export function formatPermissionGroupLabel(t: TFunction, group?: string | null): string {
+  const normalized = (group || "").trim().toLowerCase();
+  if (!normalized) {
+    return "";
+  }
+  const fallbackMap: Record<string, string> = {
+    overview: "概览",
+    users: "用户管理",
+    apps: "应用管理",
+    organizations: "企业组织",
+    roles: "角色与授权",
+    risk: "风控管理",
+    logs: "审计与发信日志",
+    gateway: "网关安全",
+    settings: "系统设置",
+    members: "组织成员",
+    departments: "部门架构",
+    groups: "用户组",
+    access: "应用访问控制",
+    audit: "审计日志",
+  };
+  return t(`rbacPermissionGroups.${normalized}`, {
+    defaultValue: fallbackMap[normalized] || normalized,
+  });
+}
+
+export function formatMissingPermissionError(
+  t: TFunction,
+  requiredPermissions: readonly string[],
+): string {
+  const formatted = requiredPermissions
+    .map((code) => code.trim())
+    .filter(Boolean)
+    .map((code) => `${formatPermissionLabel(t, code, code)} (${code})`);
+  if (formatted.length === 0) {
+    return t("errors.missingPermissionGeneric", {
+      defaultValue: "无权限执行此操作",
+    });
+  }
+  return t("errors.missingPermissionDetail", {
+    permissions: formatted.join(" / "),
+    defaultValue: `无权限执行此操作，缺少权限：${formatted.join(" / ")}`,
+  });
 }
 
 export function formatOrgTypeLabel(t: TFunction, orgType?: string | null): string {

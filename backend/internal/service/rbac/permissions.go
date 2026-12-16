@@ -32,6 +32,8 @@ func PlatformPermissionCatalog() []PermissionMeta {
 		{Code: domain.PermPlatformAuditWrite, Group: "logs", Label: "Audit Logs Write", Description: "Delete or purge platform audit logs, access logs, operation logs, login history, and notification logs"},
 		{Code: domain.PermPlatformSendLogsRead, Group: "logs", Label: "Send Logs Read", Description: "View email and SMS send logs"},
 		{Code: domain.PermPlatformSendLogsWrite, Group: "logs", Label: "Send Logs Write", Description: "Delete or purge email and SMS send logs"},
+		{Code: domain.PermPlatformGatewayRead, Group: "gateway", Label: "Gateway Policies Read", Description: "View platform ForwardAuth gateway policies, security config, and run simulations"},
+		{Code: domain.PermPlatformGatewayWrite, Group: "gateway", Label: "Gateway Policies Write", Description: "Create, edit, delete platform gateway policies and rotate gateway secrets"},
 		{Code: domain.PermPlatformSettingsRead, Group: "settings", Label: "System Settings Read", Description: "View system settings, scopes, SMTP/SMS, and templates"},
 		{Code: domain.PermPlatformSettingsWrite, Group: "settings", Label: "System Settings Write", Description: "Modify system settings, scopes, SMTP/SMS, and templates"},
 	}

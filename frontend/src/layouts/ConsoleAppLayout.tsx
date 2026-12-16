@@ -357,7 +357,7 @@ export function ConsoleAppLayout() {
       ...(can("platform.apps:read")
         ? [{ key: "/admin/apps", icon: <AppstoreOutlined />, label: adminT("admin.applicationManagement") }]
         : []),
-      ...(can("platform.settings:read")
+      ...(can("platform.gateway:read")
         ? [{ key: "/admin/gateway-policies", icon: <ApiOutlined />, label: adminT("admin.gatewayPolicies") }]
         : []),
       ...(can("platform.send_logs:read")

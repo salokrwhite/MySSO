@@ -18,7 +18,11 @@ func (s *Server) requirePlatformPermission(required ...string) gin.HandlerFunc {
 		user := c.MustGet("user").(domain.User)
 		_, perms := s.services.RBAC.ResolvePlatformRolesAndPermissions(user)
 		if !rbac.HasAnyPermission(perms, required...) {
-			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "forbidden: missing required platform permission"})
+			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
+				"error":                "forbidden: missing required platform permission",
+				"code":                 "missing_permission",
+				"required_permissions": required,
+			})
 			return
 		}
 		c.Set("platform_permissions", perms)
@@ -65,7 +69,11 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 		}
 		actor := s.services.RBAC.BuildOrgActor(orgItem, user.ID)
 		if !rbac.HasAnyPermission(actor.Perms, required...) {
-			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "forbidden: missing required organization permission"})
+			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
+				"error":                "forbidden: missing required organization permission",
+				"code":                 "missing_permission",
+				"required_permissions": required,
+			})
 			return
 		}
 		if len(required) > 0 && !actor.IsOwnerOrSuper {

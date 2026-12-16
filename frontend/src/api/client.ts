@@ -1,4 +1,6 @@
+import i18n from "i18next";
 import { buildRiskHeaders } from "../utils/riskHeaders";
+import { formatMissingPermissionError } from "../utils/roleDisplay";
 
 const REQUEST_TIMEOUT_MS = 5000;
 const NOTIFICATION_REQUEST_TIMEOUT_MS = 15000;
@@ -364,7 +366,20 @@ export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({ error: response.statusText }))) as Record<string, unknown>;
     handleProtectedUnauthorized(path, response.status);
-    throw new ApiError(String(payload.error || "request failed"), response.status, payload);
+    let errorMessage = String(payload.error || "request failed");
+    if (
+      response.status === 403 &&
+      payload.code === "missing_permission" &&
+      Array.isArray(payload.required_permissions)
+    ) {
+      const requiredPerms = payload.required_permissions.filter(
+        (item): item is string => typeof item === "string" && item.trim().length > 0,
+      );
+      if (requiredPerms.length > 0) {
+        errorMessage = formatMissingPermissionError(i18n.t.bind(i18n), requiredPerms);
+      }
+    }
+    throw new ApiError(errorMessage, response.status, payload);
   }
 
   if (response.status === 204) {

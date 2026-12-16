@@ -96,6 +96,8 @@ const (
 	PermPlatformAuditWrite    = "platform.audit:write"
 	PermPlatformSendLogsRead  = "platform.send_logs:read"
 	PermPlatformSendLogsWrite = "platform.send_logs:write"
+	PermPlatformGatewayRead   = "platform.gateway:read"
+	PermPlatformGatewayWrite  = "platform.gateway:write"
 	PermPlatformSettingsRead  = "platform.settings:read"
 	PermPlatformSettingsWrite = "platform.settings:write"
 )

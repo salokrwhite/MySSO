@@ -1,11 +1,9 @@
-import { Button, Checkbox, Drawer, Form, Input, Modal, Select, Space, Spin, TreeSelect } from "antd";
+import { Button, Drawer, Form, Input, Modal, Select, Space, Spin, TreeSelect } from "antd";
 import type { FormInstance } from "antd";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  formatBuiltinRoleLabel,
-  formatPermissionLabel,
-} from "../../utils/roleDisplay";
+import { PermissionMatrixPicker } from "../../components/PermissionMatrixPicker";
+import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
 import type { OrgDepartmentItem, PermissionMetaItem, RBACRoleItem } from "./types";
 
@@ -76,7 +74,7 @@ export function OrgRoleModals({
             : t("orgWorkspace.createRole")
         }
         placement="right"
-        width={560}
+        width={640}
         styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
         onClose={onCloseRoleModal}
@@ -134,21 +132,7 @@ export function OrgRoleModals({
             />
           </Form.Item>
           <Form.Item name="permissions" label={t("orgWorkspace.permissions")}>
-            <Checkbox.Group style={{ width: "100%" }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-                  gap: 10,
-                }}
-              >
-                {catalog.map((p) => (
-                  <Checkbox key={p.code} value={p.code}>
-                    {formatPermissionLabel(t, p.code, p.label)}
-                  </Checkbox>
-                ))}
-              </div>
-            </Checkbox.Group>
+            <PermissionMatrixPicker catalog={catalog} />
           </Form.Item>
         </Form>
       </Drawer>
