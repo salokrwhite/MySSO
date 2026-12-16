@@ -156,6 +156,7 @@ export function translateAuthorizeError(rawMessage: string, t: (key: string, opt
   const lowerCasedMessage = normalizedMessage.toLowerCase();
   const rejectedPrefix = "application rejected:";
   const bannedPrefix = "application access banned:";
+  const restrictedPrefix = "application access restricted:";
 
   if (lowerCasedMessage.startsWith(rejectedPrefix)) {
     return t("auth.authorize.errors.applicationRejectedWithReason", {
@@ -164,9 +165,17 @@ export function translateAuthorizeError(rawMessage: string, t: (key: string, opt
   }
 
   if (lowerCasedMessage.startsWith(bannedPrefix)) {
+    const innerReason = normalizedMessage.slice(bannedPrefix.length).trim();
+    const translatedInner = translateCommonBackendError(innerReason, t);
     return t("auth.authorize.errors.applicationAccessBannedWithReason", {
-      reason: normalizedMessage.slice(bannedPrefix.length).trim()
+      reason: translatedInner || innerReason
     });
+  }
+
+  if (lowerCasedMessage.startsWith(restrictedPrefix)) {
+    const innerReason = normalizedMessage.slice(restrictedPrefix.length).trim();
+    const translatedInner = translateCommonBackendError(innerReason, t);
+    return translatedInner || t("auth.authorize.errors.applicationAccessRestricted");
   }
 
   switch (lowerCasedMessage) {

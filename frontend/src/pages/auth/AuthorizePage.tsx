@@ -401,7 +401,8 @@ export function AuthorizePage() {
           (o) => o.org_id === actOrgId,
         );
         setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
-        const canAutoApprove = publicApp?.data?.auto_approve === true;
+        const forceConsent = promptValues.has("consent");
+        const canAutoApprove = publicApp?.data?.auto_approve === true && !forceConsent;
         setAutoApproveEnabled(canAutoApprove);
         if (canAutoApprove) {
           void authorize(actOrgId);
@@ -412,6 +413,12 @@ export function AuthorizePage() {
         if (shouldShowAccountPicker) {
           setShowConsent(false);
           setShowAccountPicker(true);
+          setCheckingPageState(false);
+          return;
+        }
+        if (forceConsent) {
+          setShowConsent(true);
+          setShowAccountPicker(false);
           setCheckingPageState(false);
           return;
         }

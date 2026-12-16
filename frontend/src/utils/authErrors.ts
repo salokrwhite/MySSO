@@ -126,6 +126,7 @@ export function translateCommonBackendError(
     case "current login method is not allowed by organization policy":
       return t("orgErrors.orgLoginMethodNotAllowed");
     case "qr login session expired":
+    case "qr login challenge expired or invalid":
     case "qr login result expired or invalid":
     case "qr login challenge is not pending":
     case "qr login challenge must be scanned before confirmation":
@@ -289,7 +290,82 @@ export function translateCommonBackendError(
     case "image dimensions exceed limit":
     case "image resolution exceeds limit":
       return t("errors.imageDimensionsExceedLimit");
+    case "image file is too large":
+    case "normalized image is too large":
+      return t("errors.imageTooLarge");
+    case "image file is empty":
+    case "unsupported image content type":
+    case "invalid image file":
+    case "unsupported image format":
+    case "invalid image dimensions":
+    case "invalid png image file":
+    case "invalid jpeg image file":
+    case "invalid webp image file":
+      return t("errors.imageInvalid");
+    case "failed to normalize image":
+      return t("errors.imageNormalizeFailed");
+    case "organization requires multi-factor authentication (mfa) to be enabled":
+    case "organization requires multi-factor authentication (mfa)":
+      return t("errors.orgMfaRequired");
+    case "organization identity is required":
+      return t("errors.orgIdentityRequired");
+    case "organization is disabled or unavailable":
+      return t("bindings.restrictionReasonOrgUnavailable");
+    case "organization membership is inactive":
+    case "organization membership is suspended or inactive":
+      return t("bindings.restrictionReasonOrgMemberInactive");
+    case "only active members of this organization can access this application":
+      return t("bindings.restrictionReasonOrgMembersOnly");
+    case "no access control groups are assigned to this application":
+      return t("bindings.restrictionReasonNoAccessGroups");
+    case "managed account has no home organization":
+      return t("bindings.restrictionReasonManagedNoHomeOrg");
+    case "unverified managed account can only access applications within its home organization":
+      return t("bindings.restrictionReasonManagedUnverifiedEmail");
+    case "organization owner cannot leave; please delete the organization first":
+    case "organization owner cannot leave organization; transfer ownership or delete the organization instead":
+      return t("errors.orgOwnerCannotLeave");
+    case "you are not a member of this organization":
+      return t("errors.notOrgMember");
+    case "suspended members cannot leave the organization":
+      return t("errors.suspendedCannotLeaveOrg");
+    case "managed enterprise account cannot leave its home organization":
+      return t("errors.managedCannotLeaveHomeOrg");
+    case "managed enterprise account cannot own an organization":
+      return t("errors.managedCannotOwnOrg");
+    case "active identity context changed in another tab, please confirm authorization again":
+      return t("errors.identityContextChanged");
+    case "pkce s256 code_challenge is required":
+      return t("errors.pkceRequired");
+    case "access_denied":
+      return t("errors.accessDenied");
+    case "session expired":
+    case "missing session token":
+    case "session token required":
+      return t("errors.sessionExpired");
+    case "invalid logout confirmation token":
+    case "logout confirmation expired or invalid":
+    case "logout confirmation user mismatch":
+      return t("errors.logoutConfirmationInvalid");
+    case "phone is required":
+      return t("auth.phoneRequired");
+    case "preferred locale is required":
+    case "preferred locale is invalid":
+      return t("errors.preferredLocaleInvalid");
+    case "invalid gender":
+      return t("errors.invalidGender");
+    case "consent not found":
+      return t("errors.consentNotFound");
+    case "no consents selected":
+      return t("errors.noConsentsSelected");
+    case "user inactive":
+      return t("errors.userStatusInvalid");
+    case "too many token requests":
+      return t("errors.tooManyRequests");
     default:
+      if (lower.startsWith("forbidden:")) {
+        return t("errors.orgPolicyForbidden");
+      }
       return null;
   }
 }

@@ -22,7 +22,11 @@ export function translateAccountError(rawMessage: string, t: TranslateFn) {
     case "current password is incorrect":
       return t("security.currentPasswordIncorrect");
     case "current password is required":
+    case "current password and new password are required":
       return t("security.currentPasswordPlaceholder");
+    case "email and verification code are required":
+    case "verification code is required":
+      return t("errors.emailVerificationCodeRequired");
     case "current mfa code is required":
     case "mfa verification code is required":
     case "totp verification code is required":
@@ -35,6 +39,7 @@ export function translateAccountError(rawMessage: string, t: TranslateFn) {
     case "cannot delete account while belonging to organizations":
     case "must leave all joined organizations before deleting account":
       return t("errors.cannotDeleteJoinedOrgs");
+    case "organization owner cannot leave; please delete the organization first":
     case "organization owner cannot leave organization; transfer ownership or delete the organization instead":
       return t("errors.orgOwnerCannotLeave");
     default: {

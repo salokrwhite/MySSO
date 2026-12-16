@@ -75,7 +75,7 @@ func (s *OAuthService) GenerateAuthorizationCodeWithPromptContext(session domain
 	if promptValues["none"] && !hasConsent {
 		return "", fmt.Errorf("consent_required")
 	}
-	if !promptValues["none"] && !hasConsent && !consentAccepted {
+	if !promptValues["none"] && (!hasConsent || promptValues["consent"]) && !consentAccepted {
 		return "", fmt.Errorf("consent_required")
 	}
 	if strings.TrimSpace(maxAge) != "" {

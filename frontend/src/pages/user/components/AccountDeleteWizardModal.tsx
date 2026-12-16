@@ -26,6 +26,8 @@ import type { FormInstance } from "antd/es/form";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
+import { formatOrgApiError } from "../../../utils/orgErrorMessage";
+import { translateAccountError } from "../utils/accountErrors";
 import {
   fetchAndSyncIdentityContext,
   switchActiveIdentity,
@@ -103,9 +105,12 @@ export function AccountDeleteWizardModal({
       setCheckResult(res);
     } catch (err) {
       setCheckError(
-        err instanceof Error
-          ? err.message
-          : t("privacy.deleteWizardCheckFailed"),
+        translateAccountError(
+          err instanceof Error
+            ? err.message
+            : t("privacy.deleteWizardCheckFailed"),
+          t,
+        ),
       );
     } finally {
       setChecking(false);
@@ -128,11 +133,7 @@ export function AccountDeleteWizardModal({
       onClose();
       navigate(`/org/${orgId}/settings?tab=danger`);
     } catch (err) {
-      messageApi.error(
-        err instanceof Error
-          ? err.message
-          : t("common.loadingFailed"),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     }
   }
 
@@ -149,11 +150,7 @@ export function AccountDeleteWizardModal({
       window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
       await runCheck();
     } catch (err) {
-      messageApi.error(
-        err instanceof Error
-          ? err.message
-          : t("orgSection.leaveFailed"),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("orgSection.leaveFailed")));
     } finally {
       setLeavingOrgId(null);
     }

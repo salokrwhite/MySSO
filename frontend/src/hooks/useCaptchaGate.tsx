@@ -2,6 +2,7 @@ import { ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Button, Form, Input, Modal, Space, message } from "antd";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { translateCommonBackendError } from "../utils/authErrors";
 import { fetchCaptchaChallenge, isCaptchaEnabled, translateCaptchaError, type CaptchaChallenge, type CaptchaContext, type CaptchaPayload } from "../utils/captcha";
 
 type PendingRequest = {
@@ -77,7 +78,10 @@ export function useCaptchaGate() {
   const handleRefresh = useCallback(() => {
     void loadChallenge().catch((err: unknown) => {
       const rawMessage = err instanceof Error ? err.message : "";
-      const translated = rawMessage ? translateCaptchaError(rawMessage, t) : null;
+      const translated = rawMessage
+        ? translateCaptchaError(rawMessage, t) ||
+          translateCommonBackendError(rawMessage, t)
+        : null;
       void message.error(translated || rawMessage || t("captcha.challengeInvalidOrExpired"));
     });
   }, [loadChallenge, t]);

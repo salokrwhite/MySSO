@@ -360,7 +360,12 @@ export function useUserPageController() {
         void redirectToLogin();
         return;
       }
-      setError(err instanceof Error ? err.message : t("common.loadingFailed"));
+      setError(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
     }
   }
 
@@ -382,7 +387,12 @@ export function useUserPageController() {
         void redirectToLogin();
         return;
       }
-      setError(err instanceof Error ? err.message : t("common.loadingFailed"));
+      setError(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
     }
   }
 
@@ -401,7 +411,12 @@ export function useUserPageController() {
         void redirectToLogin();
         return;
       }
-      setError(err instanceof Error ? err.message : t("common.loadingFailed"));
+      setError(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
     }
   }
 
@@ -560,9 +575,10 @@ export function useUserPageController() {
       void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : t("common.avatarClearFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.avatarClearFailed"),
+          t,
+        ),
       );
     } finally {
       setClearingAvatar(false);
@@ -582,7 +598,10 @@ export function useUserPageController() {
       messageApi.success(t("common.revokeSuccess"));
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : t("common.revokeFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.revokeFailed"),
+          t,
+        ),
       );
     } finally {
       setRevokingConsentId(undefined);
@@ -607,7 +626,10 @@ export function useUserPageController() {
       messageApi.success(t("common.revokeSuccess"));
     } catch (err) {
       messageApi.error(
-        err instanceof Error ? err.message : t("common.revokeFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.revokeFailed"),
+          t,
+        ),
       );
     } finally {
       setBatchRevoking(false);
@@ -628,7 +650,10 @@ export function useUserPageController() {
       messageApi.success(t("common.profileUpdated"));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+          t,
+        ),
       );
     } finally {
       setSavingDisplayName(false);
@@ -649,7 +674,10 @@ export function useUserPageController() {
       messageApi.success(t("common.profileUpdated"));
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.profileUpdateFailed"),
+          t,
+        ),
       );
     } finally {
       setSavingGender(false);
@@ -675,9 +703,12 @@ export function useUserPageController() {
       messageApi.success(t("profile.languagePreferenceSaved"));
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : t("profile.languagePreferenceSaveFailed"),
+        translateAccountError(
+          err instanceof Error
+            ? err.message
+            : t("profile.languagePreferenceSaveFailed"),
+          t,
+        ),
       );
     } finally {
       setSavingPreferredLocale(false);
@@ -710,7 +741,12 @@ export function useUserPageController() {
           return;
         }
       }
-      setError(err instanceof Error ? err.message : t("common.loadingFailed"));
+      setError(
+        translateAccountError(
+          err instanceof Error ? err.message : t("common.loadingFailed"),
+          t,
+        ),
+      );
     } finally {
       setSendingEmailCode(false);
     }
@@ -869,7 +905,10 @@ export function useUserPageController() {
       }, 800);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t("security.passwordUpdateFailed"),
+        translateAccountError(
+          err instanceof Error ? err.message : t("security.passwordUpdateFailed"),
+          t,
+        ),
       );
     } finally {
       setSavingPassword(false);
@@ -1172,7 +1211,10 @@ export function useUserPageController() {
     void uploadUserAvatar(file)
       .catch((err) => {
         setError(
-          err instanceof Error ? err.message : t("common.avatarUploadFailed"),
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.avatarUploadFailed"),
+            t,
+          ),
         );
       })
       .finally(() => {

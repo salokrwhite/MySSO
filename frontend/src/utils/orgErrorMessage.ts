@@ -1,4 +1,4 @@
-import type { TFunction } from "i18next";
+import { translateCommonBackendError, type TranslateFn } from "./authErrors";
 
 const ORG_ERROR_KEYS: Record<string, string> = {
   "organization slug already exists": "orgSlugAlreadyExists",
@@ -55,6 +55,7 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "user is already a member of this organization": "userAlreadyOrgMember",
   "invitation not found": "invitationNotFound",
   "invitation is no longer pending": "invitationNoLongerPending",
+  "invitation is no longer available": "invitationNoLongerPending",
   "invitation expired": "invitationExpired",
   "invitation email does not match current account": "invitationEmailMismatch",
   "managed account cannot join another organization": "managedCannotJoinAnotherOrg",
@@ -107,7 +108,7 @@ const ORG_ERROR_KEYS: Record<string, string> = {
 };
 
 export function formatOrgApiError(
-  t: TFunction,
+  t: TranslateFn,
   err: unknown,
   fallbackMessage: string,
 ): string {
@@ -150,7 +151,7 @@ export function formatOrgApiError(
       domain: alreadyAddedMatch[1].trim(),
     });
   }
-  const dnsLookupFailedMatch = raw.match(/^DNS TXT lookup failed for\s+([^:]+):/i);
+  const dnsLookupFailedMatch = raw.match(/^DNS TXT lookup failed for\s+([^:;]+)[:;]/i);
   if (dnsLookupFailedMatch?.[1]) {
     return t("orgErrors.dnsTxtLookupFailed", {
       host: dnsLookupFailedMatch[1].trim(),
@@ -164,6 +165,10 @@ export function formatOrgApiError(
       host: dnsMismatchMatch[1].trim(),
       expected: (dnsMismatchMatch[2] || "").trim(),
     });
+  }
+  const commonTranslated = translateCommonBackendError(raw, t);
+  if (commonTranslated) {
+    return commonTranslated;
   }
   return raw;
 }
