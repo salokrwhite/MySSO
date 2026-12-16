@@ -70,7 +70,7 @@ export function PasskeyManagementModals({
           <Typography.Text type="secondary">
             {t("security.passkeyManageVerify")}
           </Typography.Text>
-          <Form form={createPasskeyForm} layout="vertical">
+          <Form name="create-passkey" form={createPasskeyForm} layout="vertical">
             <Form.Item
               name="name"
               label={t("security.passkeyName")}
@@ -81,7 +81,10 @@ export function PasskeyManagementModals({
                 },
               ]}
             >
-              <Input placeholder={t("security.passkeyNamePlaceholder")} />
+              <Input
+                autoComplete="off"
+                placeholder={t("security.passkeyNamePlaceholder")}
+              />
             </Form.Item>
             <Form.Item
               name="current_password"
@@ -100,18 +103,27 @@ export function PasskeyManagementModals({
             </Form.Item>
             {userMfaEnabled ? (
               <Form.Item
-                name="current_mfa_code"
                 label={t("security.currentMfaCode")}
-                rules={[
-                  {
-                    required: true,
-                    message: t("security.currentMfaCodePlaceholder"),
-                  },
-                ]}
+                htmlFor="create-passkey_current_mfa_code"
+                required
               >
                 {userMfaMethod === "email" || userMfaMethod === "sms" ? (
                   <Space.Compact style={{ width: "100%" }}>
-                    <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                    <Form.Item
+                      name="current_mfa_code"
+                      noStyle
+                      rules={[
+                        {
+                          required: true,
+                          message: t("security.currentMfaCodePlaceholder"),
+                        },
+                      ]}
+                    >
+                      <Input
+                        autoComplete="one-time-code"
+                        placeholder={t("security.currentMfaCodePlaceholder")}
+                      />
+                    </Form.Item>
                     <Button
                       loading={sendingCurrentMFACode}
                       disabled={currentMFACodeRemainingSeconds > 0}
@@ -134,7 +146,21 @@ export function PasskeyManagementModals({
                     </Button>
                   </Space.Compact>
                 ) : (
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Form.Item
+                    name="current_mfa_code"
+                    noStyle
+                    rules={[
+                      {
+                        required: true,
+                        message: t("security.currentMfaCodePlaceholder"),
+                      },
+                    ]}
+                  >
+                    <Input
+                      autoComplete="one-time-code"
+                      placeholder={t("security.currentMfaCodePlaceholder")}
+                    />
+                  </Form.Item>
                 )}
               </Form.Item>
             ) : null}
@@ -162,7 +188,7 @@ export function PasskeyManagementModals({
               ? `${t("security.deletePasskey")}：${deletingPasskeyItem.name}`
               : t("security.passkeyManageVerify")}
           </Typography.Text>
-          <Form form={deletePasskeyForm} layout="vertical">
+          <Form name="delete-passkey" form={deletePasskeyForm} layout="vertical">
             <Form.Item
               name="current_password"
               label={t("security.currentPassword")}
@@ -180,18 +206,27 @@ export function PasskeyManagementModals({
             </Form.Item>
             {userMfaEnabled ? (
               <Form.Item
-                name="current_mfa_code"
                 label={t("security.currentMfaCode")}
-                rules={[
-                  {
-                    required: true,
-                    message: t("security.currentMfaCodePlaceholder"),
-                  },
-                ]}
+                htmlFor="delete-passkey_current_mfa_code"
+                required
               >
                 {userMfaMethod === "email" || userMfaMethod === "sms" ? (
                   <Space.Compact style={{ width: "100%" }}>
-                    <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                    <Form.Item
+                      name="current_mfa_code"
+                      noStyle
+                      rules={[
+                        {
+                          required: true,
+                          message: t("security.currentMfaCodePlaceholder"),
+                        },
+                      ]}
+                    >
+                      <Input
+                        autoComplete="one-time-code"
+                        placeholder={t("security.currentMfaCodePlaceholder")}
+                      />
+                    </Form.Item>
                     <Button
                       loading={sendingCurrentMFACode}
                       disabled={currentMFACodeRemainingSeconds > 0}
@@ -214,7 +249,21 @@ export function PasskeyManagementModals({
                     </Button>
                   </Space.Compact>
                 ) : (
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Form.Item
+                    name="current_mfa_code"
+                    noStyle
+                    rules={[
+                      {
+                        required: true,
+                        message: t("security.currentMfaCodePlaceholder"),
+                      },
+                    ]}
+                  >
+                    <Input
+                      autoComplete="one-time-code"
+                      placeholder={t("security.currentMfaCodePlaceholder")}
+                    />
+                  </Form.Item>
                 )}
               </Form.Item>
             ) : null}

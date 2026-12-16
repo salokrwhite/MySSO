@@ -1,4 +1,4 @@
-import { Avatar, Button, Modal, Space, Table, Tag, Typography } from "antd";
+import { Avatar, Button, Grid, Modal, Space, Table, Tag, Typography } from "antd";
 import { GlobalOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,8 @@ export function BindingsSection({
   onOpenBatchRevoke
 }: BindingsSectionProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [detailConsent, setDetailConsent] = useState<Consent | null>(null);
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [firstPartyClientID, setFirstPartyClientID] = useState("");
@@ -109,6 +111,30 @@ export function BindingsSection({
     return <Tag color="green">{t("bindings.accessStatusNormal")}</Tag>;
   }
 
+  function formatRestrictionReason(reason: string) {
+    const trimmed = reason.trim();
+    switch (trimmed.toLowerCase()) {
+      case "organization requires multi-factor authentication (mfa) to be enabled":
+        return t("bindings.restrictionReasonOrgMfaRequired");
+      case "organization is disabled or unavailable":
+        return t("bindings.restrictionReasonOrgUnavailable");
+      case "organization membership is suspended":
+        return t("bindings.restrictionReasonOrgMemberSuspended");
+      case "organization membership is suspended or inactive":
+        return t("bindings.restrictionReasonOrgMemberInactive");
+      case "only active members of this organization can access this application":
+        return t("bindings.restrictionReasonOrgMembersOnly");
+      case "no access control groups are assigned to this application":
+        return t("bindings.restrictionReasonNoAccessGroups");
+      case "managed account has no home organization":
+        return t("bindings.restrictionReasonManagedNoHomeOrg");
+      case "unverified managed account can only access applications within its home organization":
+        return t("bindings.restrictionReasonManagedUnverifiedEmail");
+      default:
+        return trimmed;
+    }
+  }
+
   useEffect(() => {
     let active = true;
     void fetchPublicSettings()
@@ -132,10 +158,16 @@ export function BindingsSection({
   return (
     <div className="account-panel bindings-panel">
       <div className="account-section bindings-section">
-        <Space align="center" style={{ justifyContent: "space-between", width: "100%" }}>
+        <Space
+          align="center"
+          wrap
+          className="bindings-header"
+          style={{ justifyContent: "space-between", width: "100%" }}
+        >
           <Typography.Title level={3}>{t("bindings.title")}</Typography.Title>
           <Button
             danger
+            size={isMobile ? "small" : "middle"}
             disabled={selectedConsentIds.length === 0}
             loading={batchRevoking}
             onClick={onOpenBatchRevoke}
@@ -149,6 +181,7 @@ export function BindingsSection({
           <Table
             className="bindings-table"
             rowKey="id"
+            size={isMobile ? "small" : "middle"}
             dataSource={consents}
             pagination={false}
             scroll={{ x: "max-content" }}
@@ -158,7 +191,7 @@ export function BindingsSection({
             }}
             locale={{ emptyText: t("common.noAuthorizedApps") }}
             columns={[
-              { title: t("bindings.appId"), dataIndex: "app_name" },
+              { title: t("bindings.appId"), dataIndex: "app_name", width: isMobile ? 140 : undefined },
               { title: t("bindings.scopes"), dataIndex: "scopes", render: (value: string[]) => value.join(", ") || "-" },
               {
                 title: t("bindings.createdAt"),
@@ -173,12 +206,13 @@ export function BindingsSection({
                 title: t("bindings.action"),
                 render: (_, record: Consent) => (
                   <Space size={4}>
-                    <Button type="link" onClick={() => setDetailConsent(record)}>
+                    <Button type="link" size={isMobile ? "small" : "middle"} onClick={() => setDetailConsent(record)}>
                       {t("bindings.viewDetails")}
                     </Button>
                     <Button
                       danger
                       type="link"
+                      size={isMobile ? "small" : "middle"}
                       loading={revokingConsentId === record.id}
                       onClick={() => onRevokeConsent(record.id)}
                     >
@@ -265,7 +299,9 @@ export function BindingsSection({
                   <div>
                     <Typography.Text type="secondary">{t("bindings.reason")}</Typography.Text>
                     <div style={{ marginTop: 4 }}>
-                      <Typography.Text>{detailConsent.restriction_reason}</Typography.Text>
+                      <Typography.Text>
+                        {formatRestrictionReason(detailConsent.restriction_reason)}
+                      </Typography.Text>
                     </div>
                   </div>
                 ) : null}

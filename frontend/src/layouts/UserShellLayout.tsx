@@ -57,7 +57,15 @@ export function UserShellLayout({
           <span>{siteName}</span>
         </div>
         <Space size={isMobile ? 8 : 20} align="center" className={isMobile ? undefined : "user-shell-links"}>
-          {!isMobile ? <IdentitySwitcher buttonType="link" /> : null}
+          {isMobile ? (
+            <IdentitySwitcher
+              compact
+              buttonType="text"
+              className="user-shell-mobile-menu"
+            />
+          ) : (
+            <IdentitySwitcher buttonType="link" />
+          )}
           <NotificationBell />
           {isMobile ? (
             <Button
@@ -104,6 +112,11 @@ export function UserShellLayout({
         width={260}
       >
         <Space direction="vertical" size={8} style={{ width: "100%" }}>
+          <IdentitySwitcher
+            buttonType="text"
+            className="user-shell-mobile-drawer-link"
+            onSwitched={() => onMobileUserMenuOpenChange(false)}
+          />
           <Button
             type="text"
             className="user-shell-mobile-drawer-link"

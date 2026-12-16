@@ -224,7 +224,7 @@ export function ForgotPasswordPage() {
                 { type: "email", message: t("auth.emailInvalid") },
               ]}
             >
-              <Input placeholder="you@example.com" />
+              <Input autoComplete="email" placeholder="you@example.com" />
             </Form.Item>
             <Form.Item label={t("auth.resetCode")} required>
               <Space.Compact style={{ width: "100%" }}>
@@ -235,7 +235,7 @@ export function ForgotPasswordPage() {
                     { required: true, message: t("auth.resetCodeRequired") },
                   ]}
                 >
-                  <Input placeholder={t("auth.resetCodePlaceholder")} />
+                  <Input autoComplete="one-time-code" placeholder={t("auth.resetCodePlaceholder")} />
                 </Form.Item>
                 <Button
                   onClick={() => void sendCode()}
@@ -256,7 +256,7 @@ export function ForgotPasswordPage() {
                 { min: 8, message: t("auth.newPasswordMinLength") },
               ]}
             >
-              <Input.Password />
+              <Input.Password autoComplete="new-password" />
             </Form.Item>
             <Form.Item
               label={t("auth.confirmNewPassword")}
@@ -279,7 +279,7 @@ export function ForgotPasswordPage() {
                 }),
               ]}
             >
-              <Input.Password />
+              <Input.Password autoComplete="new-password" />
             </Form.Item>
 
             <Space style={{ width: "100%", justifyContent: "space-between" }}>

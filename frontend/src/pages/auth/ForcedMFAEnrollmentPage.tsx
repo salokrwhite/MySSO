@@ -204,26 +204,35 @@ export function ForcedMFAEnrollmentPage() {
             initialValues={{ method: availableMethods[0] || "email" }}
             onFinish={(values) => void submit(values)}
           >
-            <Form.Item
-              name="method"
-              label={t("security.mfaMethod")}
-              rules={[{ required: true, message: t("errors.unsupportedMfaMethod") }]}
-            >
-              <Radio.Group>
-                <Space direction="vertical" size={10}>
-                  {availableMethods.includes("email") ? (
-                    <Radio value="email">{t("security.mfaMethodEmail")}</Radio>
-                  ) : null}
-                  {availableMethods.includes("sms") ? (
-                    <Radio value="sms">{t("security.mfaMethodSMS")}</Radio>
-                  ) : null}
-                  {availableMethods.includes("totp") ? (
-                    <Radio value="totp">
-                      {t("security.mfaMethodTOTP")}
-                    </Radio>
-                  ) : null}
-                </Space>
-              </Radio.Group>
+            <Form.Item>
+              <div
+                id="forced-mfa-method-label"
+                style={{ marginBottom: 8, lineHeight: 1.5 }}
+              >
+                <span style={{ color: "#ff4d4f", marginInlineEnd: 4 }}>*</span>
+                {t("security.mfaMethod")}
+              </div>
+              <Form.Item
+                name="method"
+                noStyle
+                rules={[{ required: true, message: t("errors.unsupportedMfaMethod") }]}
+              >
+                <Radio.Group aria-labelledby="forced-mfa-method-label">
+                  <Space direction="vertical" size={10}>
+                    {availableMethods.includes("email") ? (
+                      <Radio value="email">{t("security.mfaMethodEmail")}</Radio>
+                    ) : null}
+                    {availableMethods.includes("sms") ? (
+                      <Radio value="sms">{t("security.mfaMethodSMS")}</Radio>
+                    ) : null}
+                    {availableMethods.includes("totp") ? (
+                      <Radio value="totp">
+                        {t("security.mfaMethodTOTP")}
+                      </Radio>
+                    ) : null}
+                  </Space>
+                </Radio.Group>
+              </Form.Item>
             </Form.Item>
 
             {selectedMethod === "totp" ? (
@@ -259,7 +268,7 @@ export function ForcedMFAEnrollmentPage() {
                     noStyle
                     rules={[{ required: true, message: t("auth.otpCodeRequired") }]}
                   >
-                    <Input />
+                    <Input autoComplete="one-time-code" />
                   </Form.Item>
                   <Button
                     onClick={() => void sendCode()}

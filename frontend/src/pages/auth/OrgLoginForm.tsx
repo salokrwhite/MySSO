@@ -179,6 +179,7 @@ export function OrgLoginForm({
               ]}
             >
               <Input
+                autoComplete="organization"
                 placeholder={t("auth.orgSlugPlaceholder")}
               />
             </Form.Item>
@@ -194,6 +195,7 @@ export function OrgLoginForm({
             rules={[{ required: true, message: t("auth.emailRequired") }]}
           >
             <Input
+              autoComplete="username"
               placeholder={
                 mode === "email_domain"
                   ? t("auth.enterpriseEmailPlaceholder")
@@ -209,7 +211,7 @@ export function OrgLoginForm({
                 name="password"
                 rules={[{ required: true, message: t("auth.passwordRequired") }]}
               >
-                <Input.Password />
+                <Input.Password autoComplete="current-password" />
               </Form.Item>
 
               <Button type="primary" htmlType="submit" block loading={loading}>

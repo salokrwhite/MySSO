@@ -182,7 +182,7 @@ export function LoginStepUpPage() {
                     noStyle
                     rules={[{ required: true, message: t("auth.otpCode") }]}
                   >
-                    <Input />
+                    <Input autoComplete="one-time-code" />
                   </Form.Item>
                   <Button
                     onClick={() => void sendCode("email")}
@@ -204,7 +204,7 @@ export function LoginStepUpPage() {
                     noStyle
                     rules={[{ required: true, message: t("auth.phoneOtpCode") }]}
                   >
-                    <Input />
+                    <Input autoComplete="one-time-code" />
                   </Form.Item>
                   <Button
                     onClick={() => void sendCode("sms")}

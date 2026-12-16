@@ -73,7 +73,7 @@ export function SecuritySection({
                   <Typography.Paragraph type="secondary">{t("security.phoneDesc")}</Typography.Paragraph>
                 </div>
               </div>
-              <Space size={12}>
+              <Space size={12} wrap>
                 <Typography.Text>{user?.phone || t("common.unsetShort")}</Typography.Text>
                 <Button type="link" onClick={onEditPhone}>
                   {user?.phone ? t("common.edit") : t("security.bindPhone")}
@@ -91,7 +91,7 @@ export function SecuritySection({
                 <Typography.Paragraph type="secondary">{t("security.safeEmailDesc")}</Typography.Paragraph>
               </div>
             </div>
-            <Space size={12}>
+            <Space size={12} wrap>
               <Typography.Text>{user?.email || "-"}</Typography.Text>
               <Button type="link" onClick={onEditEmail}>
                 {t("common.edit")}

@@ -78,6 +78,7 @@ export function RegenerateRecoveryCodesModal({
             ]}
           >
             <Input
+              autoComplete="one-time-code"
               placeholder={t("security.totpCodeOrRecoveryPlaceholder")}
             />
           </Form.Item>

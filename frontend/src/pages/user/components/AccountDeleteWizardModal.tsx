@@ -509,6 +509,7 @@ export function AccountDeleteWizardModal({
                       ]}
                     >
                       <Input
+                        autoComplete="one-time-code"
                         placeholder={t("privacy.emailVerifyCodePlaceholder")}
                       />
                     </Form.Item>
@@ -537,6 +538,7 @@ export function AccountDeleteWizardModal({
                         ]}
                       >
                         <Input
+                          autoComplete="one-time-code"
                           placeholder={t("privacy.phoneVerifyCodePlaceholder")}
                         />
                       </Form.Item>

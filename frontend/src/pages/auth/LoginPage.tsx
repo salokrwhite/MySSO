@@ -887,20 +887,20 @@ export function LoginPage() {
                         key: "password",
                         label: t("auth.passwordLogin"),
                         children: (
-                          <Form layout="vertical" onFinish={(values) => submit(values, false)}>
+                          <Form name="login-password" layout="vertical" onFinish={(values) => submit(values, false)}>
                             <Form.Item
                               label={t("auth.email")}
                               name="email"
                               rules={[{ required: true, message: t("auth.emailRequired") }]}
                             >
-                              <Input />
+                              <Input autoComplete="username" />
                             </Form.Item>
                             <Form.Item
                               label={t("auth.password")}
                               name="password"
                               rules={[{ required: true, message: t("auth.passwordRequired") }]}
                             >
-                              <Input.Password />
+                              <Input.Password autoComplete="current-password" />
                             </Form.Item>
                             <Button type="primary" htmlType="submit" block loading={loading}>
                               {t("auth.login")}
@@ -916,13 +916,13 @@ export function LoginPage() {
                         key: "otp",
                         label: t("auth.otpLogin"),
                         children: (
-                          <Form form={otpForm} layout="vertical" onFinish={(values) => submit(values, true)}>
+                          <Form name="login-otp" form={otpForm} layout="vertical" onFinish={(values) => submit(values, true)}>
                             <Form.Item
                               label={t("auth.email")}
                               name="email"
                               rules={[{ required: true, message: t("auth.emailRequired") }]}
                             >
-                              <Input />
+                              <Input autoComplete="email" />
                             </Form.Item>
                             <Form.Item label={t("auth.otpCode")} required>
                               <Space.Compact style={{ width: "100%" }}>
@@ -931,7 +931,7 @@ export function LoginPage() {
                                   noStyle
                                   rules={[{ required: true, message: t("auth.otpCodeRequired") }]}
                                 >
-                                  <Input />
+                                  <Input autoComplete="one-time-code" />
                                 </Form.Item>
                                 <Button
                                   onClick={() => void sendLoginCode(otpForm.getFieldValue("email"))}
@@ -967,6 +967,7 @@ export function LoginPage() {
                             />
                           ) : (
                             <Form
+                              name="login-magic"
                               form={magicForm}
                               layout="vertical"
                               onFinish={(values: { email: string }) => void sendMagicLink(values.email)}
@@ -976,7 +977,7 @@ export function LoginPage() {
                                 name="email"
                                 rules={[{ required: true, message: t("auth.emailRequired") }]}
                               >
-                                <Input />
+                                <Input autoComplete="email" />
                               </Form.Item>
                               <Space direction="vertical" size={12} style={{ width: "100%" }}>
                                 <Typography.Text type="secondary">
@@ -1005,13 +1006,13 @@ export function LoginPage() {
                       key: "sms",
                       label: t("auth.phoneOtpLogin"),
                       children: (
-                        <Form form={smsForm} layout="vertical" onFinish={(values) => void submitSMSLogin(values)}>
+                        <Form name="login-sms" form={smsForm} layout="vertical" onFinish={(values) => void submitSMSLogin(values)}>
                           <Form.Item
                             label={t("auth.phone")}
                             name="phone"
                             rules={[{ required: true, message: t("auth.phoneRequired") }]}
                           >
-                            <Input />
+                            <Input autoComplete="tel" />
                           </Form.Item>
                           <Form.Item label={t("auth.phoneOtpCode")} required>
                             <Space.Compact style={{ width: "100%" }}>
@@ -1020,7 +1021,7 @@ export function LoginPage() {
                                 noStyle
                                 rules={[{ required: true, message: t("auth.phoneOtpCodeRequired") }]}
                               >
-                                <Input />
+                                <Input autoComplete="one-time-code" />
                               </Form.Item>
                               <Button
                                 onClick={() => void sendSMSLoginCode(smsForm.getFieldValue("phone"))}

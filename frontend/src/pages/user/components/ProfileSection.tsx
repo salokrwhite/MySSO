@@ -86,7 +86,7 @@ export function ProfileSection({
                 <Typography.Paragraph type="secondary">{t("profile.nicknameDesc")}</Typography.Paragraph>
               </div>
             </div>
-            <Space size={12}>
+            <Space size={12} wrap>
               <Typography.Text>{effectiveDisplayName || t("common.unset")}</Typography.Text>
               <Button type="link" onClick={onEditDisplayName}>
                 {t("common.edit")}
@@ -103,7 +103,7 @@ export function ProfileSection({
                 <Typography.Paragraph type="secondary">{t("profile.genderDesc")}</Typography.Paragraph>
               </div>
             </div>
-            <Space size={12}>
+            <Space size={12} wrap>
               <Typography.Text>{genderLabel}</Typography.Text>
               <Button type="link" onClick={onEditGender}>
                 {t("common.edit")}
@@ -124,7 +124,7 @@ export function ProfileSection({
               <Space size={12} wrap>
                 <Select
                   value={preferredLocale}
-                  style={{ width: 260 }}
+                  style={{ width: 260, maxWidth: "100%" }}
                   showSearch
                   optionFilterProp="label"
                   options={accountLocaleOptions.map((item) => ({

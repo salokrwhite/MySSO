@@ -125,12 +125,12 @@ export function PhoneBindingRequiredPage() {
 
           <Form form={form} layout="vertical" onFinish={submit}>
             <Form.Item label={t("auth.phone")} name="phone" rules={[{ required: true, message: t("errors.phoneNotBound") }]}>
-              <Input placeholder="13800138000" />
+              <Input autoComplete="tel" placeholder="13800138000" />
             </Form.Item>
             <Form.Item label={t("auth.phoneOtpCode")} required>
               <Space.Compact style={{ width: "100%" }}>
                 <Form.Item name="code" noStyle rules={[{ required: true, message: t("security.smsCodePlaceholder") }]}>
-                  <Input placeholder={t("security.smsCodePlaceholder")} />
+                  <Input autoComplete="one-time-code" placeholder={t("security.smsCodePlaceholder")} />
                 </Form.Item>
                 <Button onClick={() => void sendCode()} loading={sendingCode} disabled={remainingSeconds > 0}>
                   {remainingSeconds > 0 ? `${remainingSeconds}s` : t("auth.sendPhoneBindingCode")}

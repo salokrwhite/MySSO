@@ -109,15 +109,16 @@ func (s *Service) evaluateUserAppAccessWithLoadedUser(app domain.ClientApp, user
 			return ConsentAccessStatusRestricted, "organization is disabled or unavailable", &restrictedAt, nil, nil
 		}
 		member, memberErr = s.deps.Store.GetOrgMember(orgID, userID)
+		isActiveOrgMember := memberErr == nil && member.Status == domain.OrgMemberActive
 		if memberErr == nil && member.Status == domain.OrgMemberSuspended {
 			restrictedAt := member.UpdatedAt
 			return ConsentAccessStatusBanned, "organization membership is suspended", &restrictedAt, nil, nil
 		}
-		if orgItem.Settings.RequireMFA && userErr == nil && !authutil.UserHasMFAOrPasskey(s.deps.Store, user) {
+		if orgItem.Settings.RequireMFA && isActiveOrgMember && userErr == nil && !authutil.UserHasMFAOrPasskey(s.deps.Store, user) {
 			restrictedAt := now
 			return ConsentAccessStatusRestricted, "organization requires multi-factor authentication (MFA) to be enabled", &restrictedAt, nil, nil
 		}
-		if orgItem.Settings.RestrictAppLoginToOrg && (memberErr != nil || member.Status != domain.OrgMemberActive) {
+		if orgItem.Settings.RestrictAppLoginToOrg && !isActiveOrgMember {
 			restrictedAt := now
 			return ConsentAccessStatusRestricted, "only active members of this organization can access this application", &restrictedAt, nil, nil
 		}
@@ -228,7 +229,7 @@ func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID
 			if member, mErr := s.deps.Store.GetOrgMember(orgID, session.UserID); mErr == nil && member.Status == domain.OrgMemberActive {
 				isActiveOrgMember = true
 			}
-			if orgItem.Settings.RequireMFA {
+			if orgItem.Settings.RequireMFA && isActiveOrgMember {
 				if user, uErr := s.deps.Store.GetUser(session.UserID); uErr == nil && !authutil.SessionSatisfiesOrgMFA(s.deps.Store, user, session.ACR) {
 					return fmt.Errorf("application access restricted: organization requires multi-factor authentication (MFA)")
 				}

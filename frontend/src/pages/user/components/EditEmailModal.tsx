@@ -97,16 +97,18 @@ export function EditEmailModal({
             <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
           </Form.Item>
           {requiresCurrentCode ? (
-            <Form.Item
-              label={t("security.currentMfaCode")}
-              name="current_mfa_code"
-              rules={[
-                { required: true, message: t("security.currentMfaCodePlaceholder") },
-              ]}
-            >
+            <Form.Item label={t("security.currentMfaCode")} required>
               {currentCodeSendable ? (
                 <Space.Compact style={{ width: "100%" }}>
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Form.Item
+                    name="current_mfa_code"
+                    noStyle
+                    rules={[
+                      { required: true, message: t("security.currentMfaCodePlaceholder") },
+                    ]}
+                  >
+                    <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+                  </Form.Item>
                   <Button
                     loading={sendingCurrentCode}
                     disabled={currentCodeRemainingSeconds > 0}
@@ -129,7 +131,15 @@ export function EditEmailModal({
                   </Button>
                 </Space.Compact>
               ) : (
-                <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                <Form.Item
+                  name="current_mfa_code"
+                  noStyle
+                  rules={[
+                    { required: true, message: t("security.currentMfaCodePlaceholder") },
+                  ]}
+                >
+                  <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+                </Form.Item>
               )}
             </Form.Item>
           ) : null}
@@ -141,7 +151,7 @@ export function EditEmailModal({
               { type: "email", message: t("security.newEmailPlaceholder") }
             ]}
           >
-            <Input placeholder={t("security.newEmailPlaceholder")} />
+            <Input autoComplete="email" placeholder={t("security.newEmailPlaceholder")} />
           </Form.Item>
           <Form.Item label={t("security.emailCode")} required>
             <Space.Compact style={{ width: "100%" }}>
@@ -150,7 +160,7 @@ export function EditEmailModal({
                 noStyle
                 rules={[{ required: true, message: t("security.emailCodePlaceholder") }]}
               >
-                <Input placeholder={t("security.emailCodePlaceholder")} />
+                <Input autoComplete="one-time-code" placeholder={t("security.emailCodePlaceholder")} />
               </Form.Item>
               <Button
                 onClick={() => {

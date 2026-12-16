@@ -24,12 +24,14 @@ type IdentitySwitcherProps = {
   buttonType?: "default" | "text" | "link";
   compact?: boolean;
   className?: string;
+  onSwitched?: () => void;
 };
 
 export function IdentitySwitcher({
   buttonType = "default",
   compact = false,
   className,
+  onSwitched,
 }: IdentitySwitcherProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -95,6 +97,7 @@ export function IdentitySwitcher({
         chosen.entry_path || item.entry_path,
         "/me",
       );
+      onSwitched?.();
       navigate(`${safeEntry}${sharedSearch}`);
     } catch (err) {
       messageApi.error(

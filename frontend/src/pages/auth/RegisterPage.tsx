@@ -256,7 +256,7 @@ export function RegisterPage() {
               name="email"
               rules={[{ required: true, message: t("auth.emailRequired") }, { type: "email", message: t("auth.emailInvalid") }]}
             >
-              <Input placeholder="you@example.com" />
+              <Input autoComplete="email" placeholder="you@example.com" />
             </Form.Item>
             <Form.Item label={t("auth.registerCode")} required>
               <Space.Compact style={{ width: "100%" }}>
@@ -265,7 +265,7 @@ export function RegisterPage() {
                   noStyle
                   rules={[{ required: true, message: t("auth.registerCodeRequired") }]}
                 >
-                  <Input placeholder={t("auth.registerCodePlaceholder")} />
+                  <Input autoComplete="one-time-code" placeholder={t("auth.registerCodePlaceholder")} />
                 </Form.Item>
                 <Button onClick={() => void sendCode()} loading={sendingCode} disabled={remainingSeconds > 0 || !registrationAllowed}>
                   {remainingSeconds > 0 ? `${remainingSeconds}s` : t("auth.sendRegisterCode")}
@@ -280,7 +280,7 @@ export function RegisterPage() {
                 { min: 8, message: t("auth.passwordMinLength") }
               ]}
             >
-              <Input.Password placeholder={t("auth.newPasswordPlaceholder")} />
+              <Input.Password autoComplete="new-password" placeholder={t("auth.newPasswordPlaceholder")} />
             </Form.Item>
             <Form.Item
               label={t("auth.confirmPassword")}
@@ -298,7 +298,7 @@ export function RegisterPage() {
                 })
               ]}
             >
-              <Input.Password placeholder={t("auth.confirmPasswordPlaceholder")} />
+              <Input.Password autoComplete="new-password" placeholder={t("auth.confirmPasswordPlaceholder")} />
             </Form.Item>
             <Form.Item
               name="legal_consent"

@@ -65,19 +65,21 @@ export function EditPasswordModal({
           name="current_password"
           rules={[{ required: true, message: t("security.currentPasswordPlaceholder") }]}
         >
-          <Input.Password placeholder={t("security.currentPasswordPlaceholder")} />
+          <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
         </Form.Item>
         {requiresCurrentCode ? (
-          <Form.Item
-            label={t("security.currentMfaCode")}
-            name="current_mfa_code"
-            rules={[
-              { required: true, message: t("security.currentMfaCodePlaceholder") },
-            ]}
-          >
+          <Form.Item label={t("security.currentMfaCode")} required>
             {currentCodeSendable ? (
               <Space.Compact style={{ width: "100%" }}>
-                <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                <Form.Item
+                  name="current_mfa_code"
+                  noStyle
+                  rules={[
+                    { required: true, message: t("security.currentMfaCodePlaceholder") },
+                  ]}
+                >
+                  <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+                </Form.Item>
                 <Button
                   loading={sendingCurrentCode}
                   disabled={currentCodeRemainingSeconds > 0}
@@ -100,7 +102,15 @@ export function EditPasswordModal({
                 </Button>
               </Space.Compact>
             ) : (
-              <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+              <Form.Item
+                name="current_mfa_code"
+                noStyle
+                rules={[
+                  { required: true, message: t("security.currentMfaCodePlaceholder") },
+                ]}
+              >
+                <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+              </Form.Item>
             )}
           </Form.Item>
         ) : null}
@@ -112,7 +122,7 @@ export function EditPasswordModal({
             { min: 8, message: t("security.passwordMinLength") }
           ]}
         >
-          <Input.Password placeholder={t("security.newPasswordPlaceholder")} />
+          <Input.Password autoComplete="new-password" placeholder={t("security.newPasswordPlaceholder")} />
         </Form.Item>
         <Form.Item
           label={t("security.confirmPassword")}
@@ -130,7 +140,7 @@ export function EditPasswordModal({
             })
           ]}
         >
-          <Input.Password placeholder={t("security.confirmPasswordPlaceholder")} />
+          <Input.Password autoComplete="new-password" placeholder={t("security.confirmPasswordPlaceholder")} />
         </Form.Item>
       </Form>
     </Modal>

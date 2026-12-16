@@ -231,7 +231,11 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
 			return nil, fmt.Errorf("organization is disabled or unavailable")
 		}
-		if orgItem.Settings.RequireMFA && !authutil.IsMultiFactorOrPasskeyACR(existing.ACR) {
+		isActiveOrgMember := false
+		if member, mErr := s.deps.Store.GetOrgMember(policyOrgID, user.ID); mErr == nil && member.Status == domain.OrgMemberActive {
+			isActiveOrgMember = true
+		}
+		if orgItem.Settings.RequireMFA && (tokenOrgID != "" || isActiveOrgMember) && !authutil.IsMultiFactorOrPasskeyACR(existing.ACR) {
 			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
 			return nil, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
 		}

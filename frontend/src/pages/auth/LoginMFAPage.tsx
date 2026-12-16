@@ -254,7 +254,7 @@ export function LoginMFAPage() {
               ) : (
                 <Space.Compact style={{ width: "100%" }}>
                   <Form.Item name="otp" noStyle rules={[{ required: true }]}>
-                    <Input />
+                    <Input autoComplete="one-time-code" />
                   </Form.Item>
                   <Button onClick={() => void resendCode()} loading={sending} disabled={remainingSeconds > 0}>
                     {remainingSeconds > 0 ? `${remainingSeconds}s` : t(mfaMethod === "sms" ? "auth.sendPhoneOtpCode" : "auth.sendOtpCode")}

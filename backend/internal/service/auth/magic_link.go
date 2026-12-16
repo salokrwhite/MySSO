@@ -227,8 +227,11 @@ func (s *AuthService) magicLinkContextRequiresStrictMFA(user domain.User, oidcQu
 			}
 			if clientID := strings.TrimSpace(parsed.Get("client_id")); clientID != "" {
 				if app, appErr := s.deps.Store.FindAppByClientID(clientID); appErr == nil && strings.TrimSpace(app.OrgID) != "" {
-					if org, orgErr := s.deps.Store.GetOrganization(strings.TrimSpace(app.OrgID)); orgErr == nil && org.Status == domain.OrgStatusActive && org.Settings.RequireMFA {
-						return true
+					appOrgID := strings.TrimSpace(app.OrgID)
+					if org, orgErr := s.deps.Store.GetOrganization(appOrgID); orgErr == nil && org.Status == domain.OrgStatusActive && org.Settings.RequireMFA {
+						if member, mErr := s.deps.Store.GetOrgMember(appOrgID, user.ID); mErr == nil && member.Status == domain.OrgMemberActive {
+							return true
+						}
 					}
 				}
 			}

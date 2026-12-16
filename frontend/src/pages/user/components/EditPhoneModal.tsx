@@ -91,16 +91,18 @@ export function EditPhoneModal({
             <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
           </Form.Item>
           {requiresCurrentMFACode ? (
-            <Form.Item
-              label={t("security.currentMfaCode")}
-              name="current_mfa_code"
-              rules={[
-                { required: true, message: t("security.currentMfaCodePlaceholder") },
-              ]}
-            >
+            <Form.Item label={t("security.currentMfaCode")} required>
               {currentMFASendable ? (
                 <Space.Compact style={{ width: "100%" }}>
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Form.Item
+                    name="current_mfa_code"
+                    noStyle
+                    rules={[
+                      { required: true, message: t("security.currentMfaCodePlaceholder") },
+                    ]}
+                  >
+                    <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+                  </Form.Item>
                   <Button
                     loading={sendingCurrentMFACode}
                     disabled={currentMFACodeRemainingSeconds > 0}
@@ -123,7 +125,15 @@ export function EditPhoneModal({
                   </Button>
                 </Space.Compact>
               ) : (
-                <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                <Form.Item
+                  name="current_mfa_code"
+                  noStyle
+                  rules={[
+                    { required: true, message: t("security.currentMfaCodePlaceholder") },
+                  ]}
+                >
+                  <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
+                </Form.Item>
               )}
             </Form.Item>
           ) : null}
@@ -139,7 +149,7 @@ export function EditPhoneModal({
                     noStyle
                     rules={[{ required: true, message: t("security.currentPhoneCodePlaceholder") }]}
                   >
-                    <Input placeholder={t("security.currentPhoneCodePlaceholder")} />
+                    <Input autoComplete="one-time-code" placeholder={t("security.currentPhoneCodePlaceholder")} />
                   </Form.Item>
                   <Button onClick={onSendCurrentPhoneCode} loading={sendingCurrentPhoneCode} disabled={currentPhoneRemainingSeconds > 0}>
                     {sendingCurrentPhoneCode
@@ -160,12 +170,12 @@ export function EditPhoneModal({
               { pattern: /^\+?[0-9]{6,20}$/, message: t("security.newPhonePlaceholder") }
             ]}
           >
-            <Input placeholder={t("security.newPhonePlaceholder")} />
+            <Input autoComplete="tel" placeholder={t("security.newPhonePlaceholder")} />
           </Form.Item>
           <Form.Item label={hasBoundPhone ? t("security.newPhoneCode") : t("security.smsCode")} required>
             <Space.Compact style={{ width: "100%" }}>
               <Form.Item name="code" noStyle rules={[{ required: true, message: t("security.smsCodePlaceholder") }]}>
-                <Input placeholder={t("security.smsCodePlaceholder")} />
+                <Input autoComplete="one-time-code" placeholder={t("security.smsCodePlaceholder")} />
               </Form.Item>
               <Button
                 onClick={() => {

@@ -180,19 +180,27 @@ export function EditMFAModal({
 
           {requiresCurrentCode ? (
             <Form.Item
-              name="current_mfa_code"
               label={t("security.currentMfaCode")}
               extra={currentMFAHint}
-              rules={[
-                {
-                  required: true,
-                  message: t("security.currentMfaCodePlaceholder"),
-                },
-              ]}
+              required
             >
               {currentCodeSendable ? (
                 <Space.Compact style={{ width: "100%" }}>
-                  <Input placeholder={t("security.currentMfaCodePlaceholder")} />
+                  <Form.Item
+                    name="current_mfa_code"
+                    noStyle
+                    rules={[
+                      {
+                        required: true,
+                        message: t("security.currentMfaCodePlaceholder"),
+                      },
+                    ]}
+                  >
+                    <Input
+                      autoComplete="one-time-code"
+                      placeholder={t("security.currentMfaCodePlaceholder")}
+                    />
+                  </Form.Item>
                   <Button
                     loading={sendingCurrentCode}
                     disabled={currentCodeRemainingSeconds > 0}
@@ -215,43 +223,61 @@ export function EditMFAModal({
                   </Button>
                 </Space.Compact>
               ) : (
-                <Input
-                  placeholder={
-                    currentMethod === "totp"
-                      ? t("security.totpCodeOrRecoveryPlaceholder")
-                      : t("security.currentMfaCodePlaceholder")
-                  }
-                />
+                <Form.Item
+                  name="current_mfa_code"
+                  noStyle
+                  rules={[
+                    {
+                      required: true,
+                      message: t("security.currentMfaCodePlaceholder"),
+                    },
+                  ]}
+                >
+                  <Input
+                    autoComplete="one-time-code"
+                    placeholder={
+                      currentMethod === "totp"
+                        ? t("security.totpCodeOrRecoveryPlaceholder")
+                        : t("security.currentMfaCodePlaceholder")
+                    }
+                  />
+                </Form.Item>
               )}
             </Form.Item>
           ) : null}
 
           {mode === "enable" ? (
             <>
-              <Form.Item
-                name="method"
-                label={t("security.mfaMethod")}
-                rules={[{ required: true }]}
-              >
-                <Radio.Group
-                  onChange={() => {
-                    form.setFieldValue("target_mfa_code", "");
-                  }}
+              <Form.Item>
+                <div
+                  id="edit-mfa-method-label"
+                  style={{ marginBottom: 8, lineHeight: 1.5 }}
                 >
-                  <Space direction="vertical" size={12}>
-                    {hasEmail ? (
-                      <Radio value="email">{t("security.mfaMethodEmail")}</Radio>
-                    ) : null}
-                    {hasPhone ? (
-                      <Radio value="sms">{t("security.mfaMethodSMS")}</Radio>
-                    ) : null}
-                    {totpEnabled ? (
-                      <Radio value="totp">
-                        {t("security.mfaMethodTOTP")}
-                      </Radio>
-                    ) : null}
-                  </Space>
-                </Radio.Group>
+                  <span style={{ color: "#ff4d4f", marginInlineEnd: 4 }}>*</span>
+                  {t("security.mfaMethod")}
+                </div>
+                <Form.Item name="method" noStyle rules={[{ required: true }]}>
+                  <Radio.Group
+                    aria-labelledby="edit-mfa-method-label"
+                    onChange={() => {
+                      form.setFieldValue("target_mfa_code", "");
+                    }}
+                  >
+                    <Space direction="vertical" size={12}>
+                      {hasEmail ? (
+                        <Radio value="email">{t("security.mfaMethodEmail")}</Radio>
+                      ) : null}
+                      {hasPhone ? (
+                        <Radio value="sms">{t("security.mfaMethodSMS")}</Radio>
+                      ) : null}
+                      {totpEnabled ? (
+                        <Radio value="totp">
+                          {t("security.mfaMethodTOTP")}
+                        </Radio>
+                      ) : null}
+                    </Space>
+                  </Radio.Group>
+                </Form.Item>
               </Form.Item>
 
               {isTotpSelected ? (
@@ -294,30 +320,36 @@ export function EditMFAModal({
               ) : requiresTargetCode &&
                 (selectedMethod === "email" || selectedMethod === "sms") ? (
                 <Form.Item
-                  name="target_mfa_code"
                   label={
                     selectedMethod === "sms"
                       ? t("security.smsCode")
                       : t("security.emailCode")
                   }
-                  rules={[
-                    {
-                      required: true,
-                      message:
-                        selectedMethod === "sms"
-                          ? t("security.smsCodePlaceholder")
-                          : t("security.emailCodePlaceholder"),
-                    },
-                  ]}
+                  required
                 >
                   <Space.Compact style={{ width: "100%" }}>
-                    <Input
-                      placeholder={
-                        selectedMethod === "sms"
-                          ? t("security.smsCodePlaceholder")
-                          : t("security.emailCodePlaceholder")
-                      }
-                    />
+                    <Form.Item
+                      name="target_mfa_code"
+                      noStyle
+                      rules={[
+                        {
+                          required: true,
+                          message:
+                            selectedMethod === "sms"
+                              ? t("security.smsCodePlaceholder")
+                              : t("security.emailCodePlaceholder"),
+                        },
+                      ]}
+                    >
+                      <Input
+                        autoComplete="one-time-code"
+                        placeholder={
+                          selectedMethod === "sms"
+                            ? t("security.smsCodePlaceholder")
+                            : t("security.emailCodePlaceholder")
+                        }
+                      />
+                    </Form.Item>
                     <Button
                       loading={sendingTargetCode}
                       disabled={targetRemainingSeconds > 0}
