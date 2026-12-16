@@ -33,6 +33,13 @@ export function getAvailableScopes(scopes: ScopeDefinition[]) {
           developer_selectable: true,
         },
         {
+          key: "country",
+          display_name: "Country",
+          description: "Allows reading the user's country or region.",
+          enabled: true,
+          developer_selectable: true,
+        },
+        {
           key: "role",
           display_name: "Role",
           description: "Allows reading user roles.",
@@ -43,6 +50,27 @@ export function getAvailableScopes(scopes: ScopeDefinition[]) {
           key: "gateway.read",
           display_name: "Protected API Access",
           description: "Allows access to platform APIs protected by this scope.",
+          enabled: true,
+          developer_selectable: true,
+        },
+        {
+          key: "org",
+          display_name: "Organization Info",
+          description: "Allows reading active organization ID, slug, name, and departments.",
+          enabled: true,
+          developer_selectable: true,
+        },
+        {
+          key: "groups",
+          display_name: "Organization Groups",
+          description: "Allows reading the user's group memberships in the active organization.",
+          enabled: true,
+          developer_selectable: true,
+        },
+        {
+          key: "roles",
+          display_name: "Organization Roles",
+          description: "Allows reading the user's RBAC role codes in the active organization.",
           enabled: true,
           developer_selectable: true,
         },
@@ -60,8 +88,12 @@ export function getScopeDisplayMeta(
     "profile",
     "email",
     "phone",
+    "country",
     "role",
     "gateway.read",
+    "org",
+    "groups",
+    "roles",
   ]);
   if (!knownKeys.has(scope.key)) {
     return {

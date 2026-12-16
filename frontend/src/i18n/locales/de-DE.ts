@@ -126,6 +126,7 @@ const locale = {
       magicLinkInspectIP: "Anfragende IP",
       magicLinkInspectDevice: "Anfragendes Gerät",
       magicLinkInvalidOrExpired: "Dieser Magic Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen an.",
+      magicLinkMissingToken: "Fehlender Magic-Link-Parameter. Bitte kehren Sie zur Anmeldeseite zurück und fordern Sie einen neuen Link an.",
       magicLinkDisabledError: "Die Magic-Link-Anmeldung ist derzeit deaktiviert.",
       mfaVerifyTotpHint: "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App oder einen 8-stelligen Wiederherstellungscode ein.",
       noAccount: "Kein Konto?",

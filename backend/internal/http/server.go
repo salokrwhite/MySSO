@@ -394,6 +394,7 @@ func (s *Server) registerRoutes() {
 	admin.PUT("/users/:id/roles", s.requirePlatformPermission(domain.PermPlatformRolesWrite), s.handleAdminReplaceUserRoles)
 	admin.GET("/users/:id/security-policy", s.requirePlatformPermission(domain.PermPlatformUsersRead), s.handleGetUserSecurityPolicy)
 	admin.PUT("/users/:id/security-policy", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleUpdateUserSecurityPolicy)
+	admin.POST("/users/:id/mfa/disable", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleDisableUserMFA)
 	admin.GET("/users/:id/operation-logs", s.requirePlatformPermission(domain.PermPlatformUsersRead), s.handleUserOperationLogs)
 	admin.POST("/users/:id/operation-logs/delete", s.requirePlatformPermission(domain.PermPlatformAuditWrite), s.handleDeleteUserOperationLogs)
 	admin.POST("/users/:id/freeze", s.requirePlatformPermission(domain.PermPlatformUsersWrite), s.handleFreezeUser)

@@ -50,6 +50,8 @@ export type UserSecurityPolicy = {
   has_email: boolean;
   has_phone: boolean;
   phone_verification_enabled?: boolean;
+  mfa_enabled: boolean;
+  mfa_method?: string;
   available_mfa_methods: Array<"email" | "sms" | "totp">;
 };
 

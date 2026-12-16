@@ -1,10 +1,11 @@
-import { List, Modal, Space, Tag, Typography } from "antd";
+import { Drawer, List, Space, Tag, Typography } from "antd";
 import type { User } from "../../types";
 import { useAdminI18n } from "../../i18n";
 
 type UserAuthorizedAppsModalProps = {
   open: boolean;
   user?: User;
+  isMobile?: boolean;
   onCancel: () => void;
 };
 
@@ -26,10 +27,17 @@ function formatDateTime(value?: string) {
   }).format(date);
 }
 
-export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorizedAppsModalProps) {
+export function UserAuthorizedAppsModal({ open, user, isMobile, onCancel }: UserAuthorizedAppsModalProps) {
   const { t } = useAdminI18n();
   return (
-    <Modal title={t("admin.authorizedApplications")} open={open} footer={null} onCancel={onCancel} destroyOnHidden width={720}>
+    <Drawer
+      title={t("admin.authorizedApplications")}
+      open={open}
+      placement="right"
+      width={isMobile ? "100vw" : 560}
+      destroyOnClose
+      onClose={onCancel}
+    >
       {user ? (
         <>
           <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
@@ -70,6 +78,6 @@ export function UserAuthorizedAppsModal({ open, user, onCancel }: UserAuthorized
           )}
         </>
       ) : null}
-    </Modal>
+    </Drawer>
   );
 }

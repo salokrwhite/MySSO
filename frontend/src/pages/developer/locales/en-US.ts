@@ -57,19 +57,24 @@ const enUS = {
     copyMarkdownFailed: "Failed to copy developer manual Markdown",
     browserLogoutEndpoint: "OIDC Browser Logout",
     apiLogoutEndpoint: "API Session Logout",
+    platformGatewayVerifyEndpoint: "Platform Gateway Verify",
+    orgGatewayVerifyEndpoint: "Org Gateway Verify",
     logoutAlertTitle: "Logout Model",
     logoutAlertDesc:
-      "Use /oauth2/logout for browser-based single logout. Use /api/auth/logout only when your frontend needs a JSON API to end the current local session. Both invalidate the current session's auth state, but only /oauth2/logout continues with front-channel logout and post-logout redirect handling. Local application logout should use POST, not a plain GET link that can be triggered cross-site.",
+      "Use /oauth2/logout for browser-based single logout. Use /api/auth/logout only when your frontend needs a JSON API to end the current local session. Both invalidate the current session's auth state, but only /oauth2/logout continues with front-channel logout and post-logout redirect handling. Note: POST /oauth2/logout is protected by same-origin checks; cross-site third-party relying parties should use GET /oauth2/logout (preferably with id_token_hint).",
     shortestSteps: "Shortest Integration Path",
     logoutModel: "Logout Model",
     logoutDesc:
-      "MySSO now uses one shared server-side invalidation flow for logout. The difference between endpoints is only the response shape and whether OIDC browser logout steps continue.",
+      "MySSO uses one shared server-side invalidation flow for logout. The difference between endpoints is only the response shape and whether OIDC browser logout steps continue.",
     browserLogoutTitle: "OIDC Browser Logout",
     browserLogoutDesc:
-      "Use this for browser single logout, front-channel logout notifications to connected apps, or post_logout_redirect_uri return flows. Endpoint: /oauth2/logout. For ordinary in-app logout, prefer POST. If you use OIDC GET logout, send standard protocol parameters such as id_token_hint instead of exposing it as a plain site logout link.",
+      "Use this for browser single logout, front-channel logout notifications to connected apps, or post_logout_redirect_uri return flows. Endpoint: /oauth2/logout. POST is restricted to same-origin requests; third-party RPs should use GET with id_token_hint (signature and current browser user match are verified). Without id_token_hint, automatic GET logout only succeeds when the app enables 'Allow GET Session Logout', Referer matches an app URI, and the user still has an active consent; otherwise the user is redirected to an interactive logout confirmation page (including after consent revocation).",
     apiLogoutTitle: "API Session Logout",
     apiLogoutDesc:
       "Use this when your frontend ends the current signed-in session through Ajax or fetch and only needs a JSON result before doing local cleanup. Endpoint: /api/auth/logout. It does not run front-channel logout or browser redirects, and it should be called with a same-site POST request.",
+    logoutRedirectDiffTitle: "Post-Logout Redirect URI vs Front-Channel Logout URI",
+    logoutRedirectDiffDesc:
+      "post_logout_redirect_uri defines where the browser lands after logout completes; frontchannel_logout_uri is loaded inside hidden iframes on MySSO's logout page to notify all consented apps to clear their own local sessions. They serve different purposes and do not replace each other.",
     scopeMechanism: "Scope Mechanism",
     scopeAlert:
       "Developers cannot enter arbitrary scopes. They can only select scopes enabled by admins.",
@@ -87,23 +92,39 @@ const enUS = {
       },
       profile: {
         displayName: "Public Profile",
-        description: "Allows reading public profile fields such as display name and avatar.",
+        description: "Allows reading public profile fields including display name, gender, avatar URL, and locale (name, gender, picture, locale).",
       },
       email: {
         displayName: "Email",
-        description: "Allows reading the account email address.",
+        description: "Allows reading the account email address and verification status (email, email_verified).",
       },
       phone: {
         displayName: "Phone",
-        description: "Allows reading the account's bound phone number.",
+        description: "Allows reading the account's bound phone number (phone).",
+      },
+      country: {
+        displayName: "Country / Region",
+        description: "Allows reading the user's country or region field (country).",
       },
       role: {
-        displayName: "Account Role",
-        description: "Allows reading the account's current role such as user, developer, or admin.",
+        displayName: "Platform Role",
+        description: "Allows reading the account's platform role such as user, developer, or admin.",
       },
       "gateway.read": {
         displayName: "Protected Gateway Resource Access",
-        description: "Allows access to gateway or API resources protected by this scope.",
+        description: "Allows access to gateway or API resources protected by gateway.read (such as /api/gateway/protected).",
+      },
+      org: {
+        displayName: "Organization Info",
+        description: "In an organization identity context, allows reading the active organization ID, slug, name, and departments (org_id, org_slug, org_name, org_departments).",
+      },
+      groups: {
+        displayName: "Organization Groups",
+        description: "In an organization identity context, allows reading the user's custom group memberships in the active organization (org_groups).",
+      },
+      roles: {
+        displayName: "Organization RBAC Roles",
+        description: "In an organization identity context, allows reading the user's assigned RBAC role codes in the active organization (org_roles).",
       },
     },
     claimContract: "Claims Contract",
@@ -126,27 +147,58 @@ const enUS = {
     claimDescriptions: {
       sub: "The stable and unique user identifier.",
       email: "The user's email address.",
+      emailVerified: "Whether the user's email address has been verified (boolean).",
       phone: "The user's bound phone number.",
+      country: "The user's country or region profile field.",
       name: "The public display name, currently mapped from display_name.",
-      role: "The current account role, such as user, developer, or admin.",
+      gender: "The user's gender field (omitted when empty).",
+      picture: "Full public URL of the user's avatar image (omitted when empty).",
+      locale: "The user's preferred locale such as zh-CN or en-US (omitted when empty).",
+      role: "The current platform role, such as user, developer, or admin.",
+      orgId: "The unique ID of the active organization context.",
+      orgSlug: "The unique slug of the active organization.",
+      orgName: "The display name of the active organization.",
+      orgDepartments: "Array of department IDs the user belongs to in the active organization.",
+      orgGroups: "Array of custom group names the user belongs to in the active organization.",
+      orgRoles: "Array of RBAC role codes assigned to the user in the active organization.",
       idTokenSub:
         "The id_token subject identifier. It should match the sub in access_token / userinfo.",
-      nonce: "The nonce from the authorization request, echoed back in id_token.",
-      authTime: "The authentication timestamp for the current sign-in.",
-      acr: "The authentication context class reference for the current login.",
+      nonce: "The nonce from the authorization request, echoed back in id_token (authorization_code grant only).",
+      authTime: "The authentication timestamp for the current sign-in (Unix seconds).",
+      acr: "The authentication context class reference, e.g. urn:mysso:acr:password, urn:mysso:acr:password+mfa, urn:mysso:acr:passkey, urn:mysso:acr:magic-link.",
     },
     claimNotes: {
       sub: "Best choice for a stable third-party binding key. Do not replace it with name.",
       email:
         "Returned only when the app allows email and the authorization request actually includes email.",
+      emailVerified: "Returned together with email when the email scope is granted.",
       phone: "Returned only when the user has a bound phone number.",
+      country: "Returned only when the country scope is granted and the user has set a country/region.",
       name: "Not unique and can be changed by the user. Do not use it as a long-term stable key.",
-      role: "Returned only when the role scope is granted.",
+      gender: "Optional claim under profile scope; omitted when the user has not set it.",
+      picture: "Optional claim under profile scope; relative uploaded avatar paths are resolved to full public URLs.",
+      locale: "Optional claim under profile scope; omitted when unset.",
+      role: "Returned only when the role scope is granted. Distinguish platform role from organization-level org_roles.",
+      orgId: "Returned only in an organization identity context (emitted whenever org, groups, or roles scope is granted).",
+      orgSlug: "Returned only when the org scope is granted in an organization identity context.",
+      orgName: "Returned only when the org scope is granted in an organization identity context.",
+      orgDepartments: "Returned as a string array when org scope is granted and the user belongs to departments.",
+      orgGroups: "Returned only when the groups scope is granted in an organization identity context.",
+      orgRoles: "Returned only when the roles scope is granted in an organization identity context; suitable for fine-grained app authorization.",
       idTokenSub:
         "Your backend should verify sub, iss, aud, exp, nonce, and other required OIDC claims.",
       nonce: "Must be checked by the relying party to mitigate replay attacks.",
-      authTime: "Useful when your app needs to know how recently the user authenticated.",
-      acr: "Represents authentication context, but should not be treated as the only permission signal.",
+      authTime: "Useful when your app needs to know how recently the user authenticated; pairs with max_age.",
+      acr: "Can be requested via acr_values in authorize requests, but should not be treated as the only permission signal.",
+    },
+    orgContext: {
+      title: "Organization & Identity Context",
+      desc: "MySSO allows users to switch between a personal identity and one or more organization identities. The active identity context during authorization determines whether org / groups / roles claims are issued:",
+      items: {
+        "1": "1. Organization-owned apps: Authorization automatically locks to the owning organization. The user must be an active member of that organization, and tokens/userinfo carry that organization's org_* claims.",
+        "2": "2. Global / platform-wide apps: Authorization inherits the user's selected identity context on the authorize page (personal or a chosen organization). Personal identity logins do not emit org_* claims.",
+        "3": "3. To receive org, groups, or roles claims, make sure the scopes are enabled on the app and the user authorizes under an organization identity.",
+      },
     },
     authRequestExample: "Authorization Request Example",
     authRequestDesc:
@@ -173,9 +225,9 @@ const enUS = {
       desc:
         "When you need a new access_token, call /oauth2/token again with grant_type=refresh_token. If the third-party product does not support refresh tokens, the authorization code flow alone is still valid.",
       notes: {
-        "1": "1. The current implementation returns a new refresh_token on every refresh. Replace the previously stored one immediately.",
-        "2": "2. Once a refresh_token has been rotated out, do not keep retrying it. Reusing an old token may trigger the server-side reuse protection.",
-        "3": "3. If refresh token reuse is detected, the session for the user/client pair may be protectively invalidated and the user will need to sign in again.",
+        "1": "1. Standard authorization_code exchanges on /oauth2/token always issue a refresh_token by default—no offline_access scope is required.",
+        "2": "2. Every refresh atomically rotates and returns a new refresh_token. Replace the previously stored token immediately.",
+        "3": "3. Do not reuse a rotated refresh_token; doing so triggers server-side reuse detection and revokes all refresh tokens for that user/client pair.",
         "4": "4. Lifetime, revocation, and rotation of refresh_token are backend security concerns. Do not persist them in unsafe client-side storage.",
       },
     },
@@ -203,7 +255,7 @@ const enUS = {
     logoutExample: {
       title: "Browser Logout Example",
       desc:
-        "For browser single logout, use /oauth2/logout with id_token_hint and post_logout_redirect_uri. For local in-app sign-out only, call your own POST logout flow or /api/auth/logout.",
+        "For third-party browser single logout, redirect the browser to GET /oauth2/logout with id_token_hint and post_logout_redirect_uri. Without id_token_hint, the app must enable 'Allow GET Session Logout' and send a matching Referer, otherwise MySSO shows an interactive confirmation page. For local sign-out only, call your own POST logout handler or same-site POST /api/auth/logout.",
     },
     claimUsage: {
       title: "Guidance for phone / role",
@@ -235,13 +287,13 @@ const enUS = {
     },
     accessControl: {
       title: "User Groups and App Access Control",
-      desc: "The platform now lets developers manage previously authorized users for their own business scenarios and apply those rules to specific apps without affecting global platform sign-in.",
+      desc: "The platform lets organizations manage authorized users for their own business scenarios and apply access rules to specific apps without affecting global platform sign-in.",
       items: {
-        "1": "1. User groups are reusable at the developer level. One group can be bound to multiple apps, so you do not need to rebuild the same audience per app.",
-        "2": "2. Developers may only manage users who have already authorized at least one of their apps. They cannot search or edit arbitrary platform accounts.",
+        "1": "1. User groups are reusable at the organization level. One group can be bound to multiple apps, so you do not need to rebuild the same audience per app.",
+        "2": "2. App access control and bans are scoped to the current organization's apps and never affect other organizations or platform-wide accounts.",
         "3": "3. Apps are open by default. Once at least one group is bound to an app, that app enters allowlist mode and only users matching any bound group may authorize it.",
-        "4": "4. Use the User Access page to manage groups, batch-update user memberships, and bind allowed groups to each app.",
-        "5": "5. App-level bans are scoped to a single app. They do not prevent the user from signing in to MySSO itself or from using apps owned by other developers.",
+        "4": "4. Use the 'User Groups & Access Control' page in the Organization Workspace to manage groups, batch-update memberships, and bind allowed groups to each app.",
+        "5": "5. App-level bans are scoped to a single app. They do not prevent the user from signing in to MySSO itself or from using other apps.",
         "6": "6. The account center keeps historical authorization records, but if access becomes restricted or banned, the authorization detail page will display the current status, reason, and expiry time.",
       },
     },
@@ -355,20 +407,50 @@ const enUS = {
       title: "Resource Server Guidance",
       desc: "If your system has its own resource server or backend APIs, you also need a plan for how those services react after app access control changes.",
       items: {
-        "1": "1. For higher-security scenarios, let your resource side combine backend session checks, current-state lookups, or introspection instead of trusting only the frontend's signed-in state.",
-        "2": "2. If your resource server validates JWTs fully offline, it cannot immediately learn that a user was removed from an allowed group or banned from the app unless you add an online state check.",
-        "3": "3. When the resource side receives 401 or detects token invalidation, redirect users into a fresh authorization flow instead of endlessly retrying old tokens.",
-        "4": "4. Do not implement app access control as a frontend-only route guard. Final access decisions still belong on the backend or resource server.",
+        "1": "1. For higher-security scenarios, combine backend session checks with Gateway Verify (/api/gateway/verify) or online token introspection (POST /api/gateway/introspect) instead of trusting frontend state alone.",
+        "2": "2. POST /api/gateway/introspect requires confidential client authentication (Basic or form/JSON client_id + client_secret), verifies that the token's azp matches the calling client, and performs live user, app-ban, and organization-membership checks.",
+        "3": "3. If your resource server validates JWTs fully offline, it cannot immediately learn that a user was removed from an allowed group or banned from the app unless you add online state checks or gateway verification.",
+        "4": "4. When the resource side receives 401 or detects token invalidation, redirect users into a fresh authorization flow instead of endlessly retrying old tokens. Final access decisions always belong on the backend or gateway.",
       },
+    },
+    gatewayAuth: {
+      title: "Reverse Proxy & Gateway Policy Verification",
+      desc: "MySSO provides standardized external auth endpoints for reverse proxies such as Nginx (auth_request), Traefik (ForwardAuth), Caddy (forward_auth), and Apache to enforce Bearer token validation, scope checks, and claim/role policies at the gateway layer.",
+      endpointsTitle: "Verification Endpoints",
+      endpointsDesc: "Use GET/POST /api/gateway/verify for platform-level gateways, or GET/POST /api/orgs/{orgId}/gateway/verify for organization-scoped policies (which additionally enforce app ownership, active org membership, and live org_roles injection). Ready-to-copy reverse proxy snippets are available in the 'Gateway Security Config' page.",
+      requestHeadersTitle: "Required Request Headers",
+      responseHeadersTitle: "Upstream Response Headers on Allow (200 OK)",
+      columns: {
+        header: "Header",
+        scope: "Scope / Description",
+      },
+      requestHeaders: {
+        secret: "Required. Shared secret from 'Gateway Security Config'. Returns 503 if unconfigured or 401 on mismatch.",
+        auth: "Required. Format: Bearer <access_token>. Verifies signature, expiry, user status, app bans, and org membership.",
+        originalUri: "Required in Nginx mode (default). Original request URI (e.g. /api/v1/orders) for policy matching; X-Original-Method is optional.",
+        forwardedUri: "Required in Traefik / Caddy mode. Original request URI, paired with X-Forwarded-Method.",
+      },
+      responseHeaders: {
+        userId: "Authenticated user subject identifier (sub).",
+        email: "User email address (present when the token has the email scope).",
+        role: "Platform /api/gateway/verify only. User's platform role.",
+        platformRole: "Org /api/orgs/{orgId}/gateway/verify only. User's platform role.",
+        orgRoles: "Org verify only. Comma-separated live organization RBAC role codes.",
+        orgId: "Resolved active organization ID.",
+        clientId: "Authorized client ID (azp) that minted the token.",
+        scopes: "Space-delimited granted scopes.",
+        policyId: "Matched gateway policy ID (empty if unmatched under allow-by-default mode).",
+      },
+      curlTitle: "Gateway Verify Debug Example",
     },
     troubleshooting: {
       title: "Audit and Troubleshooting Guidance",
-      desc: "When a developer says “the user had authorized before, but now cannot enter”, this is a practical troubleshooting order.",
+      desc: "When an integrator reports “the user had authorized before, but now cannot enter”, follow this troubleshooting order.",
       items: {
-        "1": "1. Start with the User Access page and confirm whether the app is bound to groups and whether the user still belongs to any allowed group.",
-        "2": "2. Then check whether the user has an active ban record for that app, including the reason, effective time, and expiry time.",
-        "3": "3. If you need to know who changed groups, app bindings, or bans, look at the developer access logs first and then cross-check admin logs when deeper audit tracing is required.",
-        "4": "4. For user-side visibility, also inspect the account center authorization detail because it directly shows Normal, Restricted, or Banned together with the reason.",
+        "1": "1. Open 'User Groups & Access Control' in the Organization Workspace and confirm whether the app is bound to groups and whether the user still belongs to an allowed group.",
+        "2": "2. Check whether the user has an active ban record for that app, including the reason, effective time, and expiry time.",
+        "3": "3. To trace who changed groups, app bindings, bans, or gateway policies, review the organization audit logs first and cross-check platform admin logs when needed.",
+        "4": "4. For user-side visibility, inspect the account center authorization detail because it directly shows Normal, Restricted, or Banned together with the reason.",
       },
     },
     accountCenterStatus: {
@@ -428,7 +510,7 @@ const enUS = {
           reason:
             "The authorization request includes scopes that are not selected on the app or not enabled by admins.",
           action:
-            "Select the required scopes in the developer console and verify that the authorization request really includes them.",
+            "Select the required scopes under 'App Integration' in the Organization Workspace and verify that the authorization request includes them.",
         },
         "2": {
           code: "redirect_uri mismatch",
@@ -496,14 +578,14 @@ const enUS = {
         "10a": {
           code: "access_denied / current account cannot access this app",
           reason:
-            "The user no longer matches the groups bound to the app, or the developer removed the user from the allowed audience.",
+            "The user no longer matches the groups bound to the app, or an administrator removed the user from the allowed audience.",
           action:
-            "Review the app bindings in the User Access page and confirm that the user still belongs to at least one bound group.",
+            "Review the app bindings in 'User Groups & Access Control' in the Organization Workspace and confirm that the user still belongs to at least one bound group.",
         },
         "10b": {
           code: "access_denied / current account is banned from this app",
           reason:
-            "The developer applied an app-specific ban to this user. This only affects the current app, not platform sign-in or other developers' apps.",
+            "An app administrator applied an app-specific ban to this user. This only affects the current app, not platform sign-in or other apps.",
           action:
             "Check the app's ban records, reason, and expiry time. If allowed by your process, lift the ban and start a fresh authorization flow.",
         },
@@ -535,7 +617,7 @@ const enUS = {
       },
     },
     steps: {
-      "1": "1. Create an app in the developer console, save the client_id, and configure accurate redirect URIs.",
+      "1": "1. Create an app under 'App Integration' in the Organization Workspace, save client_id and client_secret, and configure accurate redirect URIs.",
       "2": "2. Select the scopes your app really needs. openid is required at minimum.",
       "3":
         "3. Redirect the browser to the authorization endpoint with state, nonce, and PKCE parameters.",

@@ -126,6 +126,7 @@ const locale = {
       magicLinkInspectIP: "요청 IP",
       magicLinkInspectDevice: "요청 기기",
       magicLinkInvalidOrExpired: "매직 링크가 유효하지 않거나 만료되었습니다. 로그인 페이지에서 다시 요청해 주세요.",
+      magicLinkMissingToken: "유효한 매직 링크 매개변수가 감지되지 않았습니다. 원래 로그인 페이지로 돌아가 다시 요청해 주세요.",
       magicLinkDisabledError: "현재 매직 링크 로그인이 비활성화되어 있습니다. 다른 로그인 방법을 이용해 주세요.",
       mfaVerifyTotpHint: "인증 앱의 6자리 일회용 코드 또는 8자리 비상 복구 코드를 입력해 주세요.",
       noAccount: "계정이 없으신가요?",

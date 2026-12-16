@@ -1,12 +1,12 @@
 # MySSO SDK Examples
 
-这个目录放的是“其他系统如何接入 MySSO”的示例代码，重点演示标准 OIDC/OAuth2 授权码模式。
+这个目录放的是“其他系统如何接入 MySSO”的示例代码，重点演示标准 OIDC / OAuth 2.0 授权码 + PKCE（`S256`）流程。
 
 ## 当前推荐接入方式
 
-1. 在 MySSO 开发者后台创建应用
-2. 配置好 `client_id`、`client_secret`、`redirect_uri`
-3. 管理员审核应用通过
+1. 在 MySSO 组织工作台「应用接入」中创建应用，保存 `client_id` 与 `client_secret`，并配置精确的 `redirect_uri` 与 `post_logout_redirect_uri`
+2. 在应用配置中勾选实际需要申请的 `scope`（至少包含 `openid`）
+3. 等待管理员审核应用通过
 4. 第三方系统把用户浏览器重定向到：
 
 ```text
@@ -18,7 +18,7 @@ GET {MyssoBase}/oauth2/authorize
 - `client_id`
 - `redirect_uri`
 - `response_type=code`
-- `scope=openid profile email`
+- `scope=openid profile email`（按需追加 `phone`、`country`、`role`、`gateway.read`、`org`、`groups`、`roles`）
 - `state`
 - `nonce`
 - `code_challenge`
@@ -30,26 +30,44 @@ GET {MyssoBase}/oauth2/authorize
 POST {MyssoBase}/oauth2/token
 ```
 
-提交表单参数：
+提交表单参数（支持 `client_secret_post` 或 `client_secret_basic`）：
 
 - `grant_type=authorization_code`
-- `client_id`
-- `client_secret`
+- `client_id` / `client_secret`
 - `code`
 - `redirect_uri`
 - `code_verifier`
 
-6. 获取：
+6. 响应返回（标准授权码模式默认签发 `refresh_token`，无需 `offline_access`；每次刷新都会轮换新的 `refresh_token` 并启用重用检测）：
 
 - `access_token`
-- `id_token`
+- `id_token`（建议通过 JWKS 校验签名、`iss`、`aud`、`exp`、`nonce`）
 - `refresh_token`
 
-7. 可选再调用：
+7. 常用配套端点：
 
-- `GET /.well-known/openid-configuration`
-- `GET /.well-known/jwks.json`
-- `GET /oauth2/userinfo`
+- `GET /.well-known/openid-configuration` — OIDC Discovery
+- `GET /.well-known/jwks.json` — RS256 公钥集
+- `GET /oauth2/userinfo` — 使用 `Authorization: Bearer <access_token>` 读取用户信息
+- `POST /oauth2/revoke` — 撤销 `refresh_token`（需机密客户端认证）
+- `POST /api/gateway/introspect` — 在线内省 `access_token` 状态（需机密客户端认证，校验 `azp` 与实时封禁/成员状态）
+- `GET /oauth2/logout` — 浏览器单点退出（推荐携带 `id_token_hint` 与 `post_logout_redirect_uri`）
+- `GET` / `POST /api/gateway/verify` 与 `/api/orgs/{orgId}/gateway/verify` — 反向代理（Nginx / Traefik / Caddy / Apache）外部鉴权接口
+
+## 内置 Scope 与主要 Claims 速查
+
+| Scope | 返回的主要 Claims（`id_token` / `/oauth2/userinfo`） |
+| --- | --- |
+| `openid` | `sub`（必选，推荐作为第三方唯一绑定主键） |
+| `profile` | `name`、`gender`、`picture`、`locale`（非空时返回） |
+| `email` | `email`、`email_verified` |
+| `phone` | `phone` |
+| `country` | `country` |
+| `role` | `role`（平台角色） |
+| `gateway.read` | 用于访问受 `gateway.read` 保护的网关/API 资源 |
+| `org` | `org_id`、`org_slug`、`org_name`、`org_departments`（需处于组织身份上下文） |
+| `groups` | `org_id`、`org_groups`（需处于组织身份上下文） |
+| `roles` | `org_id`、`org_roles`（需处于组织身份上下文） |
 
 ## 示例列表
 

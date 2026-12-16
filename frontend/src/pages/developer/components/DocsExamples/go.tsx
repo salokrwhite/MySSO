@@ -194,7 +194,7 @@ func introspectToken(accessToken string) (map[string]any, error) {
   form := url.Values{}
   form.Set("token", accessToken)
 
-  req, err := http.NewRequest(http.MethodPost, "${issuer}/oauth2/introspect", bytes.NewBufferString(form.Encode()))
+  req, err := http.NewRequest(http.MethodPost, "${issuer}/api/gateway/introspect", bytes.NewBufferString(form.Encode()))
   if err != nil {
     return nil, err
   }

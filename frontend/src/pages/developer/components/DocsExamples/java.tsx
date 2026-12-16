@@ -157,7 +157,7 @@ public class OIDCIntrospectionExample {
     public static void main(String[] args) throws Exception {
         String basic = Base64.getEncoder().encodeToString("your-client-id:your-client-secret".getBytes());
         HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create("${issuer}/oauth2/introspect"))
+            .uri(URI.create("${issuer}/api/gateway/introspect"))
             .header("Authorization", "Basic " + basic)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .POST(HttpRequest.BodyPublishers.ofString("token=access-token"))

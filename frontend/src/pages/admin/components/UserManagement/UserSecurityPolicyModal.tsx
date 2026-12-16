@@ -1,4 +1,4 @@
-import { Alert, Button, Drawer, Form, Radio, Skeleton, Space, Switch, Tag, Typography } from "antd";
+import { Alert, Button, Card, Drawer, Form, Popconfirm, Radio, Skeleton, Space, Switch, Tag, Typography } from "antd";
 import { useEffect } from "react";
 import { useAdminI18n } from "../../i18n";
 import type { UpdateUserSecurityPolicyInput, User, UserSecurityPolicy } from "../../types";
@@ -8,9 +8,11 @@ type UserSecurityPolicyModalProps = {
   user?: User;
   policy?: UserSecurityPolicy;
   loading: boolean;
+  disablingMFA?: boolean;
   isMobile?: boolean;
   onCancel: () => void;
   onSubmit: (userId: string, values: UpdateUserSecurityPolicyInput) => Promise<void>;
+  onDisableMFA?: (userId: string) => Promise<void>;
 };
 
 export function UserSecurityPolicyModal({
@@ -18,9 +20,11 @@ export function UserSecurityPolicyModal({
   user,
   policy,
   loading,
+  disablingMFA = false,
   isMobile,
   onCancel,
   onSubmit,
+  onDisableMFA,
 }: UserSecurityPolicyModalProps) {
   const [form] = Form.useForm<UpdateUserSecurityPolicyInput>();
   const { t } = useAdminI18n();
@@ -53,8 +57,18 @@ export function UserSecurityPolicyModal({
       ]
     : [];
 
+  const mfaEnabled = Boolean(policy?.mfa_enabled);
+  const mfaMethodLabel =
+    policy?.mfa_method === "totp"
+      ? t("admin.mfaMethodTotp")
+      : policy?.mfa_method === "sms"
+        ? t("admin.mfaMethodSms")
+        : policy?.mfa_method === "email"
+          ? t("admin.mfaMethodEmail")
+          : policy?.mfa_method || "";
+
   function handleClose() {
-    if (loading) {
+    if (loading || disablingMFA) {
       return;
     }
     onCancel();
@@ -104,6 +118,41 @@ export function UserSecurityPolicyModal({
                 </Space>
               }
             />
+          ) : null}
+          {policy ? (
+            <Card size="small" title={t("admin.userMfaStatusTitle")}>
+              <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                <Space wrap align="center" style={{ width: "100%", justifyContent: "space-between" }}>
+                  <Space wrap size={8}>
+                    <Tag color={mfaEnabled ? "success" : "default"}>
+                      {mfaEnabled ? t("admin.userMfaEnabled") : t("admin.userMfaDisabled")}
+                    </Tag>
+                    {mfaEnabled && mfaMethodLabel ? (
+                      <Tag color="blue">{mfaMethodLabel}</Tag>
+                    ) : null}
+                  </Space>
+                  {mfaEnabled && user && onDisableMFA ? (
+                    <Popconfirm
+                      title={t("admin.disableUserMfaConfirmTitle")}
+                      description={t("admin.disableUserMfaConfirmDesc")}
+                      okText={t("admin.confirmDisableUserMfa")}
+                      cancelText={t("admin.cancel")}
+                      okButtonProps={{ danger: true, loading: disablingMFA }}
+                      onConfirm={() => void onDisableMFA(user.id)}
+                    >
+                      <Button danger size="small" loading={disablingMFA} disabled={loading}>
+                        {t("admin.disableUserMfaButton")}
+                      </Button>
+                    </Popconfirm>
+                  ) : null}
+                </Space>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {mfaEnabled
+                    ? t("admin.adminCanOnlyDisableMfaHint")
+                    : t("admin.adminCannotEnableMfaHint")}
+                </Typography.Text>
+              </Space>
+            </Card>
           ) : null}
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
             {t("admin.loginStepUpVerificationDegrades")}

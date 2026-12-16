@@ -110,7 +110,7 @@ require "base64"
 
 def introspect_token(access_token)
   basic = Base64.strict_encode64("your-client-id:your-client-secret")
-  response = Faraday.post("${issuer}/oauth2/introspect") do |req|
+  response = Faraday.post("${issuer}/api/gateway/introspect") do |req|
     req.headers["Authorization"] = "Basic #{basic}"
     req.headers["Content-Type"] = "application/x-www-form-urlencoded"
     req.body = URI.encode_www_form(token: access_token)

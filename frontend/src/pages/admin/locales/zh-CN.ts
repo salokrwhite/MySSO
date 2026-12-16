@@ -41,6 +41,7 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "log.action.admin.user.create": "管理员创建用户",
   "log.action.admin.user.delete": "管理员删除用户",
   "log.action.admin.user.freeze": "管理员冻结用户",
+  "log.action.admin.user.mfa.disable": "管理员关闭用户 2FA",
   "log.action.admin.user.security_policy.update": "更新用户安全策略",
   "log.action.admin.user.unfreeze": "管理员解冻用户",
   "log.action.admin.user.update": "管理员更新用户",
@@ -1337,6 +1338,20 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.magicLinkLoginEmail": "魔法链接登录邮件",
   "admin.magicLinkTemplateVariablesDesc": "魔法链接模板可用变量：{{magic_link}} 为单次登录批准链接（HTML 邮件自动渲染为可点击按钮），{{verify_code}} 为 7 位核对码，{{ip}} 为发起设备 IP，{{device}} 为发起设备信息，{{minutes}} 为有效分钟数，{{email}} 为目标邮箱，{{site_name}} 为站点名称。",
   "admin.totpAuthenticatorSupported": "支持 TOTP 验证器",
+  "admin.userMfaStatusTitle": "双重认证（2FA）状态",
+  "admin.userMfaEnabled": "已开启 2FA",
+  "admin.userMfaDisabled": "未开启 2FA",
+  "admin.mfaMethodTotp": "动态口令（TOTP 验证器）",
+  "admin.mfaMethodEmail": "邮箱验证码",
+  "admin.mfaMethodSms": "短信验证码",
+  "admin.disableUserMfaButton": "关闭 2FA",
+  "admin.disableUserMfaConfirmTitle": "确认关闭该用户的双重认证（2FA）？",
+  "admin.disableUserMfaConfirmDesc": "关闭后将清除该用户的 2FA 密钥与应急恢复码，并强制注销其全部活跃会话，需重新登录。",
+  "admin.confirmDisableUserMfa": "确认关闭",
+  "admin.adminCanOnlyDisableMfaHint": "仅支持在用户遗失验证器设备等情况下协助关闭 2FA；关闭后将强制下线该用户的全部会话。",
+  "admin.adminCannotEnableMfaHint": "管理员无法代用户开启 2FA。如需强制开启，请勾选下方「下次登录后强制开启双重认证」。",
+  "admin.userMfaDisabledSuccess": "已关闭该用户的双重认证（2FA）",
+  "admin.failedToDisableUserMfa": "关闭用户双重认证失败",
 };
 
 export default zhCN;

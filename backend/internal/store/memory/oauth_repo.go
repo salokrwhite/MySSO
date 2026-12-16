@@ -71,6 +71,9 @@ func (s *MemoryStore) ListConsentsByUsers(userIDs []string) (map[string][]domain
 		if _, ok := idSet[consent.UserID]; !ok {
 			continue
 		}
+		if !consent.RevokedAt.IsZero() {
+			continue
+		}
 		if appID, ok := s.appsByClientID[consent.ClientID]; ok {
 			if app, ok := s.apps[appID]; ok {
 				consent.AppName = app.Name

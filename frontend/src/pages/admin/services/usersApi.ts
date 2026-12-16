@@ -132,6 +132,17 @@ export async function updateUserSecurityPolicy(
   );
 }
 
+export async function disableUserMFA(sessionToken: string, id: string) {
+  return api<UserSecurityPolicy>(
+    `/admin/users/${id}/mfa/disable`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    },
+    sessionToken,
+  );
+}
+
 export async function batchFreezeUsers(
   sessionToken: string,
   userIds: string[],

@@ -54,12 +54,14 @@ type UserManagementProps = {
   securityPolicy?: UserSecurityPolicy;
   loadingSecurityPolicy: boolean;
   updatingSecurityPolicy: boolean;
+  disablingMFA: boolean;
   onOpenSecurityPolicy: (user: User) => void;
   onCloseSecurityPolicy: () => void;
   onUpdateSecurityPolicy: (
     userId: string,
     values: UpdateUserSecurityPolicyInput,
   ) => Promise<void>;
+  onDisableUserMFA: (userId: string) => Promise<void>;
   sessionToken: string;
 };
 
@@ -156,6 +158,7 @@ export function UserManagement(props: UserManagementProps) {
       <UserAuthorizedAppsModal
         open={Boolean(authorizedAppsUser)}
         user={authorizedAppsUser}
+        isMobile={isMobile}
         onCancel={() => setAuthorizedAppsUser(undefined)}
       />
       <UserOperationLogsModal
@@ -176,9 +179,11 @@ export function UserManagement(props: UserManagementProps) {
         user={props.securityPolicyUser}
         policy={props.securityPolicy}
         loading={props.loadingSecurityPolicy || props.updatingSecurityPolicy}
+        disablingMFA={props.disablingMFA}
         isMobile={isMobile}
         onCancel={props.onCloseSecurityPolicy}
         onSubmit={props.onUpdateSecurityPolicy}
+        onDisableMFA={props.onDisableUserMFA}
       />
       <EditUserModal
         open={Boolean(editingTargetUser)}

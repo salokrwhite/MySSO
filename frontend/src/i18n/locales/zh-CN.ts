@@ -126,6 +126,7 @@ const locale = {
       magicLinkInspectIP: "发起 IP",
       magicLinkInspectDevice: "发起设备",
       magicLinkInvalidOrExpired: "魔法链接无效或已过期，请返回原登录页重新获取。",
+      magicLinkMissingToken: "未检测到有效的魔法链接参数，请返回原登录页重新获取。",
       magicLinkDisabledError: "当前魔法链接登录已关闭，请使用其他方式登录。",
       mfaVerifyTotpHint: "请打开您的验证器应用输入 6 位动态口令；若无法访问设备，也可直接输入 8 位应急恢复码。",
       noAccount: "没有账号？",

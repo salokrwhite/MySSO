@@ -150,7 +150,7 @@ func (s *MySQLStore) ListConsentsByUsers(userIDs []string) (map[string][]domain.
 			SELECT c.id, c.user_id, c.client_id, COALESCE(a.name, ''), COALESCE(a.icon_url, ''), c.scopes, c.created_at, c.revoked_at
 			FROM consents c
 			LEFT JOIN client_apps a ON c.client_id = a.client_id
-			WHERE c.user_id IN (`+strings.Join(placeholders, ",")+`)
+			WHERE c.user_id IN (`+strings.Join(placeholders, ",")+`) AND c.revoked_at IS NULL
 			ORDER BY c.created_at DESC
 		`, args...)
 		if err != nil {

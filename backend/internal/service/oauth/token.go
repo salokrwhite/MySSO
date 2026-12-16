@@ -116,9 +116,7 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if authutil.Contains(code.Scopes, "country") {
 		idTokenClaims["country"] = user.Country
 	}
-	if authutil.Contains(code.Scopes, "profile") {
-		idTokenClaims["name"] = user.DisplayName
-	}
+	s.attachProfileClaims(idTokenClaims, code.Scopes, user)
 	if authutil.Contains(code.Scopes, "role") {
 		idTokenClaims["role"] = string(user.Role)
 	}
@@ -339,9 +337,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if authutil.Contains(token.Scopes, "country") {
 		idTokenClaims["country"] = user.Country
 	}
-	if authutil.Contains(token.Scopes, "profile") {
-		idTokenClaims["name"] = user.DisplayName
-	}
+	s.attachProfileClaims(idTokenClaims, token.Scopes, user)
 	if authutil.Contains(token.Scopes, "role") {
 		idTokenClaims["role"] = string(user.Role)
 	}
@@ -416,9 +412,7 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	if authutil.Contains(scopes, "country") {
 		result["country"] = user.Country
 	}
-	if authutil.Contains(scopes, "profile") {
-		result["name"] = user.DisplayName
-	}
+	s.attachProfileClaims(result, scopes, user)
 	if authutil.Contains(scopes, "role") {
 		result["role"] = user.Role
 	}
@@ -432,6 +426,41 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	}
 	s.attachOrgClaims(result, scopes, user.ID, effectiveOrgID)
 	return result, nil
+}
+
+func (s *OAuthService) resolvePublicPictureURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return raw
+	}
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		base := strings.TrimRight(strings.TrimSpace(s.deps.Cfg.HTTP.PublicBase), "/")
+		if base != "" {
+			return base + raw
+		}
+		return raw
+	}
+	return ""
+}
+
+func (s *OAuthService) attachProfileClaims(target map[string]any, scopes []string, user domain.User) {
+	if !authutil.Contains(scopes, "profile") {
+		return
+	}
+	target["name"] = user.DisplayName
+	if gender := strings.TrimSpace(user.Gender); gender != "" {
+		target["gender"] = gender
+	}
+	if picture := s.resolvePublicPictureURL(user.AvatarURL); picture != "" {
+		target["picture"] = picture
+	}
+	if locale := strings.TrimSpace(user.PreferredLocale); locale != "" {
+		target["locale"] = locale
+	}
 }
 
 func (s *OAuthService) ValidateAccessTokenClaims(accessToken string) (map[string]any, error) {

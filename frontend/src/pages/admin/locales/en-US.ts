@@ -39,6 +39,7 @@ const enUS = {
   "log.action.admin.user.create": "Admin Created User",
   "log.action.admin.user.delete": "Admin Deleted User",
   "log.action.admin.user.freeze": "Admin Froze User",
+  "log.action.admin.user.mfa.disable": "Admin Disabled User 2FA",
   "log.action.admin.user.security_policy.update": "Updated User Security Policy",
   "log.action.admin.user.unfreeze": "Admin Unfroze User",
   "log.action.admin.user.update": "Admin Updated User",
@@ -1335,6 +1336,20 @@ const enUS = {
   "admin.magicLinkLoginEmail": "Magic Link Sign-In Email",
   "admin.magicLinkTemplateVariablesDesc": "Magic Link template variables: {{magic_link}} is the one-time approval URL (rendered as a clickable button in HTML emails), {{verify_code}} is the 7-digit verification code, {{ip}} is the requesting IP, {{device}} is the requesting device, {{minutes}} is the validity in minutes, {{email}} is the target email, and {{site_name}} is the site name.",
   "admin.totpAuthenticatorSupported": "TOTP Authenticator Supported",
+  "admin.userMfaStatusTitle": "Two-Factor Authentication (2FA) Status",
+  "admin.userMfaEnabled": "2FA Enabled",
+  "admin.userMfaDisabled": "2FA Not Enabled",
+  "admin.mfaMethodTotp": "Authenticator App (TOTP)",
+  "admin.mfaMethodEmail": "Email Verification Code",
+  "admin.mfaMethodSms": "SMS Verification Code",
+  "admin.disableUserMfaButton": "Disable 2FA",
+  "admin.disableUserMfaConfirmTitle": "Disable two-factor authentication (2FA) for this user?",
+  "admin.disableUserMfaConfirmDesc": "This will clear the user's 2FA secret and recovery codes and revoke all active sessions, requiring the user to sign in again.",
+  "admin.confirmDisableUserMfa": "Confirm Disable",
+  "admin.adminCanOnlyDisableMfaHint": "Administrators can only disable 2FA (e.g. lost authenticator device). Disabling 2FA revokes all active sessions for this user.",
+  "admin.adminCannotEnableMfaHint": "Administrators cannot enable 2FA on behalf of a user. To enforce enrollment, enable \"Require MFA Enrollment on Next Sign-In\" below.",
+  "admin.userMfaDisabledSuccess": "User 2FA has been disabled",
+  "admin.failedToDisableUserMfa": "Failed to disable user 2FA",
 } as const;
 
 export type AdminTranslationKey = keyof typeof enUS;

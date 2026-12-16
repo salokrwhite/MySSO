@@ -7,6 +7,7 @@ import {
   batchDeleteUsers as batchDeleteUsersRequest,
   batchFreezeUsers as batchFreezeUsersRequest,
   freezeUser as freezeUserRequest,
+  disableUserMFA as disableUserMFARequest,
   getUserSecurityPolicy as getUserSecurityPolicyRequest,
   updateUser as updateUserRequest,
   updateUserSecurityPolicy as updateUserSecurityPolicyRequest,
@@ -30,6 +31,7 @@ export function useBatchUserActions(
   const [securityPolicy, setSecurityPolicy] = useState<UserSecurityPolicy>();
   const [loadingSecurityPolicy, setLoadingSecurityPolicy] = useState(false);
   const [updatingSecurityPolicy, setUpdatingSecurityPolicy] = useState(false);
+  const [disablingMFA, setDisablingMFA] = useState(false);
 
   const freezeUser = useCallback(
     async (id: string, frozen: boolean) => {
@@ -228,6 +230,23 @@ export function useBatchUserActions(
     [closeSecurityPolicy, messageApi, reload, sessionToken, setError, t]
   );
 
+  const disableUserMFA = useCallback(
+    async (userId: string) => {
+      setDisablingMFA(true);
+      try {
+        const result = await disableUserMFARequest(sessionToken, userId);
+        setSecurityPolicy(result);
+        messageApi.success(t("admin.userMfaDisabledSuccess"));
+        await reload();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("admin.failedToDisableUserMfa"));
+      } finally {
+        setDisablingMFA(false);
+      }
+    },
+    [messageApi, reload, sessionToken, setError, t]
+  );
+
   return {
     batchActingUsers,
     announcingUser,
@@ -236,6 +255,7 @@ export function useBatchUserActions(
     securityPolicy,
     loadingSecurityPolicy,
     updatingSecurityPolicy,
+    disablingMFA,
     freezeUser,
     batchFreezeUsers,
     confirmBatchDeleteUsers,
@@ -243,6 +263,7 @@ export function useBatchUserActions(
     updateUserAnnouncement,
     openSecurityPolicy,
     closeSecurityPolicy,
-    updateUserSecurityPolicy
+    updateUserSecurityPolicy,
+    disableUserMFA
   };
 }

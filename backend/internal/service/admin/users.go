@@ -438,7 +438,27 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 	for _, u := range users {
 		consents := consentsByUser[u.ID]
 		apps := make([]AdminAuthorizedApp, 0, len(consents))
+		seenClients := make(map[string]int, len(consents))
 		for _, c := range consents {
+			if !c.RevokedAt.IsZero() {
+				continue
+			}
+			if idx, exists := seenClients[c.ClientID]; exists {
+				// Merge any distinct scopes into the newest active record for this client_id.
+				existing := &apps[idx]
+				scopeSet := make(map[string]struct{}, len(existing.Scopes))
+				for _, sc := range existing.Scopes {
+					scopeSet[sc] = struct{}{}
+				}
+				for _, sc := range c.Scopes {
+					if _, ok := scopeSet[sc]; !ok {
+						existing.Scopes = append(existing.Scopes, sc)
+						scopeSet[sc] = struct{}{}
+					}
+				}
+				continue
+			}
+			seenClients[c.ClientID] = len(apps)
 			apps = append(apps, AdminAuthorizedApp{
 				ID:        c.ID,
 				ClientID:  c.ClientID,
@@ -470,6 +490,8 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 				HasEmail:                    strings.TrimSpace(u.Email) != "",
 				HasPhone:                    strings.TrimSpace(u.Phone) != "",
 				PhoneVerificationEnabled:    s.isPhoneVerificationEnabled(),
+				MFAEnabled:                  authutil.EffectiveUserMFAEnabled(u),
+				MFAMethod:                   effectiveMFAMethod(u),
 				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u, s.isTOTPMFAEnabled(), s.isPhoneVerificationEnabled()),
 			},
 		}
@@ -525,6 +547,13 @@ func (s *AdminService) DeleteUserOperationLogsWithActor(adminID string, actorIsS
 	return deleted, nil
 }
 
+func effectiveMFAMethod(user domain.User) string {
+	if !authutil.EffectiveUserMFAEnabled(user) {
+		return ""
+	}
+	return strings.TrimSpace(user.MFAMethod)
+}
+
 func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyView, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
@@ -545,6 +574,8 @@ func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyV
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
 		PhoneVerificationEnabled:    phoneEnabled,
+		MFAEnabled:                  authutil.EffectiveUserMFAEnabled(user),
+		MFAMethod:                   effectiveMFAMethod(user),
 		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
 }
@@ -622,6 +653,46 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 		HasEmail:                    strings.TrimSpace(user.Email) != "",
 		HasPhone:                    strings.TrimSpace(user.Phone) != "",
 		PhoneVerificationEnabled:    phoneEnabled,
+		MFAEnabled:                  authutil.EffectiveUserMFAEnabled(user),
+		MFAMethod:                   effectiveMFAMethod(user),
 		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
+}
+
+// DisableUserMFA allows an administrator to disable a user's 2FA/MFA (e.g. lost authenticator device).
+// Administrators can only disable MFA and can never enable MFA on behalf of a user.
+func (s *AdminService) DisableUserMFA(adminID string, actorIsSuperAdmin bool, userID string) (UserSecurityPolicyView, error) {
+	user, err := s.deps.Store.GetUser(strings.TrimSpace(userID))
+	if err != nil {
+		return UserSecurityPolicyView{}, err
+	}
+	if strings.TrimSpace(adminID) == user.ID {
+		return UserSecurityPolicyView{}, fmt.Errorf("cannot disable your own mfa from admin panel; use account security settings instead")
+	}
+	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
+		return UserSecurityPolicyView{}, fmt.Errorf("forbidden: only super administrators can modify administrator security policy")
+	}
+	if !user.MFAEnabled && strings.TrimSpace(user.MFAMethod) == "" && strings.TrimSpace(user.MFASecret) == "" && len(user.MFARecoveryCodeHashes) == 0 {
+		return UserSecurityPolicyView{}, fmt.Errorf("mfa is not enabled")
+	}
+	previousMethod := strings.TrimSpace(user.MFAMethod)
+	user.MFAEnabled = false
+	user.MFAMethod = ""
+	user.MFASecret = ""
+	user.MFARecoveryCodeHashes = nil
+	user.MFARecoveryCodesRemaining = 0
+	user.TOTPLastStep = 0
+	user.AuthVersion++
+	if err := s.deps.Store.UpdateUserAndInvalidateAuth(user); err != nil {
+		return UserSecurityPolicyView{}, err
+	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+	runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
+	detail := map[string]any{
+		"previous_method": previousMethod,
+		"mfa_enabled":     false,
+	}
+	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.mfa.disable", user.ID, detail)
+	s.deps.AppendUserOperationLog(user.ID, "admin.user.mfa.disable", user.ID, detail)
+	return s.GetUserSecurityPolicy(user.ID)
 }

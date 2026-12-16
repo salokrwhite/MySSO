@@ -126,6 +126,7 @@ securityP3:
       magicLinkInspectIP: "IP de origen",
       magicLinkInspectDevice: "Dispositivo de origen",
       magicLinkInvalidOrExpired: "El enlace mágico no es válido o ha expirado. Solicita uno nuevo desde la página de inicio de sesión.",
+      magicLinkMissingToken: "Falta el parámetro del enlace mágico. Vuelve a la página de inicio de sesión y solicita un nuevo enlace.",
       magicLinkDisabledError: "El inicio de sesión con enlace mágico está desactivado actualmente.",
       mfaVerifyTotpHint: "Ingresa el código de 6 dígitos de tu aplicación de autenticación o uno de tus códigos de recuperación de 8 caracteres.",
       noAccount: "¿No tiene cuenta?",

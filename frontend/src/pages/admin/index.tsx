@@ -372,6 +372,7 @@ export function AdminPage() {
     securityPolicy,
     loadingSecurityPolicy,
     updatingSecurityPolicy,
+    disablingMFA,
     freezeUser,
     batchFreezeUsers,
     confirmBatchDeleteUsers,
@@ -380,6 +381,7 @@ export function AdminPage() {
     openSecurityPolicy,
     closeSecurityPolicy,
     updateUserSecurityPolicy,
+    disableUserMFA,
   } = useBatchUserActions(
     sessionToken,
     selectedUserIds,
@@ -733,11 +735,13 @@ export function AdminPage() {
           securityPolicy={securityPolicy}
           loadingSecurityPolicy={loadingSecurityPolicy}
           updatingSecurityPolicy={updatingSecurityPolicy}
+          disablingMFA={disablingMFA}
           onOpenSecurityPolicy={(user) => void openSecurityPolicy(user)}
           onCloseSecurityPolicy={closeSecurityPolicy}
           onUpdateSecurityPolicy={(userId, values) =>
             updateUserSecurityPolicy(userId, values)
           }
+          onDisableUserMFA={(userId) => disableUserMFA(userId)}
         />
       ) : null}
 

@@ -8,7 +8,7 @@ import {
   TeamOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Card, Skeleton, Space, Typography, message } from "antd";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE, api } from "../../api/client";
@@ -41,6 +41,63 @@ type MagicLinkInspectData = {
   expires_at?: string;
 };
 
+const MAGIC_LINK_TOKEN_STORAGE_KEY = "mysso_magic_link_verify_token";
+const MAGIC_LINK_TOKEN_STORAGE_TTL_MS = 15 * 60 * 1000;
+const MAGIC_LINK_ACTION_TIMEOUT_MS = 15000;
+
+function readStoredMagicLinkToken(): string {
+  try {
+    const raw = window.sessionStorage.getItem(MAGIC_LINK_TOKEN_STORAGE_KEY);
+    if (!raw) {
+      return "";
+    }
+    const parsed = JSON.parse(raw) as { token?: string; savedAt?: number };
+    if (
+      typeof parsed?.token === "string" &&
+      parsed.token.trim() &&
+      typeof parsed?.savedAt === "number" &&
+      Date.now() - parsed.savedAt < MAGIC_LINK_TOKEN_STORAGE_TTL_MS
+    ) {
+      return parsed.token.trim();
+    }
+    window.sessionStorage.removeItem(MAGIC_LINK_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return "";
+}
+
+function saveStoredMagicLinkToken(token: string) {
+  try {
+    window.sessionStorage.setItem(
+      MAGIC_LINK_TOKEN_STORAGE_KEY,
+      JSON.stringify({ token, savedAt: Date.now() }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearStoredMagicLinkToken() {
+  try {
+    window.sessionStorage.removeItem(MAGIC_LINK_TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function extractMagicTokenFromSearch(primarySearch: string, fallbackSearch: string): string {
+  const fromPrimary = (new URLSearchParams(primarySearch).get("magic_token") || "").trim();
+  if (fromPrimary) {
+    return fromPrimary;
+  }
+  const fromFallback = (new URLSearchParams(fallbackSearch).get("magic_token") || "").trim();
+  if (fromFallback) {
+    return fromFallback;
+  }
+  return readStoredMagicLinkToken();
+}
+
 export function MagicLinkVerifyPage() {
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [messageApi, contextHolder] = message.useMessage();
@@ -50,26 +107,39 @@ export function MagicLinkVerifyPage() {
   const accountLocale = normalizeAccountLocale(i18n.language);
 
   const [{ magicToken, preservedSearch }] = useState(() => {
-    const rawSearch = window.location.search || location.search;
-    const params = new URLSearchParams(rawSearch);
-    const token = (params.get("magic_token") || "").trim();
-    const clean = buildSearchString(rawSearch);
-    // Synchronously strip magic_token BEFORE the first DOM commit so subresource requests
-    // (such as site logo images) never carry magic_token in a Referer header.
+    const routerSearch = location.search || "";
+    const browserSearch = typeof window !== "undefined" ? window.location.search : "";
+    const token = extractMagicTokenFromSearch(routerSearch, browserSearch);
+    const clean = buildSearchString(routerSearch || browserSearch);
+    if (token) {
+      saveStoredMagicLinkToken(token);
+    }
+    return { magicToken: token, preservedSearch: clean };
+  });
+
+  // Strip magic_token from the address bar AFTER commit (never inside useState initializer)
+  // so discarded concurrent renders or StrictMode re-runs can never lose the token.
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
     if (params.has("magic_token")) {
+      const clean = buildSearchString(window.location.search);
       window.history.replaceState(
         null,
         "",
         `${window.location.pathname}${clean}`,
       );
     }
-    return { magicToken: token, preservedSearch: clean };
-  });
+  }, []);
 
   const [inspecting, setInspecting] = useState(Boolean(magicToken));
   const [inspectData, setInspectData] = useState<MagicLinkInspectData | null>(null);
   const [submittingAction, setSubmittingAction] = useState<"approve" | "reject" | null>(null);
   const [rawError, setRawError] = useState("");
+  const [canRetryInspect, setCanRetryInspect] = useState(false);
+  const [inspectAttempt, setInspectAttempt] = useState(0);
   const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(
@@ -84,11 +154,9 @@ export function MagicLinkVerifyPage() {
     if (locale) {
       const normalizedLocale = normalizeAccountLocale(locale);
       localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-      if (normalizedLocale !== accountLocale) {
-        void i18n.changeLanguage(normalizedLocale);
-      }
+      void i18n.changeLanguage(normalizedLocale);
     }
-  }, [accountLocale, i18n, location.search]);
+  }, [i18n, location.search]);
 
   useEffect(() => {
     setSiteName(getStoredSiteName(i18n.language));
@@ -131,6 +199,16 @@ export function MagicLinkVerifyPage() {
     return translateAuthError(rawMessage, t, t("auth.loginFailed"));
   }
 
+  const isTransientInspectError = useCallback((rawMessage: string) => {
+    const lower = rawMessage.trim().toLowerCase();
+    return (
+      lower === "request timed out" ||
+      lower === "network request failed" ||
+      lower === "failed to fetch" ||
+      lower === "service unavailable"
+    );
+  }, []);
+
   useEffect(() => {
     if (!magicToken) {
       setInspecting(false);
@@ -139,8 +217,10 @@ export function MagicLinkVerifyPage() {
     let active = true;
     setInspecting(true);
     setRawError("");
+    setCanRetryInspect(false);
     void api<{ data: MagicLinkInspectData }>("/auth/magic-link/inspect", {
       method: "POST",
+      timeout_ms: MAGIC_LINK_ACTION_TIMEOUT_MS,
       body: JSON.stringify({ token: magicToken }),
     })
       .then((res) => {
@@ -148,16 +228,24 @@ export function MagicLinkVerifyPage() {
           return;
         }
         setInspectData(res.data);
+        if (res.data.status !== "pending") {
+          clearStoredMagicLinkToken();
+        }
       })
       .catch((err) => {
         if (!active) {
           return;
         }
-        setRawError(
+        const nextRaw =
           err instanceof Error && err.message.trim()
             ? err.message
-            : "__magic_link_invalid__",
-        );
+            : "__magic_link_invalid__";
+        const transient = isTransientInspectError(nextRaw);
+        setCanRetryInspect(transient);
+        if (!transient) {
+          clearStoredMagicLinkToken();
+        }
+        setRawError(nextRaw);
       })
       .finally(() => {
         if (active) {
@@ -167,7 +255,7 @@ export function MagicLinkVerifyPage() {
     return () => {
       active = false;
     };
-  }, [magicToken]);
+  }, [inspectAttempt, isTransientInspectError, magicToken]);
 
   async function handleApprove() {
     if (!magicToken) {
@@ -178,8 +266,10 @@ export function MagicLinkVerifyPage() {
     try {
       await api<{ approved: boolean }>("/auth/magic-link/approve", {
         method: "POST",
+        timeout_ms: MAGIC_LINK_ACTION_TIMEOUT_MS,
         body: JSON.stringify({ token: magicToken }),
       });
+      clearStoredMagicLinkToken();
       setInspectData((prev) =>
         prev ? { ...prev, status: "approved" } : { status: "approved" },
       );
@@ -209,8 +299,10 @@ export function MagicLinkVerifyPage() {
     try {
       await api<{ rejected: boolean }>("/auth/magic-link/reject", {
         method: "POST",
+        timeout_ms: MAGIC_LINK_ACTION_TIMEOUT_MS,
         body: JSON.stringify({ token: magicToken }),
       });
+      clearStoredMagicLinkToken();
       setInspectData((prev) =>
         prev ? { ...prev, status: "rejected" } : { status: "rejected" },
       );
@@ -299,17 +391,37 @@ export function MagicLinkVerifyPage() {
 
           {inspecting ? (
             <Skeleton active paragraph={{ rows: 4 }} />
-          ) : !magicToken || errorMessage || currentStatus === "expired" ? (
+          ) : !magicToken ? (
             <Alert
               type="error"
               showIcon
-              message={
-                errorMessage ||
-                t("auth.magicLinkInvalidOrExpired", {
-                  defaultValue: "魔法链接无效或已过期，请返回原登录页重新获取。",
-                })
-              }
+              message={t("auth.magicLinkMissingToken", {
+                defaultValue: "未检测到有效的魔法链接参数，请返回原登录页重新获取。",
+              })}
             />
+          ) : errorMessage || currentStatus === "expired" ? (
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Alert
+                type="error"
+                showIcon
+                message={
+                  errorMessage ||
+                  t("auth.magicLinkInvalidOrExpired", {
+                    defaultValue: "魔法链接无效或已过期，请返回原登录页重新获取。",
+                  })
+                }
+              />
+              {canRetryInspect ? (
+                <Button
+                  type="primary"
+                  size="large"
+                  block
+                  onClick={() => setInspectAttempt((n) => n + 1)}
+                >
+                  {t("common.refresh")}
+                </Button>
+              ) : null}
+            </Space>
           ) : currentStatus === "approved" ? (
             <Alert
               type="success"
@@ -432,15 +544,16 @@ export function MagicLinkVerifyPage() {
             <Button
               size="large"
               block
-              onClick={() =>
+              onClick={() => {
+                clearStoredMagicLinkToken();
                 navigate(
                   {
                     pathname: "/login",
                     search: preservedSearch,
                   },
                   { replace: true },
-                )
-              }
+                );
+              }}
             >
               {t("auth.backToLogin")}
             </Button>

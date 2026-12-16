@@ -84,14 +84,59 @@ type QRLoginStatus = {
   expires_at: string;
 } & Partial<LoginFlowResponse>;
 
+const MAGIC_PENDING_SESSION_STORAGE_KEY = "mysso_magic_pending_session";
+
+function readStoredMagicPendingSession(): MagicLinkPendingSession | null {
+  try {
+    const raw = window.sessionStorage.getItem(MAGIC_PENDING_SESSION_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as MagicLinkPendingSession;
+    if (!parsed || !parsed.pollToken || parsed.status !== "pending") {
+      window.sessionStorage.removeItem(MAGIC_PENDING_SESSION_STORAGE_KEY);
+      return null;
+    }
+    if (parsed.expiresAt) {
+      const expMs = Date.parse(parsed.expiresAt);
+      if (Number.isFinite(expMs) && expMs <= Date.now()) {
+        window.sessionStorage.removeItem(MAGIC_PENDING_SESSION_STORAGE_KEY);
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredMagicPendingSession(session: MagicLinkPendingSession | null) {
+  try {
+    if (!session || session.status !== "pending") {
+      window.sessionStorage.removeItem(MAGIC_PENDING_SESSION_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage.setItem(
+      MAGIC_PENDING_SESSION_STORAGE_KEY,
+      JSON.stringify(session),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function LoginPage() {
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [magicSending, setMagicSending] = useState(false);
-  const [magicPendingSession, setMagicPendingSession] = useState<MagicLinkPendingSession | null>(null);
-  const [magicTargetEmail, setMagicTargetEmail] = useState("");
+  const [magicPendingSession, setMagicPendingSession] = useState<MagicLinkPendingSession | null>(
+    () => readStoredMagicPendingSession(),
+  );
+  const [magicTargetEmail, setMagicTargetEmail] = useState(
+    () => readStoredMagicPendingSession()?.email || "",
+  );
   const [smsSending, setSMSSending] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [qrLoading, setQRLoading] = useState(false);
@@ -517,6 +562,10 @@ export function LoginPage() {
   }
 
   useEffect(() => {
+    writeStoredMagicPendingSession(magicPendingSession);
+  }, [magicPendingSession]);
+
+  useEffect(() => {
     if (!magicPendingSession || magicPendingSession.status !== "pending" || !magicPendingSession.pollToken) {
       return undefined;
     }
@@ -534,12 +583,14 @@ export function LoginPage() {
           { status?: "pending" | "rejected" | "expired" | "completed" } & Partial<LoginFlowResponse>
         >("/auth/magic-link/poll", {
           method: "POST",
+          timeout_ms: 10000,
           body: JSON.stringify({ poll_token: pollToken }),
         });
         if (!active) {
           return;
         }
         if (res.status === "completed") {
+          writeStoredMagicPendingSession(null);
           setMagicPendingSession(null);
           await handleLoginFlowResult(res as LoginFlowResponse, {
             locationSearch: location.search,
@@ -549,6 +600,7 @@ export function LoginPage() {
         }
         if (res.status === "rejected" || res.status === "expired") {
           const nextStatus = res.status;
+          writeStoredMagicPendingSession(null);
           setMagicPendingSession((current) =>
             current && current.pollToken === pollToken
               ? { ...current, status: nextStatus }
@@ -560,6 +612,7 @@ export function LoginPage() {
           return;
         }
         if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 400)) {
+          writeStoredMagicPendingSession(null);
           setMagicPendingSession((current) =>
             current && current.pollToken === pollToken
               ? { ...current, status: "expired" }
@@ -574,11 +627,21 @@ export function LoginPage() {
       }
     }
 
+    const handleResume = () => {
+      if (document.visibilityState === "visible") {
+        void pollOnce();
+      }
+    };
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("focus", handleResume);
+
     const timer = window.setInterval(() => {
       void pollOnce();
     }, 2500);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("focus", handleResume);
       window.clearInterval(timer);
     };
   }, [location.search, magicPendingSession, messageApi, navigate]);

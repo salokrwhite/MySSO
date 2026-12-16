@@ -159,7 +159,7 @@ use serde_json::Value;
 async fn introspect_token(access_token: &str) -> Result<Value, reqwest::Error> {
     let client = Client::new();
     let response = client
-        .post("${issuer}/oauth2/introspect")
+        .post("${issuer}/api/gateway/introspect")
         .basic_auth("your-client-id", Some("your-client-secret"))
         .form(&[("token", access_token)])
         .send()

@@ -244,6 +244,21 @@ func (s *Server) handleUpdateUserSecurityPolicy(c *gin.Context) {
 	c.JSON(http.StatusOK, result)
 }
 
+func (s *Server) handleDisableUserMFA(c *gin.Context) {
+	admin := c.MustGet("user").(domain.User)
+	actor := s.currentPlatformActor(c)
+	result, err := s.services.Admin.DisableUserMFA(admin.ID, actor.IsOwnerOrSuper, c.Param("id"))
+	if err != nil {
+		status := http.StatusBadRequest
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(err.Error())), "forbidden:") {
+			status = http.StatusForbidden
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
 func parseOptionalRFC3339(value string) (*time.Time, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {

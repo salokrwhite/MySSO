@@ -93,7 +93,7 @@ def refresh_token(refresh_token: str) -> dict:
 
 def introspect_token(access_token: str) -> dict:
     response = requests.post(
-        "${issuer}/oauth2/introspect",
+        "${issuer}/api/gateway/introspect",
         auth=("your-client-id", "your-client-secret"),
         data={"token": access_token},
         timeout=10,

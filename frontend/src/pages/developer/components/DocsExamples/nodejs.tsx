@@ -101,7 +101,7 @@ async function verifyIdToken(idToken, expectedNonce) {
   const body = new URLSearchParams({ token: accessToken });
   const basic = Buffer.from("your-client-id:your-client-secret").toString("base64");
 
-  const response = await fetch("${issuer}/oauth2/introspect", {
+  const response = await fetch("${issuer}/api/gateway/introspect", {
     method: "POST",
     headers: {
       Authorization: "Basic " + basic,

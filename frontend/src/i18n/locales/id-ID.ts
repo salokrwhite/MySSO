@@ -126,6 +126,7 @@ securityP3:
       magicLinkInspectIP: "IP Peminta",
       magicLinkInspectDevice: "Perangkat Peminta",
       magicLinkInvalidOrExpired: "Tautan ajaib tidak valid atau sudah kedaluwarsa. Minta tautan baru dari halaman masuk.",
+      magicLinkMissingToken: "Parameter tautan ajaib tidak ditemukan. Silakan kembali ke halaman masuk dan minta tautan baru.",
       magicLinkDisabledError: "Masuk dengan tautan ajaib saat ini dinonaktifkan.",
       mfaVerifyTotpHint: "Masukkan kode 6 digit dari aplikasi autentikator Anda, atau masukkan kode pemulihan 8 karakter.",
       noAccount: "Tidak punya akun?",

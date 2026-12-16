@@ -126,6 +126,7 @@ const locale = {
       magicLinkInspectIP: "リクエスト元 IP",
       magicLinkInspectDevice: "リクエスト元端末",
       magicLinkInvalidOrExpired: "マジックリンクが無効または期限切れです。ログインページから再取得してください。",
+      magicLinkMissingToken: "有効なマジックリンクのパラメータが見つかりません。元のログインページに戻って再取得してください。",
       magicLinkDisabledError: "現在マジックリンクログインは無効になっています。他の方法をご利用ください。",
       mfaVerifyTotpHint: "認証アプリの 6 桁コード、または 8 桁の緊急リカバリーコードを入力してください。",
       noAccount: "アカウントがない場合",

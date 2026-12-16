@@ -131,7 +131,7 @@ static async Task<string> IntrospectTokenAsync(string accessToken)
         ["token"] = accessToken,
     });
 
-    using var response = await http.PostAsync("${issuer}/oauth2/introspect", form);
+    using var response = await http.PostAsync("${issuer}/api/gateway/introspect", form);
     response.EnsureSuccessStatusCode();
     return await response.Content.ReadAsStringAsync();
 }`;

@@ -37,6 +37,16 @@ function mdKVTable(headers: [string, string], rows: Array<[string, string]>) {
   ].join("\n");
 }
 
+function mdTable(headers: string[], rows: string[][]) {
+  return [
+    `| ${headers.join(" | ")} |`,
+    `| ${headers.map(() => "---").join(" | ")} |`,
+    ...rows.map(
+      (row) => `| ${row.map((cell) => cell.replace(/\|/g, "\\|")).join(" | ")} |`,
+    ),
+  ].join("\n");
+}
+
 export function buildOrgManualDocs(
   scopes: ScopeDefinition[],
   t: TFunction,
@@ -55,8 +65,10 @@ export function buildOrgManualDocs(
   const browserLogoutURL = `${issuer}/oauth2/logout`;
   const apiLogoutURL = `${issuer}/api/auth/logout`;
   const authorizeURL = `${issuer}/oauth2/authorize`;
-  const introspectionURL = `${issuer}/oauth2/introspect`;
+  const introspectionURL = `${issuer}/api/gateway/introspect`;
   const revocationURL = `${issuer}/oauth2/revoke`;
+  const platformGatewayVerifyURL = `${issuer}/api/gateway/verify`;
+  const orgGatewayVerifyURL = `${issuer}/api/orgs/{orgId}/gateway/verify`;
 
   const authorizeExample = `${authorizeURL}?client_id=your-client-id&redirect_uri=${encodeURIComponent(
     "https://client.example.com/callback",
@@ -106,7 +118,11 @@ Authorization: Bearer access-token
 {
   "sub": "user-unique-id",
   "email": "user@example.com",
-  "name": "Display Name"
+  "email_verified": true,
+  "name": "Display Name",
+  "gender": "male",
+  "picture": "${issuer}/uploads/avatars/avatar.webp",
+  "locale": "zh-CN"
 }`;
 
   const tokenCurlExample = `curl -X POST "${tokenURL}" \\
@@ -141,6 +157,12 @@ Authorization: Bearer access-token
   const logoutExample = `GET ${browserLogoutURL}?id_token_hint=id-token&post_logout_redirect_uri=${encodeURIComponent(
     "https://client.example.com/logout/callback",
   )}`;
+
+  const gatewayVerifyCurlExample = `curl -X GET "${orgGatewayVerifyURL}" \\
+  -H "X-Gateway-Secret: your-gateway-secret" \\
+  -H "Authorization: Bearer access-token" \\
+  -H "X-Original-URI: /api/v1/orders" \\
+  -H "X-Original-Method: GET"`;
 
   const accessDeniedCallbackExample = `GET https://client.example.com/callback?error=access_denied&error_description=${encodeURIComponent(
     "current account cannot access this app",
@@ -198,6 +220,9 @@ Authorization: Bearer access-token
     (item) => t(`docsManual.launchChecklist.items.${item}`),
   );
 
+  const orgContextNotes = (["1", "2", "3"] as const).map((item) =>
+    t(`docsManual.orgContext.items.${item}`),
+  );
   const userInfoClaims = [
     {
       key: "sub",
@@ -206,10 +231,40 @@ Authorization: Bearer access-token
       notes: t("docsManual.claimNotes.sub"),
     },
     {
+      key: "name",
+      source: "profile",
+      description: t("docsManual.claimDescriptions.name"),
+      notes: t("docsManual.claimNotes.name"),
+    },
+    {
+      key: "gender",
+      source: "profile",
+      description: t("docsManual.claimDescriptions.gender"),
+      notes: t("docsManual.claimNotes.gender"),
+    },
+    {
+      key: "picture",
+      source: "profile",
+      description: t("docsManual.claimDescriptions.picture"),
+      notes: t("docsManual.claimNotes.picture"),
+    },
+    {
+      key: "locale",
+      source: "profile",
+      description: t("docsManual.claimDescriptions.locale"),
+      notes: t("docsManual.claimNotes.locale"),
+    },
+    {
       key: "email",
       source: "email",
       description: t("docsManual.claimDescriptions.email"),
       notes: t("docsManual.claimNotes.email"),
+    },
+    {
+      key: "email_verified",
+      source: "email",
+      description: t("docsManual.claimDescriptions.emailVerified"),
+      notes: t("docsManual.claimNotes.emailVerified"),
     },
     {
       key: "phone",
@@ -218,16 +273,110 @@ Authorization: Bearer access-token
       notes: t("docsManual.claimNotes.phone"),
     },
     {
-      key: "name",
-      source: "profile",
-      description: t("docsManual.claimDescriptions.name"),
-      notes: t("docsManual.claimNotes.name"),
+      key: "country",
+      source: "country",
+      description: t("docsManual.claimDescriptions.country"),
+      notes: t("docsManual.claimNotes.country"),
     },
     {
       key: "role",
       source: "role",
       description: t("docsManual.claimDescriptions.role"),
       notes: t("docsManual.claimNotes.role"),
+    },
+    {
+      key: "org_id",
+      source: "org / groups / roles",
+      description: t("docsManual.claimDescriptions.orgId"),
+      notes: t("docsManual.claimNotes.orgId"),
+    },
+    {
+      key: "org_slug",
+      source: "org",
+      description: t("docsManual.claimDescriptions.orgSlug"),
+      notes: t("docsManual.claimNotes.orgSlug"),
+    },
+    {
+      key: "org_name",
+      source: "org",
+      description: t("docsManual.claimDescriptions.orgName"),
+      notes: t("docsManual.claimNotes.orgName"),
+    },
+    {
+      key: "org_departments",
+      source: "org",
+      description: t("docsManual.claimDescriptions.orgDepartments"),
+      notes: t("docsManual.claimNotes.orgDepartments"),
+    },
+    {
+      key: "org_groups",
+      source: "groups",
+      description: t("docsManual.claimDescriptions.orgGroups"),
+      notes: t("docsManual.claimNotes.orgGroups"),
+    },
+    {
+      key: "org_roles",
+      source: "roles",
+      description: t("docsManual.claimDescriptions.orgRoles"),
+      notes: t("docsManual.claimNotes.orgRoles"),
+    },
+  ];
+
+  const gatewayRequestHeaders = [
+    {
+      header: "X-Gateway-Secret",
+      scope: t("docsManual.gatewayAuth.requestHeaders.secret"),
+    },
+    {
+      header: "Authorization",
+      scope: t("docsManual.gatewayAuth.requestHeaders.auth"),
+    },
+    {
+      header: "X-Original-URI / X-Original-Method",
+      scope: t("docsManual.gatewayAuth.requestHeaders.originalUri"),
+    },
+    {
+      header: "X-Forwarded-Uri / X-Forwarded-Method",
+      scope: t("docsManual.gatewayAuth.requestHeaders.forwardedUri"),
+    },
+  ];
+
+  const gatewayResponseHeaders = [
+    {
+      header: "X-MySSO-User-Id",
+      scope: t("docsManual.gatewayAuth.responseHeaders.userId"),
+    },
+    {
+      header: "X-MySSO-Email",
+      scope: t("docsManual.gatewayAuth.responseHeaders.email"),
+    },
+    {
+      header: "X-MySSO-Role",
+      scope: t("docsManual.gatewayAuth.responseHeaders.role"),
+    },
+    {
+      header: "X-MySSO-Platform-Role",
+      scope: t("docsManual.gatewayAuth.responseHeaders.platformRole"),
+    },
+    {
+      header: "X-MySSO-Org-Roles",
+      scope: t("docsManual.gatewayAuth.responseHeaders.orgRoles"),
+    },
+    {
+      header: "X-MySSO-Org-Id",
+      scope: t("docsManual.gatewayAuth.responseHeaders.orgId"),
+    },
+    {
+      header: "X-MySSO-Client-Id",
+      scope: t("docsManual.gatewayAuth.responseHeaders.clientId"),
+    },
+    {
+      header: "X-MySSO-Scopes",
+      scope: t("docsManual.gatewayAuth.responseHeaders.scopes"),
+    },
+    {
+      header: "X-MySSO-Policy-Id",
+      scope: t("docsManual.gatewayAuth.responseHeaders.policyId"),
     },
   ];
 
@@ -293,14 +442,22 @@ Authorization: Bearer access-token
     ["Revocation", revocationURL],
     [t("docsManual.browserLogoutEndpoint"), browserLogoutURL],
     [t("docsManual.apiLogoutEndpoint"), apiLogoutURL],
+    [t("docsManual.platformGatewayVerifyEndpoint"), platformGatewayVerifyURL],
+    [t("docsManual.orgGatewayVerifyEndpoint"), orgGatewayVerifyURL],
   ];
 
   const discoveryRows: Array<[string, string]> = [
     ["authorization_endpoint", authorizeURL],
     ["token_endpoint", tokenURL],
     ["userinfo_endpoint", userInfoURL],
+    ["revocation_endpoint", revocationURL],
+    ["end_session_endpoint", browserLogoutURL],
     ["jwks_uri", jwksURL],
     ["scopes_supported", supportedScopeKeys],
+    [
+      "claims_supported",
+      "sub iss aud exp iat auth_time nonce acr name gender picture locale email email_verified phone country role",
+    ],
     ["response_types_supported", "code"],
     ["grant_types_supported", "authorization_code refresh_token"],
     ["subject_types_supported", "public"],
@@ -634,7 +791,37 @@ Authorization: Bearer access-token
               />
             </Space>
           ),
-          markdown: "",
+          markdown: [
+            `> ${t("docsManual.scopeAlert")}`,
+            t("docsManual.scopeDesc"),
+            mdTable(
+              [
+                t("docsManual.scopeColumns.scope"),
+                t("docsManual.scopeColumns.displayName"),
+                t("docsManual.scopeColumns.description"),
+              ],
+              availableScopes.map((item) => {
+                const meta = getScopeDisplayMeta(item, t);
+                return [`\`${item.key}\``, meta.displayName, meta.description];
+              }),
+            ),
+          ].join("\n\n"),
+        },
+        {
+          id: "org-context",
+          heading: t("docsManual.orgContext.title"),
+          content: (
+            <Space direction="vertical" size={10} style={{ width: "100%" }}>
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {t("docsManual.orgContext.desc")}
+              </Typography.Paragraph>
+              {renderParagraphs(orgContextNotes)}
+            </Space>
+          ),
+          markdown: [
+            t("docsManual.orgContext.desc"),
+            mdList(orgContextNotes),
+          ].join("\n\n"),
         },
         {
           id: "claim-contract",
@@ -669,7 +856,39 @@ Authorization: Bearer access-token
               />
             </Space>
           ),
-          markdown: "",
+          markdown: [
+            `> **${t("docsManual.claimAlertTitle")}**: ${t("docsManual.claimAlertDesc")}`,
+            t("docsManual.userinfoClaimsDesc"),
+            mdTable(
+              [
+                t("docsManual.claimColumns.claim"),
+                t("docsManual.claimColumns.scopeRequirement"),
+                t("docsManual.claimColumns.description"),
+                t("docsManual.claimColumns.notes"),
+              ],
+              userInfoClaims.map((c) => [
+                `\`${c.key}\``,
+                c.source,
+                c.description,
+                c.notes,
+              ]),
+            ),
+            t("docsManual.idTokenClaimsDesc"),
+            mdTable(
+              [
+                t("docsManual.claimColumns.claim"),
+                t("docsManual.claimColumns.scopeRequirement"),
+                t("docsManual.claimColumns.description"),
+                t("docsManual.claimColumns.notes"),
+              ],
+              idTokenClaims.map((c) => [
+                `\`${c.key}\``,
+                c.source,
+                c.description,
+                c.notes,
+              ]),
+            ),
+          ].join("\n\n"),
         },
         {
           id: "claim-usage",
@@ -728,7 +947,21 @@ Authorization: Bearer access-token
               />
             </Space>
           ),
-          markdown: "",
+          markdown: [
+            t("docsManual.accountBinding.desc"),
+            mdTable(
+              [
+                t("docsManual.accountBinding.columns.field"),
+                t("docsManual.accountBinding.columns.recommendation"),
+                t("docsManual.accountBinding.columns.reason"),
+              ],
+              (["sub", "email", "name", "phone"] as const).map((item) => [
+                `\`${t(`docsManual.accountBinding.rows.${item}.field`)}\``,
+                t(`docsManual.accountBinding.rows.${item}.recommendation`),
+                t(`docsManual.accountBinding.rows.${item}.reason`),
+              ]),
+            ),
+          ].join("\n\n"),
         },
       ],
     },
@@ -751,6 +984,9 @@ Authorization: Bearer access-token
                 <Descriptions.Item label={t("docsManual.apiLogoutTitle")}>
                   {t("docsManual.apiLogoutDesc")}
                 </Descriptions.Item>
+                <Descriptions.Item label={t("docsManual.logoutRedirectDiffTitle")}>
+                  {t("docsManual.logoutRedirectDiffDesc")}
+                </Descriptions.Item>
               </Descriptions>
             </Space>
           ),
@@ -764,6 +1000,10 @@ Authorization: Bearer access-token
                   t("docsManual.browserLogoutDesc"),
                 ],
                 [t("docsManual.apiLogoutTitle"), t("docsManual.apiLogoutDesc")],
+                [
+                  t("docsManual.logoutRedirectDiffTitle"),
+                  t("docsManual.logoutRedirectDiffDesc"),
+                ],
               ],
             ),
           ].join("\n\n"),
@@ -872,7 +1112,19 @@ Authorization: Bearer access-token
               />
             </Space>
           ),
-          markdown: "",
+          markdown: [
+            t("docsManual.accessBehavior.desc"),
+            mdTable(
+              [
+                t("docsManual.accessBehavior.columns.scenario"),
+                t("docsManual.accessBehavior.columns.behavior"),
+              ],
+              (["1", "2", "3", "4"] as const).map((item) => [
+                t(`docsManual.accessBehavior.rows.${item}.scenario`),
+                t(`docsManual.accessBehavior.rows.${item}.behavior`),
+              ]),
+            ),
+          ].join("\n\n"),
         },
         {
           id: "denial-handling",
@@ -941,6 +1193,92 @@ Authorization: Bearer access-token
           ].join("\n\n"),
         },
         {
+          id: "gateway-auth",
+          heading: t("docsManual.gatewayAuth.title"),
+          content: (
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {t("docsManual.gatewayAuth.desc")}
+              </Typography.Paragraph>
+              <Alert
+                type="info"
+                showIcon
+                title={t("docsManual.gatewayAuth.endpointsTitle")}
+                description={t("docsManual.gatewayAuth.endpointsDesc")}
+              />
+              <Typography.Text strong>
+                {t("docsManual.gatewayAuth.requestHeadersTitle")}
+              </Typography.Text>
+              <Table
+                rowKey="header"
+                pagination={false}
+                scroll={{ x: 760 }}
+                columns={[
+                  {
+                    title: t("docsManual.gatewayAuth.columns.header"),
+                    dataIndex: "header",
+                    width: 260,
+                    render: (value: string) => (
+                      <Typography.Text code>{value}</Typography.Text>
+                    ),
+                  },
+                  {
+                    title: t("docsManual.gatewayAuth.columns.scope"),
+                    dataIndex: "scope",
+                  },
+                ]}
+                dataSource={gatewayRequestHeaders}
+              />
+              <Typography.Text strong>
+                {t("docsManual.gatewayAuth.responseHeadersTitle")}
+              </Typography.Text>
+              <Table
+                rowKey="header"
+                pagination={false}
+                scroll={{ x: 760 }}
+                columns={[
+                  {
+                    title: t("docsManual.gatewayAuth.columns.header"),
+                    dataIndex: "header",
+                    width: 260,
+                    render: (value: string) => (
+                      <Typography.Text code>{value}</Typography.Text>
+                    ),
+                  },
+                  {
+                    title: t("docsManual.gatewayAuth.columns.scope"),
+                    dataIndex: "scope",
+                  },
+                ]}
+                dataSource={gatewayResponseHeaders}
+              />
+              <Typography.Text strong>
+                {t("docsManual.gatewayAuth.curlTitle")}
+              </Typography.Text>
+              <CodePanel language="bash" code={gatewayVerifyCurlExample} />
+            </Space>
+          ),
+          markdown: [
+            t("docsManual.gatewayAuth.desc"),
+            `> **${t("docsManual.gatewayAuth.endpointsTitle")}**: ${t("docsManual.gatewayAuth.endpointsDesc")}`,
+            `### ${t("docsManual.gatewayAuth.requestHeadersTitle")}\n\n${mdTable(
+              [
+                t("docsManual.gatewayAuth.columns.header"),
+                t("docsManual.gatewayAuth.columns.scope"),
+              ],
+              gatewayRequestHeaders.map((item) => [`\`${item.header}\``, item.scope]),
+            )}`,
+            `### ${t("docsManual.gatewayAuth.responseHeadersTitle")}\n\n${mdTable(
+              [
+                t("docsManual.gatewayAuth.columns.header"),
+                t("docsManual.gatewayAuth.columns.scope"),
+              ],
+              gatewayResponseHeaders.map((item) => [`\`${item.header}\``, item.scope]),
+            )}`,
+            `### ${t("docsManual.gatewayAuth.curlTitle")}\n\n${mdCode("bash", gatewayVerifyCurlExample)}`,
+          ].join("\n\n"),
+        },
+        {
           id: "account-center-status",
           heading: t("docsManual.accountCenterStatus.title"),
           content: (
@@ -976,7 +1314,19 @@ Authorization: Bearer access-token
               />
             </Space>
           ),
-          markdown: "",
+          markdown: [
+            t("docsManual.accountCenterStatus.desc"),
+            mdTable(
+              [
+                t("docsManual.accountCenterStatus.columns.status"),
+                t("docsManual.accountCenterStatus.columns.meaning"),
+              ],
+              (["normal", "restricted", "banned"] as const).map((item) => [
+                t(`docsManual.accountCenterStatus.rows.${item}.status`),
+                t(`docsManual.accountCenterStatus.rows.${item}.meaning`),
+              ]),
+            ),
+          ].join("\n\n"),
         },
       ],
     },
@@ -1026,7 +1376,14 @@ Authorization: Bearer access-token
               dataSource={commonErrors}
             />
           ),
-          markdown: "",
+          markdown: mdTable(
+            [
+              t("docsManual.errors.columns.code"),
+              t("docsManual.errors.columns.reason"),
+              t("docsManual.errors.columns.action"),
+            ],
+            commonErrors.map((err) => [err.code, err.reason, err.action]),
+          ),
         },
         {
           id: "launch-checklist",

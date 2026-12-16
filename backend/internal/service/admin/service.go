@@ -123,6 +123,8 @@ type UserSecurityPolicyView struct {
 	HasEmail                    bool     `json:"has_email"`
 	HasPhone                    bool     `json:"has_phone"`
 	PhoneVerificationEnabled    bool     `json:"phone_verification_enabled"`
+	MFAEnabled                  bool     `json:"mfa_enabled"`
+	MFAMethod                   string   `json:"mfa_method"`
 	AvailableMFAMethods         []string `json:"available_mfa_methods"`
 }
 

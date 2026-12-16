@@ -126,6 +126,7 @@ securityP3:
       magicLinkInspectIP: "عنوان IP الطالب",
       magicLinkInspectDevice: "الجهاز الطالب",
       magicLinkInvalidOrExpired: "الرابط السحري غير صالح أو منتهي الصلاحية. يرجى طلب رابط جديد من صفحة تسجيل الدخول.",
+      magicLinkMissingToken: "معلمة الرابط السحري مفقودة. يرجى العودة إلى صفحة تسجيل الدخول وطلب رابط جديد.",
       magicLinkDisabledError: "تسجيل الدخول بالرابط السحري معطّل حالياً.",
       mfaVerifyTotpHint: "أدخل الرمز المكون من 6 أرقام من تطبيق المصادقة، أو أدخل أحد رموز الاسترداد الاحتياطية المكونة من 8 أحرف.",
       noAccount: "ليس لديك حساب؟",

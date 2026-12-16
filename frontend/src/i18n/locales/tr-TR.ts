@@ -126,6 +126,7 @@ securityP3:
       magicLinkInspectIP: "İsteyen IP",
       magicLinkInspectDevice: "İsteyen Cihaz",
       magicLinkInvalidOrExpired: "Bu sihirli bağlantı geçersiz veya süresi dolmuş. Giriş sayfasından yenisini isteyin.",
+      magicLinkMissingToken: "Geçerli sihirli bağlantı parametresi bulunamadı. Lütfen giriş sayfasına dönüp yeni bir bağlantı isteyin.",
       magicLinkDisabledError: "Sihirli bağlantı ile giriş şu anda devre dışı.",
       mfaVerifyTotpHint: "Kimlik doğrulayıcı uygulamanızdaki 6 haneli kodu veya 8 karakterli acil kurtarma kodlarından birini girin.",
       noAccount: "Hesabınız yok mu?",

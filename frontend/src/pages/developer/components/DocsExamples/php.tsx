@@ -120,7 +120,7 @@ function refreshToken(string $refreshToken): array {
 }`;
   const introspectCode = `<?php
 function introspectToken(string $accessToken): array {
-    $response = file_get_contents('${issuer}/oauth2/introspect', false, stream_context_create([
+    $response = file_get_contents('${issuer}/api/gateway/introspect', false, stream_context_create([
         'http' => [
             'method' => 'POST',
             'header' =>

@@ -126,6 +126,7 @@ securityP3:
       magicLinkInspectIP: "IP yêu cầu",
       magicLinkInspectDevice: "Thiết bị yêu cầu",
       magicLinkInvalidOrExpired: "Liên kết thần kỳ không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu lại từ trang đăng nhập.",
+      magicLinkMissingToken: "Không tìm thấy tham số liên kết đăng nhập hợp lệ. Vui lòng quay lại trang đăng nhập để yêu cầu liên kết mới.",
       magicLinkDisabledError: "Đăng nhập bằng liên kết thần kỳ hiện đang bị tắt.",
       mfaVerifyTotpHint: "Nhập mã 6 chữ số từ ứng dụng xác thực hoặc một mã khôi phục dự phòng gồm 8 ký tự.",
       noAccount: "Không có tài khoản?",
