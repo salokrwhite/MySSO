@@ -63,24 +63,51 @@ func (s *Server) handleMe(c *gin.Context) {
 	announcementContent := strings.TrimSpace(user.AnnouncementContent)
 	identities, platformPerms, orgSummaries := s.services.Org.BuildUserIdentities(user)
 	pendingInvitations, _ := s.services.Org.ListPendingInvitationsForUser(user.Email)
-	if pendingInvitations == nil {
-		pendingInvitations = []domain.OrgInvitation{}
-	}
-	notifications, _, unreadCount, _ := s.services.User.ListNotifications(user.ID, 1, 50)
-	if notifications == nil {
-		notifications = []domain.UserNotification{}
-	}
+	_, _, unreadCount, _ := s.services.User.ListNotifications(user.ID, 1, 1)
 	c.JSON(http.StatusOK, gin.H{
 		"user":                      buildUserResponse(user, avatarURL, announcementEnabled, announcementContent),
-		"can_create_org":            s.services.Org.CanUserCreateOrganization(user),
-		"org_creation_application":  user.OrgCreationApplication,
 		"active_org_id":             activeOrgID,
 		"platform_permissions":      platformPerms,
 		"organizations":             orgSummaries,
 		"identities":                identities,
-		"pending_invitations":       pendingInvitations,
-		"notifications":             notifications,
 		"unread_notification_count": unreadCount,
+		"pending_invitation_count":  len(pendingInvitations),
+	})
+}
+
+func (s *Server) handleMeSecurity(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	c.JSON(http.StatusOK, gin.H{
+		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
+	})
+}
+
+func (s *Server) handleMeProfile(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	c.JSON(http.StatusOK, gin.H{
+		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
+	})
+}
+
+func (s *Server) handleMePrivacy(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	c.JSON(http.StatusOK, gin.H{
+		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
+	})
+}
+
+func (s *Server) handleMeOrganizations(c *gin.Context) {
+	user := c.MustGet("user").(domain.User)
+	_, _, orgSummaries := s.services.Org.BuildUserIdentities(user)
+	pendingInvitations, _ := s.services.Org.ListPendingInvitationsForUser(user.Email)
+	if pendingInvitations == nil {
+		pendingInvitations = []domain.OrgInvitation{}
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"can_create_org":           s.services.Org.CanUserCreateOrganization(user),
+		"org_creation_application": user.OrgCreationApplication,
+		"organizations":            orgSummaries,
+		"pending_invitations":      pendingInvitations,
 	})
 }
 
@@ -95,13 +122,22 @@ func (s *Server) handleListNotifications(c *gin.Context) {
 	if items == nil {
 		items = []domain.UserNotification{}
 	}
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"items":        items,
 		"total":        total,
 		"unread_count": unread,
 		"page":         page,
 		"page_size":    pageSize,
-	})
+	}
+	if page == 1 {
+		pendingInvitations, _ := s.services.Org.ListPendingInvitationsForUser(user.Email)
+		if pendingInvitations == nil {
+			pendingInvitations = []domain.OrgInvitation{}
+		}
+		resp["pending_invitations"] = pendingInvitations
+		resp["org_creation_application"] = user.OrgCreationApplication
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 func (s *Server) handleMarkNotificationsRead(c *gin.Context) {

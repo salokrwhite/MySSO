@@ -37,8 +37,10 @@ import {
   IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   readIdentityContext,
+  type OrgCreationApplication,
   type OrgInvitationItem,
   type StoredIdentityContext,
+  type UserNotification,
 } from "../identitySession";
 import { formatOrgApiError } from "../utils/orgErrorMessage";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
@@ -74,7 +76,48 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
     readIdentityContext(),
   );
+  const [drawerNotifications, setDrawerNotifications] = useState<UserNotification[] | null>(null);
+  const [drawerInvitations, setDrawerInvitations] = useState<OrgInvitationItem[] | null>(null);
+  const [drawerOrgApp, setDrawerOrgApp] = useState<OrgCreationApplication | null | undefined>(undefined);
   const inFlightReadIdsRef = useRef<Set<string>>(new Set());
+
+  const loadDrawerNotifications = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
+    try {
+      const res = await api<{
+        items?: UserNotification[];
+        unread_count?: number;
+        pending_invitations?: OrgInvitationItem[];
+        org_creation_application?: OrgCreationApplication | null;
+      }>("/me/notifications?page=1&page_size=50");
+      setDrawerNotifications(res.items || []);
+      if (Array.isArray(res.pending_invitations)) {
+        setDrawerInvitations(res.pending_invitations);
+      }
+      if (res.org_creation_application !== undefined) {
+        setDrawerOrgApp(res.org_creation_application);
+      }
+      setCtx((prev) =>
+        prev
+          ? {
+              ...prev,
+              unreadNotificationCount: res.unread_count ?? prev.unreadNotificationCount,
+              pendingInvitationCount: Array.isArray(res.pending_invitations)
+                ? res.pending_invitations.length
+                : prev.pendingInvitationCount,
+            }
+          : prev,
+      );
+    } catch {
+      // ignore transient network failures
+    } finally {
+      if (!silent) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   const refresh = useCallback(
     async (silent = false, options?: { force?: boolean; broadcastToPeers?: boolean }) => {
@@ -87,6 +130,9 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
           broadcastToPeers: options?.broadcastToPeers,
         });
         setCtx(next);
+        if (open) {
+          await loadDrawerNotifications(true);
+        }
       } catch {
         // ignore transient network failures for background bell polling
       } finally {
@@ -95,8 +141,14 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
         }
       }
     },
-    [],
+    [loadDrawerNotifications, open],
   );
+
+  useEffect(() => {
+    if (open && !headless) {
+      void loadDrawerNotifications(false);
+    }
+  }, [headless, loadDrawerNotifications, open]);
 
   useEffect(() => {
     void refresh(true);
@@ -435,13 +487,14 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   }, [refresh, userId]);
 
   const invitations: OrgInvitationItem[] = useMemo(
-    () => ctx?.pendingInvitations || [],
-    [ctx],
+    () => drawerInvitations ?? ctx?.pendingInvitations ?? [],
+    [ctx, drawerInvitations],
   );
 
   const systemMessages: SystemNotificationItem[] = useMemo(() => {
     const list: SystemNotificationItem[] = [];
-    const app = ctx?.orgCreationApplication;
+    const app =
+      drawerOrgApp !== undefined ? drawerOrgApp : ctx?.orgCreationApplication;
     if (app?.status === "pending") {
       list.push({
         id: `org-app-pending-${app.submitted_at}`,
@@ -455,7 +508,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
         deletable: false,
       });
     }
-    for (const notif of ctx?.notifications || []) {
+    for (const notif of drawerNotifications ?? ctx?.notifications ?? []) {
       const orgName = notif.org_name || notif.org_id || "";
       const isRead = Boolean(notif.read_at);
       if (notif.type === "org_member_removed") {
@@ -606,7 +659,10 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   }
 
   const badgeCount =
-    invitations.length + (ctx?.unreadNotificationCount ?? unreadServerIds.length);
+    (drawerInvitations !== null
+      ? drawerInvitations.length
+      : (ctx?.pendingInvitationCount ?? invitations.length)) +
+    (ctx?.unreadNotificationCount ?? unreadServerIds.length);
 
   async function handleInvitationAction(
     inv: OrgInvitationItem,

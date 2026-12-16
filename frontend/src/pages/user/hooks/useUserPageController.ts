@@ -1,6 +1,6 @@
 import { Form, Grid, message } from "antd";
 import { API_BASE, ApiError } from "../../../api/client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
@@ -45,6 +45,8 @@ import {
   fetchUserAccountOverview,
   fetchUserConsents,
   fetchUserPasskeys,
+  fetchUserSection,
+  getCachedUserOverview,
   preparePasskeyRegistration,
   regenerateUserTOTPRecoveryCodes,
   revokeBatchConsentsRequest,
@@ -103,7 +105,10 @@ export function useUserPageController() {
   const [totpMFAEnabled, setTotpMFAEnabled] = useState(true);
   const [passkeyLoginEnabled, setPasskeyLoginEnabled] = useState(false);
   const [publicSettingsLoaded, setPublicSettingsLoaded] = useState(false);
-  const [user, setUser] = useState<CurrentUser>();
+  const [user, setUser] = useState<CurrentUser | undefined>(
+    () => getCachedUserOverview(sessionToken)?.user,
+  );
+  const sectionReqSeqRef = useRef(0);
   const [consents, setConsents] = useState<Consent[]>([]);
   const [error, setError] = useState<string>();
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
@@ -341,9 +346,15 @@ export function useUserPageController() {
     );
   }
 
-  async function loadUser() {
+  async function loadUser(targetSection?: "security" | "profile" | "privacy") {
+    const seq = ++sectionReqSeqRef.current;
     try {
-      const result = await fetchUserAccountOverview(sessionToken);
+      const result = targetSection
+        ? await fetchUserSection(targetSection, sessionToken)
+        : await fetchUserAccountOverview(sessionToken);
+      if (seq !== sectionReqSeqRef.current) {
+        return;
+      }
       setUser(result.user);
       updateUserOverviewCache(result.user, sessionToken);
       setDisplayNameDraft(result.user.display_name || "");
@@ -352,6 +363,9 @@ export function useUserPageController() {
         normalizeAccountLocale(result.user.preferred_locale),
       );
     } catch (err) {
+      if (seq !== sectionReqSeqRef.current) {
+        return;
+      }
       if (err instanceof ApiError && err.status === 401) {
         void redirectToLogin();
         return;
@@ -369,9 +383,9 @@ export function useUserPageController() {
     }
   }
 
-  async function loadConsents() {
+  async function loadConsents(force = false) {
     try {
-      const items = await fetchUserConsents(sessionToken);
+      const items = await fetchUserConsents(sessionToken, { force });
       setConsents(items);
       updateUserConsentsCache(items, sessionToken);
       setConsentsLoaded(true);
@@ -396,9 +410,9 @@ export function useUserPageController() {
     }
   }
 
-  async function loadPasskeys() {
+  async function loadPasskeys(force = false) {
     try {
-      const items = await fetchUserPasskeys(sessionToken);
+      const items = await fetchUserPasskeys(sessionToken, { force });
       setPasskeys(items);
       updateUserPasskeysCache(items, sessionToken);
       setPasskeysLoaded(true);
@@ -478,11 +492,20 @@ export function useUserPageController() {
   }, [isHelpRoute, navigate, section, sectionItems, sessionToken, sharedSearch]);
 
   useEffect(() => {
-    if (!sessionToken) {
+    if (!sessionToken || isHelpRoute) {
       return;
     }
-    void loadUser();
-  }, [sessionToken, t]);
+    if (
+      activeSection === "security" ||
+      activeSection === "profile" ||
+      activeSection === "privacy"
+    ) {
+      void loadUser(activeSection);
+    } else if (!user) {
+      // Ensure sidebar/header user card is hydrated when landing directly on bindings/sessions/organizations.
+      void loadUser("profile");
+    }
+  }, [activeSection, isHelpRoute, sessionToken]);
 
   useEffect(() => {
     if (!sessionToken || activeSection !== "security" || !publicSettingsLoaded) {
@@ -493,18 +516,15 @@ export function useUserPageController() {
       setPasskeysLoaded(true);
       return;
     }
-    if (passkeysLoaded) {
-      return;
-    }
-    void loadPasskeys();
-  }, [activeSection, passkeyLoginEnabled, passkeysLoaded, publicSettingsLoaded, sessionToken]);
+    void loadPasskeys(true);
+  }, [activeSection, passkeyLoginEnabled, publicSettingsLoaded, sessionToken]);
 
   useEffect(() => {
-    if (!sessionToken || activeSection !== "bindings" || consentsLoaded) {
+    if (!sessionToken || activeSection !== "bindings") {
       return;
     }
-    void loadConsents();
-  }, [activeSection, consentsLoaded, sessionToken]);
+    void loadConsents(true);
+  }, [activeSection, sessionToken]);
 
   useEffect(() => {
     if (!isMobile) {

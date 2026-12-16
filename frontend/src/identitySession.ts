@@ -94,6 +94,7 @@ export type StoredIdentityContext = {
   organizations: UserOrgSummary[];
   identities: IdentityOption[];
   pendingInvitations: OrgInvitationItem[];
+  pendingInvitationCount?: number;
   notifications?: UserNotification[];
   unreadNotificationCount?: number;
 };
@@ -382,6 +383,7 @@ export type MeIdentityResponse = {
   organizations?: UserOrgSummary[];
   identities?: IdentityOption[];
   pending_invitations?: OrgInvitationItem[];
+  pending_invitation_count?: number;
   notifications?: UserNotification[];
   unread_notification_count?: number;
 };
@@ -411,21 +413,43 @@ export async function fetchAndSyncIdentityContext(options?: {
   }
   inFlightMePromise = api<MeIdentityResponse>("/me")
     .then((res) => {
+      const prev =
+        inMemoryIdentityContext &&
+        inMemoryIdentityContext.userId === (res.user?.id || "")
+          ? inMemoryIdentityContext
+          : null;
       const ctx: StoredIdentityContext = {
         userId: res.user?.id || "",
         accountType: res.user?.account_type || "personal",
         homeOrgId: res.user?.home_org_id || "",
-        canCreateOrg: Boolean(res.can_create_org ?? res.user?.can_create_org),
+        canCreateOrg:
+          res.can_create_org !== undefined
+            ? Boolean(res.can_create_org)
+            : res.user?.can_create_org !== undefined
+              ? Boolean(res.user.can_create_org)
+              : Boolean(prev?.canCreateOrg),
         orgCreationApplication:
-          res.org_creation_application ??
-          res.user?.org_creation_application ??
-          null,
+          res.org_creation_application !== undefined
+            ? res.org_creation_application
+            : res.user?.org_creation_application !== undefined
+              ? res.user.org_creation_application
+              : (prev?.orgCreationApplication ?? null),
         activeOrgId: res.active_org_id || "",
         platformPermissions: res.platform_permissions || [],
         organizations: res.organizations || [],
         identities: res.identities || [],
-        pendingInvitations: res.pending_invitations || [],
-        notifications: res.notifications || [],
+        pendingInvitations:
+          res.pending_invitations !== undefined
+            ? res.pending_invitations
+            : (prev?.pendingInvitations || []),
+        pendingInvitationCount:
+          res.pending_invitation_count !== undefined
+            ? res.pending_invitation_count
+            : (res.pending_invitations?.length ?? prev?.pendingInvitationCount ?? 0),
+        notifications:
+          res.notifications !== undefined
+            ? res.notifications
+            : (prev?.notifications || []),
         unreadNotificationCount: res.unread_notification_count ?? 0,
       };
       lastFetchedAtMs = Date.now();

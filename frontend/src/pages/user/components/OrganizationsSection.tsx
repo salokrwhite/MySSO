@@ -34,8 +34,11 @@ import {
   fetchAndSyncIdentityContext,
   readIdentityContext,
   switchActiveIdentity,
+  type OrgCreationApplication,
   type OrgCreationAttachment,
+  type OrgInvitationItem,
   type StoredIdentityContext,
+  type UserOrgSummary,
 } from "../../../identitySession";
 import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 
@@ -60,12 +63,48 @@ export function OrganizationsSection() {
   }>();
   const [applyForm] = Form.useForm<OrgCreationApplicationFormValues>();
 
-  async function reload() {
+  async function reload(syncGlobal = false) {
     setLoading(true);
     try {
-      const next = await fetchAndSyncIdentityContext();
-      setCtx(next);
-      window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
+      const res = await api<{
+        can_create_org?: boolean;
+        org_creation_application?: OrgCreationApplication | null;
+        organizations?: UserOrgSummary[];
+        pending_invitations?: OrgInvitationItem[];
+      }>("/me/organizations");
+      setCtx((prev) => {
+        const base = prev || readIdentityContext();
+        return {
+          userId: base?.userId || "",
+          accountType: base?.accountType || "personal",
+          homeOrgId: base?.homeOrgId || "",
+          canCreateOrg: Boolean(res.can_create_org),
+          orgCreationApplication: res.org_creation_application ?? null,
+          activeOrgId: base?.activeOrgId || "",
+          platformPermissions: base?.platformPermissions || [],
+          organizations: res.organizations || [],
+          identities: base?.identities || [],
+          pendingInvitations: res.pending_invitations || [],
+          pendingInvitationCount: (res.pending_invitations || []).length,
+          notifications: base?.notifications || [],
+          unreadNotificationCount: base?.unreadNotificationCount ?? 0,
+        };
+      });
+      if (syncGlobal) {
+        const synced = await fetchAndSyncIdentityContext({ force: true });
+        setCtx((prev) =>
+          prev
+            ? {
+                ...synced,
+                canCreateOrg: prev.canCreateOrg,
+                orgCreationApplication: prev.orgCreationApplication,
+                pendingInvitations: prev.pendingInvitations,
+                pendingInvitationCount: prev.pendingInvitationCount,
+              }
+            : synced,
+        );
+        window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
+      }
     } catch {
       // ignore
     } finally {
@@ -98,7 +137,7 @@ export function OrganizationsSection() {
       messageApi.success(t("orgSection.createSuccess"));
       setCreateOpen(false);
       form.resetFields();
-      await reload();
+      await reload(true);
       if (res.organization?.id) {
         await switchActiveIdentity(res.organization.id);
         navigate(`/org/${res.organization.id}/overview`);

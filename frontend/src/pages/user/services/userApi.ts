@@ -125,9 +125,29 @@ export async function fetchUserAccountOverview(sessionToken?: string) {
   return cache.inflight;
 }
 
-export async function fetchUserConsents(sessionToken?: string) {
+export function getCachedUserOverview(sessionToken?: string) {
+  return readSessionScopedCache(overviewCache, sessionToken).value;
+}
+
+export async function fetchUserSection(
+  section: "security" | "profile" | "privacy",
+  sessionToken?: string,
+) {
+  const result = await api<UserAccountOverview>(
+    `/me/${section}`,
+    undefined,
+    sessionToken,
+  );
+  updateUserOverviewCache(result.user, sessionToken);
+  return result;
+}
+
+export async function fetchUserConsents(
+  sessionToken?: string,
+  options?: { force?: boolean },
+) {
   const cache = readSessionScopedCache(consentsCache, sessionToken);
-  if (cache.value) {
+  if (!options?.force && cache.value) {
     return cache.value;
   }
   if (cache.inflight) {
@@ -144,9 +164,12 @@ export async function fetchUserConsents(sessionToken?: string) {
   return cache.inflight;
 }
 
-export async function fetchUserPasskeys(sessionToken?: string) {
+export async function fetchUserPasskeys(
+  sessionToken?: string,
+  options?: { force?: boolean },
+) {
   const cache = readSessionScopedCache(passkeysCache, sessionToken);
-  if (cache.value) {
+  if (!options?.force && cache.value) {
     return cache.value;
   }
   if (cache.inflight) {
