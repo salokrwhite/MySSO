@@ -215,6 +215,94 @@ func (s *MemoryStore) GetActiveAppUserBan(appID, userID string, now time.Time) (
 	return ban, nil
 }
 
+func (s *MemoryStore) ListAppUserACLs(appID string) ([]domain.AppUserACL, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := make([]domain.AppUserACL, 0)
+	for _, acl := range s.appUserACLs {
+		if acl.AppID == appID {
+			items = append(items, acl)
+		}
+	}
+	slices.SortFunc(items, func(a, b domain.AppUserACL) int {
+		if b.UpdatedAt.After(a.UpdatedAt) {
+			return 1
+		}
+		if a.UpdatedAt.After(b.UpdatedAt) {
+			return -1
+		}
+		return strings.Compare(a.UserID, b.UserID)
+	})
+	return items, nil
+}
+
+func (s *MemoryStore) GetActiveAppUserACL(appID, userID string, now time.Time) (domain.AppUserACL, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	acl, ok := s.appUserACLs[appUserKey(appID, userID)]
+	if !ok || acl.Effect == "" {
+		return domain.AppUserACL{}, ErrNotFound
+	}
+	if acl.ExpiresAt != nil && !acl.ExpiresAt.After(now) {
+		return domain.AppUserACL{}, ErrNotFound
+	}
+	return acl, nil
+}
+
+func (s *MemoryStore) UpsertAppUserACL(acl domain.AppUserACL) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := acl.UpdatedAt
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	acl.UpdatedAt = now
+	key := appUserKey(acl.AppID, acl.UserID)
+	s.appUserACLs[key] = acl
+	if acl.Effect == domain.AppUserACLEffectDeny {
+		s.appUserBans[key] = domain.AppUserBan{
+			ID:        "acl_deny",
+			AppID:     acl.AppID,
+			UserID:    acl.UserID,
+			Reason:    acl.Reason,
+			ExpiresAt: acl.ExpiresAt,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+	} else {
+		delete(s.appUserBans, key)
+	}
+	ver := s.appUserAccessVersions[key]
+	if ver.Version <= 1 {
+		ver = domain.AppUserAccessVersion{AppID: acl.AppID, UserID: acl.UserID, Version: 2, UpdatedAt: now}
+	} else {
+		ver.Version++
+		ver.UpdatedAt = now
+	}
+	s.appUserAccessVersions[key] = ver
+	return nil
+}
+
+func (s *MemoryStore) DeleteAppUserACL(appID, userID string, updatedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	key := appUserKey(appID, userID)
+	delete(s.appUserACLs, key)
+	delete(s.appUserBans, key)
+	ver := s.appUserAccessVersions[key]
+	if ver.Version <= 1 {
+		ver = domain.AppUserAccessVersion{AppID: appID, UserID: userID, Version: 2, UpdatedAt: updatedAt}
+	} else {
+		ver.Version++
+		ver.UpdatedAt = updatedAt
+	}
+	s.appUserAccessVersions[key] = ver
+	return nil
+}
+
 func (s *MemoryStore) GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

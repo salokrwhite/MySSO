@@ -4,9 +4,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/auth"
 )
 
 func parsePageParams(c *gin.Context, defaultSize int) (int, int) {
@@ -38,6 +40,14 @@ func (s *Server) handleSwitchIdentity(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if trimmedOrgID := strings.TrimSpace(req.OrgID); trimmedOrgID != "" {
+		if orgItem, oErr := s.services.Org.GetOrganization(trimmedOrgID); oErr == nil && orgItem.Status == domain.OrgStatusActive {
+			if lpErr := auth.CheckOrgAccessLoginPolicy(orgItem, user, c.ClientIP(), time.Now().UTC()); lpErr != nil {
+				c.JSON(http.StatusForbidden, gin.H{"error": lpErr.Error(), "code": "org_login_policy_blocked"})
+				return
+			}
+		}
 	}
 	identity, err := s.services.Org.SwitchActiveIdentity(typedSess.Token, user, req.OrgID)
 	if err != nil {

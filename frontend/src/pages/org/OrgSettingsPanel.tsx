@@ -1,7 +1,7 @@
 import { ApartmentOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Grid, Input, InputNumber, Spin, Switch, Tabs, Typography, message } from "antd";
+import { Button, Card, Col, Form, Grid, Input, InputNumber, Row, Select, Spin, Switch, Tabs, Typography, message } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
 import { AvatarUploader } from "../../components/AvatarUploader";
@@ -29,7 +29,8 @@ export function OrgSettingsPanel({
   canWrite,
   onUpdated,
 }: OrgSettingsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = (i18n.language || "").toLowerCase().startsWith("zh");
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -134,6 +135,18 @@ export function OrgSettingsPanel({
           organization.settings?.restrict_app_login_to_org ?? false,
         password_max_age_days:
           organization.settings?.password_max_age_days ?? 0,
+        login_ip_allowlist:
+          organization.settings?.login_ip_allowlist ?? "",
+        login_time_window_enabled:
+          organization.settings?.login_time_window_enabled ?? false,
+        login_time_window_start:
+          organization.settings?.login_time_window_start || "09:00",
+        login_time_window_end:
+          organization.settings?.login_time_window_end || "18:00",
+        login_time_window_days:
+          organization.settings?.login_time_window_days || "1,2,3,4,5",
+        login_time_window_timezone:
+          organization.settings?.login_time_window_timezone || "Asia/Shanghai",
       });
     }
   }, [activeTab, basicForm, securityForm, organization]);
@@ -210,6 +223,17 @@ export function OrgSettingsPanel({
           restrict_email_domain_platform_register:
             organization?.settings?.restrict_email_domain_platform_register ??
             false,
+          login_ip_allowlist: organization?.settings?.login_ip_allowlist ?? "",
+          login_time_window_enabled:
+            organization?.settings?.login_time_window_enabled ?? false,
+          login_time_window_start:
+            organization?.settings?.login_time_window_start || "09:00",
+          login_time_window_end:
+            organization?.settings?.login_time_window_end || "18:00",
+          login_time_window_days:
+            organization?.settings?.login_time_window_days || "1,2,3,4,5",
+          login_time_window_timezone:
+            organization?.settings?.login_time_window_timezone || "Asia/Shanghai",
         },
       });
       messageApi.success(t("orgWorkspace.saved"));
@@ -231,6 +255,12 @@ export function OrgSettingsPanel({
     enable_qr_login?: boolean;
     restrict_app_login_to_org?: boolean;
     password_max_age_days?: number;
+    login_ip_allowlist?: string;
+    login_time_window_enabled?: boolean;
+    login_time_window_start?: string;
+    login_time_window_end?: string;
+    login_time_window_days?: string;
+    login_time_window_timezone?: string;
   }) {
     if (!organization) return;
     setSaving(true);
@@ -252,6 +282,12 @@ export function OrgSettingsPanel({
           restrict_email_domain_platform_register:
             organization.settings?.restrict_email_domain_platform_register ??
             false,
+          login_ip_allowlist: (values.login_ip_allowlist || "").trim(),
+          login_time_window_enabled: Boolean(values.login_time_window_enabled),
+          login_time_window_start: (values.login_time_window_start || "09:00").trim(),
+          login_time_window_end: (values.login_time_window_end || "18:00").trim(),
+          login_time_window_days: (values.login_time_window_days || "1,2,3,4,5").trim(),
+          login_time_window_timezone: (values.login_time_window_timezone || "Asia/Shanghai").trim(),
         },
       });
       messageApi.success(t("orgWorkspace.saved"));
@@ -462,6 +498,77 @@ export function OrgSettingsPanel({
               >
                 <InputNumber min={0} max={3650} precision={0} style={{ width: isMobile ? "100%" : 200 }} />
               </Form.Item>
+              <Form.Item
+                name="login_ip_allowlist"
+                label={isZh ? "组织登录 IP 白名单" : "Org Login IP Allowlist"}
+                extra={
+                  isZh
+                    ? "每行一个 IP 或 CIDR（留空则不限制）。仅约束本组织成员访问组织工作台与托管账号登录，组织拥有者默认豁免。"
+                    : "One IP or CIDR per line (leave empty for no restriction). Organization owner is exempt to prevent lockout."
+                }
+              >
+                <Input.TextArea rows={3} placeholder="10.0.0.0/8&#10;192.168.1.100" />
+              </Form.Item>
+              <Form.Item
+                name="login_time_window_enabled"
+                label={isZh ? "启用组织登录时间窗限制" : "Enable Org Login Time Window"}
+                extra={
+                  isZh
+                    ? "开启后仅允许在指定工作日与时段内登录/访问本组织（组织拥有者豁免）。"
+                    : "Restrict login/access to configured weekdays and hours (org owner exempt)."
+                }
+                valuePropName="checked"
+              >
+                <Switch />
+              </Form.Item>
+              <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+                <Col xs={24} sm={12} md={6}>
+                  <Form.Item
+                    name="login_time_window_start"
+                    label={isZh ? "开始时间 (HH:MM)" : "Start (HH:MM)"}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input placeholder="09:00" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12} md={6}>
+                  <Form.Item
+                    name="login_time_window_end"
+                    label={isZh ? "结束时间 (HH:MM)" : "End (HH:MM)"}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input placeholder="18:00" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12} md={6}>
+                  <Form.Item
+                    name="login_time_window_days"
+                    label={isZh ? "允许工作日 (1-7)" : "Weekdays (1-7)"}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Input placeholder="1,2,3,4,5" />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={12} md={6}>
+                  <Form.Item
+                    name="login_time_window_timezone"
+                    label={isZh ? "时区" : "Timezone"}
+                    style={{ marginBottom: 0 }}
+                  >
+                    <Select
+                      style={{ width: "100%" }}
+                      options={[
+                        { value: "Asia/Shanghai", label: "Asia/Shanghai (UTC+8)" },
+                        { value: "UTC", label: "UTC" },
+                        { value: "Asia/Tokyo", label: "Asia/Tokyo (UTC+9)" },
+                        { value: "Europe/London", label: "Europe/London" },
+                        { value: "America/New_York", label: "America/New_York" },
+                        { value: "America/Los_Angeles", label: "America/Los_Angeles" },
+                      ]}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
               {canWrite ? (
                 <Button type="primary" htmlType="submit" block={isMobile} loading={saving}>
                   {t("common.save")}

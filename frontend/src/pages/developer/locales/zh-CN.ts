@@ -73,7 +73,7 @@ const zhCN = {
       "适用于前端 Ajax / fetch 主动结束当前登录态，只需要拿到 JSON 结果并自行清理本地状态的场景。入口：/api/auth/logout。不处理 front-channel logout，也不负责页面跳转。该接口应通过同站 POST 调用。",
     logoutRedirectDiffTitle: "退出后回跳地址 vs Front-Channel Logout 地址",
     logoutRedirectDiffDesc:
-      "post_logout_redirect_uri（退出后回跳地址）用于指定浏览器退出完成后最终跳转的页面；frontchannel_logout_uri（Front-Channel Logout 地址）则用于 MySSO 在退出页中通过隐藏 iframe 通知所有已授权应用同步清理各自的本地会话，两者职责不同、互不替代。",
+      "post_logout_redirect_uri（退出后回跳地址）用于指定浏览器退出完成后最终跳转的页面；frontchannel_logout_uri（Front-Channel Logout 地址）则用于 MySSO 在退出页中通过隐藏 iframe 通知所有已授权应用同步清理各自的本地会话，两者职责不同、互不替代。此外，当管理员在 SSO 后台强制下线用户会话或配置应用级拒绝（Deny）ACL 时，MySSO 会立即撤销对应 Refresh Token 并递增 auth_version / access_version；建议业务系统采用「短有效期 Access Token（默认 15 分钟）+ Refresh Token 轮换」机制（或接入 MySSO ForwardAuth 网关），确保被下线用户无法续期并在最短时间内同步掉线。",
     scopeMechanism: "Scope 机制",
     scopeAlert:
       "开发者不能自由输入 scope，只能从管理员已开放的 scope 列表中选择。",
@@ -227,6 +227,17 @@ const zhCN = {
         "4": "4. refresh_token 的生命周期、撤销和轮换都属于服务端安全逻辑，前端不应自行缓存到不安全的位置。",
       },
     },
+    clientCredentials: {
+      title: "OpenAPI / M2M（client_credentials）示例",
+      desc:
+        "后台定时任务、微服务或第三方后端在无最终用户参与的场景下，可使用 OAuth 2.0 client_credentials 模式向 /oauth2/token 换取机器间（M2M）Access Token。",
+      notes: {
+        "1": "1. 前置配置：先在「网关策略 → API 资源」中注册目标 API 的 Audience（如 https://api.example.com/orders），再在应用配置中勾选 client_credentials 授权模式并绑定该 Audience（纯 M2M 应用无需填写回调地址与 openid scope）。",
+        "2": "2. 响应仅返回 access_token（不签发 id_token 和 refresh_token）；JWT 中包含 token_use=client_credentials、gty=client_credentials、sub=client:<client_id>、aud=<audience>。",
+        "3": "3. M2M Token 不可用于调用 /oauth2/userinfo；在网关策略中可通过「允许的 Token 类型」与「要求目标 Audience」精确区分用户流量与机器流量，网关通过后会在响应头下发 X-MySSO-Token-Use: client_credentials。",
+        "4": "4. 重置应用 Client Secret、禁用/删除对应 API 资源或下线应用后，已签发的 M2M Token 会在网关校验侧立即失效。",
+      },
+    },
     userinfoExampleTitle: "UserInfo 示例",
     userinfoExampleDesc:
       "使用 access_token 调用 /oauth2/userinfo 后，返回字段取决于授权请求里真正批准的 scopes。",
@@ -236,6 +247,7 @@ const zhCN = {
         "下面几条命令适合联调阶段快速验证接口是否按预期返回。建议始终用服务端环境变量或临时测试值注入 token，不要把正式密钥写进脚本仓库。",
       token: "授权码换 Token",
       refresh: "刷新 Token",
+      clientCredentials: "M2M 换取 Access Token (client_credentials)",
       userinfo: "读取 UserInfo",
       introspection: "检查 Access Token 状态",
       revocation: "撤销 Refresh Token",
@@ -436,6 +448,7 @@ const zhCN = {
         clientId: "签发该 token 的客户端 ID（azp）。",
         scopes: "空格分隔的已授权 scope 列表。",
         policyId: "命中的网关策略 ID（未命中策略且非默认拒绝模式时为空）。",
+        tokenUse: "Token 类型：user（用户授权令牌）或 client_credentials（M2M 机器令牌）。",
       },
       curlTitle: "网关鉴权调试示例",
     },

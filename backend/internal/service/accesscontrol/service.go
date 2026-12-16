@@ -124,6 +124,18 @@ func (s *Service) evaluateUserAppAccessWithLoadedUser(app domain.ClientApp, user
 		}
 	}
 
+	if acl, err := s.deps.Store.GetActiveAppUserACL(app.ID, userID, now); err == nil {
+		switch acl.Effect {
+		case domain.AppUserACLEffectDeny:
+			restrictedAt := acl.UpdatedAt
+			return ConsentAccessStatusBanned, strings.TrimSpace(acl.Reason), &restrictedAt, acl.ExpiresAt, nil
+		case domain.AppUserACLEffectAllow:
+			return ConsentAccessStatusNormal, "", nil, nil, nil
+		}
+	} else if err != store.ErrNotFound {
+		return "", "", nil, nil, err
+	}
+
 	if ban, err := s.deps.Store.GetActiveAppUserBan(app.ID, userID, now); err == nil {
 		restrictedAt := ban.UpdatedAt
 		return ConsentAccessStatusBanned, strings.TrimSpace(ban.Reason), &restrictedAt, ban.ExpiresAt, nil

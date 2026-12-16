@@ -76,8 +76,18 @@ func newNotificationHub() *NotificationHub {
 			if len(payload) > 0 {
 				hub.publishLocalRaw(userID, payload)
 			}
+		case "session_revoked":
+			revokedPayload, _ := json.Marshal(NotificationEvent{
+				Type:      "session_revoked",
+				CreatedAt: time.Now().UTC().Format(time.RFC3339),
+			})
+			hub.publishLocalRaw(userID, revokedPayload)
 		case "session_logout", "auth_invalidated":
-			hub.disconnectUserLocal(userID)
+			invalPayload, _ := json.Marshal(NotificationEvent{
+				Type:      action,
+				CreatedAt: time.Now().UTC().Format(time.RFC3339),
+			})
+			hub.disconnectUserLocalWithPayload(userID, invalPayload)
 		}
 	})
 	return hub
@@ -146,6 +156,10 @@ func (h *NotificationHub) Subscribe(userID string) (*sseClient, func()) {
 }
 
 func (h *NotificationHub) disconnectUserLocal(userID string) {
+	h.disconnectUserLocalWithPayload(userID, nil)
+}
+
+func (h *NotificationHub) disconnectUserLocalWithPayload(userID string, finalPayload []byte) {
 	userID = strings.TrimSpace(userID)
 	if h == nil || userID == "" {
 		return
@@ -161,6 +175,12 @@ func (h *NotificationHub) disconnectUserLocal(userID string) {
 	}
 	sh.mu.Unlock()
 	for _, c := range targets {
+		if len(finalPayload) > 0 {
+			select {
+			case c.ch <- finalPayload:
+			default:
+			}
+		}
 		c.close()
 	}
 }
@@ -296,7 +316,14 @@ func (s *Server) handleNotificationStream(c *gin.Context) {
 		case <-ctxDone:
 			return
 		case <-client.done:
-			return
+			for {
+				select {
+				case payload := <-client.ch:
+					_ = writeSSE([]byte("event: notification\ndata: "), payload, []byte("\n\n"))
+				default:
+					return
+				}
+			}
 		case payload := <-client.ch:
 			if !writeSSE([]byte("event: notification\ndata: "), payload, []byte("\n\n")) {
 				return

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Form, Input, Space, Typography, message } from "antd";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import {

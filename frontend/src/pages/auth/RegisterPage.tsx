@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Checkbox, Form, Input, Select, Space, Typography, message } from "antd";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";

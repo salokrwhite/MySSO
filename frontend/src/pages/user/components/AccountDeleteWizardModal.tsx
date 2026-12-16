@@ -24,9 +24,10 @@ import {
 } from "antd";
 import type { FormInstance } from "antd/es/form";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { api } from "../../../api/client";
 import { formatOrgApiError } from "../../../utils/orgErrorMessage";
+import type { TranslateFn } from "../../../utils/authErrors";
 import { translateAccountError } from "../utils/accountErrors";
 import {
   fetchAndSyncIdentityContext,
@@ -56,7 +57,7 @@ type UserDeletionCheckResult = {
 };
 
 type AccountDeleteWizardModalProps = {
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TranslateFn;
   open: boolean;
   userPhone?: string;
   deletingAccount: boolean;

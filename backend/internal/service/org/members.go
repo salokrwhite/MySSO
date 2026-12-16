@@ -684,6 +684,7 @@ func (s *Service) RemoveMemberForActor(actor rbac.ActorContext, orgID, userID st
 	if err := s.store.DeleteOrgMember(orgID, userID); err != nil {
 		return err
 	}
+	_ = s.store.DeleteOrgResourceDelegationsByUser(orgID, userID)
 	_ = s.store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, userID, nil)
 	if strings.TrimSpace(member.Email) != "" {
 		_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, member.Email)
@@ -731,6 +732,7 @@ func (s *Service) LeaveOrganization(orgID, userID string) error {
 	if err := s.store.DeleteOrgMember(orgID, userID); err != nil {
 		return err
 	}
+	_ = s.store.DeleteOrgResourceDelegationsByUser(orgID, userID)
 	_ = s.store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, userID, nil)
 	now := time.Now().UTC()
 	s.revokeOrgAppAccessForUser(orgID, userID, now)

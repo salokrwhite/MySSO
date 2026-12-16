@@ -10,13 +10,14 @@ import {
   sendPhoneCode,
 } from "../services/userApi";
 import type { CurrentUser } from "../types";
+import type { TranslateFn } from "../../../utils/authErrors";
 import { translateAccountError } from "../utils/accountErrors";
 import type { DeleteAccountValues, ExportUserDataValues } from "./userControllerUtils";
 
 type UseUserPrivacyActionsArgs = {
   sessionToken: string;
   user?: CurrentUser | null;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TranslateFn;
   messageApi: MessageInstance;
   requestCaptcha: (input: {
     flow: string;

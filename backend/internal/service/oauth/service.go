@@ -148,7 +148,7 @@ func (s *OAuthService) Discovery() map[string]any {
 		"scopes_supported":                      s.listEnabledScopeKeys(),
 		"claims_supported":                      []string{"sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "name", "gender", "picture", "locale", "email", "email_verified", "phone", "country", "role"},
 		"response_types_supported":              []string{"code"},
-		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                 []string{"authorization_code", "refresh_token", "client_credentials"},
 		"subject_types_supported":               []string{"public"},
 		"frontchannel_logout_supported":         true,
 		"frontchannel_logout_session_supported": false,

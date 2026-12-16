@@ -149,11 +149,18 @@ type PasswordHistoryStore interface {
 type SessionStore interface {
 	CreateSession(session domain.Session) error
 	GetSession(token string) (domain.Session, error)
+	GetSessionByID(sessionID string) (domain.Session, error)
+	ListSessionsByUser(userID string) ([]domain.Session, error)
+	ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time) ([]domain.Session, int, error)
+	UpdateSessionLastSeen(token string, lastSeenAt time.Time) error
 	UpdateSessionActiveOrg(token, activeOrgID string) error
+	UpdateSessionACR(token, acr string) error
 	ClearSessionsActiveOrgByUser(userID, orgID string) error
 	ClearSessionsActiveOrgByOrg(orgID string) error
 	DeleteSession(token string) error
+	DeleteSessionByID(sessionID string) error
 	DeleteOtherSessions(userID, keepToken string) error
+	DeleteSessionsByUser(userID string) error
 }
 
 type QRLoginStore interface {
@@ -221,6 +228,10 @@ type DeveloperAccessStore interface {
 	ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error
 	ListAppIDsByGroup(groupID string) ([]string, error)
 	GetActiveAppUserBan(appID, userID string, now time.Time) (domain.AppUserBan, error)
+	ListAppUserACLs(appID string) ([]domain.AppUserACL, error)
+	GetActiveAppUserACL(appID, userID string, now time.Time) (domain.AppUserACL, error)
+	UpsertAppUserACL(acl domain.AppUserACL) error
+	DeleteAppUserACL(appID, userID string, updatedAt time.Time) error
 	GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error)
 	BumpAppUserAccessVersion(appID, userID string, updatedAt time.Time) (domain.AppUserAccessVersion, error)
 	BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error
@@ -368,6 +379,23 @@ type RBACStore interface {
 	ListRoleBindingsByRole(roleID string) ([]domain.RoleBinding, error)
 }
 
+type APIResourceStore interface {
+	ListAPIResourcesByOrg(orgID string) ([]domain.APIResource, error)
+	GetAPIResource(id string) (domain.APIResource, error)
+	FindAPIResourceByIdentifier(identifier string) (domain.APIResource, error)
+	UpsertAPIResource(res domain.APIResource) error
+	DeleteAPIResourceByOrg(orgID, id string) error
+}
+
+type OrgDelegationStore interface {
+	ListOrgResourceDelegations(orgID string, resourceType domain.OrgResourceType, resourceID string) ([]domain.OrgResourceDelegation, error)
+	ListUserOrgResourceDelegations(orgID, userID string) ([]domain.OrgResourceDelegation, error)
+	UpsertOrgResourceDelegation(item domain.OrgResourceDelegation) error
+	DeleteOrgResourceDelegation(orgID string, resourceType domain.OrgResourceType, resourceID, userID string) error
+	DeleteOrgResourceDelegationsByResource(orgID string, resourceType domain.OrgResourceType, resourceID string) error
+	DeleteOrgResourceDelegationsByUser(orgID, userID string) error
+}
+
 type Store interface {
 	UserStore
 	VerificationStore
@@ -386,4 +414,6 @@ type Store interface {
 	CleanupStore
 	OrganizationStore
 	RBACStore
+	APIResourceStore
+	OrgDelegationStore
 }

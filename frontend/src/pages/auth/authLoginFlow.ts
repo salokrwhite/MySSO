@@ -1,4 +1,4 @@
-import type { NavigateFunction } from "react-router-dom";
+import type { NavigateFunction } from "react-router";
 import { getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
 import { clearAuthChallenge, saveAuthChallenge } from "../../utils/challengeStorage";
 import { sanitizeInternalPath } from "../../utils/safeRedirect";

@@ -8,6 +8,12 @@ export type OrgSettings = {
   password_max_age_days?: number;
   allowed_email_domains?: string[];
   restrict_email_domain_platform_register?: boolean;
+  login_ip_allowlist?: string;
+  login_time_window_enabled?: boolean;
+  login_time_window_start?: string;
+  login_time_window_end?: string;
+  login_time_window_days?: string;
+  login_time_window_timezone?: string;
 };
 
 export type OrganizationItem = {
@@ -38,6 +44,8 @@ export type OrgDeletionCheck = {
 export type OrgOverviewResponse = {
   organization: OrganizationItem;
   permissions: string[];
+  delegated_apps?: Record<string, "read" | "manage">;
+  delegated_groups?: Record<string, "read" | "manage">;
   stats: {
     member_count: number;
     department_count: number;
@@ -45,6 +53,30 @@ export type OrgOverviewResponse = {
     app_count: number;
     role_count: number;
   };
+};
+
+export type OrgResourceDelegateItem = {
+  id: string;
+  org_id: string;
+  resource_type: "app" | "group";
+  resource_id: string;
+  user_id: string;
+  permission_level: "read" | "manage";
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  user_email?: string;
+  user_display_name?: string;
+};
+
+export type AvailableAPIResourceOption = {
+  id: string;
+  org_id?: string;
+  identifier: string;
+  name: string;
+  description?: string;
+  scopes: string[];
+  enabled: boolean;
 };
 
 export type OrgMemberItem = {
@@ -141,6 +173,8 @@ export type OrgAppItem = {
   frontchannel_logout_uri?: string;
   allow_get_session_logout?: boolean;
   scopes: string[];
+  grant_types?: string[];
+  allowed_audiences?: string[];
   status: string;
   access_scope?: AppAccessScope;
   description: string;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Card, Form, Input, InputNumber, Result, Space, Steps, Typography, message } from "antd";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { ACCOUNT_LOCALE_STORAGE_KEY } from "../../i18n/accountLocale";
 import { useInstallTranslation } from "./i18n";

@@ -14,6 +14,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/loginpolicy"
 )
 
 func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
@@ -42,6 +43,15 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		"password_forbid_email_substring",
 		"password_history_count",
 		"password_max_age_days",
+		"session_absolute_ttl_hours",
+		"session_idle_timeout_minutes",
+		"session_max_concurrent_per_user",
+		"login_ip_allowlist",
+		"login_time_window_enabled",
+		"login_time_window_start",
+		"login_time_window_end",
+		"login_time_window_days",
+		"login_time_window_timezone",
 		"enable_email_otp_login",
 		"enable_magic_link_login",
 		"magic_link_ttl_minutes",
@@ -257,6 +267,15 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		PasswordForbidEmailSubstring:         authutil.FallbackBoolSetting(values["password_forbid_email_substring"], false),
 		PasswordHistoryCount:                 clampInt(parseIntSetting(values["password_history_count"], 0), 0, 20),
 		PasswordMaxAgeDays:                   clampInt(parseIntSetting(values["password_max_age_days"], 0), 0, 3650),
+		SessionAbsoluteTTLHours:              clampInt(parseIntSetting(values["session_absolute_ttl_hours"], 24), 1, 720),
+		SessionIdleTimeoutMinutes:            clampInt(parseIntSetting(values["session_idle_timeout_minutes"], 0), 0, 43200),
+		SessionMaxConcurrentPerUser:          clampInt(parseIntSetting(values["session_max_concurrent_per_user"], 0), 0, 50),
+		LoginIPAllowlist:                     strings.TrimSpace(values["login_ip_allowlist"]),
+		LoginTimeWindowEnabled:               authutil.FallbackBoolSetting(values["login_time_window_enabled"], false),
+		LoginTimeWindowStart:                 authutil.FallbackSetting(values["login_time_window_start"], loginpolicy.DefaultTimeWindowStart),
+		LoginTimeWindowEnd:                   authutil.FallbackSetting(values["login_time_window_end"], loginpolicy.DefaultTimeWindowEnd),
+		LoginTimeWindowDays:                  authutil.FallbackSetting(values["login_time_window_days"], loginpolicy.DefaultTimeWindowDays),
+		LoginTimeWindowTimezone:              authutil.FallbackSetting(values["login_time_window_timezone"], loginpolicy.DefaultTimeWindowTimezone),
 		EnableEmailOTPLogin:                  authutil.FallbackBoolSetting(values["enable_email_otp_login"], true),
 		EnableMagicLinkLogin:                 authutil.FallbackBoolSetting(values["enable_magic_link_login"], appdefaults.DefaultEnableMagicLinkLogin),
 		MagicLinkTTLMinute:                   clampInt(parseIntSetting(values["magic_link_ttl_minutes"], appdefaults.DefaultMagicLinkTTLMinutes), 1, 60),

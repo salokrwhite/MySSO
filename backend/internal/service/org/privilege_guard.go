@@ -159,6 +159,29 @@ func (s *Service) requireActorCanManageTargetMember(actor rbac.ActorContext, org
 			return fmt.Errorf("forbidden: target member holds broader data scope for %s than operator", perm)
 		}
 	}
+	// Also prevent takeover of resource delegates (apps / groups) whose delegated privileges exceed operator's.
+	for appID, targetLevel := range targetActor.DelegatedApps {
+		requiredOrgPerm := domain.PermOrgAppsRead
+		if targetLevel == domain.OrgDelegationLevelManage {
+			requiredOrgPerm = domain.PermOrgAppsWrite
+		}
+		hasFullOrgPerm := rbac.HasPermission(actor.Perms, requiredOrgPerm) &&
+			rbac.EffectiveScopeFor(actor.ScopeMap, requiredOrgPerm) == domain.RoleDataScopeAll
+		if !hasFullOrgPerm && !actor.HasDelegatedResource(domain.OrgResourceTypeApp, appID, targetLevel) {
+			return fmt.Errorf("forbidden: target member holds delegated app permission not held by operator")
+		}
+	}
+	for groupID, targetLevel := range targetActor.DelegatedGroups {
+		requiredOrgPerm := domain.PermOrgGroupsRead
+		if targetLevel == domain.OrgDelegationLevelManage {
+			requiredOrgPerm = domain.PermOrgGroupsWrite
+		}
+		hasFullOrgPerm := rbac.HasPermission(actor.Perms, requiredOrgPerm) &&
+			rbac.EffectiveScopeFor(actor.ScopeMap, requiredOrgPerm) == domain.RoleDataScopeAll
+		if !hasFullOrgPerm && !actor.HasDelegatedResource(domain.OrgResourceTypeGroup, groupID, targetLevel) {
+			return fmt.Errorf("forbidden: target member holds delegated group permission not held by operator")
+		}
+	}
 	return nil
 }
 

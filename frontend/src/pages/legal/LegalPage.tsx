@@ -2,7 +2,7 @@ import { LeftOutlined } from "@ant-design/icons";
 import { Button, Card, Space, Typography } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { api } from "../../api/client";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { sanitizeInternalPath } from "../../utils/safeRedirect";

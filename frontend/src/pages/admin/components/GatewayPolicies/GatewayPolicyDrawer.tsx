@@ -1,7 +1,7 @@
 import { Button, Drawer, Form, Grid, Input, Select, Space, Switch } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../i18n";
-import type { Policy, ScopeDefinition } from "../../types";
+import type { APIResource, Policy, ScopeDefinition } from "../../types";
 
 export type GatewayPolicyFormValues = {
   id?: string;
@@ -10,6 +10,8 @@ export type GatewayPolicyFormValues = {
   path: string;
   scopes: string[];
   claims: string[];
+  required_audience?: string;
+  allowed_token_types?: "any" | "user" | "client_credentials";
   enabled: boolean;
   description: string;
 };
@@ -19,6 +21,7 @@ type GatewayPolicyDrawerProps = {
   editingPolicy: Policy | null;
   submitting: boolean;
   scopes: ScopeDefinition[];
+  apiResources?: APIResource[];
   form: FormInstance<GatewayPolicyFormValues>;
   onClose: () => void;
   onSubmit: (values: GatewayPolicyFormValues) => void | Promise<void>;
@@ -40,6 +43,7 @@ export function GatewayPolicyDrawer({
   editingPolicy,
   submitting,
   scopes,
+  apiResources = [],
   form,
   onClose,
   onSubmit,
@@ -159,6 +163,39 @@ export function GatewayPolicyDrawer({
               { value: "role=admin", label: "role=admin" },
               { value: "org_id", label: "org_id" },
             ]}
+          />
+        </Form.Item>
+        <Form.Item
+          name="allowed_token_types"
+          label={t("admin.gatewayAllowedTokenTypes")}
+          initialValue="any"
+        >
+          <Select
+            options={[
+              { value: "any", label: t("admin.gatewayTokenTypeAny") },
+              { value: "user", label: t("admin.gatewayTokenTypeUser") },
+              {
+                value: "client_credentials",
+                label: t("admin.gatewayTokenTypeM2M"),
+              },
+            ]}
+          />
+        </Form.Item>
+        <Form.Item
+          name="required_audience"
+          label={t("admin.gatewayRequiredAudience")}
+          extra={t("admin.gatewayRequiredAudienceHint")}
+        >
+          <Select
+            allowClear
+            showSearch
+            placeholder="https://api.example.com/orders"
+            options={apiResources
+              .filter((r) => r.enabled)
+              .map((r) => ({
+                value: r.identifier,
+                label: `${r.name} (${r.identifier})`,
+              }))}
           />
         </Form.Item>
         <Form.Item name="description" label={t("admin.description2")}>

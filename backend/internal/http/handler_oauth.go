@@ -18,6 +18,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service"
+	"mysso/backend/internal/service/auth"
 )
 
 const promptLoginChallengeCookieName = "mysso_prompt_login_ts"
@@ -150,6 +151,17 @@ func (s *Server) handleSessionAuthorize(c *gin.Context) {
 }
 
 func (s *Server) buildAuthorizeRedirectURL(c *gin.Context, session domain.Session, req authorizeRequest) (string, error) {
+	if app, appErr := s.services.Apps.FindAppByClientID(strings.TrimSpace(req.ClientID)); appErr == nil && strings.TrimSpace(app.OrgID) != "" {
+		if orgItem, orgErr := s.services.Org.GetOrganization(strings.TrimSpace(app.OrgID)); orgErr == nil && orgItem.Status == domain.OrgStatusActive {
+			if userVal, ok := c.Get("user"); ok {
+				if user, valid := userVal.(domain.User); valid {
+					if lpErr := auth.CheckOrgAccessLoginPolicy(orgItem, user, c.ClientIP(), time.Now().UTC()); lpErr != nil {
+						return "", lpErr
+					}
+				}
+			}
+		}
+	}
 	promptStartedAt := s.readPromptLoginStartedAt(c)
 	code, err := s.services.OAuth.GenerateAuthorizationCodeWithPromptContext(
 		session,
@@ -218,6 +230,14 @@ func (s *Server) handleToken(c *gin.Context) {
 			c.PostForm("refresh_token"),
 			c.ClientIP(),
 			c.Request.UserAgent(),
+		)
+	case "client_credentials":
+		result, err = s.services.OAuth.ExchangeClientCredentialsWithContext(
+			clientID,
+			clientSecret,
+			c.PostForm("scope"),
+			c.PostForm("audience"),
+			c.ClientIP(),
 		)
 	default:
 		err = errors.New("unsupported grant_type")

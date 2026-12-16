@@ -18,7 +18,12 @@ import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
-import type { AppAccessScope, OrgAppItem, OrgScopeOption } from "./types";
+import type {
+  AppAccessScope,
+  AvailableAPIResourceOption,
+  OrgAppItem,
+  OrgScopeOption,
+} from "./types";
 
 export type OrgAppFormValues = {
   name: string;
@@ -29,6 +34,8 @@ export type OrgAppFormValues = {
   frontchannel_logout_uri?: string;
   allow_get_session_logout?: boolean;
   scopes: string[];
+  grant_types?: string[];
+  allowed_audiences?: string[];
   access_scope: AppAccessScope;
 };
 
@@ -38,6 +45,7 @@ type OrgAppDrawersProps = {
   detailApp: OrgAppItem | null;
   form: FormInstance<OrgAppFormValues>;
   scopes: OrgScopeOption[];
+  availableResources?: AvailableAPIResourceOption[];
   submitting: boolean;
   uploadingIcon: boolean;
   onCloseForm: () => void;
@@ -75,6 +83,7 @@ export function OrgAppDrawers({
   detailApp,
   form,
   scopes,
+  availableResources = [],
   submitting,
   uploadingIcon,
   onCloseForm,
@@ -87,6 +96,12 @@ export function OrgAppDrawers({
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const iconValue = Form.useWatch("icon_url", form) || "";
+  const watchedGrants = Form.useWatch("grant_types", form);
+  const supportsAuthCode =
+    !watchedGrants ||
+    watchedGrants.length === 0 ||
+    watchedGrants.includes("authorization_code");
+  const supportsM2M = Boolean(watchedGrants?.includes("client_credentials"));
 
   return (
     <>
@@ -185,15 +200,58 @@ export function OrgAppDrawers({
           </Form.Item>
 
           <Form.Item
+            name="grant_types"
+            label={t("orgWorkspace.grantTypesLabel")}
+            extra={t("orgWorkspace.grantTypesHint")}
+          >
+            <Select
+              mode="multiple"
+              options={[
+                { value: "authorization_code", label: "authorization_code" },
+                { value: "refresh_token", label: "refresh_token" },
+                {
+                  value: "client_credentials",
+                  label: "client_credentials (M2M / OpenAPI)",
+                },
+              ]}
+            />
+          </Form.Item>
+
+          {supportsM2M ? (
+            <Form.Item
+              name="allowed_audiences"
+              label={t("orgWorkspace.allowedAudiencesLabel")}
+              extra={t("orgWorkspace.allowedAudiencesHint")}
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                optionFilterProp="label"
+                placeholder="https://api.example.com/orders"
+                options={availableResources
+                  .filter((r) => r.enabled)
+                  .map((r) => ({
+                    value: r.identifier,
+                    label: `${r.name} (${r.identifier})`,
+                  }))}
+              />
+            </Form.Item>
+          ) : null}
+
+          <Form.Item
             name="redirect_uris_text"
             label={t("orgWorkspace.redirectUrisLabel")}
-            rules={[
-              {
-                required: true,
-                whitespace: true,
-                message: t("orgWorkspace.redirectUrisRequired"),
-              },
-            ]}
+            rules={
+              supportsAuthCode
+                ? [
+                    {
+                      required: true,
+                      whitespace: true,
+                      message: t("orgWorkspace.redirectUrisRequired"),
+                    },
+                  ]
+                : []
+            }
           >
             <Input.TextArea
               rows={4}
@@ -256,14 +314,18 @@ export function OrgAppDrawers({
           <Form.Item
             name="scopes"
             label="Scopes"
-            rules={[
-              {
-                required: true,
-                type: "array",
-                min: 1,
-                message: t("orgWorkspace.scopesRequired"),
-              },
-            ]}
+            rules={
+              supportsAuthCode
+                ? [
+                    {
+                      required: true,
+                      type: "array",
+                      min: 1,
+                      message: t("orgWorkspace.scopesRequired"),
+                    },
+                  ]
+                : []
+            }
           >
             <Select
               mode="multiple"
@@ -378,6 +440,30 @@ export function OrgAppDrawers({
                   "-"
                 )}
               </Descriptions.Item>
+              <Descriptions.Item label={t("orgWorkspace.grantTypesLabel")}>
+                <Space wrap size={4}>
+                  {(detailApp.grant_types && detailApp.grant_types.length > 0
+                    ? detailApp.grant_types
+                    : ["authorization_code", "refresh_token"]
+                  ).map((g) => (
+                    <Tag key={g} color={g === "client_credentials" ? "geekblue" : "default"}>
+                      {g}
+                    </Tag>
+                  ))}
+                </Space>
+              </Descriptions.Item>
+              {detailApp.allowed_audiences &&
+              detailApp.allowed_audiences.length > 0 ? (
+                <Descriptions.Item label={t("orgWorkspace.allowedAudiencesLabel")}>
+                  <Space wrap size={4}>
+                    {detailApp.allowed_audiences.map((aud) => (
+                      <Typography.Text key={aud} code style={{ fontSize: 12 }}>
+                        {aud}
+                      </Typography.Text>
+                    ))}
+                  </Space>
+                </Descriptions.Item>
+              ) : null}
             </Descriptions>
           </Space>
         ) : null}

@@ -1,9 +1,7 @@
+import type { TFunction } from "i18next";
 import { translateCaptchaError } from "./captcha";
 
-export type TranslateFn = (
-  key: string,
-  options?: Record<string, unknown>,
-) => string;
+export type TranslateFn = TFunction;
 
 const FROZEN_ZH_PREFIX = "该账户已冻结，理由 ";
 const FROZEN_EN_PREFIXES = [
@@ -21,6 +19,13 @@ export function translateCommonBackendError(
     return null;
   }
   const lower = normalized.toLowerCase();
+
+  if (lower === "login is not allowed from this ip address") {
+    return t("errors.loginIPNotAllowed");
+  }
+  if (lower === "login is not allowed outside the configured time window") {
+    return t("errors.loginOutsideTimeWindow");
+  }
 
   if (
     normalized === "该账户已冻结" ||

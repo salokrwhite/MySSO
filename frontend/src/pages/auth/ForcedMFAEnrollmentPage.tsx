@@ -1,6 +1,6 @@
 import { Button, Card, Form, Input, Radio, Space, Typography, message } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { RecoveryCodesModal } from "../../components/RecoveryCodesModal";

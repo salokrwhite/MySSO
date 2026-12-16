@@ -1,4 +1,4 @@
-import { KeyOutlined, PlusOutlined } from "@ant-design/icons";
+import { KeyOutlined, PlusOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { orgApi } from "./services/orgApi";
 import type {
   AppAccessScope,
+  AvailableAPIResourceOption,
   OrgAppItem,
   OrgGroupItem,
   OrgScopeOption,
@@ -29,10 +30,12 @@ import {
 import { SharedAppToolbar } from "../../components/apps/SharedAppToolbar";
 import { SharedAppTable } from "../../components/apps/SharedAppTable";
 import { SharedAppAccessControlModal } from "../../components/apps/SharedAppAccessControlModal";
+import { ResourceDelegatesModal } from "./components/ResourceDelegatesModal";
 
 type OrgAppsPanelProps = {
   orgId: string;
   canWrite: boolean;
+  delegatedApps?: Record<string, "read" | "manage">;
 };
 
 const FALLBACK_SCOPES: OrgScopeOption[] = [
@@ -46,7 +49,11 @@ const FALLBACK_SCOPES: OrgScopeOption[] = [
   { key: "gateway.read", display_name: "Gateway Read", enabled: true },
 ];
 
-export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
+export function OrgAppsPanel({
+  orgId,
+  canWrite,
+  delegatedApps = {},
+}: OrgAppsPanelProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile =
@@ -57,6 +64,12 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const [apps, setApps] = useState<OrgAppItem[]>([]);
   const [groups, setGroups] = useState<OrgGroupItem[]>([]);
   const [scopes, setScopes] = useState<OrgScopeOption[]>(FALLBACK_SCOPES);
+  const [availableResources, setAvailableResources] = useState<
+    AvailableAPIResourceOption[]
+  >([]);
+  const [delegateTargetApp, setDelegateTargetApp] = useState<OrgAppItem | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -83,13 +96,15 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [aRes, gRes, sRes] = await Promise.all([
+      const [aRes, gRes, sRes, rRes] = await Promise.all([
         orgApi.listApps(orgId),
         orgApi.listGroups(orgId).catch(() => ({ items: [] })),
         orgApi.listScopes(orgId).catch(() => ({ items: [] })),
+        orgApi.listAvailableAPIResources(orgId).catch(() => ({ items: [] })),
       ]);
       setApps(aRes.items || []);
       setGroups(gRes.items || []);
+      setAvailableResources(rRes.items || []);
       if (sRes.items && sRes.items.length > 0) {
         setScopes(sRes.items);
       }
@@ -184,6 +199,11 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: values.frontchannel_logout_uri?.trim() || "",
       allow_get_session_logout: Boolean(values.allow_get_session_logout),
       scopes: values.scopes || [],
+      grant_types:
+        values.grant_types && values.grant_types.length > 0
+          ? values.grant_types
+          : ["authorization_code", "refresh_token"],
+      allowed_audiences: values.allowed_audiences || [],
       access_scope: values.access_scope || "all_users",
     };
     try {
@@ -244,6 +264,8 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: "",
       allow_get_session_logout: false,
       scopes: ["openid", "profile", "email", "org"],
+      grant_types: ["authorization_code", "refresh_token"],
+      allowed_audiences: [],
       access_scope: "org_members",
     });
     setDrawerOpen(true);
@@ -262,6 +284,11 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
       frontchannel_logout_uri: app.frontchannel_logout_uri || "",
       allow_get_session_logout: Boolean(app.allow_get_session_logout),
       scopes: app.scopes || [],
+      grant_types:
+        app.grant_types && app.grant_types.length > 0
+          ? app.grant_types
+          : ["authorization_code", "refresh_token"],
+      allowed_audiences: app.allowed_audiences || [],
       access_scope: app.access_scope || "all_users",
     });
     setDrawerOpen(true);
@@ -323,7 +350,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         apps={filteredApps}
         loading={loading}
         scrollX={960}
-        actionsWidth={canWrite ? 380 : 100}
+        actionsWidth={canWrite || Object.values(delegatedApps).includes("manage") ? 440 : 100}
         fixedActionsRight={!isMobile}
         pagination={{
           current: currentPage,
@@ -350,12 +377,14 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           ),
         }}
         renderStatusTag={renderStatusTag}
-        renderActions={(r) => (
+        renderActions={(r) => {
+          const canManageApp = canWrite || delegatedApps[r.id] === "manage";
+          return (
           <Space size={8} wrap>
             <Button size={isMobile ? "small" : undefined} onClick={() => setDetailApp(r)}>
               {t("orgWorkspace.appDetails")}
             </Button>
-            {canWrite ? (
+            {canManageApp ? (
               <>
                 <Button size={isMobile ? "small" : undefined} onClick={() => openEditDrawer(r)}>
                   {t("orgWorkspace.edit")}
@@ -388,26 +417,38 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                     {t("orgWorkspace.resetSecret")}
                   </Button>
                 </Popconfirm>
-                <Popconfirm
-                  title={t("orgWorkspace.confirmDelete")}
-                  onConfirm={async () => {
-                    try {
-                      await orgApi.deleteApp(orgId, r.id);
-                      messageApi.success(t("orgWorkspace.deleted"));
-                      await load();
-                    } catch (err) {
-                      messageApi.error(
-                        formatOrgApiError(t, err, t("common.loadingFailed")),
-                      );
-                    }
-                  }}
-                >
-                  <Button size={isMobile ? "small" : undefined} danger>{t("orgWorkspace.delete")}</Button>
-                </Popconfirm>
+                {canWrite ? (
+                  <>
+                    <Button
+                      size={isMobile ? "small" : undefined}
+                      icon={<SafetyCertificateOutlined />}
+                      onClick={() => setDelegateTargetApp(r)}
+                    >
+                      {t("orgWorkspace.delegatesBtn")}
+                    </Button>
+                    <Popconfirm
+                      title={t("orgWorkspace.confirmDelete")}
+                      onConfirm={async () => {
+                        try {
+                          await orgApi.deleteApp(orgId, r.id);
+                          messageApi.success(t("orgWorkspace.deleted"));
+                          await load();
+                        } catch (err) {
+                          messageApi.error(
+                            formatOrgApiError(t, err, t("common.loadingFailed")),
+                          );
+                        }
+                      }}
+                    >
+                      <Button size={isMobile ? "small" : undefined} danger>{t("orgWorkspace.delete")}</Button>
+                    </Popconfirm>
+                  </>
+                ) : null}
               </>
             ) : null}
           </Space>
-        )}
+          );
+        }}
       />
 
       <OrgAppDrawers
@@ -416,6 +457,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         detailApp={detailApp}
         form={form}
         scopes={scopes}
+        availableResources={availableResources}
         submitting={submitting}
         uploadingIcon={uploadingIcon}
         onCloseForm={() => {
@@ -479,6 +521,14 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
             setSubmitting(false);
           }
         }}
+        aclEndpointBase={
+          accessApp
+            ? `/orgs/${encodeURIComponent(orgId)}/apps/${encodeURIComponent(accessApp.id)}/user-acls`
+            : undefined
+        }
+        canWriteACL={
+          canWrite || (accessApp ? delegatedApps[accessApp.id] === "manage" : false)
+        }
         labels={{
           accessScopeLabel: t("orgWorkspace.accessScopeLabel"),
           accessScopeOrgMembers: t("orgWorkspace.accessScopeOrgMembers"),
@@ -490,6 +540,15 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           emptyGroupsWarning: t("orgWorkspace.restrictedGroupsEmptyWarning"),
           retryLabel: t("orgWorkspace.refresh"),
         }}
+      />
+
+      <ResourceDelegatesModal
+        open={Boolean(delegateTargetApp)}
+        orgId={orgId}
+        resourceType="app"
+        resourceId={delegateTargetApp?.id || ""}
+        resourceName={delegateTargetApp?.name || ""}
+        onClose={() => setDelegateTargetApp(null)}
       />
     </Card>
   );

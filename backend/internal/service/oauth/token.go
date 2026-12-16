@@ -50,6 +50,9 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 	if app.Status != domain.AppApproved {
 		return nil, appApprovalError(app)
 	}
+	if !app.SupportsGrantType("authorization_code") {
+		return nil, fmt.Errorf("unauthorized_client: authorization_code grant is not enabled for this application")
+	}
 	if !s.verifyAppClientSecret(app, clientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
 	}
@@ -146,7 +149,7 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 		"id_token":     idToken,
 		"scope":        strings.Join(code.Scopes, " "),
 	}
-	if issueRefreshToken {
+	if issueRefreshToken && app.SupportsGrantType("refresh_token") {
 		refreshToken := domain.RefreshToken{
 			Token:     "rt_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 			UserID:    user.ID,
@@ -175,6 +178,9 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	}
 	if app.Status != domain.AppApproved {
 		return nil, appApprovalError(app)
+	}
+	if !app.SupportsGrantType("refresh_token") {
+		return nil, fmt.Errorf("unauthorized_client: refresh_token grant is not enabled for this application")
 	}
 	if !s.verifyAppClientSecret(app, clientSecret) {
 		return nil, appurl.ErrInvalidClientCredentials
@@ -394,6 +400,9 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 		return nil, fmt.Errorf("token expired")
 	}
 	claims := validation.Claims
+	if strings.EqualFold(claimString(claims["token_use"]), "client_credentials") || strings.EqualFold(claimString(claims["gty"]), "client_credentials") {
+		return nil, fmt.Errorf("userinfo endpoint requires an end-user access token")
+	}
 	userID := claimString(claims["sub"])
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil || !authutil.AllowsAuthenticatedAccess(user) {
@@ -508,6 +517,9 @@ func (s *OAuthService) IntrospectWithIP(clientID, clientSecret, accessToken, ip 
 	}
 	if audience := claimString(claims["aud"]); audience != "" {
 		result["aud"] = audience
+	}
+	if tokenUse := claimString(claims["token_use"]); tokenUse != "" {
+		result["token_use"] = tokenUse
 	}
 	return result, nil
 }

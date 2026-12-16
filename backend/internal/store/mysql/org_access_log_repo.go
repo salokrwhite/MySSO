@@ -33,6 +33,147 @@ func (s *MySQLStore) GetActiveAppUserBan(appID, userID string, now time.Time) (d
 	return scanAppUserBan(row)
 }
 
+func scanAppUserACL(scanner interface{ Scan(dest ...any) error }) (domain.AppUserACL, error) {
+	var item domain.AppUserACL
+	var effect string
+	var expiresAt sql.NullTime
+	var updatedAt sql.NullTime
+	var fallbackUpdatedAt time.Time
+	if err := scanner.Scan(&item.AppID, &item.UserID, &effect, &item.Reason, &expiresAt, &item.UpdatedBy, &updatedAt, &fallbackUpdatedAt); err != nil {
+		if err == sql.ErrNoRows {
+			return domain.AppUserACL{}, ErrNotFound
+		}
+		return domain.AppUserACL{}, err
+	}
+	item.Effect = domain.AppUserACLEffect(strings.TrimSpace(effect))
+	if expiresAt.Valid {
+		t := expiresAt.Time
+		item.ExpiresAt = &t
+	}
+	if updatedAt.Valid {
+		item.UpdatedAt = updatedAt.Time
+	} else {
+		item.UpdatedAt = fallbackUpdatedAt
+	}
+	return item, nil
+}
+
+func (s *MySQLStore) ListAppUserACLs(appID string) ([]domain.AppUserACL, error) {
+	rows, err := s.db.Query(`
+		SELECT app_id, user_id,
+			CASE WHEN acl_effect <> '' THEN acl_effect WHEN ban_id <> '' THEN 'deny' ELSE '' END AS eff,
+			CASE WHEN acl_effect <> '' THEN acl_reason ELSE ban_reason END AS reason,
+			CASE WHEN acl_effect <> '' THEN acl_expires_at ELSE ban_expires_at END AS exp_at,
+			COALESCE(acl_updated_by, ''),
+			COALESCE(acl_updated_at, ban_updated_at),
+			updated_at
+		FROM app_user_access_states
+		WHERE app_id = ? AND (acl_effect <> '' OR ban_id <> '')
+		ORDER BY COALESCE(acl_updated_at, ban_updated_at, updated_at) DESC
+	`, strings.TrimSpace(appID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]domain.AppUserACL, 0)
+	for rows.Next() {
+		item, scanErr := scanAppUserACL(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (s *MySQLStore) GetActiveAppUserACL(appID, userID string, now time.Time) (domain.AppUserACL, error) {
+	row := s.db.QueryRow(`
+		SELECT app_id, user_id, acl_effect, acl_reason, acl_expires_at, COALESCE(acl_updated_by, ''), acl_updated_at, updated_at
+		FROM app_user_access_states
+		WHERE app_id = ? AND user_id = ? AND acl_effect <> '' AND (acl_expires_at IS NULL OR acl_expires_at > ?)
+	`, strings.TrimSpace(appID), strings.TrimSpace(userID), now)
+	return scanAppUserACL(row)
+}
+
+func (s *MySQLStore) UpsertAppUserACL(acl domain.AppUserACL) error {
+	now := acl.UpdatedAt
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	banID := ""
+	banReason := ""
+	var banExpiresAt *time.Time
+	var banCreatedAt *time.Time
+	var banUpdatedAt *time.Time
+	if acl.Effect == domain.AppUserACLEffectDeny {
+		banID = "acl_deny"
+		banReason = strings.TrimSpace(acl.Reason)
+		banExpiresAt = acl.ExpiresAt
+		banCreatedAt = &now
+		banUpdatedAt = &now
+	}
+	_, err := s.db.Exec(`
+		INSERT INTO app_user_access_states (
+			app_id, user_id, access_version,
+			ban_id, ban_reason, ban_expires_at, ban_created_at, ban_updated_at,
+			acl_effect, acl_reason, acl_expires_at, acl_updated_by, acl_updated_at,
+			updated_at
+		)
+		VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			access_version = access_version + 1,
+			ban_id = VALUES(ban_id),
+			ban_reason = VALUES(ban_reason),
+			ban_expires_at = VALUES(ban_expires_at),
+			ban_created_at = CASE WHEN VALUES(ban_id) <> '' THEN COALESCE(ban_created_at, VALUES(ban_created_at)) ELSE NULL END,
+			ban_updated_at = VALUES(ban_updated_at),
+			acl_effect = VALUES(acl_effect),
+			acl_reason = VALUES(acl_reason),
+			acl_expires_at = VALUES(acl_expires_at),
+			acl_updated_by = VALUES(acl_updated_by),
+			acl_updated_at = VALUES(acl_updated_at),
+			updated_at = VALUES(updated_at)
+	`,
+		strings.TrimSpace(acl.AppID),
+		strings.TrimSpace(acl.UserID),
+		banID,
+		banReason,
+		nullableTime(banExpiresAt),
+		nullableTime(banCreatedAt),
+		nullableTime(banUpdatedAt),
+		string(acl.Effect),
+		strings.TrimSpace(acl.Reason),
+		nullableTime(acl.ExpiresAt),
+		strings.TrimSpace(acl.UpdatedBy),
+		now,
+		now,
+	)
+	return err
+}
+
+func (s *MySQLStore) DeleteAppUserACL(appID, userID string, updatedAt time.Time) error {
+	if updatedAt.IsZero() {
+		updatedAt = time.Now().UTC()
+	}
+	_, err := s.db.Exec(`
+		UPDATE app_user_access_states
+		SET access_version = access_version + 1,
+			ban_id = '',
+			ban_reason = '',
+			ban_expires_at = NULL,
+			ban_created_at = NULL,
+			ban_updated_at = NULL,
+			acl_effect = '',
+			acl_reason = '',
+			acl_expires_at = NULL,
+			acl_updated_by = '',
+			acl_updated_at = NULL,
+			updated_at = ?
+		WHERE app_id = ? AND user_id = ?
+	`, updatedAt, strings.TrimSpace(appID), strings.TrimSpace(userID))
+	return err
+}
+
 func (s *MySQLStore) GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error) {
 	var item domain.AppUserAccessVersion
 	err := s.db.QueryRow(`

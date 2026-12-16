@@ -105,12 +105,8 @@ function clearLocalSessionStateOnUnauthorized() {
   }
 }
 
-function handleProtectedUnauthorized(path: string, status: number) {
-  if (
-    typeof window === "undefined" ||
-    status !== 401 ||
-    !isProtectedApiPath(path)
-  ) {
+export function forceLocalLogoutToLogin() {
+  if (typeof window === "undefined") {
     return;
   }
   const currentPathname = window.location.pathname || "/";
@@ -133,6 +129,17 @@ function handleProtectedUnauthorized(path: string, status: number) {
   }
   const query = params.toString();
   window.location.replace(query ? `/login?${query}` : "/login");
+}
+
+function handleProtectedUnauthorized(path: string, status: number) {
+  if (
+    typeof window === "undefined" ||
+    status !== 401 ||
+    !isProtectedApiPath(path)
+  ) {
+    return;
+  }
+  forceLocalLogoutToLogin();
 }
 
 function assertNoCrossTabAccountConflict(path: string, method?: string) {

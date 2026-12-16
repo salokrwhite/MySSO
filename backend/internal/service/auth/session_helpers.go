@@ -15,21 +15,35 @@ import (
 )
 
 func createLoginSession(dependencies *deps.Deps, auditService *audit.Service, userData domain.User, ip, acr string, binding ...settings.DeviceBindingInput) (domain.Session, domain.User, error) {
+	return createLoginSessionWithMeta(dependencies, auditService, userData, ip, acr, "", "", 24*time.Hour, binding...)
+}
+
+func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Service, userData domain.User, ip, acr, userAgent, clientType string, ttl time.Duration, binding ...settings.DeviceBindingInput) (domain.Session, domain.User, error) {
 	if !authutil.AllowsAuthenticatedAccess(userData) {
 		return domain.Session{}, domain.User{}, fmt.Errorf("user status is %s", userData.Status)
+	}
+	if ttl <= 0 {
+		ttl = 24 * time.Hour
 	}
 	now := time.Now().UTC()
 	userData.LastLoginAt = &now
 	userData.LastDeviceIP = ip
 	_ = dependencies.Store.UpdateUserLastLogin(userData.ID, ip, now)
 
+	token := uuid.NewString()
+	lastSeen := now
 	session := domain.Session{
-		Token:           uuid.NewString(),
+		Token:           token,
+		SessionID:       domain.DeriveSessionID(token),
 		UserID:          userData.ID,
 		Role:            userData.Role,
 		AuthenticatedAt: now,
+		LastSeenAt:      &lastSeen,
+		IPAddress:       strings.TrimSpace(ip),
+		UserAgent:       strings.TrimSpace(userAgent),
+		ClientType:      strings.TrimSpace(clientType),
 		ACR:             acr,
-		ExpiresAt:       now.Add(24 * time.Hour),
+		ExpiresAt:       now.Add(ttl),
 	}
 	if len(binding) > 0 {
 		session.DeviceKeyID = strings.TrimSpace(binding[0].KeyID)

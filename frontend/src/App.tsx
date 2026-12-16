@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from "react";
 import { Button, ConfigProvider, Result, Spin } from "antd";
 import type { Locale } from "antd/es/locale";
 import { useTranslation } from "react-i18next";
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import {
   applyDocumentLocaleAttributes,
   getLocaleDirection,
@@ -517,6 +517,7 @@ export function App() {
               <Route path="/org/:orgId/:section?" element={<OrgWorkspacePage />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/admin/users" element={<AdminPage />} />
+              <Route path="/admin/sessions" element={<AdminPage />} />
               <Route path="/admin/organizations" element={<AdminPage />} />
               <Route path="/admin/org-email-domains" element={<AdminPage />} />
               <Route path="/admin/roles" element={<AdminPage />} />

@@ -194,12 +194,18 @@ func (s *Server) handleCompletePasskeyRegistration(c *gin.Context) {
 	}
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
+	sessionToken := ""
+	if sessVal, ok := c.Get("session"); ok {
+		if sess, ok := sessVal.(domain.Session); ok {
+			sessionToken = strings.TrimSpace(sess.Token)
+		}
+	}
 	var req passkeyRegisterVerifyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	item, err := s.services.Passkey.CompleteRegistration(user.ID, req.ChallengeToken, req.Credential, req.Name, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID)
+	item, err := s.services.Passkey.CompleteRegistration(user.ID, req.ChallengeToken, req.Credential, req.Name, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID, sessionToken)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return

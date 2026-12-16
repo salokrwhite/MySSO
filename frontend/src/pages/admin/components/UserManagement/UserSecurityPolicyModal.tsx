@@ -1,5 +1,5 @@
-import { Alert, Button, Card, Drawer, Form, Popconfirm, Radio, Skeleton, Space, Switch, Tag, Typography } from "antd";
-import { useEffect } from "react";
+import { Alert, Button, Card, Checkbox, Drawer, Form, Popconfirm, Radio, Skeleton, Space, Switch, Tag, Typography } from "antd";
+import { useEffect, useState } from "react";
 import { useAdminI18n } from "../../i18n";
 import type { UpdateUserSecurityPolicyInput, User, UserSecurityPolicy } from "../../types";
 
@@ -12,7 +12,7 @@ type UserSecurityPolicyModalProps = {
   isMobile?: boolean;
   onCancel: () => void;
   onSubmit: (userId: string, values: UpdateUserSecurityPolicyInput) => Promise<void>;
-  onDisableMFA?: (userId: string) => Promise<void>;
+  onDisableMFA?: (userId: string, requireReenrollNextLogin?: boolean) => Promise<void>;
 };
 
 export function UserSecurityPolicyModal({
@@ -28,6 +28,7 @@ export function UserSecurityPolicyModal({
 }: UserSecurityPolicyModalProps) {
   const [form] = Form.useForm<UpdateUserSecurityPolicyInput>();
   const { t } = useAdminI18n();
+  const [requireReenrollNextLogin, setRequireReenrollNextLogin] = useState(true);
   const watchForcePhoneBinding = Form.useWatch("force_phone_binding_next_login", form);
   const watchStepUpMode = Form.useWatch("login_step_up_mode", form);
   const smsOnlyUnavailable = Boolean(
@@ -144,11 +145,26 @@ export function UserSecurityPolicyModal({
                   {mfaEnabled && user && onDisableMFA ? (
                     <Popconfirm
                       title={t("admin.disableUserMfaConfirmTitle")}
-                      description={t("admin.disableUserMfaConfirmDesc")}
+                      description={
+                        <Space direction="vertical" size={8} style={{ maxWidth: 320 }}>
+                          <span>{t("admin.disableUserMfaConfirmDesc")}</span>
+                          <Checkbox
+                            checked={requireReenrollNextLogin}
+                            onChange={(e) => setRequireReenrollNextLogin(e.target.checked)}
+                          >
+                            {t("admin.disableUserMfaRequireReenroll")}
+                          </Checkbox>
+                        </Space>
+                      }
                       okText={t("admin.confirmDisableUserMfa")}
                       cancelText={t("admin.cancel")}
                       okButtonProps={{ danger: true, loading: disablingMFA }}
-                      onConfirm={() => void onDisableMFA(user.id)}
+                      onOpenChange={(nextOpen) => {
+                        if (nextOpen) {
+                          setRequireReenrollNextLogin(true);
+                        }
+                      }}
+                      onConfirm={() => void onDisableMFA(user.id, requireReenrollNextLogin)}
                     >
                       <Button danger size="small" loading={disablingMFA} disabled={loading}>
                         {t("admin.disableUserMfaButton")}

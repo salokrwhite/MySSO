@@ -386,8 +386,22 @@ export type Policy = {
   path: string;
   scopes: string[];
   claims?: string[];
+  required_audience?: string;
+  allowed_token_types?: "any" | "user" | "client_credentials";
   enabled?: boolean;
   description?: string;
+  updated_at?: string;
+};
+
+export type APIResource = {
+  id: string;
+  org_id?: string;
+  identifier: string;
+  name: string;
+  description?: string;
+  scopes: string[];
+  enabled: boolean;
+  created_at?: string;
   updated_at?: string;
 };
 
@@ -421,6 +435,15 @@ export type SystemSettings = {
   password_forbid_email_substring: boolean;
   password_history_count: number;
   password_max_age_days: number;
+  session_absolute_ttl_hours?: number;
+  session_idle_timeout_minutes?: number;
+  session_max_concurrent_per_user?: number;
+  login_ip_allowlist?: string;
+  login_time_window_enabled?: boolean;
+  login_time_window_start?: string;
+  login_time_window_end?: string;
+  login_time_window_days?: string;
+  login_time_window_timezone?: string;
   enable_email_otp_login: boolean;
   enable_magic_link_login: boolean;
   magic_link_ttl_minutes: number;
@@ -585,6 +608,7 @@ export type SettingsTabKey =
 export type AdminPageType =
   | "dashboard"
   | "users"
+  | "sessions"
   | "apps"
   | "gatewayPolicies"
   | "organizations"

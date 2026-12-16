@@ -886,3 +886,99 @@ func ensurePasswordLifecycleSchema(db *sql.DB) error {
 	}
 	return nil
 }
+
+func ensureSessionManagementAndAppACLSchema(db *sql.DB) error {
+	if err := ensureColumn(db, "sessions", "session_id", `ALTER TABLE sessions ADD COLUMN session_id VARCHAR(64) NOT NULL DEFAULT '' AFTER token`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "sessions", "last_seen_at", `ALTER TABLE sessions ADD COLUMN last_seen_at DATETIME NULL AFTER authenticated_at`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "sessions", "ip_address", `ALTER TABLE sessions ADD COLUMN ip_address VARCHAR(64) NOT NULL DEFAULT '' AFTER last_seen_at`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "sessions", "user_agent", `ALTER TABLE sessions ADD COLUMN user_agent VARCHAR(512) NOT NULL DEFAULT '' AFTER ip_address`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "sessions", "client_type", `ALTER TABLE sessions ADD COLUMN client_type VARCHAR(32) NOT NULL DEFAULT '' AFTER user_agent`); err != nil {
+		return err
+	}
+	if err := ensureIndex(db, "sessions", "idx_sessions_session_id", `CREATE INDEX idx_sessions_session_id ON sessions (session_id)`); err != nil {
+		return err
+	}
+	if err := ensureIndex(db, "sessions", "idx_sessions_last_seen_at", `CREATE INDEX idx_sessions_last_seen_at ON sessions (last_seen_at)`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`UPDATE sessions SET session_id = LEFT(SHA2(token, 256), 32) WHERE session_id = ''`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "app_user_access_states", "acl_effect", `ALTER TABLE app_user_access_states ADD COLUMN acl_effect VARCHAR(16) NOT NULL DEFAULT '' AFTER ban_updated_at`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "app_user_access_states", "acl_reason", `ALTER TABLE app_user_access_states ADD COLUMN acl_reason VARCHAR(500) NOT NULL DEFAULT '' AFTER acl_effect`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "app_user_access_states", "acl_expires_at", `ALTER TABLE app_user_access_states ADD COLUMN acl_expires_at DATETIME NULL AFTER acl_reason`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "app_user_access_states", "acl_updated_by", `ALTER TABLE app_user_access_states ADD COLUMN acl_updated_by VARCHAR(64) NOT NULL DEFAULT '' AFTER acl_expires_at`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "app_user_access_states", "acl_updated_at", `ALTER TABLE app_user_access_states ADD COLUMN acl_updated_at DATETIME NULL AFTER acl_updated_by`); err != nil {
+		return err
+	}
+	return ensureIndex(db, "app_user_access_states", "idx_app_user_access_states_app_acl", `CREATE INDEX idx_app_user_access_states_app_acl ON app_user_access_states (app_id, acl_effect, acl_expires_at)`)
+}
+
+func ensureOpenAPIM2MAndDelegationSchema(db *sql.DB) error {
+	if err := ensureColumn(db, "client_apps", "grant_types_json", `ALTER TABLE client_apps ADD COLUMN grant_types_json TEXT NULL AFTER scopes_json`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "client_apps", "allowed_audiences_json", `ALTER TABLE client_apps ADD COLUMN allowed_audiences_json TEXT NULL AFTER grant_types_json`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "gateway_policies", "required_audience", `ALTER TABLE gateway_policies ADD COLUMN required_audience VARCHAR(255) NOT NULL DEFAULT '' AFTER claims`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "gateway_policies", "allowed_token_types", `ALTER TABLE gateway_policies ADD COLUMN allowed_token_types VARCHAR(32) NOT NULL DEFAULT 'any' AFTER required_audience`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS api_resources (
+			id VARCHAR(64) NOT NULL,
+			org_id VARCHAR(64) NOT NULL DEFAULT '',
+			identifier VARCHAR(255) NOT NULL,
+			name VARCHAR(255) NOT NULL,
+			description TEXT,
+			scopes_json TEXT,
+			enabled TINYINT(1) NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uq_api_resources_identifier (identifier),
+			KEY idx_api_resources_org_id (org_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS org_resource_delegations (
+			id VARCHAR(64) NOT NULL,
+			org_id VARCHAR(64) NOT NULL,
+			resource_type VARCHAR(32) NOT NULL,
+			resource_id VARCHAR(64) NOT NULL,
+			user_id VARCHAR(64) NOT NULL,
+			permission_level VARCHAR(16) NOT NULL DEFAULT 'manage',
+			created_by VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uq_org_res_delegation (org_id, resource_type, resource_id, user_id),
+			KEY idx_org_res_delegation_user (org_id, user_id, resource_type),
+			KEY idx_org_res_delegation_res (org_id, resource_type, resource_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	return nil
+}

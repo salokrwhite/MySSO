@@ -26,6 +26,10 @@ func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
 	return &AppsService{deps: dependencies, audit: auditService}
 }
 
+func (s *AppsService) FindAppByClientID(clientID string) (domain.ClientApp, error) {
+	return s.deps.Store.FindAppByClientID(strings.TrimSpace(clientID))
+}
+
 func IsProtectedFirstPartyApp(d *deps.Deps, app domain.ClientApp) bool {
 	if strings.TrimSpace(app.OwnerUserID) == appdefaults.FirstPartyClientOwnerID {
 		return true
@@ -133,9 +137,16 @@ func (s *AppsService) ListEnabledScopes() []domain.ScopeDefinition {
 }
 
 func (s *AppsService) ValidateRequestedScopes(scopes []string, developerOnly bool) ([]string, error) {
+	return s.ValidateRequestedScopesForGrants(scopes, developerOnly, true)
+}
+
+func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, developerOnly bool, requireOpenID bool) ([]string, error) {
 	normalized := scopeutil.NormalizeScopeList(scopes)
 	if len(normalized) == 0 {
-		return nil, fmt.Errorf("at least one scope is required")
+		if requireOpenID {
+			return nil, fmt.Errorf("at least one scope is required")
+		}
+		return []string{}, nil
 	}
 	definitions := scopeutil.ListScopeDefinitionsWithFallback(s.deps.Store)
 	scopeMap := make(map[string]domain.ScopeDefinition, len(definitions))
@@ -154,8 +165,41 @@ func (s *AppsService) ValidateRequestedScopes(scopes []string, developerOnly boo
 			return nil, fmt.Errorf("scope %s is restricted by administrator", item)
 		}
 	}
-	if !authutil.Contains(normalized, "openid") {
+	if requireOpenID && !authutil.Contains(normalized, "openid") {
 		return nil, fmt.Errorf("openid scope is required")
 	}
 	return normalized, nil
+}
+
+func ValidateAllowedAudiences(st store.Store, orgID string, audiences []string) ([]string, error) {
+	if len(audiences) == 0 {
+		return []string{}, nil
+	}
+	seen := make(map[string]struct{}, len(audiences))
+	out := make([]string, 0, len(audiences))
+	trimmedOrg := strings.TrimSpace(orgID)
+	for _, raw := range audiences {
+		aud := strings.TrimSpace(raw)
+		if aud == "" {
+			continue
+		}
+		if _, dup := seen[aud]; dup {
+			continue
+		}
+		res, err := st.FindAPIResourceByIdentifier(aud)
+		if err != nil {
+			return nil, fmt.Errorf("api resource audience %s not found", aud)
+		}
+		if !res.Enabled {
+			return nil, fmt.Errorf("api resource audience %s is disabled", aud)
+		}
+		// Platform apps (trimmedOrg == "") can only bind platform API resources (res.OrgID == "").
+		// Org apps can bind platform API resources or their own org's API resources.
+		if res.OrgID != "" && res.OrgID != trimmedOrg {
+			return nil, fmt.Errorf("api resource audience %s belongs to another organization", aud)
+		}
+		seen[aud] = struct{}{}
+		out = append(out, aud)
+	}
+	return out, nil
 }

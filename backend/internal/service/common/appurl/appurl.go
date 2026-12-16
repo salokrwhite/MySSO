@@ -206,6 +206,8 @@ func BuildAppCreateAuditDetail(app domain.ClientApp) map[string]any {
 		"frontchannel_logout_uri":   app.FrontChannelLogoutURI,
 		"allow_get_session_logout":  app.AllowGetSessionLogout,
 		"scopes":                    app.Scopes,
+		"grant_types":               app.EffectiveGrantTypes(),
+		"allowed_audiences":         app.AllowedAudiences,
 		"status":                    app.Status,
 	}
 }
@@ -231,10 +233,46 @@ func BuildAppChangeDetails(before, after domain.ClientApp) []map[string]any {
 	appendChange("frontchannel_logout_uri", before.FrontChannelLogoutURI, after.FrontChannelLogoutURI, before.FrontChannelLogoutURI != after.FrontChannelLogoutURI)
 	appendChange("allow_get_session_logout", before.AllowGetSessionLogout, after.AllowGetSessionLogout, before.AllowGetSessionLogout != after.AllowGetSessionLogout)
 	appendChange("scopes", before.Scopes, after.Scopes, !stringSlicesEqual(before.Scopes, after.Scopes))
+	appendChange("grant_types", before.EffectiveGrantTypes(), after.EffectiveGrantTypes(), !stringSlicesEqual(before.EffectiveGrantTypes(), after.EffectiveGrantTypes()))
+	appendChange("allowed_audiences", before.AllowedAudiences, after.AllowedAudiences, !stringSlicesEqual(before.AllowedAudiences, after.AllowedAudiences))
 	appendChange("status", before.Status, after.Status, before.Status != after.Status)
 	appendChange("review_comment", before.ReviewComment, after.ReviewComment, before.ReviewComment != after.ReviewComment)
 
 	return changes
+}
+
+func NormalizeAppGrantTypes(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{"authorization_code", "refresh_token"}, nil
+	}
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	hasPrimary := false
+	for _, item := range raw {
+		g := strings.ToLower(strings.TrimSpace(item))
+		if g == "" {
+			continue
+		}
+		switch g {
+		case "authorization_code", "client_credentials":
+			hasPrimary = true
+		case "refresh_token":
+		default:
+			return nil, fmt.Errorf("unsupported grant_type: %s", g)
+		}
+		if _, dup := seen[g]; dup {
+			continue
+		}
+		seen[g] = struct{}{}
+		out = append(out, g)
+	}
+	if len(out) == 0 {
+		return []string{"authorization_code", "refresh_token"}, nil
+	}
+	if !hasPrimary {
+		return nil, fmt.Errorf("at least one primary grant_type (authorization_code or client_credentials) is required")
+	}
+	return out, nil
 }
 
 func NormalizeAppOAuthURLs(redirectURIs, postLogoutRedirectURIs []string, frontChannelLogoutURI string) ([]string, []string, string, error) {

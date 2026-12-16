@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Space, Spin, Typography, message } from "antd";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { clearAllSessionMeta } from "../../authSession";
 import { persistIdentityContext } from "../../identitySession";

@@ -2,7 +2,7 @@ import { Form, Grid, message } from "antd";
 import { API_BASE, ApiError } from "../../../api/client";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router";
 import {
   setLastEmailCodeTarget,
   useEmailCodeCooldown,

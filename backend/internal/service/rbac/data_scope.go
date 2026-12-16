@@ -10,10 +10,65 @@ import (
 )
 
 type ActorContext struct {
-	UserID         string
-	Perms          []string
-	ScopeMap       map[string]domain.RoleDataScope
-	IsOwnerOrSuper bool
+	UserID          string
+	Perms           []string
+	ScopeMap        map[string]domain.RoleDataScope
+	IsOwnerOrSuper  bool
+	DelegatedApps   map[string]domain.OrgDelegationLevel
+	DelegatedGroups map[string]domain.OrgDelegationLevel
+}
+
+func delegationLevelRank(level domain.OrgDelegationLevel) int {
+	switch level {
+	case domain.OrgDelegationLevelRead:
+		return 1
+	case domain.OrgDelegationLevelManage:
+		return 2
+	default:
+		return 0
+	}
+}
+
+func (a ActorContext) HasDelegatedResource(resourceType domain.OrgResourceType, resourceID string, minLevel domain.OrgDelegationLevel) bool {
+	if a.IsOwnerOrSuper {
+		return true
+	}
+	id := strings.TrimSpace(resourceID)
+	if id == "" {
+		return false
+	}
+	var level domain.OrgDelegationLevel
+	switch resourceType {
+	case domain.OrgResourceTypeApp:
+		level = a.DelegatedApps[id]
+	case domain.OrgResourceTypeGroup:
+		level = a.DelegatedGroups[id]
+	default:
+		return false
+	}
+	return delegationLevelRank(level) >= delegationLevelRank(minLevel)
+}
+
+func (a ActorContext) HasAnyDelegatedResource(resourceType domain.OrgResourceType, minLevel domain.OrgDelegationLevel) bool {
+	if a.IsOwnerOrSuper {
+		return true
+	}
+	var m map[string]domain.OrgDelegationLevel
+	switch resourceType {
+	case domain.OrgResourceTypeApp:
+		m = a.DelegatedApps
+	case domain.OrgResourceTypeGroup:
+		m = a.DelegatedGroups
+	default:
+		return false
+	}
+	reqRank := delegationLevelRank(minLevel)
+	for _, lv := range m {
+		if delegationLevelRank(lv) >= reqRank {
+			return true
+		}
+	}
+	return false
 }
 
 func SystemActor() ActorContext {
@@ -140,11 +195,31 @@ func (s *Service) BuildOrgActor(org domain.Organization, userID string) ActorCon
 		}
 		slices.Sort(perms)
 	}
+	delegatedApps := map[string]domain.OrgDelegationLevel{}
+	delegatedGroups := map[string]domain.OrgDelegationLevel{}
+	if !isOwner && s.store != nil && org.ID != "" && userID != "" {
+		if delegations, err := s.store.ListUserOrgResourceDelegations(org.ID, userID); err == nil {
+			for _, d := range delegations {
+				switch d.ResourceType {
+				case domain.OrgResourceTypeApp:
+					if delegationLevelRank(d.PermissionLevel) > delegationLevelRank(delegatedApps[d.ResourceID]) {
+						delegatedApps[d.ResourceID] = d.PermissionLevel
+					}
+				case domain.OrgResourceTypeGroup:
+					if delegationLevelRank(d.PermissionLevel) > delegationLevelRank(delegatedGroups[d.ResourceID]) {
+						delegatedGroups[d.ResourceID] = d.PermissionLevel
+					}
+				}
+			}
+		}
+	}
 	return ActorContext{
-		UserID:         userID,
-		Perms:          perms,
-		ScopeMap:       scopeMap,
-		IsOwnerOrSuper: isOwner,
+		UserID:          userID,
+		Perms:           perms,
+		ScopeMap:        scopeMap,
+		IsOwnerOrSuper:  isOwner,
+		DelegatedApps:   delegatedApps,
+		DelegatedGroups: delegatedGroups,
 	}
 }
 

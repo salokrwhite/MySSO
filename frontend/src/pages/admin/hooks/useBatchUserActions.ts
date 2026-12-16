@@ -231,10 +231,14 @@ export function useBatchUserActions(
   );
 
   const disableUserMFA = useCallback(
-    async (userId: string) => {
+    async (userId: string, requireReenrollNextLogin = false) => {
       setDisablingMFA(true);
       try {
-        const result = await disableUserMFARequest(sessionToken, userId);
+        const result = await disableUserMFARequest(
+          sessionToken,
+          userId,
+          requireReenrollNextLogin,
+        );
         setSecurityPolicy(result);
         messageApi.success(t("admin.userMfaDisabledSuccess"));
         await reload();

@@ -1,6 +1,6 @@
 import { Grid, Spin, message } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { useDeveloperTranslation } from "../developer/i18n";
 import type { ScopeDefinition } from "../developer/types";

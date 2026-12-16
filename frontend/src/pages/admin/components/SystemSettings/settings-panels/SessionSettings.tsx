@@ -1,4 +1,4 @@
-import { Button, Card, Checkbox, Form, InputNumber, Select } from "antd";
+import { Button, Card, Checkbox, Col, Form, Input, InputNumber, Row, Select, Switch } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../../i18n";
 import type { SystemSettings } from "../../../types";
@@ -199,6 +199,99 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
           >
             <InputNumber min={0} max={3650} precision={0} style={{ width: 200 }} />
           </Form.Item>
+        </Card>
+        <Card
+          size="small"
+          style={{ marginBottom: 16 }}
+          title={t("admin.sessionAndLoginAccessPolicyTitle")}
+        >
+          <Form.Item
+            name="session_absolute_ttl_hours"
+            label={t("admin.sessionAbsoluteTTLHours")}
+            extra={t("admin.sessionAbsoluteTTLHoursDesc")}
+            rules={[{ type: "number", min: 1, max: 720 }]}
+          >
+            <InputNumber min={1} max={720} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="session_idle_timeout_minutes"
+            label={t("admin.sessionIdleTimeoutMinutes")}
+            extra={t("admin.sessionIdleTimeoutMinutesDesc")}
+            rules={[{ type: "number", min: 0, max: 43200 }]}
+          >
+            <InputNumber min={0} max={43200} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="session_max_concurrent_per_user"
+            label={t("admin.sessionMaxConcurrentPerUser")}
+            extra={t("admin.sessionMaxConcurrentPerUserDesc")}
+            rules={[{ type: "number", min: 0, max: 50 }]}
+          >
+            <InputNumber min={0} max={50} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="login_ip_allowlist"
+            label={t("admin.loginIPAllowlist")}
+            extra={t("admin.loginIPAllowlistDesc")}
+          >
+            <Input.TextArea rows={3} placeholder="10.0.0.0/8&#10;192.168.1.100" />
+          </Form.Item>
+          <Form.Item
+            name="login_time_window_enabled"
+            label={t("admin.loginTimeWindowEnabled")}
+            extra={t("admin.loginTimeWindowEnabledDesc")}
+            valuePropName="checked"
+          >
+            <Switch />
+          </Form.Item>
+          <Row gutter={[12, 12]}>
+            <Col xs={24} sm={12} md={5}>
+              <Form.Item
+                name="login_time_window_start"
+                label={t("admin.loginTimeWindowStart")}
+                style={{ marginBottom: 0 }}
+              >
+                <Input placeholder="09:00" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12} md={5}>
+              <Form.Item
+                name="login_time_window_end"
+                label={t("admin.loginTimeWindowEnd")}
+                style={{ marginBottom: 0 }}
+              >
+                <Input placeholder="18:00" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12} md={6}>
+              <Form.Item
+                name="login_time_window_days"
+                label={t("admin.loginTimeWindowDays")}
+                style={{ marginBottom: 0 }}
+              >
+                <Input placeholder="1,2,3,4,5" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12} md={8}>
+              <Form.Item
+                name="login_time_window_timezone"
+                label={t("admin.loginTimeWindowTimezone")}
+                style={{ marginBottom: 0 }}
+              >
+                <Select
+                  style={{ width: "100%" }}
+                  options={[
+                    { value: "Asia/Shanghai", label: "Asia/Shanghai (UTC+8)" },
+                    { value: "UTC", label: "UTC" },
+                    { value: "Asia/Tokyo", label: "Asia/Tokyo (UTC+9)" },
+                    { value: "Europe/London", label: "Europe/London" },
+                    { value: "America/New_York", label: "America/New_York" },
+                    { value: "America/Los_Angeles", label: "America/Los_Angeles" },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
         </Card>
         <Button type="primary" onClick={onSave} loading={saving}>
           {t("admin.saveUserSessionSettings")}

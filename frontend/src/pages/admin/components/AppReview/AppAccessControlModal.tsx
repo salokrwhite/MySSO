@@ -104,6 +104,7 @@ export function AppAccessControlModal({
       onRetry={app ? () => void loadAccessControl(app) : undefined}
       onCancel={onClose}
       onOk={() => void handleSave()}
+      aclEndpointBase={app ? `/admin/apps/${encodeURIComponent(app.id)}/user-acls` : undefined}
       labels={{
         accessScopeLabel: t("admin.accessScope"),
         accessScopeOrgMembers: t("admin.accessScopeOrgMembers"),

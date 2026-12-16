@@ -29,6 +29,9 @@ func (s *OAuthService) GenerateAuthorizationCodeWithPromptContext(session domain
 	if app.Status != domain.AppApproved {
 		return "", appApprovalError(app)
 	}
+	if !app.SupportsGrantType("authorization_code") {
+		return "", fmt.Errorf("unauthorized_client: authorization_code grant is not enabled for this application")
+	}
 	if !authutil.Contains(app.RedirectURIs, redirectURI) {
 		return "", fmt.Errorf("redirect_uri mismatch")
 	}

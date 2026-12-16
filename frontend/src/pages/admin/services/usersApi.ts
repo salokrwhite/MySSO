@@ -136,12 +136,18 @@ export async function updateUserSecurityPolicy(
   );
 }
 
-export async function disableUserMFA(sessionToken: string, id: string) {
+export async function disableUserMFA(
+  sessionToken: string,
+  id: string,
+  requireReenrollNextLogin = false,
+) {
   return api<UserSecurityPolicy>(
     `/admin/users/${id}/mfa/disable`,
     {
       method: "POST",
-      body: JSON.stringify({}),
+      body: JSON.stringify({
+        require_reenroll_next_login: requireReenrollNextLogin,
+      }),
     },
     sessionToken,
   );

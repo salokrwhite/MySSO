@@ -1,7 +1,7 @@
 import { MenuOutlined } from "@ant-design/icons";
 import { Button, Drawer, Layout, Space } from "antd";
 import { useTranslation } from "react-i18next";
-import { Outlet } from "react-router-dom";
+import { Outlet } from "react-router";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";

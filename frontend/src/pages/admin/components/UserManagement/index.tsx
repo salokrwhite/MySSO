@@ -63,7 +63,10 @@ type UserManagementProps = {
     userId: string,
     values: UpdateUserSecurityPolicyInput,
   ) => Promise<void>;
-  onDisableUserMFA: (userId: string) => Promise<void>;
+  onDisableUserMFA: (
+    userId: string,
+    requireReenrollNextLogin?: boolean,
+  ) => Promise<void>;
   sessionToken: string;
 };
 

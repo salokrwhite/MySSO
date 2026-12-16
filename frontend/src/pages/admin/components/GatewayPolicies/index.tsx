@@ -22,6 +22,7 @@ import {
   Space,
   Switch,
   Table,
+  Tabs,
   Tag,
   Typography,
   message,
@@ -30,11 +31,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../../api/client";
 import { useAdminI18n } from "../../i18n";
 import type {
+  APIResource,
   GatewayConfig,
   GatewayProxyMode,
   Policy,
   ScopeDefinition,
 } from "../../types";
+import { APIResourcesTab } from "./APIResourcesTab";
 import { GatewayIntegrationModal } from "./GatewayIntegrationModal";
 import {
   GatewayPolicyDrawer,
@@ -71,6 +74,7 @@ export function GatewayPoliciesManagement({
       : typeof window !== "undefined" && window.innerWidth < 768;
   const [messageApi, contextHolder] = message.useMessage();
   const [policies, setPolicies] = useState<Policy[]>([]);
+  const [apiResources, setApiResources] = useState<APIResource[]>([]);
   const [loadedScopes, setLoadedScopes] = useState<ScopeDefinition[]>(scopes);
   const [config, setConfig] = useState<GatewayConfig>({
     default_deny: false,
@@ -107,7 +111,7 @@ export function GatewayPoliciesManagement({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, cRes, sRes] = await Promise.all([
+      const [pRes, cRes, sRes, rRes] = await Promise.all([
         api<{ items: Policy[] }>(`${apiPrefix}/gateway-policies`),
         api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`),
         scopes.length === 0 && apiPrefix !== "/admin"
@@ -115,8 +119,12 @@ export function GatewayPoliciesManagement({
               `${apiPrefix}/gateway-scopes`,
             ).catch(() => null)
           : Promise.resolve(null),
+        api<{ items: APIResource[] }>(`${apiPrefix}/api-resources`).catch(
+          () => ({ items: [] }),
+        ),
       ]);
       setPolicies(pRes.items || []);
+      setApiResources(rRes?.items || []);
       const nextCfg: GatewayConfig = {
         default_deny: Boolean(cRes.config?.default_deny),
         shared_secret_configured: Boolean(
@@ -233,6 +241,8 @@ export function GatewayPoliciesManagement({
           path: values.path,
           scopes: values.scopes || [],
           claims: values.claims || [],
+          required_audience: values.required_audience || "",
+          allowed_token_types: values.allowed_token_types || "any",
           enabled: values.enabled,
           description: values.description || "",
         }),
@@ -301,6 +311,22 @@ export function GatewayPoliciesManagement({
       }}
     >
       {contextHolder}
+      <Tabs
+        defaultActiveKey="policies"
+        items={[
+          {
+            key: "policies",
+            label: t("admin.gatewayPoliciesTab"),
+            children: (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(0, 1fr)",
+                  gap: 20,
+                  width: "100%",
+                  minWidth: 0,
+                }}
+              >
       <Card
         variant="borderless"
         style={{ borderRadius: 16 }}
@@ -531,6 +557,8 @@ export function GatewayPoliciesManagement({
                     path: "/api/",
                     scopes: [],
                     claims: [],
+                    required_audience: undefined,
+                    allowed_token_types: "any",
                     enabled: true,
                     description: "",
                   });
@@ -643,6 +671,8 @@ export function GatewayPoliciesManagement({
                               path: record.path,
                               scopes: record.scopes || [],
                               claims: record.claims || [],
+                              required_audience: record.required_audience || undefined,
+                              allowed_token_types: record.allowed_token_types || "any",
                               enabled: record.enabled !== false,
                               description: record.description || "",
                             });
@@ -743,6 +773,37 @@ export function GatewayPoliciesManagement({
                   ),
               },
               {
+                title: t("admin.gatewayTokenAndAudience"),
+                width: 190,
+                render: (_: unknown, record: Policy) => (
+                  <Space direction="vertical" size={4}>
+                    <Tag
+                      color={
+                        record.allowed_token_types === "client_credentials"
+                          ? "geekblue"
+                          : record.allowed_token_types === "user"
+                            ? "cyan"
+                            : "default"
+                      }
+                    >
+                      {record.allowed_token_types === "client_credentials"
+                        ? t("admin.gatewayTokenTypeM2M")
+                        : record.allowed_token_types === "user"
+                          ? t("admin.gatewayTokenTypeUser")
+                          : t("admin.gatewayTokenTypeAny")}
+                    </Tag>
+                    {record.required_audience ? (
+                      <Typography.Text
+                        code
+                        style={{ fontSize: 11, wordBreak: "break-all" }}
+                      >
+                        aud: {record.required_audience}
+                      </Typography.Text>
+                    ) : null}
+                  </Space>
+                ),
+              },
+              {
                 title: t("admin.status"),
                 dataIndex: "enabled",
                 width: 110,
@@ -775,6 +836,8 @@ export function GatewayPoliciesManagement({
                                 path: record.path,
                                 scopes: record.scopes || [],
                                 claims: record.claims || [],
+                                required_audience: record.required_audience || undefined,
+                                allowed_token_types: record.allowed_token_types || "any",
                                 enabled: record.enabled !== false,
                                 description: record.description || "",
                               });
@@ -800,12 +863,30 @@ export function GatewayPoliciesManagement({
           />
         )}
       </Card>
+              </div>
+            ),
+          },
+          {
+            key: "api-resources",
+            label: t("admin.apiResourcesTab"),
+            children: (
+              <APIResourcesTab
+                apiPrefix={apiPrefix}
+                scopes={loadedScopes}
+                canWrite={canWrite}
+                onResourcesChange={setApiResources}
+              />
+            ),
+          },
+        ]}
+      />
 
       <GatewayPolicyDrawer
         open={drawerOpen}
         editingPolicy={editingPolicy}
         submitting={savingPolicy}
         scopes={loadedScopes}
+        apiResources={apiResources}
         form={policyForm}
         onClose={() => {
           setDrawerOpen(false);

@@ -746,7 +746,7 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 
 // DisableUserMFA allows an administrator to disable a user's 2FA/MFA (e.g. lost authenticator device).
 // Administrators can only disable MFA and can never enable MFA on behalf of a user.
-func (s *AdminService) DisableUserMFA(adminID string, actorIsSuperAdmin bool, userID string) (UserSecurityPolicyView, error) {
+func (s *AdminService) DisableUserMFA(adminID string, actorIsSuperAdmin bool, userID string, requireReenrollNextLogin ...bool) (UserSecurityPolicyView, error) {
 	user, err := s.deps.Store.GetUser(strings.TrimSpace(userID))
 	if err != nil {
 		return UserSecurityPolicyView{}, err
@@ -771,11 +771,27 @@ func (s *AdminService) DisableUserMFA(adminID string, actorIsSuperAdmin bool, us
 	if err := s.deps.Store.UpdateUserAndInvalidateAuth(user); err != nil {
 		return UserSecurityPolicyView{}, err
 	}
+	requireReenroll := len(requireReenrollNextLogin) > 0 && requireReenrollNextLogin[0]
+	if requireReenroll {
+		now := time.Now().UTC()
+		policy, pErr := s.deps.Store.GetUserSecurityPolicy(user.ID)
+		if pErr != nil {
+			policy = domain.UserSecurityPolicy{
+				UserID:          user.ID,
+				LoginStepUpMode: domain.LoginStepUpModeNone,
+				CreatedAt:       now,
+			}
+		}
+		policy.ForceMFAEnrollmentNextLogin = true
+		policy.UpdatedAt = now
+		_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	detail := map[string]any{
-		"previous_method": previousMethod,
-		"mfa_enabled":     false,
+		"previous_method":             previousMethod,
+		"mfa_enabled":                 false,
+		"require_reenroll_next_login": requireReenroll,
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.mfa.disable", user.ID, detail)
 	s.deps.AppendUserOperationLog(user.ID, "admin.user.mfa.disable", user.ID, detail)

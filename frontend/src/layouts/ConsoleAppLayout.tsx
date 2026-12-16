@@ -4,6 +4,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   BookOutlined,
+  DesktopOutlined,
   DownOutlined,
   FileTextOutlined,
   GlobalOutlined,
@@ -31,7 +32,7 @@ import {
   Space,
   Typography,
 } from "antd";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../api/client";
 import {
@@ -49,7 +50,7 @@ import {
   readIdentityContext,
   type StoredIdentityContext,
 } from "../identitySession";
-import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../components/NotificationBell";
+import { IDENTITY_CONTEXT_UPDATED_EVENT, NotificationBell } from "../components/NotificationBell";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
 import {
@@ -218,6 +219,12 @@ export function ConsoleAppLayout() {
           visible: canOrg("org.members:read"),
         },
         {
+          key: `${base}/sessions`,
+          icon: <DesktopOutlined />,
+          label: t("security.activeSessionsMenu"),
+          visible: canOrg("org.members:read"),
+        },
+        {
           key: `${base}/departments`,
           icon: <ApartmentOutlined />,
           label: t("orgWorkspace.departmentsTitle"),
@@ -337,7 +344,10 @@ export function ConsoleAppLayout() {
         ? [{ key: "/admin", icon: <HomeOutlined />, label: adminT("admin.dashboard") }]
         : []),
       ...(can("platform.users:read")
-        ? [{ key: "/admin/users", icon: <UsergroupAddOutlined />, label: adminT("admin.userManagement") }]
+        ? [
+            { key: "/admin/users", icon: <UsergroupAddOutlined />, label: adminT("admin.userManagement") },
+            { key: "/admin/sessions", icon: <DesktopOutlined />, label: adminT("admin.onlineSessions") },
+          ]
         : []),
       ...(can("platform.orgs:read")
         ? [
@@ -742,6 +752,7 @@ export function ConsoleAppLayout() {
           </div>
         </Header>
         <Content className="app-content">
+          <NotificationBell headless />
           <Outlet />
         </Content>
         {currentRole === "admin" ? (

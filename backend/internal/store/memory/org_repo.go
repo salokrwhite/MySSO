@@ -21,6 +21,18 @@ func (s *MemoryStore) UpdateSessionActiveOrg(token, activeOrgID string) error {
 	return nil
 }
 
+func (s *MemoryStore) UpdateSessionACR(token, acr string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess, ok := s.sessions[token]
+	if !ok {
+		return ErrNotFound
+	}
+	sess.ACR = strings.TrimSpace(acr)
+	s.sessions[token] = sess
+	return nil
+}
+
 func (s *MemoryStore) ListAppsByOrg(orgID string) []domain.ClientApp {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

@@ -49,6 +49,8 @@ CREATE TABLE `client_apps` (
   `redirect_uris_json` text,
   `post_logout_redirect_uris_json` text,
   `scopes_json` text,
+  `grant_types_json` text,
+  `allowed_audiences_json` text,
   `status` varchar(32) NOT NULL,
   `access_scope` varchar(32) NOT NULL DEFAULT 'all_users',
   `access_epoch` int(11) NOT NULL DEFAULT '1',
@@ -147,11 +149,17 @@ CREATE TABLE `app_user_access_states` (
   `ban_expires_at` datetime DEFAULT NULL,
   `ban_created_at` datetime DEFAULT NULL,
   `ban_updated_at` datetime DEFAULT NULL,
+  `acl_effect` varchar(16) NOT NULL DEFAULT '',
+  `acl_reason` varchar(500) NOT NULL DEFAULT '',
+  `acl_expires_at` datetime DEFAULT NULL,
+  `acl_updated_by` varchar(64) NOT NULL DEFAULT '',
+  `acl_updated_at` datetime DEFAULT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`app_id`,`user_id`),
   KEY `idx_app_user_access_states_user_app_ban` (`user_id`,`app_id`,`ban_id`,`ban_expires_at`),
   KEY `idx_app_user_access_states_app_ban_updated_at` (`app_id`,`ban_updated_at`),
-  KEY `idx_app_user_access_states_ban_expires_at` (`ban_expires_at`)
+  KEY `idx_app_user_access_states_ban_expires_at` (`ban_expires_at`),
+  KEY `idx_app_user_access_states_app_acl` (`app_id`,`acl_effect`,`acl_expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `org_audit_logs` (
@@ -224,11 +232,44 @@ CREATE TABLE `gateway_policies` (
   `method` varchar(16) NOT NULL,
   `scopes` text NOT NULL,
   `claims` text NOT NULL,
+  `required_audience` varchar(255) NOT NULL DEFAULT '',
+  `allowed_token_types` varchar(32) NOT NULL DEFAULT 'any',
   `enabled` tinyint(1) NOT NULL DEFAULT '1',
   `description` text,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_gateway_policies_org_enabled` (`org_id`,`enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `api_resources` (
+  `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL DEFAULT '',
+  `identifier` varchar(255) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `description` text,
+  `scopes_json` text,
+  `enabled` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_api_resources_identifier` (`identifier`),
+  KEY `idx_api_resources_org_id` (`org_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `org_resource_delegations` (
+  `id` varchar(64) NOT NULL,
+  `org_id` varchar(64) NOT NULL,
+  `resource_type` varchar(32) NOT NULL,
+  `resource_id` varchar(64) NOT NULL,
+  `user_id` varchar(64) NOT NULL,
+  `permission_level` varchar(16) NOT NULL DEFAULT 'manage',
+  `created_by` varchar(64) NOT NULL DEFAULT '',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_org_res_delegation` (`org_id`,`resource_type`,`resource_id`,`user_id`),
+  KEY `idx_org_res_delegation_user` (`org_id`,`user_id`,`resource_type`),
+  KEY `idx_org_res_delegation_res` (`org_id`,`resource_type`,`resource_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `passkeys` (
@@ -282,17 +323,24 @@ CREATE TABLE `scope_definitions` (
 
 CREATE TABLE `sessions` (
   `token` varchar(255) NOT NULL,
+  `session_id` varchar(64) NOT NULL DEFAULT '',
   `user_id` varchar(64) NOT NULL,
   `role` varchar(32) NOT NULL,
   `active_org_id` varchar(64) NOT NULL DEFAULT '',
   `authenticated_at` datetime DEFAULT NULL,
+  `last_seen_at` datetime DEFAULT NULL,
+  `ip_address` varchar(64) NOT NULL DEFAULT '',
+  `user_agent` varchar(512) NOT NULL DEFAULT '',
+  `client_type` varchar(32) NOT NULL DEFAULT '',
   `acr` varchar(255) NOT NULL DEFAULT '',
   `device_key_id` varchar(128) NOT NULL DEFAULT '',
   `device_public_key` text,
   `expires_at` datetime NOT NULL,
   PRIMARY KEY (`token`),
+  KEY `idx_sessions_session_id` (`session_id`),
   KEY `idx_sessions_user_id` (`user_id`),
   KEY `idx_sessions_expires_at` (`expires_at`),
+  KEY `idx_sessions_last_seen_at` (`last_seen_at`),
   KEY `idx_sessions_active_org_id` (`active_org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

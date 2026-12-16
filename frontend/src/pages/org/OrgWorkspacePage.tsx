@@ -1,6 +1,6 @@
 import { Button, Card, Result, Spin, message } from "antd";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   hasOrgPermission,
@@ -18,6 +18,9 @@ const OrgAppsPanel = lazyWithRetry(() =>
 );
 const OrgAuditPanel = lazyWithRetry(() =>
   import("./OrgAuditPanel").then((m) => ({ default: m.OrgAuditPanel })),
+);
+const OrgSessionsPanel = lazyWithRetry(() =>
+  import("./OrgSessionsPanel").then((m) => ({ default: m.OrgSessionsPanel })),
 );
 const OrgDepartmentsPanel = lazyWithRetry(() =>
   import("./OrgDepartmentsPanel").then((m) => ({
@@ -49,6 +52,7 @@ const SECTION_READ_PERMISSIONS: Record<string, string> = {
   apps: "org.apps:read",
   "gateway-policies": "org.gateway:read",
   members: "org.members:read",
+  sessions: "org.members:read",
   departments: "org.departments:read",
   groups: "org.groups:read",
   roles: "org.roles:read",
@@ -149,8 +153,21 @@ export function OrgWorkspacePage() {
   }
 
   const perms = overview?.permissions || [];
+  const delegatedApps = overview?.delegated_apps || {};
+  const delegatedGroups = overview?.delegated_groups || {};
+  const hasDelegatedApps = Object.keys(delegatedApps).length > 0;
+  const hasDelegatedGroups = Object.keys(delegatedGroups).length > 0;
   const requiredReadPerm = SECTION_READ_PERMISSIONS[section];
-  if (overview && requiredReadPerm && !hasOrgPermission(perms, requiredReadPerm)) {
+  const hasDelegatedSectionAccess =
+    (section === "apps" && hasDelegatedApps) ||
+    (section === "groups" && hasDelegatedGroups) ||
+    (section === "audit" && hasDelegatedApps);
+  if (
+    overview &&
+    requiredReadPerm &&
+    !hasOrgPermission(perms, requiredReadPerm) &&
+    !hasDelegatedSectionAccess
+  ) {
     return (
       <>
         {contextHolder}
@@ -186,6 +203,7 @@ export function OrgWorkspacePage() {
           <OrgAppsPanel
             orgId={orgId}
             canWrite={hasOrgPermission(perms, "org.apps:write")}
+            delegatedApps={delegatedApps}
           />
         ) : section === "gateway-policies" ? (
           <GatewayPoliciesManagement
@@ -200,6 +218,11 @@ export function OrgWorkspacePage() {
             ownerUserId={overview?.organization.owner_user_id || ""}
             canWrite={hasOrgPermission(perms, "org.members:write")}
           />
+        ) : section === "sessions" ? (
+          <OrgSessionsPanel
+            orgId={orgId}
+            canWrite={hasOrgPermission(perms, "org.members:write")}
+          />
         ) : section === "departments" ? (
           <OrgDepartmentsPanel
             orgId={orgId}
@@ -209,6 +232,7 @@ export function OrgWorkspacePage() {
           <OrgGroupsPanel
             orgId={orgId}
             canWrite={hasOrgPermission(perms, "org.groups:write")}
+            delegatedGroups={delegatedGroups}
           />
         ) : section === "roles" ? (
           <OrgRolesPanel

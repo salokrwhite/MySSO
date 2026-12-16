@@ -28,6 +28,9 @@ func (s *AdminService) DeleteApp(adminID, appID string) error {
 	if err := s.deps.Store.DeleteApp(appID); err != nil {
 		return err
 	}
+	if strings.TrimSpace(app.OrgID) != "" {
+		_ = s.deps.Store.DeleteOrgResourceDelegationsByResource(strings.TrimSpace(app.OrgID), domain.OrgResourceTypeApp, appID)
+	}
 	appurl.RemoveReplacedUploadedFileWithPrefix(app.IconURL, "", "app-icon-")
 	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.app.delete", appID, map[string]any{
@@ -46,13 +49,24 @@ func (s *AdminService) CreateApp(
 	allowGetSessionLogout bool,
 	redirectURIs,
 	postLogoutRedirectURIs,
-	scopes []string,
+	scopes,
+	grantTypes,
+	allowedAudiences []string,
 ) (domain.ClientApp, error) {
 	safeIconURL, err := appurl.ValidateSafeImageAssetURLForOwner(iconURL, "app-icon-admin__")
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
-	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopes(scopes, false)
+	normGrantTypes, err := appurl.NormalizeAppGrantTypes(grantTypes)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	requireOpenID := slices.Contains(normGrantTypes, "authorization_code")
+	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopesForGrants(scopes, false, requireOpenID)
+	if err != nil {
+		return domain.ClientApp{}, err
+	}
+	normAudiences, err := apps.ValidateAllowedAudiences(s.deps.Store, "", allowedAudiences)
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
@@ -77,6 +91,8 @@ func (s *AdminService) CreateApp(
 		FrontChannelLogoutURI:  strings.TrimSpace(frontChannelLogoutURI),
 		AllowGetSessionLogout:  allowGetSessionLogout,
 		Scopes:                 scopes,
+		GrantTypes:             normGrantTypes,
+		AllowedAudiences:       normAudiences,
 		Status:                 domain.AppApproved,
 		Description:            strings.TrimSpace(description),
 		ReviewComment:          "管理员创建",
@@ -101,7 +117,9 @@ func (s *AdminService) UpdateApp(
 	allowGetSessionLogout bool,
 	redirectURIs,
 	postLogoutRedirectURIs,
-	scopes []string,
+	scopes,
+	grantTypes,
+	allowedAudiences []string,
 ) (domain.ClientApp, error) {
 	app, err := s.deps.Store.GetApp(appID)
 	if err != nil {
@@ -117,7 +135,22 @@ func (s *AdminService) UpdateApp(
 			return domain.ClientApp{}, err
 		}
 	}
-	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopes(scopes, false)
+	targetGrantTypes := app.EffectiveGrantTypes()
+	if grantTypes != nil {
+		targetGrantTypes, err = appurl.NormalizeAppGrantTypes(grantTypes)
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
+	}
+	targetAudiences := app.AllowedAudiences
+	if allowedAudiences != nil {
+		targetAudiences, err = apps.ValidateAllowedAudiences(s.deps.Store, app.OrgID, allowedAudiences)
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
+	}
+	requireOpenID := slices.Contains(targetGrantTypes, "authorization_code")
+	scopes, err = apps.New(s.deps, s.audit).ValidateRequestedScopesForGrants(scopes, false, requireOpenID)
 	if err != nil {
 		return domain.ClientApp{}, err
 	}
@@ -137,6 +170,18 @@ func (s *AdminService) UpdateApp(
 			break
 		}
 	}
+	for _, oldGrant := range before.EffectiveGrantTypes() {
+		if !slices.Contains(targetGrantTypes, oldGrant) {
+			scopesNarrowed = true
+			break
+		}
+	}
+	for _, oldAud := range before.AllowedAudiences {
+		if !slices.Contains(targetAudiences, oldAud) {
+			scopesNarrowed = true
+			break
+		}
+	}
 	app.Name = strings.TrimSpace(name)
 	deletePrefix := "app-icon-admin__"
 	if !strings.Contains(app.IconURL, "__") {
@@ -150,6 +195,8 @@ func (s *AdminService) UpdateApp(
 	app.FrontChannelLogoutURI = strings.TrimSpace(frontChannelLogoutURI)
 	app.AllowGetSessionLogout = allowGetSessionLogout
 	app.Scopes = scopes
+	app.GrantTypes = targetGrantTypes
+	app.AllowedAudiences = targetAudiences
 	app.UpdatedAt = time.Now().UTC()
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
@@ -182,10 +229,12 @@ func (s *AdminService) ResetAdminOwnedAppSecret(adminID, appID string) (domain.C
 	}
 	app.ClientSecret = "sec_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	app.HasClientSecret = true
-	app.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	app.UpdatedAt = now
 	if err := s.deps.Store.UpdateApp(app); err != nil {
 		return domain.ClientApp{}, err
 	}
+	_ = s.deps.Store.BumpAppsAccessEpoch([]string{app.ID}, now)
 	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(adminID, domain.RoleAdmin, action, app.ID, nil)
 	return app, nil

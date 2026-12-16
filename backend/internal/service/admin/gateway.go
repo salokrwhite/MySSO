@@ -409,18 +409,33 @@ func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, e
 
 	scopes := scopeutil.NormalizeScopeList(input.Scopes)
 	claims := normalizeClaimRules(input.Claims)
+	allowedTokenTypes := strings.ToLower(strings.TrimSpace(input.AllowedTokenTypes))
+	if allowedTokenTypes == "" {
+		allowedTokenTypes = "any"
+	}
+	switch allowedTokenTypes {
+	case "any", "user", "client_credentials":
+	default:
+		return domain.GatewayPolicy{}, fmt.Errorf("unsupported allowed_token_types; must be any, user, or client_credentials")
+	}
+	requiredAudience := strings.TrimSpace(input.RequiredAudience)
+	if len(requiredAudience) > 255 {
+		return domain.GatewayPolicy{}, fmt.Errorf("required_audience is too long")
+	}
 
 	return domain.GatewayPolicy{
-		ID:          id,
-		OrgID:       strings.TrimSpace(input.OrgID),
-		Name:        name,
-		Path:        rawPath,
-		Method:      method,
-		Scopes:      scopes,
-		Claims:      claims,
-		Enabled:     input.Enabled,
-		Description: strings.TrimSpace(input.Description),
-		UpdatedAt:   time.Now().UTC(),
+		ID:                id,
+		OrgID:             strings.TrimSpace(input.OrgID),
+		Name:              name,
+		Path:              rawPath,
+		Method:            method,
+		Scopes:            scopes,
+		Claims:            claims,
+		RequiredAudience:  requiredAudience,
+		AllowedTokenTypes: allowedTokenTypes,
+		Enabled:           input.Enabled,
+		Description:       strings.TrimSpace(input.Description),
+		UpdatedAt:         time.Now().UTC(),
 	}, nil
 }
 
@@ -691,6 +706,38 @@ func (s *AdminService) EvaluateGatewayRequestForOrg(orgID, method, rawPath strin
 		return GatewayDecision{
 			Allowed: true,
 			Matched: false,
+		}
+	}
+
+	allowedTokenTypes := strings.ToLower(strings.TrimSpace(policy.AllowedTokenTypes))
+	if allowedTokenTypes == "" {
+		allowedTokenTypes = "any"
+	}
+	tokenUse := "user"
+	if rawTU, ok := claims["token_use"].(string); ok && strings.EqualFold(strings.TrimSpace(rawTU), "client_credentials") {
+		tokenUse = "client_credentials"
+	} else if rawGty, ok := claims["gty"].(string); ok && strings.EqualFold(strings.TrimSpace(rawGty), "client_credentials") {
+		tokenUse = "client_credentials"
+	}
+	if allowedTokenTypes != "any" && allowedTokenTypes != tokenUse {
+		return GatewayDecision{
+			Allowed:    false,
+			Matched:    true,
+			PolicyID:   policy.ID,
+			PolicyName: policy.Name,
+			Reason:     fmt.Sprintf("token type %s is not allowed by policy (requires %s)", tokenUse, allowedTokenTypes),
+		}
+	}
+
+	if reqAud := strings.TrimSpace(policy.RequiredAudience); reqAud != "" {
+		if !claimSatisfiesRule(claims, "aud="+reqAud) {
+			return GatewayDecision{
+				Allowed:    false,
+				Matched:    true,
+				PolicyID:   policy.ID,
+				PolicyName: policy.Name,
+				Reason:     fmt.Sprintf("missing required audience: %s", reqAud),
+			}
 		}
 	}
 

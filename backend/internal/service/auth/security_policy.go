@@ -148,6 +148,9 @@ func (s *AuthService) applySessionTargetOrg(session domain.Session, user domain.
 }
 
 func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
+	if err := s.enforceLoginAccessPolicy(user, opts.TargetOrgID, ip, time.Now().UTC()); err != nil {
+		return PasswordLoginResult{}, err
+	}
 	if !opts.ForceOrgMFA && strings.TrimSpace(opts.TargetOrgID) != "" {
 		if targetOrg, orgErr := s.deps.Store.GetOrganization(strings.TrimSpace(opts.TargetOrgID)); orgErr == nil && targetOrg.Status == domain.OrgStatusActive && targetOrg.Settings.RequireMFA {
 			opts.ForceOrgMFA = true
@@ -296,9 +299,13 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 			User:                         user,
 		}, nil
 	}
-	session, updatedUser, err := createLoginSession(s.deps, s.audit, user, ip, acr, binding...)
+	sessionPolicy := s.settings.GetSessionPolicy()
+	session, updatedUser, err := createLoginSessionWithMeta(s.deps, s.audit, user, ip, acr, clientRisk.UserAgent, clientRisk.ClientType, sessionPolicy.AbsoluteTTL, binding...)
 	if err != nil {
 		return PasswordLoginResult{}, err
+	}
+	if sessionPolicy.MaxConcurrentPerUser > 0 {
+		enforceMaxConcurrentSessions(s, updatedUser.ID, session.Token, sessionPolicy.MaxConcurrentPerUser, time.Now().UTC())
 	}
 	if s.risk != nil && hasRiskAssessment {
 		s.risk.RecordLogin(user.ID, ip, finalDeviceKeyID, clientRisk, finalAssessment, true)

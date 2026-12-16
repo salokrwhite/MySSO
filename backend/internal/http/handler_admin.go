@@ -258,7 +258,11 @@ func (s *Server) handleUpdateUserSecurityPolicy(c *gin.Context) {
 func (s *Server) handleDisableUserMFA(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
 	actor := s.currentPlatformActor(c)
-	result, err := s.services.Admin.DisableUserMFA(admin.ID, actor.IsOwnerOrSuper, c.Param("id"))
+	var req struct {
+		RequireReenrollNextLogin bool `json:"require_reenroll_next_login"`
+	}
+	_ = c.ShouldBindJSON(&req)
+	result, err := s.services.Admin.DisableUserMFA(admin.ID, actor.IsOwnerOrSuper, c.Param("id"), req.RequireReenrollNextLogin)
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(err.Error())), "forbidden:") {
@@ -397,6 +401,8 @@ func adminAppResponse(app domain.ClientApp, adminID string, ownerIsAdmin bool, i
 		"frontchannel_logout_uri":   app.FrontChannelLogoutURI,
 		"allow_get_session_logout":  app.AllowGetSessionLogout,
 		"scopes":                    app.Scopes,
+		"grant_types":               app.EffectiveGrantTypes(),
+		"allowed_audiences":         app.AllowedAudiences,
 		"status":                    app.Status,
 		"access_scope":              domain.NormalizeAppAccessScope(string(app.AccessScope)),
 		"description":               app.Description,
@@ -454,6 +460,8 @@ func (s *Server) handleCreateAdminApp(c *gin.Context) {
 		req.RedirectURIs,
 		req.PostLogoutRedirectURIs,
 		req.Scopes,
+		req.GrantTypes,
+		req.AllowedAudiences,
 	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -480,6 +488,8 @@ func (s *Server) handleUpdateAdminApp(c *gin.Context) {
 		req.RedirectURIs,
 		req.PostLogoutRedirectURIs,
 		req.Scopes,
+		req.GrantTypes,
+		req.AllowedAudiences,
 	)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Grid, message } from "antd";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { getHelpDocs } from "../help/content";
 import { helpDocToMarkdown } from "../help/docToMarkdown";
 import { HelpDocLayout } from "../help/HelpDocLayout";

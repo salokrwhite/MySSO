@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/auth"
@@ -113,6 +114,8 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 	if err := s.RevokeOtherSessionsForSecurityEvent(&user, keepToken); err != nil {
 		return domain.User{}, nil, err
 	}
+	s.UpgradeSessionACRToMFA(keepToken)
+	s.clearForceMFAEnrollmentIfSet(user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
 		"enabled": true,
 		"method":  method,
@@ -122,6 +125,40 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 		"method":  method,
 	})
 	return user, nil, nil
+}
+
+// UpgradeSessionACRToMFA upgrades the kept browser session's ACR to "+mfa" right after the user
+// has verified their password and new MFA factor (2FA or Passkey) in-session, so orgs requiring MFA
+// immediately accept the current session without forcing a redundant logout/login cycle.
+func (s *UserService) UpgradeSessionACRToMFA(sessionToken string) {
+	token := strings.TrimSpace(sessionToken)
+	if token == "" {
+		return
+	}
+	sess, err := s.deps.Store.GetSession(token)
+	if err != nil {
+		return
+	}
+	if authutil.IsMultiFactorOrPasskeyACR(sess.ACR) {
+		return
+	}
+	base := authutil.BaseLoginMethodFromACR(sess.ACR)
+	if base == "" {
+		base = "urn:mysso:acr:password"
+	}
+	if err := s.deps.Store.UpdateSessionACR(token, base+"+mfa"); err == nil {
+		runtimekv.Default().PublishInvalidation("session_token", token)
+	}
+}
+
+func (s *UserService) clearForceMFAEnrollmentIfSet(userID string) {
+	policy, err := s.deps.Store.GetUserSecurityPolicy(strings.TrimSpace(userID))
+	if err != nil || !policy.ForceMFAEnrollmentNextLogin {
+		return
+	}
+	policy.ForceMFAEnrollmentNextLogin = false
+	policy.UpdatedAt = time.Now().UTC()
+	_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
 }
 
 func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID string, requestedMethod ...string) (int, string, error) {

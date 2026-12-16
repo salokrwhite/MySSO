@@ -50,6 +50,7 @@ type MemoryStore struct {
 	developerGroupMembers map[string]map[string]struct{}
 	appGroupBindings      map[string]map[string]domain.AppGroupBinding
 	appUserBans           map[string]domain.AppUserBan
+	appUserACLs           map[string]domain.AppUserACL
 	appUserAccessVersions map[string]domain.AppUserAccessVersion
 	developerAccessLogs   []domain.OrgAccessLog
 	auditLogs             []domain.AuditLog
@@ -71,6 +72,8 @@ type MemoryStore struct {
 	orgEmailDomains       map[string]domain.OrgEmailDomain
 	roles                 map[string]domain.RBACRole
 	roleBindings          map[string]domain.RoleBinding
+	apiResources          map[string]domain.APIResource
+	orgDelegations        map[string]domain.OrgResourceDelegation
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -181,6 +184,7 @@ func NewStore() *MemoryStore {
 		developerGroupMembers: map[string]map[string]struct{}{},
 		appGroupBindings:      map[string]map[string]domain.AppGroupBinding{},
 		appUserBans:           map[string]domain.AppUserBan{},
+		appUserACLs:           map[string]domain.AppUserACL{},
 		appUserAccessVersions: map[string]domain.AppUserAccessVersion{},
 		developerAccessLogs:   []domain.OrgAccessLog{},
 		auditLogs:             []domain.AuditLog{},
@@ -250,6 +254,8 @@ func NewStore() *MemoryStore {
 				CreatedAt:   now,
 			},
 		},
+		apiResources:   map[string]domain.APIResource{},
+		orgDelegations: map[string]domain.OrgResourceDelegation{},
 	}
 }
 

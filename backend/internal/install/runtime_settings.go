@@ -117,6 +117,8 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureHighScaleIndexesAndTables,
 		ensureTOTPAndMagicLinkSchema,
 		ensurePasswordLifecycleSchema,
+		ensureSessionManagementAndAppACLSchema,
+		ensureOpenAPIM2MAndDelegationSchema,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

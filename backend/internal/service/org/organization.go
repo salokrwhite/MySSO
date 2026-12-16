@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/loginpolicy"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
@@ -150,6 +151,23 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		if updatedSettings.PasswordMaxAgeDays > 3650 {
 			updatedSettings.PasswordMaxAgeDays = 3650
 		}
+		normOrgPolicy, orgLPErr := loginpolicy.ValidateAndNormalize(loginpolicy.Policy{
+			IPAllowlist:        updatedSettings.LoginIPAllowlist,
+			TimeWindowEnabled:  updatedSettings.LoginTimeWindowEnabled,
+			TimeWindowStart:    updatedSettings.LoginTimeWindowStart,
+			TimeWindowEnd:      updatedSettings.LoginTimeWindowEnd,
+			TimeWindowDays:     updatedSettings.LoginTimeWindowDays,
+			TimeWindowTimezone: updatedSettings.LoginTimeWindowTimezone,
+		})
+		if orgLPErr != nil {
+			return domain.Organization{}, orgLPErr
+		}
+		updatedSettings.LoginIPAllowlist = normOrgPolicy.IPAllowlist
+		updatedSettings.LoginTimeWindowEnabled = normOrgPolicy.TimeWindowEnabled
+		updatedSettings.LoginTimeWindowStart = normOrgPolicy.TimeWindowStart
+		updatedSettings.LoginTimeWindowEnd = normOrgPolicy.TimeWindowEnd
+		updatedSettings.LoginTimeWindowDays = normOrgPolicy.TimeWindowDays
+		updatedSettings.LoginTimeWindowTimezone = normOrgPolicy.TimeWindowTimezone
 		// AllowedEmailDomains is strictly derived from DNS-verified org_email_domains records.
 		updatedSettings.AllowedEmailDomains = verifiedDomains
 		if len(verifiedDomains) == 0 {

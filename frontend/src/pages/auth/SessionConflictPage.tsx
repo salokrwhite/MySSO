@@ -2,7 +2,7 @@ import { Avatar, Button, Card, Space, Typography } from "antd";
 import { SwapOutlined, UserOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { api, API_BASE } from "../../api/client";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";

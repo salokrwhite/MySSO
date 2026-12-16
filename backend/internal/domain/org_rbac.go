@@ -135,6 +135,12 @@ type OrgSettings struct {
 	PasswordMaxAgeDays                  int      `json:"password_max_age_days"`
 	AllowedEmailDomains                 []string `json:"allowed_email_domains,omitempty"`
 	RestrictEmailDomainPlatformRegister bool     `json:"restrict_email_domain_platform_register"`
+	LoginIPAllowlist                    string   `json:"login_ip_allowlist,omitempty"`
+	LoginTimeWindowEnabled              bool     `json:"login_time_window_enabled"`
+	LoginTimeWindowStart                string   `json:"login_time_window_start,omitempty"`
+	LoginTimeWindowEnd                  string   `json:"login_time_window_end,omitempty"`
+	LoginTimeWindowDays                 string   `json:"login_time_window_days,omitempty"`
+	LoginTimeWindowTimezone             string   `json:"login_time_window_timezone,omitempty"`
 }
 
 func DefaultOrgSettings() OrgSettings {
@@ -291,6 +297,32 @@ type RoleBinding struct {
 	RoleName    string          `json:"role_name,omitempty"`
 	SubjectName string          `json:"subject_name,omitempty"`
 	CreatedAt   time.Time       `json:"created_at"`
+}
+
+type OrgResourceType string
+
+const (
+	OrgResourceTypeApp   OrgResourceType = "app"
+	OrgResourceTypeGroup OrgResourceType = "group"
+)
+
+type OrgDelegationLevel string
+
+const (
+	OrgDelegationLevelRead   OrgDelegationLevel = "read"
+	OrgDelegationLevelManage OrgDelegationLevel = "manage"
+)
+
+type OrgResourceDelegation struct {
+	ID              string             `json:"id"`
+	OrgID           string             `json:"org_id"`
+	ResourceType    OrgResourceType    `json:"resource_type"`
+	ResourceID      string             `json:"resource_id"`
+	UserID          string             `json:"user_id"`
+	PermissionLevel OrgDelegationLevel `json:"permission_level"`
+	CreatedBy       string             `json:"created_by,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	UpdatedAt       time.Time          `json:"updated_at"`
 }
 
 type UserOrgSummary struct {

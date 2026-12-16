@@ -1,5 +1,5 @@
 import { Button, Card, Table } from "antd";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import type { Policy } from "../../types";
 import { useAdminI18n } from "../../i18n";
 

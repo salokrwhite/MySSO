@@ -1,5 +1,6 @@
 import { api } from "../../../api/client";
 import type {
+  AvailableAPIResourceOption,
   OrgAccessLogItem,
   OrgAppItem,
   OrgDeletionCheck,
@@ -11,6 +12,7 @@ import type {
   OrgInvitationRecord,
   OrgMemberItem,
   OrgOverviewResponse,
+  OrgResourceDelegateItem,
   OrgScopeOption,
   OrgSettings,
   OrganizationItem,
@@ -327,6 +329,46 @@ export const orgApi = {
     api<{ items: OrgAppItem[] }>(`/orgs/${orgId}/apps`),
   listScopes: (orgId: string) =>
     api<{ items: OrgScopeOption[] }>(`/orgs/${orgId}/scopes`),
+  listAvailableAPIResources: (orgId: string) =>
+    api<{ items: AvailableAPIResourceOption[] }>(
+      `/orgs/${orgId}/api-resources/available`,
+    ),
+  listAppDelegates: (orgId: string, appId: string) =>
+    api<{ items: OrgResourceDelegateItem[] }>(
+      `/orgs/${orgId}/apps/${encodeURIComponent(appId)}/delegates`,
+    ),
+  upsertAppDelegate: (
+    orgId: string,
+    appId: string,
+    payload: { user_id: string; permission_level: "read" | "manage" },
+  ) =>
+    api(`/orgs/${orgId}/apps/${encodeURIComponent(appId)}/delegates`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteAppDelegate: (orgId: string, appId: string, userId: string) =>
+    api(
+      `/orgs/${orgId}/apps/${encodeURIComponent(appId)}/delegates/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
+  listGroupDelegates: (orgId: string, groupId: string) =>
+    api<{ items: OrgResourceDelegateItem[] }>(
+      `/orgs/${orgId}/groups/${encodeURIComponent(groupId)}/delegates`,
+    ),
+  upsertGroupDelegate: (
+    orgId: string,
+    groupId: string,
+    payload: { user_id: string; permission_level: "read" | "manage" },
+  ) =>
+    api(`/orgs/${orgId}/groups/${encodeURIComponent(groupId)}/delegates`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteGroupDelegate: (orgId: string, groupId: string, userId: string) =>
+    api(
+      `/orgs/${orgId}/groups/${encodeURIComponent(groupId)}/delegates/${encodeURIComponent(userId)}`,
+      { method: "DELETE" },
+    ),
   uploadAppIcon: async (orgId: string, dataUrl: string): Promise<string> => {
     const [meta, base64] = dataUrl.split(",");
     const mimeMatch = meta?.match(/data:([^;]+);base64/);
@@ -364,6 +406,8 @@ export const orgApi = {
       allow_get_session_logout?: boolean;
       scopes: string[];
       access_scope?: "all_users" | "org_members" | "restricted_groups";
+      grant_types?: string[];
+      allowed_audiences?: string[];
     },
   ) =>
     api<{ app: OrgAppItem; client_secret: string }>(`/orgs/${orgId}/apps`, {
@@ -383,6 +427,8 @@ export const orgApi = {
       allow_get_session_logout?: boolean;
       scopes: string[];
       access_scope?: "all_users" | "org_members" | "restricted_groups";
+      grant_types?: string[];
+      allowed_audiences?: string[];
     },
   ) =>
     api<{ app: OrgAppItem }>(`/orgs/${orgId}/apps/${appId}`, {

@@ -1,8 +1,10 @@
-import { DesktopOutlined, KeyOutlined, LockOutlined, MailOutlined, MobileOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { DesktopOutlined, KeyOutlined, LaptopOutlined, LockOutlined, MailOutlined, MobileOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Button, Space, Switch, Typography } from "antd";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CurrentUser, PasskeyItem } from "../types";
 import { formatDateTime } from "../utils";
+import { ActiveSessionsModal } from "./ActiveSessionsModal";
 
 type SecuritySectionProps = {
   user?: CurrentUser;
@@ -40,6 +42,7 @@ export function SecuritySection({
   onDeletePasskey
 }: SecuritySectionProps) {
   const { t } = useTranslation();
+  const [sessionsModalOpen, setSessionsModalOpen] = useState(false);
   const showPhoneLoginMethod = phoneVerificationEnabled && (user?.country || "").trim().toUpperCase() === "CN";
   const hasEmail = Boolean(user?.email);
   const hasPhone = phoneVerificationEnabled && Boolean(user?.phone);
@@ -219,8 +222,28 @@ export function SecuritySection({
               <Typography.Text type="secondary">{user?.last_device_ip || ""}</Typography.Text>
             </div>
           </div>
+          <div className="account-info-row">
+            <div className="account-info-main">
+              <span className="account-info-icon icon-blue">
+                <LaptopOutlined />
+              </span>
+              <div>
+                <Typography.Text strong>{t("security.activeSessionsTitle")}</Typography.Text>
+                <Typography.Paragraph type="secondary">{t("security.activeSessionsDesc")}</Typography.Paragraph>
+              </div>
+            </div>
+            <div className="account-info-side">
+              <Button type="link" onClick={() => setSessionsModalOpen(true)}>
+                {t("security.manageSessionsBtn")}
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
+      <ActiveSessionsModal
+        open={sessionsModalOpen}
+        onClose={() => setSessionsModalOpen(false)}
+      />
     </div>
   );
 }

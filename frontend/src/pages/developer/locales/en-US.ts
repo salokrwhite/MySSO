@@ -74,7 +74,7 @@ const enUS = {
       "Use this when your frontend ends the current signed-in session through Ajax or fetch and only needs a JSON result before doing local cleanup. Endpoint: /api/auth/logout. It does not run front-channel logout or browser redirects, and it should be called with a same-site POST request.",
     logoutRedirectDiffTitle: "Post-Logout Redirect URI vs Front-Channel Logout URI",
     logoutRedirectDiffDesc:
-      "post_logout_redirect_uri defines where the browser lands after logout completes; frontchannel_logout_uri is loaded inside hidden iframes on MySSO's logout page to notify all consented apps to clear their own local sessions. They serve different purposes and do not replace each other.",
+      "post_logout_redirect_uri defines where the browser lands after logout completes; frontchannel_logout_uri is loaded inside hidden iframes on MySSO's logout page to notify all consented apps to clear their own local sessions. They serve different purposes and do not replace each other. In addition, when an administrator revokes a user's sessions or applies a Deny App ACL in MySSO, Refresh Tokens are revoked immediately and auth_version / access_version is incremented. Third-party apps are recommended to use short-lived Access Tokens (default 15 minutes) with Refresh Token rotation—or protect APIs behind MySSO ForwardAuth Gateway—so revoked users cannot refresh and are signed out promptly.",
     scopeMechanism: "Scope Mechanism",
     scopeAlert:
       "Developers cannot enter arbitrary scopes. They can only select scopes enabled by admins.",
@@ -231,6 +231,17 @@ const enUS = {
         "4": "4. Lifetime, revocation, and rotation of refresh_token are backend security concerns. Do not persist them in unsafe client-side storage.",
       },
     },
+    clientCredentials: {
+      title: "OpenAPI / M2M (client_credentials) Example",
+      desc:
+        "For backend jobs, microservices, or server-to-server integrations without an end user, use the OAuth 2.0 client_credentials grant on /oauth2/token to obtain a machine-to-machine (M2M) access token.",
+      notes: {
+        "1": "1. Prerequisites: register the target API Audience under 'Gateway Policies → API Resources' (e.g. https://api.example.com/orders), then enable client_credentials and bind that Audience in the app settings (pure M2M apps do not require redirect URIs or the openid scope).",
+        "2": "2. The response returns only access_token (no id_token or refresh_token). The JWT carries token_use=client_credentials, gty=client_credentials, sub=client:<client_id>, and aud=<audience>.",
+        "3": "3. M2M tokens are rejected by /oauth2/userinfo. Gateway policies can enforce allowed_token_types and required_audience, and verified requests receive X-MySSO-Token-Use: client_credentials.",
+        "4": "4. Resetting the app's Client Secret, disabling/deleting the API resource, or disabling the app immediately invalidates active M2M tokens at the gateway.",
+      },
+    },
     userinfoExampleTitle: "UserInfo Example",
     userinfoExampleDesc:
       "When you call /oauth2/userinfo with the access_token, returned claims depend on the scopes that were actually requested and approved.",
@@ -240,6 +251,7 @@ const enUS = {
         "These commands are useful during integration testing when you want to verify endpoint behavior quickly. Prefer injecting tokens through backend environment variables or temporary test values instead of committing real secrets into scripts.",
       token: "Exchange Authorization Code",
       refresh: "Refresh Token",
+      clientCredentials: "Obtain M2M Access Token (client_credentials)",
       userinfo: "Fetch UserInfo",
       introspection: "Check Access Token State",
       revocation: "Revoke Refresh Token",
@@ -440,6 +452,7 @@ const enUS = {
         clientId: "Authorized client ID (azp) that minted the token.",
         scopes: "Space-delimited granted scopes.",
         policyId: "Matched gateway policy ID (empty if unmatched under allow-by-default mode).",
+        tokenUse: "Token type: user (end-user token) or client_credentials (M2M token).",
       },
       curlTitle: "Gateway Verify Debug Example",
     },

@@ -1,5 +1,5 @@
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
-import { translateCommonBackendError } from "../../utils/authErrors";
+import { translateCommonBackendError, type TranslateFn } from "../../utils/authErrors";
 
 export type PublicSettings = {
   data?: {
@@ -101,7 +101,7 @@ export function getUserInitial(currentUser?: CurrentUser) {
   return source.trim().slice(0, 1).toUpperCase() || "U";
 }
 
-export function getRequestedPermissions(scope: string, t: (key: string, options?: Record<string, unknown>) => string): PermissionItem[] {
+export function getRequestedPermissions(scope: string, t: TranslateFn): PermissionItem[] {
   const scopes = Array.from(new Set(scope.split(/\s+/).map((item) => item.trim()).filter(Boolean)));
   return scopes.map((item) => {
     switch (item) {
@@ -151,7 +151,7 @@ export function getRequestedPermissions(scope: string, t: (key: string, options?
   });
 }
 
-export function translateAuthorizeError(rawMessage: string, t: (key: string, options?: Record<string, unknown>) => string) {
+export function translateAuthorizeError(rawMessage: string, t: TranslateFn) {
   const normalizedMessage = rawMessage.trim();
   const lowerCasedMessage = normalizedMessage.toLowerCase();
   const rejectedPrefix = "application rejected:";

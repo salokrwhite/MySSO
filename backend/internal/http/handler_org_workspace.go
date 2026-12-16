@@ -60,15 +60,18 @@ func mergeOrgSettingsPatch(base domain.OrgSettings, patch *orgSettingsPatchReque
 func (s *Server) handleOrgOverview(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	perms := c.MustGet("org_permissions").([]string)
+	actor := s.currentOrgActor(c)
 	totalMembers := s.services.Org.CountMembers(orgItem.ID)
 	depts, _ := s.services.Org.ListDepartments(orgItem.ID)
 	groups, _ := s.services.Org.ListOrgGroups(orgItem.ID)
-	apps := s.services.Org.ListOrgApps(orgItem.ID)
+	apps := s.services.Org.ListOrgAppsForActor(actor, orgItem.ID)
 	roles, _ := s.services.RBAC.ListRoles(domain.RoleScopeOrg, orgItem.ID)
 
 	c.JSON(http.StatusOK, gin.H{
-		"organization": orgItem,
-		"permissions":  perms,
+		"organization":     orgItem,
+		"permissions":      perms,
+		"delegated_apps":   actor.DelegatedApps,
+		"delegated_groups": actor.DelegatedGroups,
 		"stats": gin.H{
 			"member_count":     totalMembers,
 			"department_count": len(depts),
@@ -183,7 +186,7 @@ func stringSlicesEqualFold(a, b []string) bool {
 
 func (s *Server) handleOrgListApps(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Org.ListOrgApps(orgItem.ID)})
+	c.JSON(http.StatusOK, gin.H{"items": s.services.Org.ListOrgAppsForActor(s.currentOrgActor(c), orgItem.ID)})
 }
 
 func (s *Server) handleOrgCreateApp(c *gin.Context) {
@@ -199,12 +202,14 @@ func (s *Server) handleOrgCreateApp(c *gin.Context) {
 		AllowGetSessionLogout  bool     `json:"allow_get_session_logout"`
 		Scopes                 []string `json:"scopes"`
 		AccessScope            string   `json:"access_scope"`
+		GrantTypes             []string `json:"grant_types"`
+		AllowedAudiences       []string `json:"allowed_audiences"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	app, rawSecret, err := s.services.Org.CreateOrgApp(orgItem.ID, user.ID, req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope)
+	app, rawSecret, err := s.services.Org.CreateOrgApp(orgItem.ID, user.ID, req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope, req.GrantTypes, req.AllowedAudiences)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -229,12 +234,14 @@ func (s *Server) handleOrgUpdateApp(c *gin.Context) {
 		AllowGetSessionLogout  bool     `json:"allow_get_session_logout"`
 		Scopes                 []string `json:"scopes"`
 		AccessScope            string   `json:"access_scope"`
+		GrantTypes             []string `json:"grant_types"`
+		AllowedAudiences       []string `json:"allowed_audiences"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	app, err := s.services.Org.UpdateOrgApp(orgItem.ID, c.Param("appId"), req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope)
+	app, err := s.services.Org.UpdateOrgApp(orgItem.ID, c.Param("appId"), req.Name, req.Description, req.IconURL, req.RedirectURIs, req.PostLogoutRedirectURIs, req.FrontChannelLogoutURI, req.AllowGetSessionLogout, req.Scopes, req.AccessScope, req.GrantTypes, req.AllowedAudiences)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -273,7 +280,7 @@ func (s *Server) handleOrgDeleteApp(c *gin.Context) {
 
 func (s *Server) handleOrgListGroups(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	items, err := s.services.Org.ListOrgGroupsWithStats(orgItem.ID)
+	items, err := s.services.Org.ListOrgGroupsWithStatsForActor(s.currentOrgActor(c), orgItem.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -546,7 +553,7 @@ func (s *Server) handleOrgListAppAccessGroups(c *gin.Context) {
 func (s *Server) handleOrgListAccessLogs(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	page, pageSize := parsePageParams(c, 20)
-	items, total, err := s.services.Org.ListOrgAccessLogViews(orgItem.ID, page, pageSize)
+	items, total, err := s.services.Org.ListOrgAccessLogViewsForActor(s.currentOrgActor(c), orgItem.ID, page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

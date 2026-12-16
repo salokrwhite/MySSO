@@ -9,6 +9,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/loginpolicy"
 	"mysso/backend/internal/service/common/passwordpolicy"
 )
 
@@ -24,6 +25,15 @@ type SystemSettings struct {
 	PasswordForbidEmailSubstring         bool     `json:"password_forbid_email_substring"`
 	PasswordHistoryCount                 int      `json:"password_history_count"`
 	PasswordMaxAgeDays                   int      `json:"password_max_age_days"`
+	SessionAbsoluteTTLHours              int      `json:"session_absolute_ttl_hours"`
+	SessionIdleTimeoutMinutes            int      `json:"session_idle_timeout_minutes"`
+	SessionMaxConcurrentPerUser          int      `json:"session_max_concurrent_per_user"`
+	LoginIPAllowlist                     string   `json:"login_ip_allowlist"`
+	LoginTimeWindowEnabled               bool     `json:"login_time_window_enabled"`
+	LoginTimeWindowStart                 string   `json:"login_time_window_start"`
+	LoginTimeWindowEnd                   string   `json:"login_time_window_end"`
+	LoginTimeWindowDays                  string   `json:"login_time_window_days"`
+	LoginTimeWindowTimezone              string   `json:"login_time_window_timezone"`
 	EnableEmailOTPLogin                  bool     `json:"enable_email_otp_login"`
 	EnableMagicLinkLogin                 bool     `json:"enable_magic_link_login"`
 	MagicLinkTTLMinute                   int      `json:"magic_link_ttl_minutes"`
@@ -246,6 +256,71 @@ func (s *SettingsService) GetPasswordPolicy() passwordpolicy.Policy {
 		HistoryCount:         sys.PasswordHistoryCount,
 		MaxAgeDays:           sys.PasswordMaxAgeDays,
 	})
+}
+
+type SessionPolicy struct {
+	AbsoluteTTL           time.Duration
+	IdleTimeout           time.Duration
+	MaxConcurrentPerUser  int
+}
+
+func (s *SettingsService) GetSessionPolicy() SessionPolicy {
+	def := SessionPolicy{
+		AbsoluteTTL:          24 * time.Hour,
+		IdleTimeout:          0,
+		MaxConcurrentPerUser: 0,
+	}
+	if s == nil {
+		return def
+	}
+	sys, err := s.GetSystemSettings()
+	if err != nil {
+		return def
+	}
+	ttlHours := sys.SessionAbsoluteTTLHours
+	if ttlHours < 1 {
+		ttlHours = 24
+	}
+	if ttlHours > 720 {
+		ttlHours = 720
+	}
+	idleMinutes := sys.SessionIdleTimeoutMinutes
+	if idleMinutes < 0 {
+		idleMinutes = 0
+	}
+	if idleMinutes > 43200 {
+		idleMinutes = 43200
+	}
+	maxConcurrent := sys.SessionMaxConcurrentPerUser
+	if maxConcurrent < 0 {
+		maxConcurrent = 0
+	}
+	if maxConcurrent > 50 {
+		maxConcurrent = 50
+	}
+	return SessionPolicy{
+		AbsoluteTTL:          time.Duration(ttlHours) * time.Hour,
+		IdleTimeout:          time.Duration(idleMinutes) * time.Minute,
+		MaxConcurrentPerUser: maxConcurrent,
+	}
+}
+
+func (s *SettingsService) GetLoginAccessPolicy() loginpolicy.Policy {
+	if s == nil {
+		return loginpolicy.Policy{}
+	}
+	sys, err := s.GetSystemSettings()
+	if err != nil {
+		return loginpolicy.Policy{}
+	}
+	return loginpolicy.Policy{
+		IPAllowlist:        sys.LoginIPAllowlist,
+		TimeWindowEnabled:  sys.LoginTimeWindowEnabled,
+		TimeWindowStart:    sys.LoginTimeWindowStart,
+		TimeWindowEnd:      sys.LoginTimeWindowEnd,
+		TimeWindowDays:     sys.LoginTimeWindowDays,
+		TimeWindowTimezone: sys.LoginTimeWindowTimezone,
+	}
 }
 
 type VerificationCodeDailyLimit struct {

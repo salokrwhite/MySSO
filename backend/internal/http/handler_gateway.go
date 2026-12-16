@@ -143,6 +143,7 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	c.Header("X-MySSO-Client-Id", "")
 	c.Header("X-MySSO-Scopes", "")
 	c.Header("X-MySSO-Policy-Id", "")
+	c.Header("X-MySSO-Token-Use", "")
 
 	if sub != "" {
 		c.Header("X-MySSO-User-Id", sub)
@@ -174,6 +175,13 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if decision.PolicyID != "" {
 		c.Header("X-MySSO-Policy-Id", decision.PolicyID)
 	}
+	tokenUse := "user"
+	if rawTU, ok := evalClaims["token_use"].(string); ok && strings.EqualFold(strings.TrimSpace(rawTU), "client_credentials") {
+		tokenUse = "client_credentials"
+	} else if rawGty, ok := evalClaims["gty"].(string); ok && strings.EqualFold(strings.TrimSpace(rawGty), "client_credentials") {
+		tokenUse = "client_credentials"
+	}
+	c.Header("X-MySSO-Token-Use", tokenUse)
 
 	resp := gin.H{
 		"allowed":     true,
@@ -185,6 +193,7 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		"role":        platformRole,
 		"org_id":      resolvedOrgID,
 		"client_id":   clientID,
+		"token_use":   tokenUse,
 		"scopes":      strings.Fields(scopeStr),
 	}
 	if orgID != "" {
@@ -202,14 +211,16 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	actor := c.MustGet("user").(domain.User)
 	var req struct {
-		ID          string   `json:"id"`
-		Name        string   `json:"name"`
-		Path        string   `json:"path"`
-		Method      string   `json:"method"`
-		Scopes      []string `json:"scopes"`
-		Claims      []string `json:"claims"`
-		Enabled     bool     `json:"enabled"`
-		Description string   `json:"description"`
+		ID                string   `json:"id"`
+		Name              string   `json:"name"`
+		Path              string   `json:"path"`
+		Method            string   `json:"method"`
+		Scopes            []string `json:"scopes"`
+		Claims            []string `json:"claims"`
+		RequiredAudience  string   `json:"required_audience"`
+		AllowedTokenTypes string   `json:"allowed_token_types"`
+		Enabled           bool     `json:"enabled"`
+		Description       string   `json:"description"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -219,15 +230,17 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 		req.ID = paramID
 	}
 	policy, err := s.services.Admin.UpsertGatewayPolicyForOrg(orgItem.ID, actor.ID, domain.GatewayPolicy{
-		ID:          req.ID,
-		OrgID:       orgItem.ID,
-		Name:        req.Name,
-		Path:        req.Path,
-		Method:      req.Method,
-		Scopes:      req.Scopes,
-		Claims:      req.Claims,
-		Enabled:     req.Enabled,
-		Description: req.Description,
+		ID:                req.ID,
+		OrgID:             orgItem.ID,
+		Name:              req.Name,
+		Path:              req.Path,
+		Method:            req.Method,
+		Scopes:            req.Scopes,
+		Claims:            req.Claims,
+		RequiredAudience:  req.RequiredAudience,
+		AllowedTokenTypes: req.AllowedTokenTypes,
+		Enabled:           req.Enabled,
+		Description:       req.Description,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -332,14 +345,16 @@ func (s *Server) handleOrgSimulateGatewayPolicy(c *gin.Context) {
 func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
 	var req struct {
-		ID          string   `json:"id"`
-		Name        string   `json:"name"`
-		Path        string   `json:"path"`
-		Method      string   `json:"method"`
-		Scopes      []string `json:"scopes"`
-		Claims      []string `json:"claims"`
-		Enabled     bool     `json:"enabled"`
-		Description string   `json:"description"`
+		ID                string   `json:"id"`
+		Name              string   `json:"name"`
+		Path              string   `json:"path"`
+		Method            string   `json:"method"`
+		Scopes            []string `json:"scopes"`
+		Claims            []string `json:"claims"`
+		RequiredAudience  string   `json:"required_audience"`
+		AllowedTokenTypes string   `json:"allowed_token_types"`
+		Enabled           bool     `json:"enabled"`
+		Description       string   `json:"description"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -349,14 +364,16 @@ func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {
 		req.ID = paramID
 	}
 	policy, err := s.services.Admin.UpsertGatewayPolicy(admin.ID, domain.GatewayPolicy{
-		ID:          req.ID,
-		Name:        req.Name,
-		Path:        req.Path,
-		Method:      req.Method,
-		Scopes:      req.Scopes,
-		Claims:      req.Claims,
-		Enabled:     req.Enabled,
-		Description: req.Description,
+		ID:                req.ID,
+		Name:              req.Name,
+		Path:              req.Path,
+		Method:            req.Method,
+		Scopes:            req.Scopes,
+		Claims:            req.Claims,
+		RequiredAudience:  req.RequiredAudience,
+		AllowedTokenTypes: req.AllowedTokenTypes,
+		Enabled:           req.Enabled,
+		Description:       req.Description,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

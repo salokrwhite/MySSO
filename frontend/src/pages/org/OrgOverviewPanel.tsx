@@ -7,7 +7,7 @@ import {
 } from "@ant-design/icons";
 import { Alert, Button, Card, Col, Row, Statistic, Typography } from "antd";
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { fetchPublicSettings } from "../../publicSettings";
 import type { OrgOverviewResponse } from "./types";

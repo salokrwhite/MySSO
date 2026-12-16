@@ -7,7 +7,7 @@ import {
 import { Button, Dropdown, message } from "antd";
 import type { MenuProps } from "antd";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   fetchAndSyncIdentityContext,

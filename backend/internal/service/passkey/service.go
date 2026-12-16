@@ -230,7 +230,7 @@ func (s *PasskeyService) PrepareRegistration(userID, currentPassword, currentMFA
 	}, nil
 }
 
-func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, _ string, ip, deviceID string) (domain.Passkey, error) {
+func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, _ string, ip, deviceID string, keepSessionToken ...string) (domain.Passkey, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.Passkey{}, err
@@ -304,6 +304,10 @@ func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credential
 	if err := s.deps.Store.CreatePasskey(passkey); err != nil {
 		return domain.Passkey{}, err
 	}
+	if len(keepSessionToken) > 0 && strings.TrimSpace(keepSessionToken[0]) != "" {
+		s.user.UpgradeSessionACRToMFA(keepSessionToken[0])
+	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	s.audit.Record(user.ID, user.Role, "user.passkey.create", user.ID, map[string]any{"passkey_id": passkey.ID})
 	s.deps.AppendUserOperationLog(user.ID, "user.passkey.create", passkey.ID, map[string]any{
 		"passkey_id": passkey.ID,

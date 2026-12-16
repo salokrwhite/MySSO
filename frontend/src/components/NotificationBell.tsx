@@ -29,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import {
   ApiError,
   api,
+  forceLocalLogoutToLogin,
   getPreferredApiBase,
   getPreferredBackendOrigin,
 } from "../api/client";
@@ -57,7 +58,7 @@ export type SystemNotificationItem = {
 
 type NotificationTabKey = "all" | "invitations" | "system";
 
-export function NotificationBell() {
+export function NotificationBell({ headless = false }: { headless?: boolean } = {}) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const hasMeasuredScreens = Object.keys(screens).length > 0;
@@ -208,6 +209,7 @@ export function NotificationBell() {
           // ignore BroadcastChannel errors
         }
       }
+      forceLocalLogoutToLogin();
     };
 
     if (bc) {
@@ -267,6 +269,17 @@ export function NotificationBell() {
             handleSessionInvalidated(true);
             return;
           }
+          if (payload.type === "session_revoked") {
+            void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true }).catch((err) => {
+              if (
+                err instanceof ApiError &&
+                (err.status === 401 || err.status === 403)
+              ) {
+                handleSessionInvalidated(true);
+              }
+            });
+            return;
+          }
         } catch {
           // treat non-JSON event as standard notification refresh
         }
@@ -276,16 +289,14 @@ export function NotificationBell() {
         if (disposed) return;
         closeStream();
         consecutiveErrors += 1;
-        if (consecutiveErrors >= 3) {
-          void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true }).catch((err) => {
-            if (
-              err instanceof ApiError &&
-              (err.status === 401 || err.status === 403)
-            ) {
-              handleSessionInvalidated(true);
-            }
-          });
-        }
+        void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true }).catch((err) => {
+          if (
+            err instanceof ApiError &&
+            (err.status === 401 || err.status === 403)
+          ) {
+            handleSessionInvalidated(true);
+          }
+        });
         scheduleReconnect();
       };
       es = nextEs;
@@ -385,7 +396,18 @@ export function NotificationBell() {
         if (closedDueToHidden || !isLeader) {
           closedDueToHidden = false;
           acquireLeadership();
-          void refresh(true);
+          void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true })
+            .then((next) => {
+              if (!disposed) setCtx(next);
+            })
+            .catch((err) => {
+              if (
+                err instanceof ApiError &&
+                (err.status === 401 || err.status === 403)
+              ) {
+                handleSessionInvalidated(true);
+              }
+            });
         }
       }
     };
@@ -858,6 +880,10 @@ export function NotificationBell() {
       </Badge>
     </span>
   );
+
+  if (headless) {
+    return null;
+  }
 
   return (
     <>

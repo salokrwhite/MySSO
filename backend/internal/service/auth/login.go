@@ -286,7 +286,11 @@ func (s *AuthService) ConfirmDeletionLogin(challengeToken, ip string, binding ..
 	if user.Status != domain.UserActive {
 		return PasswordLoginResult{}, loginBlockedByUserStatus(user, fmt.Sprintf("user status is %s", user.Status))
 	}
-	if err := s.deps.Store.ConsumeDeletionLoginChallenge(challenge.Token, time.Now().UTC()); err != nil {
+	now := time.Now().UTC()
+	if err := s.enforceLoginAccessPolicy(user, challenge.TargetOrgID, ip, now); err != nil {
+		return PasswordLoginResult{}, err
+	}
+	if err := s.deps.Store.ConsumeDeletionLoginChallenge(challenge.Token, now); err != nil {
 		return PasswordLoginResult{}, err
 	}
 	_ = s.deps.Store.DeleteDeletionLoginChallenge(challenge.Token)
@@ -296,9 +300,14 @@ func (s *AuthService) ConfirmDeletionLogin(challengeToken, ip string, binding ..
 			return PasswordLoginResult{}, err
 		}
 	}
-	session, updatedUser, err := createLoginSession(s.deps, s.audit, user, ip, challenge.ACR, binding...)
+	clientRisk := decodeRiskClient(challenge.RiskClientJSON)
+	sessionPolicy := s.settings.GetSessionPolicy()
+	session, updatedUser, err := createLoginSessionWithMeta(s.deps, s.audit, user, ip, challenge.ACR, clientRisk.UserAgent, clientRisk.ClientType, sessionPolicy.AbsoluteTTL, binding...)
 	if err != nil {
 		return PasswordLoginResult{}, err
+	}
+	if sessionPolicy.MaxConcurrentPerUser > 0 {
+		enforceMaxConcurrentSessions(s, updatedUser.ID, session.Token, sessionPolicy.MaxConcurrentPerUser, time.Now().UTC())
 	}
 	session = s.applySessionTargetOrg(session, updatedUser, challenge.TargetOrgID)
 	return PasswordLoginResult{Session: session, User: updatedUser}, nil

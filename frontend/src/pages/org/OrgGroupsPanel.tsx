@@ -3,6 +3,7 @@ import {
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
   SwapOutlined,
   TeamOutlined,
@@ -35,6 +36,7 @@ import { useTranslation } from "react-i18next";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { GroupMemberPickerModal } from "./groups/GroupMemberPickerModal";
 import { MemberIdentityCell } from "./groups/MemberIdentityCell";
+import { ResourceDelegatesModal } from "./components/ResourceDelegatesModal";
 import {
   buildDeptPathMap,
   buildDeptTreeSelectData,
@@ -50,6 +52,7 @@ import type {
 type OrgGroupsPanelProps = {
   orgId: string;
   canWrite: boolean;
+  delegatedGroups?: Record<string, "read" | "manage">;
 };
 
 const EMPTY_SUMMARY: OrgGroupMemberSummary = {
@@ -59,7 +62,11 @@ const EMPTY_SUMMARY: OrgGroupMemberSummary = {
   suspended_count: 0,
 };
 
-export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
+export function OrgGroupsPanel({
+  orgId,
+  canWrite,
+  delegatedGroups = {},
+}: OrgGroupsPanelProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isNarrow = !screens.lg;
@@ -94,6 +101,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [removing, setRemoving] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [delegateModalOpen, setDelegateModalOpen] = useState(false);
 
   // Batch transfer modal
   const [transferOpen, setTransferOpen] = useState(false);
@@ -232,10 +240,18 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
     () => groups.find((g) => g.id === activeGroupId) || null,
     [activeGroupId, groups],
   );
+  const canManageActiveGroup = Boolean(
+    canWrite || (activeGroup && delegatedGroups[activeGroup.id] === "manage"),
+  );
 
   const otherGroups = useMemo(
-    () => groups.filter((g) => g.id !== activeGroupId),
-    [activeGroupId, groups],
+    () =>
+      groups.filter(
+        (g) =>
+          g.id !== activeGroupId &&
+          (canWrite || delegatedGroups[g.id] === "manage"),
+      ),
+    [activeGroupId, canWrite, delegatedGroups, groups],
   );
 
   async function handleSaveGroup(values: { name: string; description?: string }) {
@@ -589,7 +605,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                 </Space>
               </div>
 
-              {canWrite ? (
+              {canManageActiveGroup ? (
                 <Space wrap>
                   <Button
                     type="primary"
@@ -611,14 +627,24 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                   >
                     {t("common.edit")}
                   </Button>
-                  <Popconfirm
-                    title={t("orgWorkspace.deleteGroupConfirm")}
-                    onConfirm={() => handleDeleteGroup(activeGroup.id)}
-                  >
-                    <Button danger icon={<DeleteOutlined />}>
-                      {t("orgWorkspace.delete")}
-                    </Button>
-                  </Popconfirm>
+                  {canWrite ? (
+                    <>
+                      <Button
+                        icon={<SafetyCertificateOutlined />}
+                        onClick={() => setDelegateModalOpen(true)}
+                      >
+                        {t("orgWorkspace.delegatesBtn")}
+                      </Button>
+                      <Popconfirm
+                        title={t("orgWorkspace.deleteGroupConfirm")}
+                        onConfirm={() => handleDeleteGroup(activeGroup.id)}
+                      >
+                        <Button danger icon={<DeleteOutlined />}>
+                          {t("orgWorkspace.delete")}
+                        </Button>
+                      </Popconfirm>
+                    </>
+                  ) : null}
                 </Space>
               ) : null}
             </div>
@@ -699,7 +725,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                 </Button>
               </Space>
 
-              {canWrite && summary.suspended_count > 0 ? (
+              {canManageActiveGroup && summary.suspended_count > 0 ? (
                 <Popconfirm
                   title={t("orgWorkspace.groupCleanSuspendedConfirm", {
                     count: summary.suspended_count,
@@ -716,7 +742,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
             </div>
 
             {/* Batch Selection Bar */}
-            {canWrite && selectedUserIds.length > 0 ? (
+            {canManageActiveGroup && selectedUserIds.length > 0 ? (
               <Alert
                 type="info"
                 showIcon
@@ -787,7 +813,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                         <Card size="small" style={{ width: "100%" }}>
                           <Space direction="vertical" size={8} style={{ width: "100%" }}>
                             <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-                              {canWrite ? (
+                              {canManageActiveGroup ? (
                                 <Checkbox
                                   checked={checked}
                                   style={{ marginTop: 2 }}
@@ -818,7 +844,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                                 {t("orgWorkspace.groupAddedAtColumn")}: {r.added_at ? new Date(r.added_at).toLocaleString() : "-"}
                               </Typography.Text>
-                              {canWrite ? (
+                              {canManageActiveGroup ? (
                                 <Popconfirm
                                   title={t("orgWorkspace.groupRemoveSingleConfirm")}
                                   onConfirm={() => handleRemoveUsers([r.user_id])}
@@ -842,7 +868,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                   dataSource={members}
                   scroll={{ x: "max-content" }}
                   rowSelection={
-                    canWrite
+                    canManageActiveGroup
                       ? {
                           selectedRowKeys: selectedUserIds,
                           preserveSelectedRowKeys: true,
@@ -888,7 +914,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                       render: (v: string) =>
                         v ? new Date(v).toLocaleString() : "-",
                     },
-                    ...(canWrite
+                    ...(canManageActiveGroup
                       ? [
                           {
                             title: t("orgWorkspace.actionsColumn"),
@@ -1016,6 +1042,15 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
         onAdded={async () => {
           await Promise.all([loadGroupMembers(), loadGroupsAndDepts()]);
         }}
+      />
+
+      <ResourceDelegatesModal
+        open={delegateModalOpen && Boolean(activeGroup)}
+        orgId={orgId}
+        resourceType="group"
+        resourceId={activeGroup?.id || ""}
+        resourceName={activeGroup?.name || ""}
+        onClose={() => setDelegateModalOpen(false)}
       />
     </div>
   );

@@ -2,7 +2,7 @@ import { GlobalOutlined, SwapOutlined, UserOutlined } from "@ant-design/icons";
 import { Alert, Avatar, Button, Card, Checkbox, Select, Space, Tag, Typography, message } from "antd";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { ApiError, api, getPreferredBackendOrigin } from "../../api/client";
 import {
   IDENTITY_CONTEXT_UPDATED_EVENT,

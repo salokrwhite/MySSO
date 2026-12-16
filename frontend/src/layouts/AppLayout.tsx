@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Spin } from "antd";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
 
 const UserAppLayout = lazyWithRetry(() =>

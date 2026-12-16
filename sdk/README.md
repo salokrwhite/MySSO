@@ -52,7 +52,27 @@ POST {MyssoBase}/oauth2/token
 - `POST /oauth2/revoke` — 撤销 `refresh_token`（需机密客户端认证）
 - `POST /api/gateway/introspect` — 在线内省 `access_token` 状态（需机密客户端认证，校验 `azp` 与实时封禁/成员状态）
 - `GET /oauth2/logout` — 浏览器单点退出（推荐携带 `id_token_hint` 与 `post_logout_redirect_uri`）
-- `GET` / `POST /api/gateway/verify` 与 `/api/orgs/{orgId}/gateway/verify` — 反向代理（Nginx / Traefik / Caddy / Apache）外部鉴权接口
+- `GET` / `POST /api/gateway/verify` 与 `/api/orgs/{orgId}/gateway/verify` — 反向代理（Nginx / Traefik / Caddy / Apache）外部鉴权接口（响应头包含 `X-MySSO-Token-Use: user | client_credentials`）
+
+## OpenAPI / M2M（`client_credentials`）接入
+
+针对无最终用户参与的后端服务间调用、定时任务或 OpenAPI 集成：
+
+1. 在管理后台或组织工作台「网关策略 → API 资源 (OpenAPI / M2M)」中注册目标服务标识（`audience`，例如 `https://api.example.com/orders`）及允许的 `scopes`。
+2. 在「应用接入」中勾选 `client_credentials` 授权模式并绑定允许访问的 API 资源（纯 M2M 应用无需填写 `redirect_uri` 与 `openid` Scope）。
+3. 后端直接向 `POST {MyssoBase}/oauth2/token` 换取 Access Token：
+
+```bash
+curl -X POST "{MyssoBase}/oauth2/token" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=client_credentials" \
+  -d "client_id=your-client-id" \
+  -d "client_secret=your-client-secret" \
+  -d "audience=https://api.example.com/orders" \
+  -d "scope=gateway.read"
+```
+
+4. 响应仅包含 `access_token`（含 `token_use=client_credentials`、`gty=client_credentials`、`sub=client:<client_id>`、`aud=<audience>`），不可用于调用 `/oauth2/userinfo`；网关策略可配置 `allowed_token_types` 与 `required_audience` 实现精确隔离。重置 `client_secret` 或禁用 API 资源后，旧 M2M Token 在网关侧立即失效。
 
 ## 内置 Scope 与主要 Claims 速查
 

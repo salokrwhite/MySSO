@@ -259,6 +259,15 @@ type updateSystemSettingsRequest struct {
 	PasswordForbidEmailSubstring         *bool     `json:"password_forbid_email_substring"`
 	PasswordHistoryCount                 *int      `json:"password_history_count"`
 	PasswordMaxAgeDays                   *int      `json:"password_max_age_days"`
+	SessionAbsoluteTTLHours              *int      `json:"session_absolute_ttl_hours"`
+	SessionIdleTimeoutMinutes            *int      `json:"session_idle_timeout_minutes"`
+	SessionMaxConcurrentPerUser          *int      `json:"session_max_concurrent_per_user"`
+	LoginIPAllowlist                     *string   `json:"login_ip_allowlist"`
+	LoginTimeWindowEnabled               *bool     `json:"login_time_window_enabled"`
+	LoginTimeWindowStart                 *string   `json:"login_time_window_start"`
+	LoginTimeWindowEnd                   *string   `json:"login_time_window_end"`
+	LoginTimeWindowDays                  *string   `json:"login_time_window_days"`
+	LoginTimeWindowTimezone              *string   `json:"login_time_window_timezone"`
 	EnableEmailOTPLogin                  *bool     `json:"enable_email_otp_login"`
 	EnableMagicLinkLogin                 *bool     `json:"enable_magic_link_login"`
 	MagicLinkTTLMinute                   *int      `json:"magic_link_ttl_minutes"`
@@ -489,6 +498,8 @@ type createAppRequest struct {
 	FrontChannelLogoutURI  string   `json:"frontchannel_logout_uri"`
 	AllowGetSessionLogout  bool     `json:"allow_get_session_logout"`
 	Scopes                 []string `json:"scopes"`
+	GrantTypes             []string `json:"grant_types"`
+	AllowedAudiences       []string `json:"allowed_audiences"`
 }
 
 type reviewAppRequest struct {

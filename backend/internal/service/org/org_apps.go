@@ -10,18 +10,27 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/apps"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/scopeutil"
+	"mysso/backend/internal/service/rbac"
 )
 
-func (s *Service) validateOrgRequestedScopes(scopes []string) ([]string, error) {
+func (s *Service) validateOrgRequestedScopes(scopes []string, requireOpenID bool) ([]string, error) {
 	if len(scopes) == 0 {
-		scopes = []string{"openid", "profile", "email"}
+		if requireOpenID {
+			scopes = []string{"openid", "profile", "email"}
+		} else {
+			return []string{}, nil
+		}
 	}
 	normalized := scopeutil.NormalizeScopeList(scopes)
 	if len(normalized) == 0 {
-		return nil, fmt.Errorf("at least one scope is required")
+		if requireOpenID {
+			return nil, fmt.Errorf("at least one scope is required")
+		}
+		return []string{}, nil
 	}
 	definitions := scopeutil.ListScopeDefinitionsWithFallback(s.store)
 	scopeMap := make(map[string]domain.ScopeDefinition, len(definitions))
@@ -40,7 +49,7 @@ func (s *Service) validateOrgRequestedScopes(scopes []string) ([]string, error) 
 			return nil, fmt.Errorf("scope %s is restricted by administrator", item)
 		}
 	}
-	if !authutil.Contains(normalized, "openid") {
+	if requireOpenID && !authutil.Contains(normalized, "openid") {
 		return nil, fmt.Errorf("openid scope is required")
 	}
 	return normalized, nil
@@ -106,7 +115,21 @@ func (s *Service) ListOrgApps(orgID string) []domain.ClientApp {
 	return s.store.ListAppsByOrg(orgID)
 }
 
-func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL string, redirectURIs, postLogoutURIs []string, frontChannelLogoutURI string, allowGetLogout bool, scopes []string, accessScope string) (domain.ClientApp, string, error) {
+func (s *Service) ListOrgAppsForActor(actor rbac.ActorContext, orgID string) []domain.ClientApp {
+	all := s.store.ListAppsByOrg(orgID)
+	if actor.IsOwnerOrSuper || (rbac.HasPermission(actor.Perms, domain.PermOrgAppsRead) && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgAppsRead) == domain.RoleDataScopeAll) {
+		return all
+	}
+	filtered := make([]domain.ClientApp, 0, len(all))
+	for _, app := range all {
+		if actor.HasDelegatedResource(domain.OrgResourceTypeApp, app.ID, domain.OrgDelegationLevelRead) {
+			filtered = append(filtered, app)
+		}
+	}
+	return filtered
+}
+
+func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL string, redirectURIs, postLogoutURIs []string, frontChannelLogoutURI string, allowGetLogout bool, scopes []string, accessScope string, grantTypes, allowedAudiences []string) (domain.ClientApp, string, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.ClientApp{}, "", err
 	}
@@ -119,7 +142,16 @@ func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL st
 	if err != nil {
 		return domain.ClientApp{}, "", err
 	}
-	validatedScopes, err := s.validateOrgRequestedScopes(scopes)
+	normGrantTypes, err := appurl.NormalizeAppGrantTypes(grantTypes)
+	if err != nil {
+		return domain.ClientApp{}, "", err
+	}
+	requireOpenID := slices.Contains(normGrantTypes, "authorization_code")
+	validatedScopes, err := s.validateOrgRequestedScopes(scopes, requireOpenID)
+	if err != nil {
+		return domain.ClientApp{}, "", err
+	}
+	normAudiences, err := apps.ValidateAllowedAudiences(s.store, orgID, allowedAudiences)
 	if err != nil {
 		return domain.ClientApp{}, "", err
 	}
@@ -152,6 +184,8 @@ func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL st
 		FrontChannelLogoutURI:  strings.TrimSpace(normFrontChannelURI),
 		AllowGetSessionLogout:  allowGetLogout,
 		Scopes:                 validatedScopes,
+		GrantTypes:             normGrantTypes,
+		AllowedAudiences:       normAudiences,
 		Status:                 domain.AppPending,
 		AccessScope:            normalizeOrgAppAccessScope(accessScope, domain.AppAccessScopeOrgMembers),
 		Description:            strings.TrimSpace(description),
@@ -165,7 +199,7 @@ func (s *Service) CreateOrgApp(orgID, actorUserID, name, description, iconURL st
 	return created, rawSecret, nil
 }
 
-func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, redirectURIs, postLogoutURIs []string, frontChannelLogoutURI string, allowGetLogout bool, scopes []string, accessScope string) (domain.ClientApp, error) {
+func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, redirectURIs, postLogoutURIs []string, frontChannelLogoutURI string, allowGetLogout bool, scopes []string, accessScope string, grantTypes, allowedAudiences []string) (domain.ClientApp, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.ClientApp{}, err
 	}
@@ -183,9 +217,27 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 		}
 	}
 
+	targetGrantTypes := existing.EffectiveGrantTypes()
+	if grantTypes != nil {
+		targetGrantTypes, err = appurl.NormalizeAppGrantTypes(grantTypes)
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
+	}
+	targetAudiences := existing.AllowedAudiences
+	if allowedAudiences != nil {
+		targetAudiences, err = apps.ValidateAllowedAudiences(s.store, orgID, allowedAudiences)
+		if err != nil {
+			return domain.ClientApp{}, err
+		}
+	}
+	requireOpenID := slices.Contains(targetGrantTypes, "authorization_code")
+
 	targetRedirectURIs := existing.RedirectURIs
-	if len(redirectURIs) > 0 {
-		targetRedirectURIs = redirectURIs
+	if redirectURIs != nil {
+		if len(redirectURIs) > 0 || !requireOpenID {
+			targetRedirectURIs = redirectURIs
+		}
 	}
 	targetPostLogoutURIs := existing.PostLogoutRedirectURIs
 	if postLogoutURIs != nil {
@@ -201,10 +253,12 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 	}
 
 	targetScopes := existing.Scopes
-	if len(scopes) > 0 {
-		targetScopes, err = s.validateOrgRequestedScopes(scopes)
-		if err != nil {
-			return domain.ClientApp{}, err
+	if scopes != nil {
+		if len(scopes) > 0 || !requireOpenID {
+			targetScopes, err = s.validateOrgRequestedScopes(scopes, requireOpenID)
+			if err != nil {
+				return domain.ClientApp{}, err
+			}
 		}
 	}
 
@@ -218,12 +272,22 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 	nextScopesSorted := slices.Clone(targetScopes)
 	slices.Sort(prevScopesSorted)
 	slices.Sort(nextScopesSorted)
+	prevGrantsSorted := slices.Clone(existing.EffectiveGrantTypes())
+	nextGrantsSorted := slices.Clone(targetGrantTypes)
+	slices.Sort(prevGrantsSorted)
+	slices.Sort(nextGrantsSorted)
+	prevAudSorted := slices.Clone(existing.AllowedAudiences)
+	nextAudSorted := slices.Clone(targetAudiences)
+	slices.Sort(prevAudSorted)
+	slices.Sort(nextAudSorted)
 
 	sensitiveChanged := !equalOrderedStrings(existing.RedirectURIs, normRedirectURIs) ||
 		!equalOrderedStrings(existing.PostLogoutRedirectURIs, normPostLogoutURIs) ||
 		strings.TrimSpace(existing.FrontChannelLogoutURI) != strings.TrimSpace(normFrontChannelURI) ||
 		(allowGetLogout && !existing.AllowGetSessionLogout) ||
 		!equalOrderedStrings(prevScopesSorted, nextScopesSorted) ||
+		!equalOrderedStrings(prevGrantsSorted, nextGrantsSorted) ||
+		!equalOrderedStrings(prevAudSorted, nextAudSorted) ||
 		appAccessScopeBreadth(nextAccessScope) > appAccessScopeBreadth(prevAccessScope)
 
 	scopeTightened := appAccessScopeBreadth(nextAccessScope) < appAccessScopeBreadth(prevAccessScope)
@@ -239,6 +303,8 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 	existing.FrontChannelLogoutURI = strings.TrimSpace(normFrontChannelURI)
 	existing.AllowGetSessionLogout = allowGetLogout
 	existing.Scopes = targetScopes
+	existing.GrantTypes = targetGrantTypes
+	existing.AllowedAudiences = targetAudiences
 	existing.AccessScope = nextAccessScope
 	if sensitiveChanged && existing.Status == domain.AppApproved {
 		existing.Status = domain.AppPending
@@ -274,10 +340,12 @@ func (s *Service) ResetOrgAppSecret(orgID, appID string) (string, error) {
 	}
 	existing.ClientSecret = hashedSecret
 	existing.HasClientSecret = true
-	existing.UpdatedAt = time.Now().UTC()
+	now := time.Now().UTC()
+	existing.UpdatedAt = now
 	if err := s.store.UpdateApp(existing); err != nil {
 		return "", err
 	}
+	_ = s.store.BumpAppsAccessEpoch([]string{existing.ID}, now)
 	runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	return rawSecret, nil
 }
@@ -291,6 +359,7 @@ func (s *Service) DeleteOrgApp(orgID, appID string) error {
 	if err := s.store.DeleteApp(appID); err != nil {
 		return err
 	}
+	_ = s.store.DeleteOrgResourceDelegationsByResource(orgID, domain.OrgResourceTypeApp, appID)
 	runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	deletePrefix := "app-icon-" + appurl.UploadOwnerScopeToken(orgID) + "__"
 	appurl.RemoveReplacedUploadedFileWithPrefix(iconToDelete, "", deletePrefix)

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApartmentOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Skeleton, Space, Tabs, Typography, message } from "antd";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router";
 import { API_BASE, ApiError, api } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { fetchPublicSettings } from "../../publicSettings";

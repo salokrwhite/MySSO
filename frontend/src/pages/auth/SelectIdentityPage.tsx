@@ -6,7 +6,7 @@ import {
 } from "@ant-design/icons";
 import { Avatar, Button, Card, Space, Spin, Tag, Typography, message } from "antd";
 import { useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   fetchAndSyncIdentityContext,

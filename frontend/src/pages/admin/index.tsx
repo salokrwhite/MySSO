@@ -1,12 +1,17 @@
 import { Space, Spin } from "antd";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
 import { getSettingsTabs } from "./constants";
 import { Dashboard } from "./components/Dashboard";
 
 const AppReview = lazyWithRetry(() =>
   import("./components/AppReview").then((m) => ({ default: m.AppReview })),
+);
+const SessionManagement = lazyWithRetry(() =>
+  import("./components/SessionManagement").then((m) => ({
+    default: m.SessionManagement,
+  })),
 );
 const AuditLogsPanel = lazyWithRetry(() =>
   import("./components/AuditLogs").then((m) => ({ default: m.AuditLogsPanel })),
@@ -152,6 +157,9 @@ export function AdminPage() {
   const pageType = useMemo<AdminPageType>(() => {
     if (location.pathname === "/admin/users") {
       return "users";
+    }
+    if (location.pathname === "/admin/sessions") {
+      return "sessions";
     }
     if (location.pathname === "/admin/apps") {
       return "apps";
@@ -752,9 +760,13 @@ export function AdminPage() {
           onUpdateSecurityPolicy={(userId, values) =>
             updateUserSecurityPolicy(userId, values)
           }
-          onDisableUserMFA={(userId) => disableUserMFA(userId)}
+          onDisableUserMFA={(userId, requireReenrollNextLogin) =>
+            disableUserMFA(userId, requireReenrollNextLogin)
+          }
         />
       ) : null}
+
+      {pageType === "sessions" ? <SessionManagement /> : null}
 
       {pageType === "apps" ? (
         <AppReview

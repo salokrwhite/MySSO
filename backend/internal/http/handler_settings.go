@@ -401,6 +401,42 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.PasswordMaxAgeDays != nil {
 		passwordMaxAgeDays = *req.PasswordMaxAgeDays
 	}
+	sessionAbsoluteTTLHours := currentSettings.SessionAbsoluteTTLHours
+	if req.SessionAbsoluteTTLHours != nil {
+		sessionAbsoluteTTLHours = *req.SessionAbsoluteTTLHours
+	}
+	sessionIdleTimeoutMinutes := currentSettings.SessionIdleTimeoutMinutes
+	if req.SessionIdleTimeoutMinutes != nil {
+		sessionIdleTimeoutMinutes = *req.SessionIdleTimeoutMinutes
+	}
+	sessionMaxConcurrentPerUser := currentSettings.SessionMaxConcurrentPerUser
+	if req.SessionMaxConcurrentPerUser != nil {
+		sessionMaxConcurrentPerUser = *req.SessionMaxConcurrentPerUser
+	}
+	loginIPAllowlist := currentSettings.LoginIPAllowlist
+	if req.LoginIPAllowlist != nil {
+		loginIPAllowlist = *req.LoginIPAllowlist
+	}
+	loginTimeWindowEnabled := currentSettings.LoginTimeWindowEnabled
+	if req.LoginTimeWindowEnabled != nil {
+		loginTimeWindowEnabled = *req.LoginTimeWindowEnabled
+	}
+	loginTimeWindowStart := currentSettings.LoginTimeWindowStart
+	if req.LoginTimeWindowStart != nil {
+		loginTimeWindowStart = *req.LoginTimeWindowStart
+	}
+	loginTimeWindowEnd := currentSettings.LoginTimeWindowEnd
+	if req.LoginTimeWindowEnd != nil {
+		loginTimeWindowEnd = *req.LoginTimeWindowEnd
+	}
+	loginTimeWindowDays := currentSettings.LoginTimeWindowDays
+	if req.LoginTimeWindowDays != nil {
+		loginTimeWindowDays = *req.LoginTimeWindowDays
+	}
+	loginTimeWindowTimezone := currentSettings.LoginTimeWindowTimezone
+	if req.LoginTimeWindowTimezone != nil {
+		loginTimeWindowTimezone = *req.LoginTimeWindowTimezone
+	}
 	enableEmailOTPLogin := currentSettings.EnableEmailOTPLogin
 	if req.EnableEmailOTPLogin != nil {
 		enableEmailOTPLogin = *req.EnableEmailOTPLogin
@@ -478,6 +514,15 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 		PasswordForbidEmailSubstring:         passwordForbidEmailSubstring,
 		PasswordHistoryCount:                 passwordHistoryCount,
 		PasswordMaxAgeDays:                   passwordMaxAgeDays,
+		SessionAbsoluteTTLHours:              sessionAbsoluteTTLHours,
+		SessionIdleTimeoutMinutes:            sessionIdleTimeoutMinutes,
+		SessionMaxConcurrentPerUser:          sessionMaxConcurrentPerUser,
+		LoginIPAllowlist:                     loginIPAllowlist,
+		LoginTimeWindowEnabled:               loginTimeWindowEnabled,
+		LoginTimeWindowStart:                 loginTimeWindowStart,
+		LoginTimeWindowEnd:                   loginTimeWindowEnd,
+		LoginTimeWindowDays:                  loginTimeWindowDays,
+		LoginTimeWindowTimezone:              loginTimeWindowTimezone,
 		EnableEmailOTPLogin:                  enableEmailOTPLogin,
 		EnableMagicLinkLogin:                 enableMagicLinkLogin,
 		MagicLinkTTLMinute:                   magicLinkTTLMinute,

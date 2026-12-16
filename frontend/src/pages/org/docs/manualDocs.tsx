@@ -112,6 +112,15 @@ client_id=your-client-id&
 client_secret=your-client-secret&
 refresh_token=refresh-token-from-previous-response`;
 
+  const clientCredentialsExample = `POST ${tokenURL}
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&
+client_id=your-client-id&
+client_secret=your-client-secret&
+audience=https://api.example.com/orders&
+scope=gateway.read`;
+
   const userInfoExample = `GET ${userInfoURL}
 Authorization: Bearer access-token
 
@@ -140,6 +149,14 @@ Authorization: Bearer access-token
   -d "client_id=your-client-id" \\
   -d "client_secret=your-client-secret" \\
   -d "refresh_token=refresh-token-from-previous-response"`;
+
+  const clientCredentialsCurlExample = `curl -X POST "${tokenURL}" \\
+  -H "Content-Type: application/x-www-form-urlencoded" \\
+  -d "grant_type=client_credentials" \\
+  -d "client_id=your-client-id" \\
+  -d "client_secret=your-client-secret" \\
+  -d "audience=https://api.example.com/orders" \\
+  -d "scope=gateway.read"`;
 
   const userInfoCurlExample = `curl -X GET "${userInfoURL}" \\
   -H "Authorization: Bearer access-token"`;
@@ -182,6 +199,9 @@ Authorization: Bearer access-token
   }));
   const refreshTokenNotes = (["1", "2", "3", "4"] as const).map((item) =>
     t(`docsManual.refreshToken.notes.${item}`),
+  );
+  const clientCredentialsNotes = (["1", "2", "3", "4"] as const).map((item) =>
+    t(`docsManual.clientCredentials.notes.${item}`),
   );
   const idTokenChecklist = (["1", "2", "3", "4", "5", "6"] as const).map(
     (item) => t(`docsManual.idTokenChecklist.items.${item}`),
@@ -377,6 +397,10 @@ Authorization: Bearer access-token
     {
       header: "X-MySSO-Policy-Id",
       scope: t("docsManual.gatewayAuth.responseHeaders.policyId"),
+    },
+    {
+      header: "X-MySSO-Token-Use",
+      scope: t("docsManual.gatewayAuth.responseHeaders.tokenUse"),
     },
   ];
 
@@ -685,6 +709,24 @@ Authorization: Bearer access-token
           ].join("\n\n"),
         },
         {
+          id: "client-credentials",
+          heading: t("docsManual.clientCredentials.title"),
+          content: (
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {t("docsManual.clientCredentials.desc")}
+              </Typography.Paragraph>
+              <CodePanel language="http" code={clientCredentialsExample} />
+              {renderParagraphs(clientCredentialsNotes)}
+            </Space>
+          ),
+          markdown: [
+            t("docsManual.clientCredentials.desc"),
+            mdCode("http", clientCredentialsExample),
+            mdList(clientCredentialsNotes),
+          ].join("\n\n"),
+        },
+        {
           id: "userinfo",
           heading: t("docsManual.userinfoExampleTitle"),
           content: (
@@ -717,6 +759,10 @@ Authorization: Bearer access-token
               </Typography.Text>
               <CodePanel language="bash" code={refreshCurlExample} />
               <Typography.Text strong>
+                {t("docsManual.curlExamples.clientCredentials")}
+              </Typography.Text>
+              <CodePanel language="bash" code={clientCredentialsCurlExample} />
+              <Typography.Text strong>
                 {t("docsManual.curlExamples.userinfo")}
               </Typography.Text>
               <CodePanel language="bash" code={userInfoCurlExample} />
@@ -734,6 +780,7 @@ Authorization: Bearer access-token
             t("docsManual.curlExamples.desc"),
             `### ${t("docsManual.curlExamples.token")}\n\n${mdCode("bash", tokenCurlExample)}`,
             `### ${t("docsManual.curlExamples.refresh")}\n\n${mdCode("bash", refreshCurlExample)}`,
+            `### ${t("docsManual.curlExamples.clientCredentials")}\n\n${mdCode("bash", clientCredentialsCurlExample)}`,
             `### ${t("docsManual.curlExamples.userinfo")}\n\n${mdCode("bash", userInfoCurlExample)}`,
             `### ${t("docsManual.curlExamples.introspection")}\n\n${mdCode("bash", introspectionCurlExample)}`,
             `### ${t("docsManual.curlExamples.revocation")}\n\n${mdCode("bash", revocationCurlExample)}`,

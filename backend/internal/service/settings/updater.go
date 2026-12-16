@@ -20,6 +20,7 @@ import (
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/loginpolicy"
 	"mysso/backend/internal/service/common/templateutil"
 )
 
@@ -402,6 +403,25 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	}
 	orgBlockedDomainsJSON, _ := json.Marshal(orgBlockedDomains)
 
+	normalizedLoginPolicy, lpErr := loginpolicy.ValidateAndNormalize(loginpolicy.Policy{
+		IPAllowlist:        input.LoginIPAllowlist,
+		TimeWindowEnabled:  input.LoginTimeWindowEnabled,
+		TimeWindowStart:    input.LoginTimeWindowStart,
+		TimeWindowEnd:      input.LoginTimeWindowEnd,
+		TimeWindowDays:     input.LoginTimeWindowDays,
+		TimeWindowTimezone: input.LoginTimeWindowTimezone,
+	})
+	if lpErr != nil {
+		return lpErr
+	}
+	sessionTTLHours := input.SessionAbsoluteTTLHours
+	if sessionTTLHours <= 0 {
+		sessionTTLHours = 24
+	}
+	sessionTTLHours = clampInt(sessionTTLHours, 1, 720)
+	sessionIdleMinutes := clampInt(input.SessionIdleTimeoutMinutes, 0, 43200)
+	sessionMaxConcurrent := clampInt(input.SessionMaxConcurrentPerUser, 0, 50)
+
 	if err := s.deps.Store.UpsertSettings(map[string]string{
 		"allow_user_registration":                       strconv.FormatBool(input.AllowUserRegistration),
 		"enable_password_login":                         strconv.FormatBool(input.EnablePasswordLogin),
@@ -414,6 +434,15 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"password_forbid_email_substring":               strconv.FormatBool(input.PasswordForbidEmailSubstring),
 		"password_history_count":                        strconv.Itoa(clampInt(input.PasswordHistoryCount, 0, 20)),
 		"password_max_age_days":                         strconv.Itoa(clampInt(input.PasswordMaxAgeDays, 0, 3650)),
+		"session_absolute_ttl_hours":                    strconv.Itoa(sessionTTLHours),
+		"session_idle_timeout_minutes":                  strconv.Itoa(sessionIdleMinutes),
+		"session_max_concurrent_per_user":               strconv.Itoa(sessionMaxConcurrent),
+		"login_ip_allowlist":                            normalizedLoginPolicy.IPAllowlist,
+		"login_time_window_enabled":                     strconv.FormatBool(normalizedLoginPolicy.TimeWindowEnabled),
+		"login_time_window_start":                       normalizedLoginPolicy.TimeWindowStart,
+		"login_time_window_end":                         normalizedLoginPolicy.TimeWindowEnd,
+		"login_time_window_days":                        normalizedLoginPolicy.TimeWindowDays,
+		"login_time_window_timezone":                    normalizedLoginPolicy.TimeWindowTimezone,
 		"enable_email_otp_login":                        strconv.FormatBool(input.EnableEmailOTPLogin),
 		"enable_magic_link_login":                       strconv.FormatBool(input.EnableMagicLinkLogin),
 		"magic_link_ttl_minutes":                        strconv.Itoa(input.MagicLinkTTLMinute),

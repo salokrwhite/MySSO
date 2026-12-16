@@ -49,6 +49,26 @@ func (s *Service) ListOrgGroupsWithStats(orgID string) ([]OrgGroupWithStats, err
 	return out, nil
 }
 
+func (s *Service) ListOrgGroupsWithStatsForActor(actor rbac.ActorContext, orgID string) ([]OrgGroupWithStats, error) {
+	all, err := s.ListOrgGroupsWithStats(orgID)
+	if err != nil {
+		return nil, err
+	}
+	if actor.IsOwnerOrSuper ||
+		rbac.HasPermission(actor.Perms, domain.PermOrgGroupsRead) ||
+		rbac.HasPermission(actor.Perms, domain.PermOrgAccessRead) ||
+		actor.HasAnyDelegatedResource(domain.OrgResourceTypeApp, domain.OrgDelegationLevelManage) {
+		return all, nil
+	}
+	filtered := make([]OrgGroupWithStats, 0, len(all))
+	for _, g := range all {
+		if actor.HasDelegatedResource(domain.OrgResourceTypeGroup, g.ID, domain.OrgDelegationLevelRead) {
+			filtered = append(filtered, g)
+		}
+	}
+	return filtered, nil
+}
+
 func (s *Service) CreateOrgGroup(orgID, actorUserID, name, description string) (domain.OrgGroup, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -175,13 +195,16 @@ func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID
 	if err := s.store.DeleteOrgGroup(groupID); err != nil {
 		return err
 	}
+	_ = s.store.DeleteOrgResourceDelegationsByResource(orgID, domain.OrgResourceTypeGroup, groupID)
 	s.bumpAppsEpochAndInvalidate(orgID, appIDs)
 	s.invalidateOrgGroupCaches(orgID)
 	return nil
 }
 
-func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID string, userIDs []string) ([]string, error) {
-	if actor.IsOwnerOrSuper || rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) == domain.RoleDataScopeAll {
+func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) ([]string, error) {
+	if actor.IsOwnerOrSuper ||
+		rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) == domain.RoleDataScopeAll ||
+		actor.HasDelegatedResource(domain.OrgResourceTypeGroup, groupID, domain.OrgDelegationLevelRead) {
 		return userIDs, nil
 	}
 	eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite)
@@ -223,7 +246,9 @@ func (s *Service) ListOrgGroupMembersPageForActor(actor rbac.ActorContext, orgID
 	if err != nil || existing.OrgID != orgID {
 		return nil, 0, domain.OrgGroupMemberSummary{}, fmt.Errorf("group not found in organization")
 	}
-	if !actor.IsOwnerOrSuper && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll {
+	if !actor.IsOwnerOrSuper &&
+		rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll &&
+		!actor.HasDelegatedResource(domain.OrgResourceTypeGroup, groupID, domain.OrgDelegationLevelRead) {
 		eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite)
 		if eff != domain.RoleDataScopeDepartmentAndSub {
 			return []domain.OrgGroupMemberItem{}, 0, domain.OrgGroupMemberSummary{}, nil
@@ -374,6 +399,10 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 	if err != nil || dst.OrgID != orgID {
 		return 0, 0, 0, fmt.Errorf("target group not found in organization")
 	}
+	hasFullGroupWrite := actor.IsOwnerOrSuper || (rbac.HasPermission(actor.Perms, domain.PermOrgGroupsWrite) && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsWrite) == domain.RoleDataScopeAll)
+	if !hasFullGroupWrite && !actor.HasDelegatedResource(domain.OrgResourceTypeGroup, targetGroupID, domain.OrgDelegationLevelManage) {
+		return 0, 0, 0, fmt.Errorf("forbidden: no manage permission on target group")
+	}
 	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, targetGroupID); err != nil {
 		return 0, 0, 0, err
 	}
@@ -423,7 +452,7 @@ func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID
 		return nil, fmt.Errorf("group not found in organization")
 	}
 	cleaned := dedupeStrings(userIDs)
-	cleaned, err = s.filterUserIDsForGroupReadActor(actor, orgID, cleaned)
+	cleaned, err = s.filterUserIDsForGroupReadActor(actor, orgID, groupID, cleaned)
 	if err != nil {
 		return nil, err
 	}
@@ -459,12 +488,14 @@ func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorConte
 	if err != nil {
 		return nil, nil, err
 	}
-	if !actor.IsOwnerOrSuper && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll {
+	if !actor.IsOwnerOrSuper &&
+		rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgGroupsRead, domain.PermOrgGroupsWrite) != domain.RoleDataScopeAll &&
+		!actor.HasDelegatedResource(domain.OrgResourceTypeGroup, groupID, domain.OrgDelegationLevelRead) {
 		candidateIDs := make([]string, 0, len(members))
 		for _, m := range members {
 			candidateIDs = append(candidateIDs, m.UserID)
 		}
-		visibleIDs, vErr := s.filterUserIDsForGroupReadActor(actor, orgID, candidateIDs)
+		visibleIDs, vErr := s.filterUserIDsForGroupReadActor(actor, orgID, groupID, candidateIDs)
 		if vErr != nil {
 			return nil, nil, vErr
 		}

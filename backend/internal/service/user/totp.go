@@ -148,6 +148,8 @@ func (s *UserService) completeUserTOTPEnablement(
 	if err := s.RevokeOtherSessionsForSecurityEvent(&user, keepSessionToken); err != nil {
 		return domain.User{}, nil, err
 	}
+	s.UpgradeSessionACRToMFA(keepSessionToken)
+	s.clearForceMFAEnrollmentIfSet(user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
 		"enabled": true,
 		"method":  "totp",

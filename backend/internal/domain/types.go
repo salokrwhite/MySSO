@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"time"
+)
 
 type Role string
 
@@ -281,6 +286,8 @@ type ClientApp struct {
 	FrontChannelLogoutURI  string         `json:"frontchannel_logout_uri"`
 	AllowGetSessionLogout  bool           `json:"allow_get_session_logout"`
 	Scopes                 []string       `json:"scopes"`
+	GrantTypes             []string       `json:"grant_types,omitempty"`
+	AllowedAudiences       []string       `json:"allowed_audiences,omitempty"`
 	Status                 AppStatus      `json:"status"`
 	AccessScope            AppAccessScope `json:"access_scope"`
 	AccessEpoch            int            `json:"-"`
@@ -290,16 +297,56 @@ type ClientApp struct {
 	ReviewComment          string         `json:"review_comment,omitempty"`
 }
 
+func (a ClientApp) EffectiveGrantTypes() []string {
+	if len(a.GrantTypes) == 0 {
+		return []string{"authorization_code", "refresh_token"}
+	}
+	return a.GrantTypes
+}
+
+func (a ClientApp) SupportsGrantType(grantType string) bool {
+	target := strings.TrimSpace(grantType)
+	for _, gt := range a.EffectiveGrantTypes() {
+		if gt == target {
+			return true
+		}
+	}
+	return false
+}
+
 type Session struct {
-	Token           string    `json:"token"`
-	UserID          string    `json:"user_id"`
-	Role            Role      `json:"role"`
-	ActiveOrgID     string    `json:"active_org_id,omitempty"`
-	AuthenticatedAt time.Time `json:"authenticated_at"`
-	ACR             string    `json:"acr,omitempty"`
-	DeviceKeyID     string    `json:"device_key_id,omitempty"`
-	DevicePublicKey string    `json:"-"`
-	ExpiresAt       time.Time `json:"expires_at"`
+	Token           string     `json:"token"`
+	SessionID       string     `json:"session_id,omitempty"`
+	UserID          string     `json:"user_id"`
+	Role            Role       `json:"role"`
+	ActiveOrgID     string     `json:"active_org_id,omitempty"`
+	AuthenticatedAt time.Time  `json:"authenticated_at"`
+	LastSeenAt      *time.Time `json:"last_seen_at,omitempty"`
+	IPAddress       string     `json:"ip_address,omitempty"`
+	UserAgent       string     `json:"user_agent,omitempty"`
+	ClientType      string     `json:"client_type,omitempty"`
+	ACR             string     `json:"acr,omitempty"`
+	DeviceKeyID     string     `json:"device_key_id,omitempty"`
+	DevicePublicKey string     `json:"-"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+}
+
+// DeriveSessionID computes a deterministic opaque identifier from a session token
+// so session list APIs never expose the raw bearer cookie token.
+func DeriveSessionID(token string) string {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(trimmed))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (s Session) EffectiveSessionID() string {
+	if id := strings.TrimSpace(s.SessionID); id != "" {
+		return id
+	}
+	return DeriveSessionID(s.Token)
 }
 
 type AuthorizationCode struct {
@@ -616,16 +663,30 @@ type IPBlacklistEntry struct {
 }
 
 type GatewayPolicy struct {
+	ID                string    `json:"id"`
+	OrgID             string    `json:"org_id,omitempty"`
+	Name              string    `json:"name"`
+	Path              string    `json:"path"`
+	Method            string    `json:"method"`
+	Scopes            []string  `json:"scopes"`
+	Claims            []string  `json:"claims"`
+	RequiredAudience  string    `json:"required_audience,omitempty"`
+	AllowedTokenTypes string    `json:"allowed_token_types,omitempty"`
+	Enabled           bool      `json:"enabled"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	Description       string    `json:"description"`
+}
+
+type APIResource struct {
 	ID          string    `json:"id"`
 	OrgID       string    `json:"org_id,omitempty"`
+	Identifier  string    `json:"identifier"`
 	Name        string    `json:"name"`
-	Path        string    `json:"path"`
-	Method      string    `json:"method"`
-	Scopes      []string  `json:"scopes"`
-	Claims      []string  `json:"claims"`
-	Enabled     bool      `json:"enabled"`
-	UpdatedAt   time.Time `json:"updated_at"`
 	Description string    `json:"description"`
+	Scopes      []string  `json:"scopes"`
+	Enabled     bool      `json:"enabled"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type ScopeDefinition struct {
@@ -653,6 +714,23 @@ type AppGroupBinding struct {
 	GroupID   string    `json:"group_id"`
 	CreatedAt time.Time `json:"created_at"`
 	GroupName string    `json:"group_name,omitempty"`
+}
+
+type AppUserACLEffect string
+
+const (
+	AppUserACLEffectAllow AppUserACLEffect = "allow"
+	AppUserACLEffectDeny  AppUserACLEffect = "deny"
+)
+
+type AppUserACL struct {
+	AppID     string           `json:"app_id"`
+	UserID    string           `json:"user_id"`
+	Effect    AppUserACLEffect `json:"effect"`
+	Reason    string           `json:"reason"`
+	ExpiresAt *time.Time       `json:"expires_at,omitempty"`
+	UpdatedBy string           `json:"updated_by,omitempty"`
+	UpdatedAt time.Time        `json:"updated_at"`
 }
 
 type AppUserBan struct {

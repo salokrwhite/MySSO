@@ -50,6 +50,37 @@ func (s *Service) ResolveActorAllowedDepartments(orgID, actorUserID string) (map
 	return directIDs, subtreeIDs, nil
 }
 
+func (s *Service) ResolveActorAllowedUserIDs(actor rbac.ActorContext, orgID, perm string) (bool, map[string]bool, error) {
+	if actor.IsOwnerOrSuper {
+		return true, nil, nil
+	}
+	eff := rbac.EffectiveScopeFor(actor.ScopeMap, perm)
+	switch eff {
+	case domain.RoleDataScopeAll:
+		return true, nil, nil
+	case domain.RoleDataScopeSelf:
+		return false, map[string]bool{actor.UserID: true}, nil
+	case domain.RoleDataScopeDepartmentAndSub:
+		directDepts, _, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if err != nil {
+			return false, nil, err
+		}
+		allowed := map[string]bool{actor.UserID: true}
+		for deptID := range directDepts {
+			uids, uErr := s.store.ListOrgMemberUserIDsByDepartment(orgID, deptID, true)
+			if uErr != nil {
+				return false, nil, uErr
+			}
+			for _, uid := range uids {
+				allowed[uid] = true
+			}
+		}
+		return false, allowed, nil
+	default:
+		return false, map[string]bool{}, nil
+	}
+}
+
 func (s *Service) validateOrgDepartmentIDs(orgID string, departmentIDs []string) ([]string, error) {
 	if len(departmentIDs) == 0 {
 		return []string{}, nil

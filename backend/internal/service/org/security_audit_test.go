@@ -331,6 +331,8 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		false,
 		[]string{"openid"},
 		"org_members",
+		nil,
+		nil,
 	); err == nil {
 		t.Fatalf("expected javascript: redirect_uri to be rejected")
 	}
@@ -347,6 +349,8 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		false,
 		[]string{"openid", "profile"},
 		"org_members",
+		nil,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("create legit org app: %v", err)
@@ -366,6 +370,8 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		false,
 		[]string{"openid", "profile"},
 		"org_members",
+		nil,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("update org app: %v", err)

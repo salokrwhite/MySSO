@@ -90,8 +90,36 @@ func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Sess
 		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
 	}
 	now := time.Now().UTC()
+	var idleTimeout time.Duration
+	if s.settings != nil {
+		idleTimeout = s.settings.GetSessionPolicy().IdleTimeout
+	}
+	checkIdleAndTouch := func(sess *domain.Session) bool {
+		lastActivity := sess.AuthenticatedAt
+		if sess.LastSeenAt != nil && !sess.LastSeenAt.IsZero() {
+			lastActivity = *sess.LastSeenAt
+		}
+		if idleTimeout > 0 && !lastActivity.IsZero() && now.Sub(lastActivity) > idleTimeout {
+			_ = s.deps.Store.DeleteSession(sessionToken)
+			if s.sessionCache != nil {
+				s.sessionCache.invalidateToken(sessionToken)
+			}
+			return false
+		}
+		if lastActivity.IsZero() || now.Sub(lastActivity) >= 60*time.Second {
+			t := now
+			sess.LastSeenAt = &t
+			s.deps.EnqueueAsyncTelemetry(func() {
+				_ = s.deps.Store.UpdateSessionLastSeen(sessionToken, t)
+			})
+		}
+		return true
+	}
 	if s.sessionCache != nil {
 		if cachedUser, cachedSess, ok := s.sessionCache.get(sessionToken, now); ok {
+			if !checkIdleAndTouch(&cachedSess) {
+				return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
+			}
 			return cachedUser, cachedSess, nil
 		}
 	}
@@ -100,6 +128,9 @@ func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Sess
 		loadTime := time.Now().UTC()
 		session, err := s.deps.Store.GetSession(sessionToken)
 		if err != nil || session.ExpiresAt.Before(loadTime) {
+			return cachedSessionEntry{}, fmt.Errorf("session expired")
+		}
+		if !checkIdleAndTouch(&session) {
 			return cachedSessionEntry{}, fmt.Errorf("session expired")
 		}
 		user, err := s.deps.Store.GetUser(session.UserID)

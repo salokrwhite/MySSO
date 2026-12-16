@@ -1,6 +1,6 @@
 import { Alert, Button, Card, Space, Typography } from "antd";
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import {
   ACCOUNT_LOCALE_STORAGE_KEY,
@@ -10,6 +10,7 @@ import {
 } from "../../i18n/accountLocale";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 import { useTranslation } from "react-i18next";
+import type { TranslateFn } from "../../utils/authErrors";
 import {
   buildFirstPartyLoginPath,
   clearPendingAuthorization,
@@ -47,7 +48,7 @@ type CallbackErrorState =
 
 function resolveCallbackErrorDisplay(
   state: CallbackErrorState,
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TranslateFn,
 ): { title: string; description: string } {
   switch (state.kind) {
     case "missing_params":

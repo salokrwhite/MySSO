@@ -282,6 +282,118 @@ func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID st
 	}
 	tokenOrgID := strings.TrimSpace(claimString(claims["org_id"]))
 	targetOrgID = strings.TrimSpace(targetOrgID)
+	tokenUse := strings.ToLower(strings.TrimSpace(claimString(claims["token_use"])))
+	if tokenUse == "client_credentials" || strings.EqualFold(strings.TrimSpace(claimString(claims["gty"])), "client_credentials") {
+		appEpoch := claimInt(claims["app_epoch"])
+		if clientID == "" || appEpoch <= 0 {
+			return GatewayTokenValidation{}, fmt.Errorf("invalid token")
+		}
+		if targetOrgID != "" && tokenOrgID != "" && tokenOrgID != targetOrgID {
+			return GatewayTokenValidation{
+				Claims:        claims,
+				OrgAuthorized: false,
+			}, nil
+		}
+		tokenAud := strings.TrimSpace(claimString(claims["aud"]))
+		cacheKey := fmt.Sprintf("m2m|%s|%s|%s|%s|%d", targetOrgID, tokenOrgID, clientID, tokenAud, appEpoch)
+		now := time.Now().UTC()
+		if s.authCache != nil {
+			if snap, ok := s.authCache.get(cacheKey, now); ok {
+				if !snap.valid {
+					return GatewayTokenValidation{}, fmt.Errorf("invalid token")
+				}
+				return GatewayTokenValidation{
+					Claims:        claims,
+					OrgAuthorized: snap.orgAuthorized,
+				}, nil
+			}
+		}
+		m2mLoader := func() (tokenAuthSnapshot, error) {
+			loadTime := time.Now().UTC()
+			base := tokenAuthSnapshot{
+				loadedAt: loadTime,
+				clientID: clientID,
+				orgIDs:   collectUniqueOrgs(targetOrgID, tokenOrgID),
+			}
+			app, aErr := s.deps.Store.FindAppByClientID(clientID)
+			if aErr != nil || app.Status != domain.AppApproved || !app.SupportsGrantType("client_credentials") {
+				return base, nil
+			}
+			expectedEpoch := app.AccessEpoch
+			if expectedEpoch < 1 {
+				expectedEpoch = 1
+			}
+			if appEpoch != expectedEpoch {
+				return base, nil
+			}
+			appOrgID := strings.TrimSpace(app.OrgID)
+			base.orgIDs = collectUniqueOrgs(targetOrgID, tokenOrgID, appOrgID)
+			if appOrgID != "" {
+				orgItem, oErr := s.deps.Store.GetOrganization(appOrgID)
+				if oErr != nil || orgItem.Status != domain.OrgStatusActive {
+					return base, nil
+				}
+			}
+			// Re-verify audience against live app.AllowedAudiences and enabled api_resources
+			// so disabling/deleting an API resource or unbinding it immediately revokes active M2M tokens.
+			defaultAud := strings.TrimSpace(s.deps.Cfg.OIDC.DefaultAudience)
+			isPlatformAPIResource := false
+			if tokenAud != "" && tokenAud != defaultAud {
+				audAllowed := false
+				for _, a := range app.AllowedAudiences {
+					if strings.TrimSpace(a) == tokenAud {
+						audAllowed = true
+						break
+					}
+				}
+				if !audAllowed {
+					return base, nil
+				}
+				res, rErr := s.deps.Store.FindAPIResourceByIdentifier(tokenAud)
+				if rErr != nil || !res.Enabled {
+					return base, nil
+				}
+				if res.OrgID != "" && res.OrgID != appOrgID {
+					return base, nil
+				}
+				isPlatformAPIResource = res.OrgID == ""
+			} else if len(app.AllowedAudiences) > 0 {
+				// App is restricted to explicit audiences; reject default-audience tokens.
+				return base, nil
+			}
+			// On platform gateway (targetOrgID == ""), an org-scoped M2M app may only authenticate
+			// if it explicitly targets an enabled platform-scoped API resource (res.OrgID == "").
+			if targetOrgID == "" && appOrgID != "" && !isPlatformAPIResource {
+				return base, nil
+			}
+			base.valid = true
+			if targetOrgID == "" || appOrgID == targetOrgID {
+				base.orgAuthorized = true
+			}
+			return base, nil
+		}
+		var snap tokenAuthSnapshot
+		if s.authCache != nil {
+			sh := s.authCache.shardFor(cacheKey)
+			snap, err = sh.sf.Do(cacheKey, func() (tokenAuthSnapshot, error) {
+				loaded, lErr := m2mLoader()
+				if lErr == nil {
+					s.authCache.put(cacheKey, loaded)
+				}
+				return loaded, lErr
+			})
+		} else {
+			snap, err = m2mLoader()
+		}
+		if err != nil || !snap.valid {
+			return GatewayTokenValidation{}, fmt.Errorf("invalid token")
+		}
+		return GatewayTokenValidation{
+			Claims:        claims,
+			OrgAuthorized: snap.orgAuthorized,
+		}, nil
+	}
+
 	authVer := claimInt(claims["ver"])
 	appVer := claimInt(claims["app_ver"])
 
