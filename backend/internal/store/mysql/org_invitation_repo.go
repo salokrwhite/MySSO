@@ -62,31 +62,6 @@ func (s *MySQLStore) GetOrgInvitationByToken(token string) (domain.OrgInvitation
 	`, token))
 }
 
-func (s *MySQLStore) ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error) {
-	rows, err := s.db.Query(`
-		SELECT i.id, i.org_id, COALESCE(o.name, ''), COALESCE(o.slug, ''), COALESCE(o.logo_url, ''),
-		       i.email, i.inviter_user_id, i.role_id, i.department_id,
-		       i.token, i.status, i.expires_at, i.accepted_at, i.created_at
-		FROM org_invitations i
-		LEFT JOIN organizations o ON o.id = i.org_id
-		WHERE i.org_id = ?
-		ORDER BY i.created_at DESC
-	`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	items := []domain.OrgInvitation{}
-	for rows.Next() {
-		item, err := scanOrgInvitation(rows)
-		if err == nil {
-			items = append(items, item)
-		}
-	}
-	return items, nil
-}
-
 func (s *MySQLStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
 	return s.ListOrgInvitationsByOrgScopedPaged(orgID, nil, page, pageSize)
 }

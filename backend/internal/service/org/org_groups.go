@@ -17,22 +17,22 @@ const (
 )
 
 type OrgGroupWithStats struct {
-	domain.DeveloperGroup
+	domain.OrgGroup
 	MemberCount   int `json:"member_count"`
 	ManagedCount  int `json:"managed_count"`
 	PersonalCount int `json:"personal_count"`
 }
 
-func (s *Service) ListOrgGroups(orgID string) ([]domain.DeveloperGroup, error) {
-	return s.store.ListDeveloperGroupsByOrg(orgID)
+func (s *Service) ListOrgGroups(orgID string) ([]domain.OrgGroup, error) {
+	return s.store.ListOrgGroupsByOrg(orgID)
 }
 
 func (s *Service) ListOrgGroupsWithStats(orgID string) ([]OrgGroupWithStats, error) {
-	groups, err := s.store.ListDeveloperGroupsByOrg(orgID)
+	groups, err := s.store.ListOrgGroupsByOrg(orgID)
 	if err != nil {
 		return nil, err
 	}
-	statsMap, err := s.store.CountDeveloperGroupMembersByOrg(orgID)
+	statsMap, err := s.store.CountOrgGroupMembersByOrg(orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (s *Service) ListOrgGroupsWithStats(orgID string) ([]OrgGroupWithStats, err
 	for _, g := range groups {
 		st := statsMap[g.ID]
 		out = append(out, OrgGroupWithStats{
-			DeveloperGroup: g,
+			OrgGroup: g,
 			MemberCount:    st.MemberCount,
 			ManagedCount:   st.ManagedCount,
 			PersonalCount:  st.PersonalCount,
@@ -49,13 +49,13 @@ func (s *Service) ListOrgGroupsWithStats(orgID string) ([]OrgGroupWithStats, err
 	return out, nil
 }
 
-func (s *Service) CreateOrgGroup(orgID, actorUserID, name, description string) (domain.DeveloperGroup, error) {
+func (s *Service) CreateOrgGroup(orgID, actorUserID, name, description string) (domain.OrgGroup, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return domain.DeveloperGroup{}, fmt.Errorf("group name is required")
+		return domain.OrgGroup{}, fmt.Errorf("group name is required")
 	}
 	now := time.Now().UTC()
-	grp := domain.DeveloperGroup{
+	grp := domain.OrgGroup{
 		ID:          "grp_" + uuid.NewString(),
 		OwnerUserID: actorUserID,
 		OrgID:       orgID,
@@ -64,24 +64,24 @@ func (s *Service) CreateOrgGroup(orgID, actorUserID, name, description string) (
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if err := s.store.CreateDeveloperGroup(grp); err != nil {
-		return domain.DeveloperGroup{}, err
+	if err := s.store.CreateOrgGroup(grp); err != nil {
+		return domain.OrgGroup{}, err
 	}
 	return grp, nil
 }
 
-func (s *Service) UpdateOrgGroup(orgID, groupID, name, description string) (domain.DeveloperGroup, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+func (s *Service) UpdateOrgGroup(orgID, groupID, name, description string) (domain.OrgGroup, error) {
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
-		return domain.DeveloperGroup{}, fmt.Errorf("group not found in organization")
+		return domain.OrgGroup{}, fmt.Errorf("group not found in organization")
 	}
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		existing.Name = trimmed
 	}
 	existing.Description = strings.TrimSpace(description)
 	existing.UpdatedAt = time.Now().UTC()
-	if err := s.store.UpdateDeveloperGroup(existing); err != nil {
-		return domain.DeveloperGroup{}, err
+	if err := s.store.UpdateOrgGroup(existing); err != nil {
+		return domain.OrgGroup{}, err
 	}
 	return existing, nil
 }
@@ -164,7 +164,7 @@ func (s *Service) bumpAndRevokeTokensForGroupUsers(orgID, groupID string, userID
 }
 
 func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID string) error {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return fmt.Errorf("group not found in organization")
 	}
@@ -172,7 +172,7 @@ func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID
 		return err
 	}
 	appIDs, _ := s.store.ListAppIDsByGroup(groupID)
-	if err := s.store.DeleteDeveloperGroup(groupID); err != nil {
+	if err := s.store.DeleteOrgGroup(groupID); err != nil {
 		return err
 	}
 	s.bumpAppsEpochAndInvalidate(orgID, appIDs)
@@ -219,7 +219,7 @@ func (s *Service) filterUserIDsForGroupReadActor(actor rbac.ActorContext, orgID 
 }
 
 func (s *Service) ListOrgGroupMembersPageForActor(actor rbac.ActorContext, orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, 0, domain.OrgGroupMemberSummary{}, fmt.Errorf("group not found in organization")
 	}
@@ -284,7 +284,7 @@ func dedupeStrings(raw []string) []string {
 }
 
 func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, departmentID string, includeSubDepts bool) (int, int, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return 0, 0, fmt.Errorf("group not found in organization")
 	}
@@ -309,7 +309,7 @@ func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID
 	if len(validIDs) == 0 {
 		return 0, len(candidates), nil
 	}
-	added, err := s.store.BatchAddDeveloperGroupMembers(groupID, validIDs, time.Now().UTC())
+	added, err := s.store.BatchAddOrgGroupMembers(groupID, validIDs, time.Now().UTC())
 	if err != nil {
 		return 0, 0, err
 	}
@@ -324,7 +324,7 @@ func (s *Service) BatchAddOrgGroupMembersForActor(actor rbac.ActorContext, orgID
 }
 
 func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string, removeSuspended bool) (int, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return 0, fmt.Errorf("group not found in organization")
 	}
@@ -346,7 +346,7 @@ func (s *Service) BatchRemoveOrgGroupMembersForActor(actor rbac.ActorContext, or
 	if len(cleaned) == 0 {
 		return 0, nil
 	}
-	removedCount, err := s.store.BatchRemoveDeveloperGroupMembers(groupID, cleaned)
+	removedCount, err := s.store.BatchRemoveOrgGroupMembers(groupID, cleaned)
 	if err != nil {
 		return 0, err
 	}
@@ -366,11 +366,11 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 	if sourceGroupID == targetGroupID {
 		return 0, 0, 0, fmt.Errorf("target group must be different from source group")
 	}
-	src, err := s.store.GetDeveloperGroup(sourceGroupID)
+	src, err := s.store.GetOrgGroup(sourceGroupID)
 	if err != nil || src.OrgID != orgID {
 		return 0, 0, 0, fmt.Errorf("source group not found in organization")
 	}
-	dst, err := s.store.GetDeveloperGroup(targetGroupID)
+	dst, err := s.store.GetOrgGroup(targetGroupID)
 	if err != nil || dst.OrgID != orgID {
 		return 0, 0, 0, fmt.Errorf("target group not found in organization")
 	}
@@ -393,7 +393,7 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 	if len(validIDs) == 0 {
 		return 0, len(cleaned), 0, nil
 	}
-	added, err := s.store.BatchAddDeveloperGroupMembers(targetGroupID, validIDs, time.Now().UTC())
+	added, err := s.store.BatchAddOrgGroupMembers(targetGroupID, validIDs, time.Now().UTC())
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -403,7 +403,7 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 	}
 	removed := 0
 	if strings.ToLower(strings.TrimSpace(mode)) != "copy" {
-		removed, err = s.store.BatchRemoveDeveloperGroupMembers(sourceGroupID, validIDs)
+		removed, err = s.store.BatchRemoveOrgGroupMembers(sourceGroupID, validIDs)
 		if err != nil {
 			return added, skipped, 0, err
 		}
@@ -418,7 +418,7 @@ func (s *Service) BatchTransferOrgGroupMembersForActor(actor rbac.ActorContext, 
 }
 
 func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) ([]string, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, fmt.Errorf("group not found in organization")
 	}
@@ -444,7 +444,7 @@ func (s *Service) CheckOrgGroupMembershipForActor(actor rbac.ActorContext, orgID
 }
 
 func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorContext, orgID, groupID string, identifiers []string) ([]domain.OrgGroupResolveItem, []string, error) {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return nil, nil, fmt.Errorf("group not found in organization")
 	}
@@ -524,14 +524,14 @@ func (s *Service) ResolveOrgGroupMemberIdentifiersForActor(actor rbac.ActorConte
 }
 
 func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID, groupID string, userIDs []string) error {
-	existing, err := s.store.GetDeveloperGroup(groupID)
+	existing, err := s.store.GetOrgGroup(groupID)
 	if err != nil || existing.OrgID != orgID {
 		return fmt.Errorf("group not found in organization")
 	}
 	if err := s.requireGroupRoleBindingsAssignable(actor, orgID, groupID); err != nil {
 		return err
 	}
-	current, err := s.store.ListDeveloperGroupMembers(groupID)
+	current, err := s.store.ListOrgGroupMembers(groupID)
 	if err != nil {
 		return err
 	}
@@ -550,13 +550,13 @@ func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID,
 			toRemove = append(toRemove, uid)
 		}
 	}
-	if _, err := s.store.BatchRemoveDeveloperGroupMembers(groupID, toRemove); err != nil {
+	if _, err := s.store.BatchRemoveOrgGroupMembers(groupID, toRemove); err != nil {
 		return err
 	}
 	if len(toRemove) > 0 {
 		s.bumpAndRevokeTokensForGroupUsers(orgID, groupID, toRemove)
 	}
-	added, err := s.store.BatchAddDeveloperGroupMembers(groupID, validTarget, time.Now().UTC())
+	added, err := s.store.BatchAddOrgGroupMembers(groupID, validTarget, time.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -564,27 +564,4 @@ func (s *Service) ReplaceOrgGroupMembersForActor(actor rbac.ActorContext, orgID,
 		s.invalidateOrgGroupCaches(orgID)
 	}
 	return nil
-}
-
-func (s *Service) ListOrgManagedUsers(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string) ([]domain.DeveloperManagedUser, int, error) {
-	trimmedAppID := strings.TrimSpace(appID)
-	if trimmedAppID != "" {
-		app, err := s.store.GetApp(trimmedAppID)
-		if err != nil || app.OrgID != orgID {
-			return []domain.DeveloperManagedUser{}, 0, nil
-		}
-	}
-	cleanGroups := make([]string, 0, len(groupIDs))
-	for _, rawGID := range groupIDs {
-		gid := strings.TrimSpace(rawGID)
-		if gid == "" {
-			continue
-		}
-		grp, gErr := s.store.GetDeveloperGroup(gid)
-		if gErr != nil || grp.OrgID != orgID {
-			return []domain.DeveloperManagedUser{}, 0, nil
-		}
-		cleanGroups = append(cleanGroups, gid)
-	}
-	return s.store.ListManagedUsersByOrgPaginated(orgID, page, pageSize, trimmedAppID, emailKeyword, cleanGroups, time.Now().UTC())
 }

@@ -1,4 +1,4 @@
-import { CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, MailOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, ClockCircleOutlined, MailOutlined } from "@ant-design/icons";
 import { Alert, Button, Space, Spin, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 
@@ -110,8 +110,4 @@ export function MagicLinkWaitingPanel({
       </Space>
     </Space>
   );
-}
-
-export function MagicLinkApprovedIcon() {
-  return <CheckCircleOutlined style={{ color: "#16a34a" }} />;
 }

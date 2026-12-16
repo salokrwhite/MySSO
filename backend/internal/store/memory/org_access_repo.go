@@ -13,33 +13,33 @@ func appUserKey(appID, userID string) string {
 	return strings.TrimSpace(appID) + ":" + strings.TrimSpace(userID)
 }
 
-func (s *MemoryStore) ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error) {
+func (s *MemoryStore) ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for _, group := range s.developerGroups {
 		if group.OwnerUserID == ownerUserID {
 			items = append(items, group)
 		}
 	}
-	slices.SortFunc(items, func(a, b domain.DeveloperGroup) int {
+	slices.SortFunc(items, func(a, b domain.OrgGroup) int {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return items, nil
 }
 
-func (s *MemoryStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error) {
+func (s *MemoryStore) GetOrgGroup(id string) (domain.OrgGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	group, ok := s.developerGroups[id]
 	if !ok {
-		return domain.DeveloperGroup{}, ErrNotFound
+		return domain.OrgGroup{}, ErrNotFound
 	}
 	return group, nil
 }
 
-func (s *MemoryStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
+func (s *MemoryStore) CreateOrgGroup(group domain.OrgGroup) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, existing := range s.developerGroups {
@@ -57,7 +57,7 @@ func (s *MemoryStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 	return nil
 }
 
-func (s *MemoryStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
+func (s *MemoryStore) UpdateOrgGroup(group domain.OrgGroup) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.developerGroups[group.ID]; !ok {
@@ -78,7 +78,7 @@ func (s *MemoryStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
 	return nil
 }
 
-func (s *MemoryStore) DeleteDeveloperGroup(id string) error {
+func (s *MemoryStore) DeleteOrgGroup(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.developerGroups, id)
@@ -92,7 +92,7 @@ func (s *MemoryStore) DeleteDeveloperGroup(id string) error {
 	return nil
 }
 
-func (s *MemoryStore) ListDeveloperGroupMembers(groupID string) ([]string, error) {
+func (s *MemoryStore) ListOrgGroupMembers(groupID string) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	set := s.developerGroupMembers[groupID]
@@ -104,21 +104,11 @@ func (s *MemoryStore) ListDeveloperGroupMembers(groupID string) ([]string, error
 	return items, nil
 }
 
-func (s *MemoryStore) AddDeveloperGroupMember(groupID, userID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.developerGroupMembers[groupID]; !ok {
-		s.developerGroupMembers[groupID] = map[string]struct{}{}
-	}
-	s.developerGroupMembers[groupID][userID] = struct{}{}
-	return nil
-}
-
-func (s *MemoryStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error) {
+func (s *MemoryStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.OrgGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for groupID, group := range s.developerGroups {
 		if group.OwnerUserID != ownerUserID {
 			continue
@@ -129,7 +119,7 @@ func (s *MemoryStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domai
 			}
 		}
 	}
-	slices.SortFunc(items, func(a, b domain.DeveloperGroup) int {
+	slices.SortFunc(items, func(a, b domain.OrgGroup) int {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return items, nil
@@ -265,14 +255,14 @@ func (s *MemoryStore) BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, u
 	return nil
 }
 
-func (s *MemoryStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
+func (s *MemoryStore) AppendOrgAccessLog(log domain.OrgAccessLog) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.developerAccessLogs = append([]domain.DeveloperAccessLog{log}, s.developerAccessLogs...)
+	s.developerAccessLogs = append([]domain.OrgAccessLog{log}, s.developerAccessLogs...)
 	return nil
 }
 
-func (s *MemoryStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+func (s *MemoryStore) ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if page <= 0 {
@@ -281,7 +271,7 @@ func (s *MemoryStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, p
 	if pageSize <= 0 {
 		pageSize = 10
 	}
-	items := make([]domain.DeveloperAccessLog, 0, len(s.developerAccessLogs))
+	items := make([]domain.OrgAccessLog, 0, len(s.developerAccessLogs))
 	for _, log := range s.developerAccessLogs {
 		if !includeDeleted && log.DeletedAt != nil {
 			continue
@@ -291,7 +281,7 @@ func (s *MemoryStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, p
 	total := len(items)
 	start := (page - 1) * pageSize
 	if start >= total {
-		return []domain.DeveloperAccessLog{}, total, nil
+		return []domain.OrgAccessLog{}, total, nil
 	}
 	if start < 0 {
 		start = 0
@@ -300,10 +290,10 @@ func (s *MemoryStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, p
 	if end > total {
 		end = total
 	}
-	return append([]domain.DeveloperAccessLog{}, items[start:end]...), total, nil
+	return append([]domain.OrgAccessLog{}, items[start:end]...), total, nil
 }
 
-func (s *MemoryStore) HardDeleteDeveloperAccessLogs(ids []string) error {
+func (s *MemoryStore) HardDeleteOrgAccessLogs(ids []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	idSet := map[string]struct{}{}

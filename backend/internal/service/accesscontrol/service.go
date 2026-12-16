@@ -25,8 +25,8 @@ func New(dependencies *deps.Deps) *Service {
 	return &Service{deps: dependencies}
 }
 
-type DeveloperAccessLogListResult struct {
-	Items    []domain.DeveloperAccessLog
+type OrgAccessLogListResult struct {
+	Items    []domain.OrgAccessLog
 	Total    int
 	Page     int
 	PageSize int
@@ -154,7 +154,7 @@ func (s *Service) evaluateUserAppAccessWithLoadedUser(app domain.ClientApp, user
 		return ConsentAccessStatusRestricted, "no access control groups are assigned to this application", &restrictedAt, nil, nil
 	}
 
-	var groups []domain.DeveloperGroup
+	var groups []domain.OrgGroup
 	if orgID != "" {
 		groups, err = s.deps.Store.ListUserGroupsByOrg(orgID, userID)
 	} else {

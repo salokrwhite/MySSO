@@ -307,10 +307,6 @@ func (s *Service) isEmailDomainVerifiedForOrg(orgID, email string) bool {
 	return err == nil && rec.OrgID == orgID && rec.Status == domain.OrgEmailDomainVerified
 }
 
-func (s *Service) CreateManagedMember(orgID, email, displayName, password, employeeNo, title, roleID string, departmentIDs []string) (domain.OrgMember, error) {
-	return s.CreateManagedMemberForActor(rbac.SystemActor(), orgID, email, displayName, password, employeeNo, title, roleID, departmentIDs)
-}
-
 func (s *Service) CreateManagedMemberForActor(actor rbac.ActorContext, orgID, email, displayName, password, employeeNo, title, roleID string, departmentIDs []string) (domain.OrgMember, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.OrgMember{}, err
@@ -432,10 +428,6 @@ func (s *Service) isOrgOwner(orgID, userID string) bool {
 		}
 	}
 	return false
-}
-
-func (s *Service) UpdateMember(orgID, userID string, status domain.OrgMemberStatus, employeeNo, title string, departmentIDs []string, roleIDs []string) (domain.OrgMember, error) {
-	return s.UpdateMemberForActor(rbac.SystemActor(), orgID, userID, status, employeeNo, title, departmentIDs, roleIDs)
 }
 
 func (s *Service) UpdateMemberForActor(actor rbac.ActorContext, orgID, userID string, status domain.OrgMemberStatus, employeeNo, title string, departmentIDs []string, roleIDs []string) (domain.OrgMember, error) {
@@ -614,10 +606,6 @@ func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, or
 	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
 	return nil
-}
-
-func (s *Service) RemoveMember(orgID, userID string) error {
-	return s.RemoveMemberForActor(rbac.SystemActor(), orgID, userID)
 }
 
 func (s *Service) RemoveMemberForActor(actor rbac.ActorContext, orgID, userID string) error {

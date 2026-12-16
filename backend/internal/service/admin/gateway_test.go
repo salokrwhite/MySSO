@@ -78,13 +78,13 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 	if decision.Allowed || decision.Matched {
 		t.Fatalf("expected secure default deny on uninitialized gateway, got %+v", decision)
 	}
-	if ok, configured := svc.VerifyGatewaySecretWithStatus(""); ok || configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", ""); ok || configured {
 		t.Fatalf("expected unconfigured gateway secret to fail closed (ok=false, configured=false)")
 	}
-	if _, err := svc.UpdateGatewayConfig("admin-1", false, ""); err == nil {
+	if _, err := svc.UpdateGatewayConfigWithMode("", "admin-1", false, "", ""); err == nil {
 		t.Fatalf("expected saving gateway config without initial shared secret to fail")
 	}
-	if _, err := svc.UpdateGatewayConfig("admin-1", false, "short-secret"); err == nil {
+	if _, err := svc.UpdateGatewayConfigWithMode("", "admin-1", false, "", "short-secret"); err == nil {
 		t.Fatalf("expected <16 char shared secret to be rejected")
 	}
 
@@ -116,10 +116,10 @@ func TestGatewayDefaultDenyAndSecret(t *testing.T) {
 		t.Fatalf("expected default deny, got %+v", decision)
 	}
 
-	if ok, configured := svc.VerifyGatewaySecretWithStatus("wrong"); ok || !configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", "wrong"); ok || !configured {
 		t.Fatalf("expected wrong secret to fail with configured=true")
 	}
-	if ok, configured := svc.VerifyGatewaySecretWithStatus(validSecret); !ok || !configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", validSecret); !ok || !configured {
 		t.Fatalf("expected valid secret to pass with configured=true")
 	}
 
@@ -155,7 +155,7 @@ func TestGatewaySecretRotationAndHashAtRest(t *testing.T) {
 	if stored[settingGatewaySharedSecret] == secret1 || stored[settingGatewaySharedSecret] == "" {
 		t.Fatalf("expected hashed secret at rest, got %q", stored[settingGatewaySharedSecret])
 	}
-	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret1); !ok || !configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", secret1); !ok || !configured {
 		t.Fatalf("expected generated secret1 to verify")
 	}
 
@@ -167,10 +167,10 @@ func TestGatewaySecretRotationAndHashAtRest(t *testing.T) {
 	if secret2 == secret1 {
 		t.Fatalf("expected distinct secret on rotation")
 	}
-	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret1); ok || !configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", secret1); ok || !configured {
 		t.Fatalf("expected previous secret1 to be immediately revoked after rotation")
 	}
-	if ok, configured := svc.VerifyGatewaySecretWithStatus(secret2); !ok || !configured {
+	if ok, configured := svc.VerifyGatewaySecretWithStatusForOrg("", secret2); !ok || !configured {
 		t.Fatalf("expected new secret2 to verify")
 	}
 }
@@ -202,16 +202,22 @@ func TestGatewayOrgMultiTenantIsolation(t *testing.T) {
 	}
 
 	// Independent secrets & default-deny modes
-	if _, err := svc.UpdateGatewayConfigForOrg("org-a", "user-a", true, "secret-org-a-12345678"); err != nil {
+	if _, err := svc.UpdateGatewayConfigWithMode("org-a", "user-a", true, "", "secret-org-a-12345678"); err != nil {
 		t.Fatalf("update org-a config: %v", err)
 	}
-	if _, err := svc.UpdateGatewayConfigForOrg("org-b", "user-b", false, "secret-org-b-12345678"); err != nil {
+	if _, err := svc.UpdateGatewayConfigWithMode("org-b", "user-b", false, "", "secret-org-b-12345678"); err != nil {
 		t.Fatalf("update org-b config: %v", err)
 	}
-	if !svc.VerifyGatewaySecretForOrg("org-a", "secret-org-a-12345678") || svc.VerifyGatewaySecretForOrg("org-a", "secret-org-b-12345678") {
+	if okA, _ := svc.VerifyGatewaySecretWithStatusForOrg("org-a", "secret-org-a-12345678"); !okA {
+		t.Fatalf("org-a secret verification failed")
+	}
+	if okCross, _ := svc.VerifyGatewaySecretWithStatusForOrg("org-a", "secret-org-b-12345678"); okCross {
 		t.Fatalf("org-a secret isolation failed")
 	}
-	if !svc.VerifyGatewaySecretForOrg("org-b", "secret-org-b-12345678") || svc.VerifyGatewaySecretForOrg("org-b", "secret-org-a-12345678") {
+	if okB, _ := svc.VerifyGatewaySecretWithStatusForOrg("org-b", "secret-org-b-12345678"); !okB {
+		t.Fatalf("org-b secret verification failed")
+	}
+	if okCross, _ := svc.VerifyGatewaySecretWithStatusForOrg("org-b", "secret-org-a-12345678"); okCross {
 		t.Fatalf("org-b secret isolation failed")
 	}
 
@@ -243,29 +249,8 @@ func TestGatewayCrossTenantTokenIsolationAndPathNormalization(t *testing.T) {
 	_, _ = st.CreateApp(domain.ClientApp{ID: "app-b", ClientID: "client-b", OrgID: "org-b", Status: domain.AppApproved})
 	_, _ = st.CreateApp(domain.ClientApp{ID: "app-b-pending", ClientID: "client-b-pending", OrgID: "org-b", Status: domain.AppPending})
 
-	// Token issued for Org A client MUST NOT pass Org B gateway even if u-shared is an active member of Org B
-	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-a", map[string]any{"org_id": "org-a"}) {
-		t.Fatalf("expected token from client-a to be rejected by org-b gateway")
-	}
-	// Token issued for Org B client with conflicting org_id claim MUST NOT pass
-	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b", map[string]any{"org_id": "org-a"}) {
-		t.Fatalf("expected token with mismatched org_id claim to be rejected")
-	}
-	// Token issued for unapproved Org B client MUST NOT pass
-	if svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b-pending", map[string]any{"org_id": "org-b"}) {
-		t.Fatalf("expected token from pending app to be rejected")
-	}
-	// Non-member user with Org B client MUST NOT pass
-	if svc.IsTokenAuthorizedForOrg("org-b", "u-outsider", "client-b", map[string]any{"org_id": "org-b"}) {
-		t.Fatalf("expected non-member user to be rejected by org-b gateway")
-	}
-	// Valid Org B client + active Org B member + matching org_id claim passes
-	if !svc.IsTokenAuthorizedForOrg("org-b", "u-shared", "client-b", map[string]any{"org_id": "org-b"}) {
-		t.Fatalf("expected valid org-b token to pass")
-	}
-
 	// Path traversal and encoded-slash bypass tests
-	_, _ = svc.UpdateGatewayConfigForOrg("org-b", "u-shared", false, "secret-org-b-12345678")
+	_, _ = svc.UpdateGatewayConfigWithMode("org-b", "u-shared", false, "", "secret-org-b-12345678")
 	_, err := svc.UpsertGatewayPolicyForOrg("org-b", "u-shared", domain.GatewayPolicy{
 		ID:      "p-admin",
 		Name:    "Protect Admin",

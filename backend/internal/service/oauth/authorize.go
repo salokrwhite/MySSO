@@ -18,10 +18,6 @@ func (s *OAuthService) isFirstPartyClient(clientID string) bool {
 	return err == nil && strings.TrimSpace(fpID) != "" && strings.TrimSpace(clientID) == strings.TrimSpace(fpID)
 }
 
-func (s *OAuthService) GenerateAuthorizationCode(session domain.Session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues string, consentAccepted bool) (string, error) {
-	return s.GenerateAuthorizationCodeWithPromptContext(session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues, consentAccepted, time.Time{})
-}
-
 func (s *OAuthService) GenerateAuthorizationCodeWithPromptContext(session domain.Session, clientID, redirectURI, responseType, scope, state, nonce, challenge, challengeMethod, prompt, maxAge, acrValues string, consentAccepted bool, promptLoginStartedAt time.Time) (string, error) {
 	if strings.TrimSpace(responseType) != "code" {
 		return "", fmt.Errorf("unsupported response_type")

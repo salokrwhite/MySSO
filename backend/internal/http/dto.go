@@ -440,10 +440,6 @@ type firstPartyTokenExchangeRequest struct {
 	CodeVerifier string `json:"code_verifier"`
 }
 
-type firstPartyRefreshRequest struct {
-	RefreshToken string `json:"refresh_token"`
-}
-
 type authorizeRequest struct {
 	ClientID            string  `json:"client_id"`
 	RedirectURI         string  `json:"redirect_uri"`
@@ -551,7 +547,7 @@ type batchConsentsRequest struct {
 	ConsentIDs []string `json:"consent_ids"`
 }
 
-type batchDeveloperAccessLogsRequest struct {
+type batchOrgAccessLogsRequest struct {
 	LogIDs []string `json:"log_ids"`
 }
 

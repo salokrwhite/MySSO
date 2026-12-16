@@ -210,7 +210,6 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"DB_MAX_IDLE_CONNS":                strconv.Itoa(positiveIntOrDefault(cfg.DB.MaxIdleConns, 50)),
 		"DB_CONN_MAX_IDLE_TIME_SECONDS":    strconv.Itoa(positiveIntOrDefault(cfg.DB.ConnMaxIdleTimeSeconds, 90)),
 		"DB_CONN_MAX_LIFETIME_SECONDS":     strconv.Itoa(positiveIntOrDefault(cfg.DB.ConnMaxLifetimeSeconds, 300)),
-		"ALLOW_PRIVATE_OUTBOUND_ENDPOINTS": strings.TrimSpace(os.Getenv("ALLOW_PRIVATE_OUTBOUND_ENDPOINTS")),
 	}
 	order := []string{
 		"INSTALL_ENABLED",
@@ -223,7 +222,6 @@ func writeEnvFile(req CompleteRequest, cfg config.Config) error {
 		"DB_MAX_IDLE_CONNS",
 		"DB_CONN_MAX_IDLE_TIME_SECONDS",
 		"DB_CONN_MAX_LIFETIME_SECONDS",
-		"ALLOW_PRIVATE_OUTBOUND_ENDPOINTS",
 	}
 	builder := strings.Builder{}
 	for _, key := range order {

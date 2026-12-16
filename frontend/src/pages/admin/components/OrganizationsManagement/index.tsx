@@ -26,7 +26,7 @@ import {
   formatOrgTypeLabel,
 } from "../../../../utils/roleDisplay";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
-import type { OrganizationItem } from "../../../org/orgApi";
+import type { OrganizationItem } from "../../../org/types";
 import { OrgCreationApplicationsTab } from "./OrgCreationApplicationsTab";
 
 export function OrganizationsManagement() {

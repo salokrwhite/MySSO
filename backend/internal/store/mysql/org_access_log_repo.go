@@ -100,7 +100,7 @@ func (s *MySQLStore) BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, up
 	return nil
 }
 
-func (s *MySQLStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error {
+func (s *MySQLStore) AppendOrgAccessLog(log domain.OrgAccessLog) error {
 	_, err := s.db.Exec(`
 		INSERT INTO org_audit_logs (id, owner_user_id, org_id, actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -108,15 +108,15 @@ func (s *MySQLStore) AppendDeveloperAccessLog(log domain.DeveloperAccessLog) err
 	return err
 }
 
-func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domain.DeveloperAccessLog, error) {
-	var item domain.DeveloperAccessLog
+func scanOrgAccessLog(scanner interface{ Scan(dest ...any) error }) (domain.OrgAccessLog, error) {
+	var item domain.OrgAccessLog
 	var detail string
 	var deletedAt sql.NullTime
 	if err := scanner.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.ActorID, &item.Action, &item.TargetType, &item.TargetID, &item.AppID, &item.UserID, &item.GroupID, &detail, &item.CreatedAt, &deletedAt); err != nil {
 		if err == sql.ErrNoRows {
-			return domain.DeveloperAccessLog{}, ErrNotFound
+			return domain.OrgAccessLog{}, ErrNotFound
 		}
-		return domain.DeveloperAccessLog{}, err
+		return domain.OrgAccessLog{}, err
 	}
 	item.Detail = parseMap(detail)
 	if deletedAt.Valid {
@@ -126,7 +126,7 @@ func scanDeveloperAccessLog(scanner interface{ Scan(dest ...any) error }) (domai
 	return item, nil
 }
 
-func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+func (s *MySQLStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -161,9 +161,9 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 		return nil, 0, err
 	}
 	defer rows.Close()
-	items := make([]domain.DeveloperAccessLog, 0, pageSize)
+	items := make([]domain.OrgAccessLog, 0, pageSize)
 	for rows.Next() {
-		item, err := scanDeveloperAccessLog(rows)
+		item, err := scanOrgAccessLog(rows)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -172,7 +172,7 @@ func (s *MySQLStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, include
 	return items, total, nil
 }
 
-func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+func (s *MySQLStore) ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -202,9 +202,9 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 	}
 	defer rows.Close()
 
-	items := make([]domain.DeveloperAccessLog, 0, pageSize)
+	items := make([]domain.OrgAccessLog, 0, pageSize)
 	for rows.Next() {
-		item, err := scanDeveloperAccessLog(rows)
+		item, err := scanOrgAccessLog(rows)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -216,7 +216,7 @@ func (s *MySQLStore) ListAllDeveloperAccessLogsPaginated(includeDeleted bool, pa
 	return items, total, nil
 }
 
-func (s *MySQLStore) HardDeleteDeveloperAccessLogs(ids []string) error {
+func (s *MySQLStore) HardDeleteOrgAccessLogs(ids []string) error {
 	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
 		placeholders := make([]string, len(chunk))
 		args := make([]any, 0, len(chunk))

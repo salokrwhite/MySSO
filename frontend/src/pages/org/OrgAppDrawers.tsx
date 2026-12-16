@@ -17,7 +17,7 @@ import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
-import type { AppAccessScope, OrgAppItem, OrgScopeOption } from "./orgApi";
+import type { AppAccessScope, OrgAppItem, OrgScopeOption } from "./types";
 
 export type OrgAppFormValues = {
   name: string;

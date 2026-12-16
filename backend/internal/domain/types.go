@@ -609,7 +609,7 @@ type ScopeDefinition struct {
 	UpdatedAt           time.Time `json:"updated_at"`
 }
 
-type DeveloperGroup struct {
+type OrgGroup struct {
 	ID          string    `json:"id"`
 	OwnerUserID string    `json:"owner_user_id"`
 	OrgID       string    `json:"org_id"`
@@ -643,26 +643,7 @@ type AppUserAccessVersion struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type DeveloperManagedUserAuthorizedApp struct {
-	AppID            string    `json:"app_id"`
-	ClientID         string    `json:"client_id"`
-	AppName          string    `json:"app_name"`
-	LastAuthorizedAt time.Time `json:"last_authorized_at"`
-}
-
-type DeveloperManagedUser struct {
-	UserID           string                              `json:"user_id"`
-	DisplayName      string                              `json:"display_name"`
-	MaskedEmail      string                              `json:"masked_email"`
-	MaskedPhone      string                              `json:"masked_phone"`
-	LastAuthorizedAt time.Time                           `json:"last_authorized_at"`
-	AuthorizedApps   []DeveloperManagedUserAuthorizedApp `json:"authorized_apps"`
-	GroupIDs         []string                            `json:"group_ids"`
-	GroupNames       []string                            `json:"group_names"`
-	AppBans          []AppUserBan                        `json:"app_bans"`
-}
-
-type DeveloperAccessLog struct {
+type OrgAccessLog struct {
 	ID          string         `json:"id"`
 	OwnerUserID string         `json:"owner_user_id"`
 	OrgID       string         `json:"org_id"`

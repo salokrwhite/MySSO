@@ -46,7 +46,7 @@ export async function fetchAdminDeveloperAccessLogs(
     params.set("page_size", String(query.pageSize));
   }
   return api<DeveloperAccessLogListResponse>(
-    `/admin/developer-access-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
+    `/admin/org-access-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
     sessionToken,
   );
@@ -268,7 +268,7 @@ export async function batchDeleteDeveloperAccessLogs(
   logIds: string[],
 ) {
   return api(
-    "/admin/developer-access-logs/batch-delete",
+    "/admin/org-access-logs/batch-delete",
     {
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
@@ -315,7 +315,7 @@ export async function deleteAllAuditLogs(sessionToken: string) {
 
 export async function deleteAllDeveloperAccessLogs(sessionToken: string) {
   return api<{ deleted: number }>(
-    "/admin/developer-access-logs/delete-all",
+    "/admin/org-access-logs/delete-all",
     { method: "POST" },
     sessionToken,
   );

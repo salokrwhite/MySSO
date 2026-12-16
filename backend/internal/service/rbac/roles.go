@@ -88,7 +88,7 @@ func (s *Service) validateSubjectBelongsToScope(scope domain.RoleScope, orgID st
 		}
 		return nil
 	case domain.RoleSubjectGroup:
-		g, err := s.store.GetDeveloperGroup(subjectID)
+		g, err := s.store.GetOrgGroup(subjectID)
 		if err != nil || g.OrgID != orgID {
 			return fmt.Errorf("target group does not belong to this organization")
 		}
@@ -278,7 +278,7 @@ func (s *Service) ListBindings(scope domain.RoleScope, orgID string) ([]domain.R
 	}
 	groupNames := map[string]string{}
 	if hasGroups && scope == domain.RoleScopeOrg {
-		if groups, gErr := s.store.ListDeveloperGroupsByOrg(orgID); gErr == nil {
+		if groups, gErr := s.store.ListOrgGroupsByOrg(orgID); gErr == nil {
 			for _, g := range groups {
 				groupNames[g.ID] = g.Name
 			}
@@ -312,7 +312,7 @@ func (s *Service) ListBindings(scope domain.RoleScope, orgID string) ([]domain.R
 			if name, ok := groupNames[bindings[i].SubjectID]; ok {
 				bindings[i].SubjectName = name
 			} else if scope != domain.RoleScopeOrg {
-				if g, gErr := s.store.GetDeveloperGroup(bindings[i].SubjectID); gErr == nil {
+				if g, gErr := s.store.GetOrgGroup(bindings[i].SubjectID); gErr == nil {
 					bindings[i].SubjectName = g.Name
 				}
 			}

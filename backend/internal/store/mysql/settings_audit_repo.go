@@ -16,28 +16,6 @@ func (s *MySQLStore) AppendAudit(log domain.AuditLog) {
 	`, log.ID, log.ActorID, log.ActorRole, log.Action, log.TargetID, mustJSON(log.Detail), log.CreatedAt)
 }
 
-func (s *MySQLStore) ListAudit() []domain.AuditLog {
-	rows, err := s.db.Query(`
-		SELECT id, actor_id, actor_role, action, target_id, detail_json, created_at
-		FROM audit_logs ORDER BY created_at DESC
-	`)
-	if err != nil {
-		return []domain.AuditLog{}
-	}
-	defer rows.Close()
-
-	items := []domain.AuditLog{}
-	for rows.Next() {
-		var item domain.AuditLog
-		var detail string
-		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err == nil {
-			item.Detail = parseMap(detail)
-			items = append(items, item)
-		}
-	}
-	return items
-}
-
 func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, int, error) {
 	if page <= 0 {
 		page = 1
@@ -74,14 +52,6 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 		return nil, 0, err
 	}
 	return items, total, nil
-}
-
-func (s *MySQLStore) ListAuditByTarget(targetID string) []domain.AuditLog {
-	items, _, err := s.ListAuditByTargetPaginated(targetID, 1, 200)
-	if err != nil {
-		return []domain.AuditLog{}
-	}
-	return items
 }
 
 func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error) {
@@ -253,11 +223,6 @@ func (s *MySQLStore) AppendEmailSendLog(log domain.EmailSendLog) {
 	`, log.ID, log.TargetEmail, log.Content, log.AccountEmail, log.CreatedAt)
 }
 
-func (s *MySQLStore) ListEmailSendLogs() []domain.EmailSendLog {
-	items, _, _ := s.ListEmailSendLogsPaginated(1, 200, "")
-	return items
-}
-
 func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
 	if page <= 0 {
 		page = 1
@@ -328,11 +293,6 @@ func (s *MySQLStore) AppendPhoneSendLog(log domain.PhoneSendLog) {
 		INSERT INTO send_logs (id, channel, target, content, account_email, created_at)
 		VALUES (?, 'sms', ?, ?, ?, ?)
 	`, log.ID, log.TargetPhone, log.Content, log.AccountEmail, log.CreatedAt)
-}
-
-func (s *MySQLStore) ListPhoneSendLogs() []domain.PhoneSendLog {
-	items, _, _ := s.ListPhoneSendLogsPaginated(1, 200, "")
-	return items
 }
 
 func (s *MySQLStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error) {

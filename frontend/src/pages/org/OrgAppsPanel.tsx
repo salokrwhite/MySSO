@@ -12,13 +12,13 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  orgApi,
-  type AppAccessScope,
-  type OrgAppItem,
-  type OrgGroupItem,
-  type OrgScopeOption,
-} from "./orgApi";
+import { orgApi } from "./services/orgApi";
+import type {
+  AppAccessScope,
+  OrgAppItem,
+  OrgGroupItem,
+  OrgScopeOption,
+} from "./types";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { convertImageToSquareWebp } from "../admin/utils/imageConverter";
 import { DeveloperSecretRevealModal } from "../developer/components/common/DeveloperSecretRevealModal";

@@ -16,12 +16,6 @@ func (s *MemoryStore) AppendAudit(log domain.AuditLog) {
 	s.auditLogs = append([]domain.AuditLog{log}, s.auditLogs...)
 }
 
-func (s *MemoryStore) ListAudit() []domain.AuditLog {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return slices.Clone(s.auditLogs)
-}
-
 func (s *MemoryStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -49,7 +43,7 @@ func (s *MemoryStore) CountAuditLogs() (int, error) {
 	return len(s.auditLogs), nil
 }
 
-func (s *MemoryStore) ListAuditByTarget(targetID string) []domain.AuditLog {
+func (s *MemoryStore) listAuditByTarget(targetID string) []domain.AuditLog {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	items := []domain.AuditLog{}
@@ -65,7 +59,7 @@ func (s *MemoryStore) ListAuditByTarget(targetID string) []domain.AuditLog {
 }
 
 func (s *MemoryStore) ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error) {
-	all := s.ListAuditByTarget(targetID)
+	all := s.listAuditByTarget(targetID)
 	total := len(all)
 	if page <= 0 {
 		page = 1
@@ -198,12 +192,6 @@ func (s *MemoryStore) AppendEmailSendLog(log domain.EmailSendLog) {
 	s.emailSendLogs = append([]domain.EmailSendLog{log}, s.emailSendLogs...)
 }
 
-func (s *MemoryStore) ListEmailSendLogs() []domain.EmailSendLog {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return slices.Clone(s.emailSendLogs)
-}
-
 func (s *MemoryStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -260,12 +248,6 @@ func (s *MemoryStore) AppendPhoneSendLog(log domain.PhoneSendLog) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.phoneSendLogs = append([]domain.PhoneSendLog{log}, s.phoneSendLogs...)
-}
-
-func (s *MemoryStore) ListPhoneSendLogs() []domain.PhoneSendLog {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return slices.Clone(s.phoneSendLogs)
 }
 
 func (s *MemoryStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error) {

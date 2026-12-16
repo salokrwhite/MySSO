@@ -152,10 +152,6 @@ func (s *MemoryStore) verifyRemainingActiveProtectedHoldersLocked(role domain.RB
 	return nil
 }
 
-func (s *MemoryStore) DeleteRoleBinding(id string) error {
-	return s.DeleteRoleBindingProtected(id, false)
-}
-
 func (s *MemoryStore) DeleteRoleBindingProtected(id string, guardLastActiveOwnerOrSuper bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

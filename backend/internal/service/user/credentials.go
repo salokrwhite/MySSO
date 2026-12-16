@@ -15,15 +15,6 @@ import (
 	"time"
 )
 
-func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, currentPassword, currentMFACode, ip, deviceID string, targetMFACode ...string) (domain.User, error) {
-	resolvedTargetCode := ""
-	if len(targetMFACode) > 0 {
-		resolvedTargetCode = strings.TrimSpace(targetMFACode[0])
-	}
-	updated, _, err := s.UpdateUserMFAWithTOTP(userID, enabled, method, currentPassword, currentMFACode, resolvedTargetCode, "", ip, deviceID)
-	return updated, err
-}
-
 func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method, currentPassword, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID string, keepSessionToken ...string) (domain.User, []string, error) {
 	keepToken := ""
 	if len(keepSessionToken) > 0 {
@@ -273,14 +264,6 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 		"email":          email,
 	})
 	return user, nil
-}
-
-func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID string, currentMFACode ...string) (domain.User, error) {
-	mfaCode := ""
-	if len(currentMFACode) > 0 {
-		mfaCode = currentMFACode[0]
-	}
-	return s.UpdateUserPhoneWithSession(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID, mfaCode, "")
 }
 
 func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID, currentMFACode, keepSessionToken string) (domain.User, error) {

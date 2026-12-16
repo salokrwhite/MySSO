@@ -90,7 +90,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureRefreshTokenRotationColumns,
 		ensureCleanupIndexes,
 		ensureConsentIndexes,
-		ensureDeveloperAccessIndexes,
+		ensureOrgAccessIndexes,
 		ensureEmailLookupIndexes,
 		ensureStabilityIndexes,
 		ensureVerificationCodesTable,
@@ -137,10 +137,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		WHERE setting_key IN (
 			'public_base_url',
 			'frontend_base_url',
-			'site_name',
-			'site_logo_data_url',
-			'site_icp_record_number',
-			'site_public_security_record_number',
 			'oidc_issuer',
 			'oidc_first_party_client_id',
 			'oidc_first_party_client_secret',
@@ -155,16 +151,10 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 			'smtp_force_ssl',
 			'smtp_verification_code_ttl_minutes',
 			'sms_provider',
-			'sms_template_provider',
 			'sms_api_base',
 			'sms_username',
 			'sms_password',
 			'sms_signature',
-			'sms_login_template',
-			'sms_register_template',
-			'sms_reset_password_template',
-			'sms_bind_phone_template',
-			'sms_delete_account_template',
 			'aliyun_sms_access_key_id',
 			'aliyun_sms_access_key_secret',
 			'aliyun_sms_endpoint',
@@ -250,9 +240,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	if value := strings.TrimSpace(settings["sms_provider"]); value != "" {
 		cfg.SMS.Provider = value
 	}
-	if value := strings.TrimSpace(settings["sms_template_provider"]); value != "" {
-		cfg.SMS.TemplateProvider = value
-	}
 	if value := strings.TrimSpace(settings["sms_api_base"]); value != "" {
 		cfg.SMS.APIBase = value
 	}
@@ -264,21 +251,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	}
 	if value := strings.TrimSpace(settings["sms_signature"]); value != "" {
 		cfg.SMS.Signature = value
-	}
-	if value := settings["sms_login_template"]; value != "" {
-		cfg.SMS.LoginTemplate = value
-	}
-	if value := settings["sms_register_template"]; value != "" {
-		cfg.SMS.RegisterTemplate = value
-	}
-	if value := settings["sms_reset_password_template"]; value != "" {
-		cfg.SMS.ResetPasswordTemplate = value
-	}
-	if value := settings["sms_bind_phone_template"]; value != "" {
-		cfg.SMS.BindPhoneTemplate = value
-	}
-	if value := settings["sms_delete_account_template"]; value != "" {
-		cfg.SMS.DeleteAccountTemplate = value
 	}
 	if value := strings.TrimSpace(settings["aliyun_sms_access_key_id"]); value != "" {
 		cfg.SMS.AliyunAccessKeyID = value

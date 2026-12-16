@@ -134,25 +134,19 @@ export function ConsoleAppLayout() {
     }
     if (
       location.pathname === "/admin/audit-logs" ||
-      location.pathname === "/admin/developer-access-logs" ||
+      location.pathname === "/admin/org-access-logs" ||
       location.pathname === "/admin/user-operation-logs" ||
       location.pathname === "/admin/login-history" ||
       location.pathname === "/admin/notification-logs"
     ) {
       return ["/admin/logs"];
     }
-    if (location.pathname.includes("/docs")) {
-      const isOrg = location.pathname.startsWith("/org/");
-      const base = isOrg
-        ? `/org/${location.pathname.split("/").filter(Boolean)[1] || ""}`
-        : "/developer";
+    if (location.pathname.startsWith("/org/") && location.pathname.includes("/docs")) {
+      const base = `/org/${location.pathname.split("/").filter(Boolean)[1] || ""}`;
       if (location.pathname.includes("/docs/examples")) {
         return [`${base}/integration`, `${base}/docs/examples-menu`];
       }
-      if (isOrg) {
-        return [`${base}/integration`, `${base}/docs/manual-menu`];
-      }
-      return [`${base}/integration`];
+      return [`${base}/integration`, `${base}/docs/manual-menu`];
     }
     return [];
   }, [location.pathname]);
@@ -381,7 +375,7 @@ export function ConsoleAppLayout() {
               label: adminT("admin.logs"),
               children: [
                 { key: "/admin/audit-logs", icon: <MenuOutlined />, label: adminT("admin.auditLogs") },
-                { key: "/admin/developer-access-logs", icon: <FileTextOutlined />, label: adminT("admin.developerAccessLogs") },
+                { key: "/admin/org-access-logs", icon: <FileTextOutlined />, label: adminT("admin.developerAccessLogs") },
                 { key: "/admin/user-operation-logs", icon: <UserOutlined />, label: adminT("admin.userOperationLogs") },
                 { key: "/admin/login-history", icon: <SafetyCertificateOutlined />, label: adminT("admin.loginHistory") },
                 { key: "/admin/notification-logs", icon: <MailOutlined />, label: adminT("admin.notificationLogs") },

@@ -9,7 +9,7 @@ import (
 	"mysso/backend/internal/security"
 )
 
-func (s *MemoryStore) ListApps() []domain.ClientApp {
+func (s *MemoryStore) listApps() []domain.ClientApp {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	apps := make([]domain.ClientApp, 0, len(s.apps))
@@ -21,7 +21,7 @@ func (s *MemoryStore) ListApps() []domain.ClientApp {
 }
 
 func (s *MemoryStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error) {
-	allApps := s.ListApps()
+	allApps := s.listApps()
 	normalizedStatus := strings.TrimSpace(statusFilter)
 	normalizedOwnerType := strings.ToLower(strings.TrimSpace(ownerType))
 	keyword := strings.ToLower(strings.TrimSpace(nameKeyword))

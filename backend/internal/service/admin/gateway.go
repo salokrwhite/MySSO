@@ -291,14 +291,6 @@ func (s *AdminService) GetGatewayConfigForOrg(orgID string) GatewayConfig {
 	}
 }
 
-func (s *AdminService) UpdateGatewayConfig(adminID string, defaultDeny bool, sharedSecret string) (GatewayConfig, error) {
-	return s.UpdateGatewayConfigWithMode("", adminID, defaultDeny, "", sharedSecret)
-}
-
-func (s *AdminService) UpdateGatewayConfigForOrg(orgID, actorID string, defaultDeny bool, sharedSecret string) (GatewayConfig, error) {
-	return s.UpdateGatewayConfigWithMode(orgID, actorID, defaultDeny, "", sharedSecret)
-}
-
 func (s *AdminService) UpdateGatewayConfigWithMode(orgID, actorID string, defaultDeny bool, proxyMode string, sharedSecret string) (GatewayConfig, error) {
 	key := strings.TrimSpace(orgID)
 	denyKey, secretKey, proxyModeKey := gatewaySettingKeys(key)
@@ -513,15 +505,6 @@ func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) erro
 	return nil
 }
 
-func (s *AdminService) VerifyGatewaySecretForOrg(orgID, provided string) bool {
-	ok, _ := s.VerifyGatewaySecretWithStatusForOrg(orgID, provided)
-	return ok
-}
-
-func (s *AdminService) VerifyGatewaySecretWithStatus(provided string) (bool, bool) {
-	return s.VerifyGatewaySecretWithStatusForOrg("", provided)
-}
-
 // VerifyGatewaySecretWithStatusForOrg returns (valid, secretConfigured).
 // Fail-closed: when no shared secret is configured, returns (false, false).
 // Compares SHA-256 digests in constant time to prevent secret length side-channel leaks.
@@ -547,39 +530,6 @@ func (s *AdminService) VerifyGatewaySecretWithStatusForOrg(orgID, provided strin
 		return true, true
 	}
 	return false, true
-}
-
-func (s *AdminService) IsTokenAuthorizedForOrg(orgID, userID, clientID string, claims map[string]any) bool {
-	trimmedOrg := strings.TrimSpace(orgID)
-	if trimmedOrg == "" {
-		return true
-	}
-	orgItem, err := s.deps.Store.GetOrganization(trimmedOrg)
-	if err != nil || orgItem.Status != domain.OrgStatusActive {
-		return false
-	}
-	trimmedClient := strings.TrimSpace(clientID)
-	if trimmedClient == "" {
-		return false
-	}
-	app, err := s.deps.Store.FindAppByClientID(trimmedClient)
-	if err != nil || app.OrgID != trimmedOrg || app.Status != domain.AppApproved {
-		return false
-	}
-	if claims != nil {
-		if rawTokenOrg, ok := claims["org_id"]; ok && rawTokenOrg != nil {
-			if tokenOrg := strings.TrimSpace(fmt.Sprint(rawTokenOrg)); tokenOrg != "" && tokenOrg != trimmedOrg {
-				return false
-			}
-		}
-	}
-	if trimmedUser := strings.TrimSpace(userID); trimmedUser != "" {
-		member, mErr := s.deps.Store.GetOrgMember(trimmedOrg, trimmedUser)
-		if mErr != nil || member.Status != domain.OrgMemberActive {
-			return false
-		}
-	}
-	return true
 }
 
 func extractRawPathBeforeQuery(raw string) string {

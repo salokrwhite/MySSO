@@ -177,7 +177,7 @@ export function AdminPage() {
     if (location.pathname === "/admin/audit-logs") {
       return "auditLogs";
     }
-    if (location.pathname === "/admin/developer-access-logs") {
+    if (location.pathname === "/admin/org-access-logs") {
       return "developerAccessLogs";
     }
     if (location.pathname === "/admin/user-operation-logs") {

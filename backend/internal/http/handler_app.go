@@ -12,11 +12,11 @@ import (
 	"mysso/backend/internal/service/common/appurl"
 )
 
-func (s *Server) handleDeveloperScopes(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Apps.ListDeveloperSelectableScopes()})
+func (s *Server) handleOrgScopes(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"items": s.services.Apps.ListOrgSelectableScopes()})
 }
 
-func (s *Server) handleUploadDeveloperAppIcon(c *gin.Context) {
+func (s *Server) handleUploadOrgAppIcon(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	if !s.allowRateLimited(c, "app_icon_upload:"+user.ID, 20, 10*time.Minute) {
 		return

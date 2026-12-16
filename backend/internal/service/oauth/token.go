@@ -38,20 +38,6 @@ func (s *OAuthService) ExchangeFirstPartyAuthorizationCode(codeValue, redirectUR
 	)
 }
 
-func (s *OAuthService) ExchangeFirstPartyRefreshTokenWithContext(refreshToken, ip, userAgent string) (map[string]any, error) {
-	clientID, clientSecret, _, err := s.settings.GetFirstPartyClientCredentials()
-	if err != nil {
-		return nil, err
-	}
-	return s.ExchangeRefreshTokenWithContext(
-		clientID,
-		clientSecret,
-		refreshToken,
-		ip,
-		userAgent,
-	)
-}
-
 func (s *OAuthService) ExchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier string) (map[string]any, error) {
 	return s.exchangeAuthorizationCode(clientID, clientSecret, codeValue, redirectURI, verifier, true)
 }
@@ -481,10 +467,6 @@ func (s *OAuthService) ValidateAccessTokenClaims(accessToken string) (map[string
 		return nil, fmt.Errorf("invalid token")
 	}
 	return validation.Claims, nil
-}
-
-func (s *OAuthService) Introspect(clientID, clientSecret, accessToken string) (map[string]any, error) {
-	return s.IntrospectWithIP(clientID, clientSecret, accessToken, "")
 }
 
 func (s *OAuthService) IntrospectWithIP(clientID, clientSecret, accessToken, ip string) (map[string]any, error) {

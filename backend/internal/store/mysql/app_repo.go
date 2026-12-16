@@ -42,10 +42,6 @@ func (s *MySQLStore) ListAppsByOrg(orgID string) []domain.ClientApp {
 	return s.listApps(`WHERE org_id = ?`, orgID)
 }
 
-func (s *MySQLStore) ListApps() []domain.ClientApp {
-	return s.listApps("", nil)
-}
-
 func (s *MySQLStore) ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error) {
 	if page <= 0 {
 		page = 1

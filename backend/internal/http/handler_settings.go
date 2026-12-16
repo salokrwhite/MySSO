@@ -29,6 +29,8 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	homePageAnnouncementContent := appdefaults.DefaultHomePageAnnouncementContent
 	userCenterAnnouncementEnabled := appdefaults.DefaultUserCenterAnnouncementEnabled
 	userCenterAnnouncementContent := appdefaults.DefaultUserCenterAnnouncementContent
+	developerAnnouncementEnabled := appdefaults.DefaultDeveloperAnnouncementEnabled
+	developerAnnouncementContent := appdefaults.DefaultDeveloperAnnouncementContent
 	frontendBaseURL := strings.TrimSpace(s.cfg.HTTP.FrontendBase)
 	firstPartyClientID := strings.TrimSpace(s.cfg.OIDC.FirstPartyClientID)
 	firstPartyScope := strings.TrimSpace(s.cfg.OIDC.FirstPartyScope)
@@ -75,6 +77,12 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 				userCenterAnnouncementContent = strings.TrimSpace(settings.UserCenterAnnouncementContent)
 			} else {
 				userCenterAnnouncementContent = ""
+			}
+			developerAnnouncementEnabled = settings.DeveloperAnnouncementEnabled
+			if developerAnnouncementEnabled {
+				developerAnnouncementContent = strings.TrimSpace(settings.DeveloperAnnouncementContent)
+			} else {
+				developerAnnouncementContent = ""
 			}
 			frontendBaseURL = strings.TrimSpace(settings.FrontendBaseURL)
 			firstPartyClientID = strings.TrimSpace(settings.OIDCFirstPartyClientID)
@@ -128,6 +136,8 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 		"home_page_announcement_content":          homePageAnnouncementContent,
 		"user_center_announcement_enabled":        userCenterAnnouncementEnabled,
 		"user_center_announcement_content":        userCenterAnnouncementContent,
+		"developer_announcement_enabled":          developerAnnouncementEnabled,
+		"developer_announcement_content":          developerAnnouncementContent,
 	}
 	if qrLoginEnabled {
 		payload["app_current_version_code"] = appCurrentVersionCode

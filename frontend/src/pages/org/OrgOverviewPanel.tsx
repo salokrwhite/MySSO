@@ -6,8 +6,10 @@ import {
   UsergroupAddOutlined,
 } from "@ant-design/icons";
 import { Alert, Button, Card, Col, Row, Statistic, Typography } from "antd";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { fetchPublicSettings } from "../../publicSettings";
 import type { OrgOverviewResponse } from "./types";
 
 type OrgOverviewPanelProps = {
@@ -18,9 +20,37 @@ type OrgOverviewPanelProps = {
 export function OrgOverviewPanel({ orgId, overview }: OrgOverviewPanelProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [workspaceAnnouncement, setWorkspaceAnnouncement] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchPublicSettings()
+      .then((settings) => {
+        if (!active) return;
+        const content = settings.developer_announcement_enabled
+          ? (settings.developer_announcement_content || "").trim()
+          : "";
+        setWorkspaceAnnouncement(content);
+      })
+      .catch(() => {
+        // Ignore announcement fetch failures
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
+      {workspaceAnnouncement ? (
+        <Alert
+          type="warning"
+          showIcon
+          title={
+            <div style={{ whiteSpace: "pre-wrap" }}>{workspaceAnnouncement}</div>
+          }
+        />
+      ) : null}
       {overview?.organization.deletion_scheduled_at ? (
         <Alert
           type="error"

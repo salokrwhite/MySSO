@@ -61,7 +61,6 @@ function isProtectedApiPath(path: string): boolean {
     normalizedPath.startsWith("/admin") ||
     normalizedPath.startsWith("/orgs") ||
     normalizedPath.startsWith("/consents") ||
-    normalizedPath.startsWith("/developer") ||
     normalizedPath.startsWith("/invitations") ||
     normalizedPath.startsWith("/rbac")
   );
@@ -155,7 +154,6 @@ function assertNoCrossTabAccountConflict(path: string, method?: string) {
     normalizedPath.startsWith("/admin") ||
     normalizedPath.startsWith("/orgs") ||
     normalizedPath.startsWith("/consents") ||
-    normalizedPath.startsWith("/developer") ||
     normalizedPath.startsWith("/invitations");
   if (!isProtectedMutation) {
     return;

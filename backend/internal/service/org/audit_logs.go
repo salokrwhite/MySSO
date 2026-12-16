@@ -26,7 +26,7 @@ func (s *Service) RecordOrgAuditLog(orgID, actorUserID, action, targetType, targ
 	if orgID == "" {
 		return
 	}
-	_ = s.store.AppendDeveloperAccessLog(domain.DeveloperAccessLog{
+	_ = s.store.AppendOrgAccessLog(domain.OrgAccessLog{
 		ID:          "oal_" + uuid.NewString(),
 		OwnerUserID: actorUserID,
 		OrgID:       orgID,
@@ -40,7 +40,7 @@ func (s *Service) RecordOrgAuditLog(orgID, actorUserID, action, targetType, targ
 }
 
 func (s *Service) ListOrgAccessLogViews(orgID string, page, pageSize int) ([]OrgAuditLogView, int, error) {
-	items, total, err := s.store.ListDeveloperAccessLogsByOrgPaginated(orgID, false, page, pageSize)
+	items, total, err := s.store.ListOrgAccessLogsByOrgPaginated(orgID, false, page, pageSize)
 	if err != nil {
 		return nil, 0, err
 	}

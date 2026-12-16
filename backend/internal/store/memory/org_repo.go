@@ -36,10 +36,10 @@ func (s *MemoryStore) ListAppsByOrg(orgID string) []domain.ClientApp {
 	return items
 }
 
-func (s *MemoryStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error) {
+func (s *MemoryStore) ListOrgGroupsByOrg(orgID string) ([]domain.OrgGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	items := []domain.DeveloperGroup{}
+	items := []domain.OrgGroup{}
 	for _, g := range s.developerGroups {
 		if g.OrgID == orgID {
 			items = append(items, g)
@@ -54,10 +54,10 @@ func (s *MemoryStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.Developer
 	return items, nil
 }
 
-func (s *MemoryStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error) {
+func (s *MemoryStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGroup, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	items := []domain.DeveloperGroup{}
+	items := []domain.OrgGroup{}
 	for _, g := range s.developerGroups {
 		if g.OrgID != orgID {
 			continue
@@ -71,11 +71,7 @@ func (s *MemoryStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.Develo
 	return items, nil
 }
 
-func (s *MemoryStore) ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error) {
-	return []domain.DeveloperManagedUser{}, 0, nil
-}
-
-func (s *MemoryStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error) {
+func (s *MemoryStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if page <= 0 {
@@ -84,7 +80,7 @@ func (s *MemoryStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includ
 	if pageSize <= 0 {
 		pageSize = 20
 	}
-	filtered := []domain.DeveloperAccessLog{}
+	filtered := []domain.OrgAccessLog{}
 	for _, l := range s.developerAccessLogs {
 		if l.OrgID != orgID {
 			continue
@@ -100,7 +96,7 @@ func (s *MemoryStore) ListDeveloperAccessLogsByOrgPaginated(orgID string, includ
 	total := len(filtered)
 	start := (page - 1) * pageSize
 	if start >= total {
-		return []domain.DeveloperAccessLog{}, total, nil
+		return []domain.OrgAccessLog{}, total, nil
 	}
 	end := start + pageSize
 	if end > total {
@@ -558,7 +554,7 @@ func (s *MemoryStore) GetOrgInvitationByToken(token string) (domain.OrgInvitatio
 	return inv, nil
 }
 
-func (s *MemoryStore) ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error) {
+func (s *MemoryStore) listOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	items := []domain.OrgInvitation{}
@@ -747,7 +743,7 @@ func (s *MemoryStore) ListOrgInvitationsByOrgPaged(orgID string, page, pageSize 
 }
 
 func (s *MemoryStore) ListOrgInvitationsByOrgScopedPaged(orgID string, allowedDeptIDs []string, page, pageSize int) ([]domain.OrgInvitation, int, error) {
-	all, err := s.ListOrgInvitationsByOrg(orgID)
+	all, err := s.listOrgInvitationsByOrg(orgID)
 	if err != nil {
 		return nil, 0, err
 	}

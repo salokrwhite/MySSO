@@ -1,15 +1,8 @@
-import { Suspense } from "react";
-import { Spin } from "antd";
 import { BindingsSection } from "./BindingsSection";
 import { OrganizationsSection } from "./OrganizationsSection";
 import { PrivacySection } from "./PrivacySection";
 import { ProfileSection } from "./ProfileSection";
 import { SecuritySection } from "./SecuritySection";
-import { lazyWithRetry } from "../../../utils/lazyWithRetry";
-
-const HelpSection = lazyWithRetry(() =>
-  import("./HelpSection").then((m) => ({ default: m.HelpSection })),
-);
 import type {
   Consent,
   CurrentUser,
@@ -176,10 +169,6 @@ export function UserSectionContent({
     return <OrganizationsSection />;
   }
 
-  return (
-    <Suspense fallback={<div style={{ padding: 48, textAlign: "center" }}><Spin /></div>}>
-      <HelpSection />
-    </Suspense>
-  );
+  return null;
 }
 

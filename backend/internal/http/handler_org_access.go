@@ -6,22 +6,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func (s *Server) handleAdminHardDeleteDeveloperAccessLogs(c *gin.Context) {
-	var req batchDeveloperAccessLogsRequest
+func (s *Server) handleAdminHardDeleteOrgAccessLogs(c *gin.Context) {
+	var req batchOrgAccessLogsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.AccessControl.HardDeleteDeveloperAccessLogs(req.LogIDs); err != nil {
+	if err := s.services.AccessControl.HardDeleteOrgAccessLogs(req.LogIDs); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"deleted": true})
 }
 
-func (s *Server) handleAdminDeveloperAccessLogs(c *gin.Context) {
+func (s *Server) handleAdminOrgAccessLogs(c *gin.Context) {
 	page, pageSize := parsePageParams(c, 20)
-	result, err := s.services.AccessControl.ListAllDeveloperAccessLogsPaginated(page, pageSize)
+	result, err := s.services.AccessControl.ListAllOrgAccessLogsPaginated(page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

@@ -41,10 +41,10 @@ func TestDNSTXTEmailDomainOwnershipAndVerifiedManagedAccountPolicy(t *testing.T)
 	}
 
 	// 1. Managed accounts MUST be rejected on unverified domains and public email domains.
-	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+	if _, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
 		t.Fatalf("expected creating managed member on unverified domain acme.io to be rejected")
 	}
-	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@gmail.com", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+	if _, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgA.ID, "bob@gmail.com", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
 		t.Fatalf("expected creating managed member on public email domain gmail.com to be rejected")
 	}
 	checkUnverified, err := orgSvc.CheckManagedMemberEmail(orgA.ID, "bob@acme.io")
@@ -64,7 +64,7 @@ func TestDNSTXTEmailDomainOwnershipAndVerifiedManagedAccountPolicy(t *testing.T)
 		t.Fatalf("expected pending domain claim with token, got %+v", claim)
 	}
 	// Pending (unverified) claim still MUST NOT permit managed account creation.
-	if _, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
+	if _, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil); err == nil {
 		t.Fatalf("expected pending unverified domain to still reject managed account creation")
 	}
 	claimB, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io")
@@ -100,12 +100,12 @@ func TestDNSTXTEmailDomainOwnershipAndVerifiedManagedAccountPolicy(t *testing.T)
 	if _, err := orgSvc.AddOrgEmailDomain(orgB.ID, "acme.io"); err == nil {
 		t.Fatalf("expected rival org claim on verified domain to be rejected")
 	}
-	if _, err := orgSvc.CreateManagedMember(orgB.ID, "hijack@acme.io", "Hijack", "Password123!", "", "", "", nil); err == nil {
+	if _, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgB.ID, "hijack@acme.io", "Hijack", "Password123!", "", "", "", nil); err == nil {
 		t.Fatalf("expected rival org creating managed account on Org A verified domain to be rejected")
 	}
 
 	// 3. Now Org A can create managed accounts on verified acme.io with EmailVerified=true.
-	managedMember, err := orgSvc.CreateManagedMember(orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil)
+	managedMember, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgA.ID, "bob@acme.io", "Bob", "Password123!", "E100", "Dev", "", nil)
 	if err != nil {
 		t.Fatalf("create managed member on verified domain: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestManagedAccountActiveOrgRegisterBlockAndOffboardReclaim(t *testing.T) {
 		t.Fatalf("verify custommail.org: %v", err)
 	}
 
-	member, err := orgSvc.CreateManagedMember(orgA.ID, "employee@custommail.org", "Employee", "OrgSecret123!", "", "", "", nil)
+	member, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), orgA.ID, "employee@custommail.org", "Employee", "OrgSecret123!", "", "", "", nil)
 	if err != nil {
 		t.Fatalf("create managed member: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestManagedAccountActiveOrgRegisterBlockAndOffboardReclaim(t *testing.T) {
 	}
 
 	// 2. Org-suspended member STILL belonging to active org MUST ALSO BE BLOCKED from converting via /api/auth/register!
-	if _, err := orgSvc.UpdateMember(orgA.ID, member.UserID, domain.OrgMemberSuspended, "", "", nil, nil); err != nil {
+	if _, err := orgSvc.UpdateMemberForActor(rbac.SystemActor(), orgA.ID, member.UserID, domain.OrgMemberSuspended, "", "", nil, nil); err != nil {
 		t.Fatalf("suspend member: %v", err)
 	}
 	seedCode("code_suspended", "222222")
@@ -212,7 +212,7 @@ func TestManagedAccountActiveOrgRegisterBlockAndOffboardReclaim(t *testing.T) {
 	}
 
 	// 3. Remove member from org, then verify platform-freeze STILL blocks self-registration.
-	if err := orgSvc.RemoveMember(orgA.ID, member.UserID); err != nil {
+	if err := orgSvc.RemoveMemberForActor(rbac.SystemActor(), orgA.ID, member.UserID); err != nil {
 		t.Fatalf("remove member: %v", err)
 	}
 	u, _ := st.GetUser(member.UserID)
@@ -281,11 +281,11 @@ func TestInvitationRevocationAndAtomicGuard(t *testing.T) {
 	}
 
 	// Re-inviting the same email must automatically revoke previous pending invitation tokens.
-	inv1, err := orgSvc.InviteMember(orgItem.ID, ownerUser.ID, invitee.Email, "", "")
+	inv1, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgItem.ID, ownerUser.ID, invitee.Email, "", "")
 	if err != nil {
 		t.Fatalf("invite 1: %v", err)
 	}
-	inv2, err := orgSvc.InviteMember(orgItem.ID, ownerUser.ID, invitee.Email, "", "")
+	inv2, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgItem.ID, ownerUser.ID, invitee.Email, "", "")
 	if err != nil {
 		t.Fatalf("invite 2: %v", err)
 	}
@@ -374,11 +374,11 @@ func TestOrgAppValidationReReviewAndDepartmentSubtreeDataScope(t *testing.T) {
 		t.Fatalf("expected approved app modifying redirect_uris to reset to pending review, got %s", updatedApp.Status)
 	}
 
-	deptEng, _ := orgSvc.CreateDepartment(orgItem.ID, "", "Engineering", 1)
-	deptBackend, _ := orgSvc.CreateDepartment(orgItem.ID, deptEng.ID, "Backend", 1)
-	deptFinance, _ := orgSvc.CreateDepartment(orgItem.ID, "", "Finance", 2)
+	deptEng, _ := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgItem.ID, "", "Engineering", 1)
+	deptBackend, _ := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgItem.ID, deptEng.ID, "Backend", 1)
+	deptFinance, _ := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgItem.ID, "", "Finance", 2)
 
-	inv, _ := orgSvc.InviteMember(orgItem.ID, ownerUser.ID, deptAdminUser.Email, "", deptEng.ID)
+	inv, _ := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgItem.ID, ownerUser.ID, deptAdminUser.Email, "", deptEng.ID)
 	_, _ = orgSvc.AcceptInvitation(inv.Token, deptAdminUser)
 
 	ownerActor := rbacSvc.BuildOrgActor(orgItem, ownerUser.ID)

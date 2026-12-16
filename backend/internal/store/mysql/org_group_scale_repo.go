@@ -9,7 +9,7 @@ import (
 
 const orgGroupSQLBatchSize = 500
 
-func (s *MySQLStore) CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error) {
+func (s *MySQLStore) CountOrgGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error) {
 	rows, err := s.db.Query(`
 		SELECT
 			g.id,
@@ -200,7 +200,7 @@ func (s *MySQLStore) ListOrgGroupMembersPage(orgID, groupID string, filter domai
 	return items, filteredTotal, summary, nil
 }
 
-func (s *MySQLStore) BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error) {
+func (s *MySQLStore) BatchAddOrgGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error) {
 	if len(userIDs) == 0 {
 		return 0, nil
 	}
@@ -241,7 +241,7 @@ func (s *MySQLStore) BatchAddDeveloperGroupMembers(groupID string, userIDs []str
 	return totalAdded, nil
 }
 
-func (s *MySQLStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error) {
+func (s *MySQLStore) BatchRemoveOrgGroupMembers(groupID string, userIDs []string) (int, error) {
 	if len(userIDs) == 0 {
 		return 0, nil
 	}

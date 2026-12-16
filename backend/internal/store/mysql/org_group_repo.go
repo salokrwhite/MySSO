@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error) {
+func (s *MySQLStore) ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error) {
 	// #nosec G202 -- app/email/group SQL fragments are fixed predicates; all values are bound parameters.
 	rows, err := s.db.Query(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
@@ -20,9 +20,9 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for rows.Next() {
-		var item domain.DeveloperGroup
+		var item domain.OrgGroup
 		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -31,7 +31,7 @@ func (s *MySQLStore) ListDeveloperGroups(ownerUserID string) ([]domain.Developer
 	return items, nil
 }
 
-func (s *MySQLStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error) {
+func (s *MySQLStore) ListOrgGroupsByOrg(orgID string) ([]domain.OrgGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
 		FROM org_groups
@@ -42,9 +42,9 @@ func (s *MySQLStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperG
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for rows.Next() {
-		var item domain.DeveloperGroup
+		var item domain.OrgGroup
 		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -53,8 +53,8 @@ func (s *MySQLStore) ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperG
 	return items, nil
 }
 
-func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error) {
-	var item domain.DeveloperGroup
+func (s *MySQLStore) GetOrgGroup(id string) (domain.OrgGroup, error) {
+	var item domain.OrgGroup
 	err := s.db.QueryRow(`
 		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
 		FROM org_groups
@@ -62,14 +62,14 @@ func (s *MySQLStore) GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
 	`, id).Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return domain.DeveloperGroup{}, ErrNotFound
+			return domain.OrgGroup{}, ErrNotFound
 		}
-		return domain.DeveloperGroup{}, err
+		return domain.OrgGroup{}, err
 	}
 	return item, nil
 }
 
-func (s *MySQLStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
+func (s *MySQLStore) CreateOrgGroup(group domain.OrgGroup) error {
 	_, err := s.db.Exec(`
 		INSERT INTO org_groups (id, owner_user_id, org_id, name, description, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -77,7 +77,7 @@ func (s *MySQLStore) CreateDeveloperGroup(group domain.DeveloperGroup) error {
 	return err
 }
 
-func (s *MySQLStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
+func (s *MySQLStore) UpdateOrgGroup(group domain.OrgGroup) error {
 	_, err := s.db.Exec(`
 		UPDATE org_groups
 		SET name = ?, description = ?, updated_at = ?
@@ -86,7 +86,7 @@ func (s *MySQLStore) UpdateDeveloperGroup(group domain.DeveloperGroup) error {
 	return err
 }
 
-func (s *MySQLStore) DeleteDeveloperGroup(id string) error {
+func (s *MySQLStore) DeleteOrgGroup(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -109,7 +109,7 @@ func (s *MySQLStore) DeleteDeveloperGroup(id string) error {
 	return tx.Commit()
 }
 
-func (s *MySQLStore) ListDeveloperGroupMembers(groupID string) ([]string, error) {
+func (s *MySQLStore) ListOrgGroupMembers(groupID string) ([]string, error) {
 	rows, err := s.db.Query(`
 		SELECT user_id
 		FROM org_group_members
@@ -131,15 +131,7 @@ func (s *MySQLStore) ListDeveloperGroupMembers(groupID string) ([]string, error)
 	return items, nil
 }
 
-func (s *MySQLStore) AddDeveloperGroupMember(groupID, userID string) error {
-	_, err := s.db.Exec(`
-		INSERT IGNORE INTO org_group_members (group_id, user_id, created_at)
-		VALUES (?, ?, UTC_TIMESTAMP())
-	`, groupID, userID)
-	return err
-}
-
-func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error) {
+func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.OrgGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
 		FROM org_groups g
@@ -151,9 +143,9 @@ func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for rows.Next() {
-		var item domain.DeveloperGroup
+		var item domain.OrgGroup
 		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -162,7 +154,7 @@ func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain
 	return items, nil
 }
 
-func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error) {
+func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGroup, error) {
 	rows, err := s.db.Query(`
 		SELECT g.id, g.owner_user_id, COALESCE(g.org_id, ''), g.name, g.description, g.created_at, g.updated_at
 		FROM org_groups g
@@ -174,9 +166,9 @@ func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.Develop
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]domain.DeveloperGroup, 0)
+	items := make([]domain.OrgGroup, 0)
 	for rows.Next() {
-		var item domain.DeveloperGroup
+		var item domain.OrgGroup
 		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}

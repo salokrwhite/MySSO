@@ -255,7 +255,7 @@ type AdminAppAccessControlView struct {
 	OrgID           string                  `json:"org_id"`
 	AccessScope     domain.AppAccessScope   `json:"access_scope"`
 	BoundGroupIDs   []string                `json:"bound_group_ids"`
-	AvailableGroups []domain.DeveloperGroup `json:"available_groups"`
+	AvailableGroups []domain.OrgGroup `json:"available_groups"`
 }
 
 func (s *AdminService) ResolveOrgNames(orgIDs []string) map[string]string {
@@ -293,18 +293,18 @@ func (s *AdminService) GetAppAccessControl(appID string) (AdminAppAccessControlV
 	}
 	slices.Sort(boundGroupIDs)
 
-	var availableGroups []domain.DeveloperGroup
+	var availableGroups []domain.OrgGroup
 	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
-		availableGroups, err = s.deps.Store.ListDeveloperGroupsByOrg(orgID)
+		availableGroups, err = s.deps.Store.ListOrgGroupsByOrg(orgID)
 		if err != nil {
 			return AdminAppAccessControlView{}, err
 		}
 	} else {
-		rawGroups, gErr := s.deps.Store.ListDeveloperGroups(app.OwnerUserID)
+		rawGroups, gErr := s.deps.Store.ListOrgGroups(app.OwnerUserID)
 		if gErr != nil {
 			return AdminAppAccessControlView{}, gErr
 		}
-		availableGroups = make([]domain.DeveloperGroup, 0, len(rawGroups))
+		availableGroups = make([]domain.OrgGroup, 0, len(rawGroups))
 		for _, g := range rawGroups {
 			if strings.TrimSpace(g.OrgID) == "" {
 				availableGroups = append(availableGroups, g)
@@ -312,7 +312,7 @@ func (s *AdminService) GetAppAccessControl(appID string) (AdminAppAccessControlV
 		}
 	}
 	if availableGroups == nil {
-		availableGroups = []domain.DeveloperGroup{}
+		availableGroups = []domain.OrgGroup{}
 	}
 	return AdminAppAccessControlView{
 		AppID:           app.ID,
@@ -359,7 +359,7 @@ func (s *AdminService) UpdateAppAccessControl(adminID, appID, accessScope string
 			if _, dup := seen[gid]; dup {
 				continue
 			}
-			grp, gErr := s.deps.Store.GetDeveloperGroup(gid)
+			grp, gErr := s.deps.Store.GetOrgGroup(gid)
 			if gErr != nil {
 				return AdminAppAccessControlView{}, fmt.Errorf("group %s not found", gid)
 			}

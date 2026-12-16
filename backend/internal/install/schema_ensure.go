@@ -174,7 +174,7 @@ func ensureConsentIndexes(db *sql.DB) error {
 	return nil
 }
 
-func ensureDeveloperAccessIndexes(db *sql.DB) error {
+func ensureOrgAccessIndexes(db *sql.DB) error {
 	indexes := []struct {
 		table string
 		index string

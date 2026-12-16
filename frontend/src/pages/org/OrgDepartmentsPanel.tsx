@@ -28,7 +28,8 @@ import {
   buildDeptTreeSelectData,
   collectDescendantDeptIds,
 } from "./groups/deptTreeUtils";
-import { orgApi, type OrgDepartmentItem } from "./orgApi";
+import { orgApi } from "./services/orgApi";
+import type { OrgDepartmentItem } from "./types";
 
 type OrgDepartmentsPanelProps = {
   orgId: string;

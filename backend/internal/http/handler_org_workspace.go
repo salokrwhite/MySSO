@@ -550,27 +550,6 @@ func (s *Server) handleOrgListAccessLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
-func (s *Server) handleOrgListManagedUsers(c *gin.Context) {
-	orgItem := c.MustGet("org").(domain.Organization)
-	user := c.MustGet("user").(domain.User)
-	if strings.TrimSpace(c.Query("email")) != "" {
-		if !s.allowRateLimited(c, "org_managed_users_search:"+user.ID+":"+c.ClientIP(), 60, time.Minute) {
-			return
-		}
-	}
-	page, pageSize := parsePageParams(c, 20)
-	groupIDs := []string{}
-	if raw := strings.TrimSpace(c.Query("group_ids")); raw != "" {
-		groupIDs = strings.Split(raw, ",")
-	}
-	items, total, err := s.services.Org.ListOrgManagedUsers(orgItem.ID, page, pageSize, c.Query("app_id"), c.Query("email"), groupIDs)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
-}
-
 func (s *Server) handleOrgDeletionCheck(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)

@@ -157,7 +157,6 @@ type QRLoginStore interface {
 
 type AppStore interface {
 	ListAppsByOrg(orgID string) []domain.ClientApp
-	ListApps() []domain.ClientApp
 	ListAppsPaginated(page, pageSize int, statusFilter, nameKeyword, ownerType string) ([]domain.ClientApp, int, error)
 	CountApps(status string) (int, error)
 	CreateApp(app domain.ClientApp) (domain.ClientApp, error)
@@ -189,45 +188,41 @@ type OAuthStore interface {
 }
 
 type DeveloperAccessStore interface {
-	ListDeveloperGroups(ownerUserID string) ([]domain.DeveloperGroup, error)
-	ListDeveloperGroupsByOrg(orgID string) ([]domain.DeveloperGroup, error)
-	GetDeveloperGroup(id string) (domain.DeveloperGroup, error)
-	CreateDeveloperGroup(group domain.DeveloperGroup) error
-	UpdateDeveloperGroup(group domain.DeveloperGroup) error
-	DeleteDeveloperGroup(id string) error
-	ListDeveloperGroupMembers(groupID string) ([]string, error)
-	AddDeveloperGroupMember(groupID, userID string) error
-	CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error)
+	ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error)
+	ListOrgGroupsByOrg(orgID string) ([]domain.OrgGroup, error)
+	GetOrgGroup(id string) (domain.OrgGroup, error)
+	CreateOrgGroup(group domain.OrgGroup) error
+	UpdateOrgGroup(group domain.OrgGroup) error
+	DeleteOrgGroup(id string) error
+	ListOrgGroupMembers(groupID string) ([]string, error)
+	CountOrgGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error)
 	ListOrgGroupMembersPage(orgID, groupID string, filter domain.OrgGroupMemberFilter) ([]domain.OrgGroupMemberItem, int, domain.OrgGroupMemberSummary, error)
-	BatchAddDeveloperGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
-	BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error)
+	BatchAddOrgGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error)
+	BatchRemoveOrgGroupMembers(groupID string, userIDs []string) (int, error)
 	RemoveSuspendedOrgGroupMembersWithIDs(orgID, groupID string) ([]string, error)
 	ListExistingGroupMemberIDs(groupID string, userIDs []string) (map[string]bool, error)
 	FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]string, error)
 	ListOrgMemberUserIDsByDepartment(orgID, departmentID string, includeSub bool) ([]string, error)
 	FindOrgMembersByIdentifiers(orgID string, identifiers []string) ([]domain.OrgMember, error)
-	ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.DeveloperGroup, error)
-	ListUserGroupsByOrg(orgID, userID string) ([]domain.DeveloperGroup, error)
+	ListUserGroupsByOwner(ownerUserID, userID string) ([]domain.OrgGroup, error)
+	ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGroup, error)
 	ListUserGroupIDsByOrgUsers(orgID string, userIDs []string) (map[string][]string, error)
 	ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error)
 	ReplaceAppGroupBindings(appID string, groupIDs []string, createdAt time.Time) error
 	ListAppIDsByGroup(groupID string) ([]string, error)
-	ListManagedUsersByOrgPaginated(orgID string, page, pageSize int, appID, emailKeyword string, groupIDs []string, now time.Time) ([]domain.DeveloperManagedUser, int, error)
 	GetActiveAppUserBan(appID, userID string, now time.Time) (domain.AppUserBan, error)
 	GetAppUserAccessVersion(appID, userID string) (domain.AppUserAccessVersion, error)
 	BumpAppUserAccessVersion(appID, userID string, updatedAt time.Time) (domain.AppUserAccessVersion, error)
 	BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error
-	AppendDeveloperAccessLog(log domain.DeveloperAccessLog) error
-	ListDeveloperAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
-	ListAllDeveloperAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.DeveloperAccessLog, int, error)
-	HardDeleteDeveloperAccessLogs(ids []string) error
+	AppendOrgAccessLog(log domain.OrgAccessLog) error
+	ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error)
+	ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error)
+	HardDeleteOrgAccessLogs(ids []string) error
 }
 
 type AuditSettingsStore interface {
 	AppendAudit(log domain.AuditLog)
-	ListAudit() []domain.AuditLog
 	ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, int, error)
-	ListAuditByTarget(targetID string) []domain.AuditLog
 	ListAuditByTargetPaginated(targetID string, page, pageSize int) ([]domain.AuditLog, int, error)
 	DeleteAuditLogsByTarget(targetID string, startAt, endAt *time.Time) (int64, error)
 	DeleteAuditLogs(ids []string) error
@@ -235,15 +230,13 @@ type AuditSettingsStore interface {
 	ListUserOperationLogs(userID string, page, pageSize int) ([]domain.UserOperationLog, int, error)
 	DeleteUserOperationLogs(userID string, startAt, endAt *time.Time) (int64, error)
 	AppendEmailSendLog(log domain.EmailSendLog)
-	ListEmailSendLogs() []domain.EmailSendLog
 	ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error)
 	DeleteEmailSendLogs(ids []string) error
 	AppendPhoneSendLog(log domain.PhoneSendLog)
-	ListPhoneSendLogs() []domain.PhoneSendLog
 	ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error)
 	DeletePhoneSendLogs(ids []string) error
 	DeleteAllAuditLogs() (int64, error)
-	HardDeleteAllDeveloperAccessLogs() (int64, error)
+	HardDeleteAllOrgAccessLogs() (int64, error)
 	DeleteAllEmailSendLogs() (int64, error)
 	DeleteAllPhoneSendLogs() (int64, error)
 	ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error)
@@ -319,7 +312,6 @@ type OrganizationStore interface {
 	CreateOrgInvitation(inv domain.OrgInvitation) error
 	GetOrgInvitationByID(id string) (domain.OrgInvitation, error)
 	GetOrgInvitationByToken(token string) (domain.OrgInvitation, error)
-	ListOrgInvitationsByOrg(orgID string) ([]domain.OrgInvitation, error)
 	ListOrgInvitationsByOrgPaged(orgID string, page, pageSize int) ([]domain.OrgInvitation, int, error)
 	ListOrgInvitationsByOrgScopedPaged(orgID string, allowedDeptIDs []string, page, pageSize int) ([]domain.OrgInvitation, int, error)
 	ListPendingOrgInvitationsByEmail(email string) ([]domain.OrgInvitation, error)
@@ -358,7 +350,6 @@ type RBACStore interface {
 	UpdateRole(role domain.RBACRole) error
 	DeleteRole(id string) error
 	CreateRoleBinding(binding domain.RoleBinding) error
-	DeleteRoleBinding(id string) error
 	DeleteRoleBindingProtected(id string, guardLastActiveOwnerOrSuper bool) error
 	ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error
 	ReplaceRoleBindingsBySubjectProtected(scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding, guardLastActiveOwnerOrSuper bool) error

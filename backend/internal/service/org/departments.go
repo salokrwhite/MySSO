@@ -63,10 +63,6 @@ func (s *Service) ListDepartmentsForActor(actor rbac.ActorContext, orgID string)
 	}
 }
 
-func (s *Service) CreateDepartment(orgID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
-	return s.CreateDepartmentForActor(rbac.SystemActor(), orgID, parentID, name, sortOrder)
-}
-
 func (s *Service) CreateDepartmentForActor(actor rbac.ActorContext, orgID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.OrgDepartment{}, err
@@ -122,10 +118,6 @@ func (s *Service) CreateDepartmentForActor(actor rbac.ActorContext, orgID, paren
 	}
 	s.invalidateOrgDepartmentCache(orgID)
 	return dept, nil
-}
-
-func (s *Service) UpdateDepartment(orgID, deptID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {
-	return s.UpdateDepartmentForActor(rbac.SystemActor(), orgID, deptID, parentID, name, sortOrder)
 }
 
 func (s *Service) UpdateDepartmentForActor(actor rbac.ActorContext, orgID, deptID, parentID, name string, sortOrder int) (domain.OrgDepartment, error) {

@@ -315,7 +315,7 @@ func (s *Service) ReplaceOrgAppGroupBindings(orgID, appID string, groupIDs []str
 		if _, dup := seen[gid]; dup {
 			continue
 		}
-		grp, gErr := s.store.GetDeveloperGroup(gid)
+		grp, gErr := s.store.GetOrgGroup(gid)
 		if gErr != nil || grp.OrgID != orgID {
 			return fmt.Errorf("group %s does not belong to this organization", gid)
 		}

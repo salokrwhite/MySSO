@@ -24,8 +24,6 @@ export const defaultSettings: SystemSettings = {
   site_footer_text: "",
   site_icp_record_number: "",
   site_public_security_record_number: "",
-  home_page_announcement_enabled: false,
-  home_page_announcement_content: "",
   user_center_announcement_enabled: false,
   user_center_announcement_content: "",
   developer_announcement_enabled: false,

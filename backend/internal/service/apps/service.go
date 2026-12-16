@@ -110,7 +110,7 @@ func (s *AppsService) GetAppByClientID(clientID string) (domain.ClientApp, error
 	return s.deps.Store.FindAppByClientID(strings.TrimSpace(clientID))
 }
 
-func (s *AppsService) ListDeveloperSelectableScopes() []domain.ScopeDefinition {
+func (s *AppsService) ListOrgSelectableScopes() []domain.ScopeDefinition {
 	items := scopeutil.ListScopeDefinitionsWithFallback(s.deps.Store)
 	filtered := make([]domain.ScopeDefinition, 0, len(items))
 	for _, item := range items {

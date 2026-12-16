@@ -42,16 +42,10 @@ func (s *SettingsService) applyBundleToRuntime(bundle *cachedSystemSettings) err
 	}
 	nextSMSCfg := config.SMSConfig{
 		Provider:                   strings.TrimSpace(sys.SMSProvider),
-		TemplateProvider:           strings.TrimSpace(sys.SMSTemplateProvider),
 		APIBase:                    strings.TrimSpace(sys.SMSAPIBase),
 		Username:                   strings.TrimSpace(sys.SMSUsername),
 		Password:                   bundle.rawSMSPassword,
 		Signature:                  strings.TrimSpace(sys.SMSSignature),
-		LoginTemplate:              sys.SMSLoginTemplate,
-		RegisterTemplate:           sys.SMSRegisterTemplate,
-		ResetPasswordTemplate:      sys.SMSResetPasswordTemplate,
-		BindPhoneTemplate:          sys.SMSBindPhoneTemplate,
-		DeleteAccountTemplate:      sys.SMSDeleteAccountTemplate,
 		AliyunAccessKeyID:          strings.TrimSpace(sys.AliyunSMSAccessKeyID),
 		AliyunAccessKeySecret:      bundle.rawAliyunSecret,
 		AliyunEndpoint:             strings.TrimSpace(sys.AliyunSMSEndpoint),

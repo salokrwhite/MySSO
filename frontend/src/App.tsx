@@ -522,7 +522,7 @@ export function App() {
               <Route path="/admin/send-logs/phones" element={<AdminPage />} />
               <Route path="/admin/audit-logs" element={<AdminPage />} />
               <Route
-                path="/admin/developer-access-logs"
+                path="/admin/org-access-logs"
                 element={<AdminPage />}
               />
               <Route path="/admin/user-operation-logs" element={<AdminPage />} />

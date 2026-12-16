@@ -223,11 +223,6 @@ export const orgApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  replaceGroupMembers: (orgId: string, groupId: string, userIds: string[]) =>
-    api(`/orgs/${orgId}/groups/${groupId}/members`, {
-      method: "PUT",
-      body: JSON.stringify({ user_ids: userIds }),
-    }),
   listGroupMembers: (
     orgId: string,
     groupId: string,

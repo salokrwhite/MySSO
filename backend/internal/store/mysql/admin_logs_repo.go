@@ -33,7 +33,7 @@ func (s *MySQLStore) DeleteAllAuditLogs() (int64, error) {
 	return s.chunkedHardDelete(`DELETE FROM audit_logs LIMIT 5000`)
 }
 
-func (s *MySQLStore) HardDeleteAllDeveloperAccessLogs() (int64, error) {
+func (s *MySQLStore) HardDeleteAllOrgAccessLogs() (int64, error) {
 	return s.chunkedHardDelete(`DELETE FROM org_audit_logs LIMIT 5000`)
 }
 

@@ -96,16 +96,10 @@ type SMTPConfig struct {
 
 type SMSConfig struct {
 	Provider                    string
-	TemplateProvider            string
 	APIBase                     string
 	Username                    string
 	Password                    string
 	Signature                   string
-	LoginTemplate               string
-	RegisterTemplate            string
-	ResetPasswordTemplate       string
-	BindPhoneTemplate           string
-	DeleteAccountTemplate       string
 	AliyunAccessKeyID           string
 	AliyunAccessKeySecret       string
 	AliyunEndpoint              string

@@ -154,7 +154,7 @@ func (s *MySQLStore) CreateRoleBinding(binding domain.RoleBinding) error {
 	return err
 }
 
-func (s *MySQLStore) DeleteRoleBinding(id string) error {
+func (s *MySQLStore) deleteRoleBinding(id string) error {
 	res, err := s.db.Exec(`DELETE FROM role_bindings WHERE id = ?`, id)
 	if err != nil {
 		return err
@@ -207,7 +207,7 @@ func verifyRemainingActiveProtectedRoleHoldersTx(tx *sql.Tx, roleID, roleCode, r
 
 func (s *MySQLStore) DeleteRoleBindingProtected(id string, guardLastActiveOwnerOrSuper bool) error {
 	if !guardLastActiveOwnerOrSuper {
-		return s.DeleteRoleBinding(id)
+		return s.deleteRoleBinding(id)
 	}
 	tx, err := s.db.Begin()
 	if err != nil {

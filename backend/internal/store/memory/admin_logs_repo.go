@@ -15,7 +15,7 @@ func (s *MemoryStore) DeleteAllAuditLogs() (int64, error) {
 	return count, nil
 }
 
-func (s *MemoryStore) HardDeleteAllDeveloperAccessLogs() (int64, error) {
+func (s *MemoryStore) HardDeleteAllOrgAccessLogs() (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	count := int64(len(s.developerAccessLogs))

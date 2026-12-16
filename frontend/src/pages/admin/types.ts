@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 export type User = {
   id: string;
   country?: string;
@@ -430,8 +428,6 @@ export type SystemSettings = {
   site_footer_text: string;
   site_icp_record_number: string;
   site_public_security_record_number: string;
-  home_page_announcement_enabled: boolean;
-  home_page_announcement_content: string;
   user_center_announcement_enabled: boolean;
   user_center_announcement_content: string;
   developer_announcement_enabled: boolean;
@@ -594,7 +590,6 @@ export type AdminPageType =
 export type SettingsTab = {
   key: SettingsTabKey;
   label: string;
-  icon?: ReactNode;
 };
 
 export type AdminPageMeta = {

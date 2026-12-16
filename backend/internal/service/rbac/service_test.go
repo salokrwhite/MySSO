@@ -86,22 +86,22 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create org failed: %v", err)
 	}
-	rootDept, err := orgSvc.CreateDepartment(createdOrg.ID, "", "Headquarters", 1)
+	rootDept, err := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), createdOrg.ID, "", "Headquarters", 1)
 	if err != nil {
 		t.Fatalf("create root dept failed: %v", err)
 	}
-	engDept, err := orgSvc.CreateDepartment(createdOrg.ID, rootDept.ID, "Engineering", 2)
+	engDept, err := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), createdOrg.ID, rootDept.ID, "Engineering", 2)
 	if err != nil {
 		t.Fatalf("create child dept failed: %v", err)
 	}
 
 	// Cycle detection: cannot move rootDept under engDept.
-	if _, err := orgSvc.UpdateDepartment(createdOrg.ID, rootDept.ID, engDept.ID, "Headquarters", 1); err == nil {
+	if _, err := orgSvc.UpdateDepartmentForActor(rbac.SystemActor(), createdOrg.ID, rootDept.ID, engDept.ID, "Headquarters", 1); err == nil {
 		t.Fatalf("expected cycle detection error when moving department into descendant")
 	}
 
 	// Invite normalUser, accept, assign to engDept, and bind custom role to rootDept (ancestor!).
-	inv, err := orgSvc.InviteMember(createdOrg.ID, adminUser.ID, normalUser.Email, "", engDept.ID)
+	inv, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), createdOrg.ID, adminUser.ID, normalUser.Email, "", engDept.ID)
 	if err != nil {
 		t.Fatalf("invite member failed: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	}
 
 	// Create custom group, add normalUser, bind app-read role to group.
-	grp := domain.DeveloperGroup{
+	grp := domain.OrgGroup{
 		ID:          "grp_beta",
 		OwnerUserID: adminUser.ID,
 		OrgID:       createdOrg.ID,
@@ -127,8 +127,8 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 		CreatedAt:   time.Now().UTC(),
 		UpdatedAt:   time.Now().UTC(),
 	}
-	_ = st.CreateDeveloperGroup(grp)
-	_ = st.AddDeveloperGroupMember(grp.ID, normalUser.ID)
+	_ = st.CreateOrgGroup(grp)
+	_, _ = st.BatchAddOrgGroupMembers(grp.ID, []string{normalUser.ID}, time.Now().UTC())
 
 	groupRole, err := rbacSvc.CreateRole(ownerActor, domain.RoleScopeOrg, createdOrg.ID, "app_viewer", "App Viewer", "", domain.RoleDataScopeAll, []string{domain.PermOrgAppsRead})
 	if err != nil {
@@ -157,7 +157,7 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	if _, err := orgSvc.AdminReplaceOrgEmailDomains(createdOrg.ID, []string{"acme.com"}, false); err != nil {
 		t.Fatalf("verify acme.com failed: %v", err)
 	}
-	managed, err := orgSvc.CreateManagedMember(createdOrg.ID, "emp1@acme.com", "Alice", "Password123!", "E001", "Engineer", "", []string{engDept.ID})
+	managed, err := orgSvc.CreateManagedMemberForActor(rbac.SystemActor(), createdOrg.ID, "emp1@acme.com", "Alice", "Password123!", "E001", "Engineer", "", []string{engDept.ID})
 	if err != nil {
 		t.Fatalf("create managed member failed: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestRBACInheritanceAndProtection(t *testing.T) {
 	if len(managedIdentities) != 1 || managedIdentities[0].Type != "org" {
 		t.Fatalf("expected exactly 1 org identity for managed user, got %+v", managedIdentities)
 	}
-	if err := orgSvc.RemoveMember(createdOrg.ID, managed.UserID); err != nil {
+	if err := orgSvc.RemoveMemberForActor(rbac.SystemActor(), createdOrg.ID, managed.UserID); err != nil {
 		t.Fatalf("remove managed member failed: %v", err)
 	}
 	offboardedUser, _ := st.GetUser(managed.UserID)
@@ -211,7 +211,7 @@ func TestRBACPrivilegeAttenuationBuiltinImmutabilityAndOwnerProtection(t *testin
 	}
 
 	// Add subAdminUser to Org Alpha and grant ONLY roles:read + roles:write + members:read
-	inv, err := orgSvc.InviteMember(orgA.ID, ownerUser.ID, subAdminUser.Email, "", "")
+	inv, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgA.ID, ownerUser.ID, subAdminUser.Email, "", "")
 	if err != nil {
 		t.Fatalf("invite subAdminUser: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestRBACPrivilegeAttenuationBuiltinImmutabilityAndOwnerProtection(t *testin
 	}
 
 	// 4. Cross-org subject binding prevention: cannot bind non-member or Org B department into Org A
-	deptB, err := orgSvc.CreateDepartment(orgB.ID, "", "Beta Dept", 1)
+	deptB, err := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgB.ID, "", "Beta Dept", 1)
 	if err != nil {
 		t.Fatalf("create deptB: %v", err)
 	}

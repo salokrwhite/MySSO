@@ -617,10 +617,6 @@ func (s *AuthService) CompleteLoginStepUp(challengeToken, emailOTP, smsOTP, ip, 
 	return s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, challenge.ACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: true, TargetOrgID: challenge.TargetOrgID}, binding...)
 }
 
-func (s *AuthService) CompleteForcedMFAEnrollment(challengeToken, method, otp, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
-	return s.CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method, otp, "", ip, deviceID, binding...)
-}
-
 func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method, otp, totpSetupToken, ip, deviceID string, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
 	challenge, user, err := s.loadLoginMFAEnrollmentChallenge(challengeToken)
 	if err != nil {

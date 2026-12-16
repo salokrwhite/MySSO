@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func (s *MemoryStore) CountDeveloperGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error) {
+func (s *MemoryStore) CountOrgGroupMembersByOrg(orgID string) (map[string]domain.OrgGroupStats, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make(map[string]domain.OrgGroupStats)
@@ -151,7 +151,7 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 	return matched[start:end], total, summary, nil
 }
 
-func (s *MemoryStore) BatchAddDeveloperGroupMembers(groupID string, userIDs []string, _ time.Time) (int, error) {
+func (s *MemoryStore) BatchAddOrgGroupMembers(groupID string, userIDs []string, _ time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.developerGroupMembers[groupID] == nil {
@@ -167,7 +167,7 @@ func (s *MemoryStore) BatchAddDeveloperGroupMembers(groupID string, userIDs []st
 	return added, nil
 }
 
-func (s *MemoryStore) BatchRemoveDeveloperGroupMembers(groupID string, userIDs []string) (int, error) {
+func (s *MemoryStore) BatchRemoveOrgGroupMembers(groupID string, userIDs []string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	members := s.developerGroupMembers[groupID]

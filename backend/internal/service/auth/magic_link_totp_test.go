@@ -121,7 +121,7 @@ func TestMagicLinkAndTOTPEndToEnd(t *testing.T) {
 	rawToken := extractMagicTokenFromBody(t, mailer.lastBody)
 
 	// Check send log redaction
-	sendLogs := st.ListEmailSendLogs()
+	sendLogs, _, _ := st.ListEmailSendLogsPaginated(1, 50, "")
 	if len(sendLogs) == 0 || strings.Contains(sendLogs[0].Content, rawToken) || !strings.Contains(sendLogs[0].Content, "magic_token=******") {
 		t.Fatalf("expected magic_token to be redacted in email send logs, got: %+v", sendLogs)
 	}

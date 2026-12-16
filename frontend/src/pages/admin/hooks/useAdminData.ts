@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   fetchAdminApps,
   fetchAdminAuditLogs,
@@ -225,15 +225,10 @@ export function useAdminData(
     }
   }, [appsQuery, auditLogsQuery, developerAccessLogsQuery, pageType, riskLogsQuery, sendLogsQuery, sessionToken, usersQuery]);
 
-  const activeUsers = useMemo(() => users.filter((item) => item.status === "active").length, [users]);
-  const pendingApps = useMemo(() => apps.filter((item) => item.status === "pending_review").length, [apps]);
-  const approvedApps = useMemo(() => apps.filter((item) => item.status === "approved").length, [apps]);
-
   return {
     users,
     usersTotal,
     dashboardSummary,
-    setUsers,
     apps,
     appsTotal,
     logs,
@@ -256,9 +251,6 @@ export function useAdminData(
     loading,
     error,
     setError,
-    load,
-    activeUsers,
-    pendingApps,
-    approvedApps
+    load
   };
 }

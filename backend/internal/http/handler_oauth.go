@@ -253,23 +253,6 @@ func (s *Server) handleFirstPartyTokenExchange(c *gin.Context) {
 	})
 }
 
-func (s *Server) handleFirstPartyRefresh(c *gin.Context) {
-	if !s.requireInstalled(c) {
-		return
-	}
-	var req firstPartyRefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	result, err := s.services.OAuth.ExchangeFirstPartyRefreshTokenWithContext(req.RefreshToken, c.ClientIP(), c.Request.UserAgent())
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, result)
-}
-
 func (s *Server) handleRevoke(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return

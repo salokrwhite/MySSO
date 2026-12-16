@@ -45,12 +45,12 @@ type MemoryStore struct {
 	authCodes             map[string]domain.AuthorizationCode
 	consents              map[string]domain.Consent
 	refreshTokens         map[string]domain.RefreshToken
-	developerGroups       map[string]domain.DeveloperGroup
+	developerGroups       map[string]domain.OrgGroup
 	developerGroupMembers map[string]map[string]struct{}
 	appGroupBindings      map[string]map[string]domain.AppGroupBinding
 	appUserBans           map[string]domain.AppUserBan
 	appUserAccessVersions map[string]domain.AppUserAccessVersion
-	developerAccessLogs   []domain.DeveloperAccessLog
+	developerAccessLogs   []domain.OrgAccessLog
 	auditLogs             []domain.AuditLog
 	userOperationLogs     []domain.UserOperationLog
 	emailSendLogs         []domain.EmailSendLog
@@ -175,12 +175,12 @@ func NewStore() *MemoryStore {
 		authCodes:             map[string]domain.AuthorizationCode{},
 		consents:              map[string]domain.Consent{},
 		refreshTokens:         map[string]domain.RefreshToken{},
-		developerGroups:       map[string]domain.DeveloperGroup{},
+		developerGroups:       map[string]domain.OrgGroup{},
 		developerGroupMembers: map[string]map[string]struct{}{},
 		appGroupBindings:      map[string]map[string]domain.AppGroupBinding{},
 		appUserBans:           map[string]domain.AppUserBan{},
 		appUserAccessVersions: map[string]domain.AppUserAccessVersion{},
-		developerAccessLogs:   []domain.DeveloperAccessLog{},
+		developerAccessLogs:   []domain.OrgAccessLog{},
 		auditLogs:             []domain.AuditLog{},
 		userOperationLogs:     []domain.UserOperationLog{},
 		emailSendLogs:         []domain.EmailSendLog{},

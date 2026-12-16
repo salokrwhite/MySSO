@@ -68,7 +68,7 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 	if err != nil {
 		t.Fatalf("create orgA: %v", err)
 	}
-	inv, err := orgSvc.InviteMember(orgA.ID, ownerUser.ID, memberUser.Email, "", "")
+	inv, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgA.ID, ownerUser.ID, memberUser.Email, "", "")
 	if err != nil {
 		t.Fatalf("invite memberUser: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 		CreatedAt: now,
 	})
 
-	code, err := oauthSvc.GenerateAuthorizationCode(
+	code, err := oauthSvc.GenerateAuthorizationCodeWithPromptContext(
 		sess,
 		app.ClientID,
 		"https://app.orga.io/cb",
@@ -142,6 +142,7 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 		"",
 		"",
 		true,
+		time.Time{},
 	)
 	if err != nil {
 		t.Fatalf("generate code: %v", err)
@@ -173,6 +174,17 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 		t.Fatalf("expected live OrgRoleCodes to contain org_admin, got %v", v1.OrgRoleCodes)
 	}
 
+	// 1b. Cross-tenant isolation: Org A token MUST NOT be authorized for Org B gateway even if user is also an Org B member.
+	orgB, err := orgSvc.CreateOrganization(ownerUser.ID, "Gateway Org B", "gw-org-b", "", "", domain.OrgTypeEnterprise)
+	if err != nil {
+		t.Fatalf("create orgB: %v", err)
+	}
+	_ = st.UpsertOrgMember(domain.OrgMember{ID: "m_orgb_1", OrgID: orgB.ID, UserID: memberUser.ID, Status: domain.OrgMemberActive})
+	vCross, err := oauthSvc.ValidateAccessTokenForGateway(accessToken, orgB.ID)
+	if err == nil && vCross.OrgAuthorized {
+		t.Fatalf("expected orgA token to be rejected by orgB gateway")
+	}
+
 	// 2. Unbind org_admin -> gateway validation cache MUST immediately evict and return live roles WITHOUT org_admin!
 	if err := rbacSvc.UnbindRole(ownerActor, domain.RoleScopeOrg, orgA.ID, adminBinding.ID); err != nil {
 		t.Fatalf("unbind org_admin: %v", err)
@@ -188,11 +200,11 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 	}
 
 	// 3. Confidential client introspection works on warm secret cache and fails immediately on wrong secret.
-	intro1, err := oauthSvc.Introspect(app.ClientID, rawSecret, accessToken)
+	intro1, err := oauthSvc.IntrospectWithIP(app.ClientID, rawSecret, accessToken, "")
 	if err != nil || intro1["active"] != true {
 		t.Fatalf("expected active introspection, got err=%v res=%v", err, intro1)
 	}
-	if _, err := oauthSvc.Introspect(app.ClientID, "wrong_secret", accessToken); err == nil {
+	if _, err := oauthSvc.IntrospectWithIP(app.ClientID, "wrong_secret", accessToken, ""); err == nil {
 		t.Fatalf("expected wrong client_secret to fail introspection")
 	}
 
@@ -205,7 +217,7 @@ func TestGatewayTokenCacheOrgIsolationLiveRoleDemotionAndAppEpochInvalidation(t 
 	if _, err := oauthSvc.ValidateAccessTokenForGateway(accessToken, orgA.ID); err == nil {
 		t.Fatalf("expected accessToken with pre-epoch app_ver to be rejected immediately after BumpAppsAccessEpoch")
 	}
-	intro2, err := oauthSvc.Introspect(app.ClientID, rawSecret, accessToken)
+	intro2, err := oauthSvc.IntrospectWithIP(app.ClientID, rawSecret, accessToken, "")
 	if err != nil || intro2["active"] != false {
 		t.Fatalf("expected introspection active=false after BumpAppsAccessEpoch, got err=%v res=%v", err, intro2)
 	}

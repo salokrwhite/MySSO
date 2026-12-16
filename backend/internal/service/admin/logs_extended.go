@@ -17,8 +17,8 @@ func (s *AdminService) DeleteAllAuditLogs(adminID string) (int64, error) {
 	return deleted, nil
 }
 
-func (s *AdminService) DeleteAllDeveloperAccessLogs(adminID string) (int64, error) {
-	deleted, err := s.deps.Store.HardDeleteAllDeveloperAccessLogs()
+func (s *AdminService) DeleteAllOrgAccessLogs(adminID string) (int64, error) {
+	deleted, err := s.deps.Store.HardDeleteAllOrgAccessLogs()
 	if err != nil {
 		return 0, err
 	}

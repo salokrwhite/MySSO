@@ -12,10 +12,6 @@ import (
 	"mysso/backend/internal/store"
 )
 
-func (s *Service) InviteMember(orgID, inviterUserID, email, roleID, departmentID string) (domain.OrgInvitation, error) {
-	return s.InviteMemberForActor(rbac.SystemActor(), orgID, inviterUserID, email, roleID, departmentID)
-}
-
 func (s *Service) InviteMemberForActor(actor rbac.ActorContext, orgID, inviterUserID, email, roleID, departmentID string) (domain.OrgInvitation, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.OrgInvitation{}, err

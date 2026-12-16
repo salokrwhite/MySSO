@@ -18,9 +18,9 @@ func (s *Server) handleDeleteAllAuditLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
 }
 
-func (s *Server) handleDeleteAllDeveloperAccessLogs(c *gin.Context) {
+func (s *Server) handleDeleteAllOrgAccessLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllDeveloperAccessLogs(admin.ID)
+	deleted, err := s.services.Admin.DeleteAllOrgAccessLogs(admin.ID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

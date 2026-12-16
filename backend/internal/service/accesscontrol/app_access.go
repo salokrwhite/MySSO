@@ -14,13 +14,13 @@ func normalizeAccessLogPagination(page, pageSize int) (int, int) {
 	return page, pageSize
 }
 
-func (s *Service) ListAllDeveloperAccessLogsPaginated(page, pageSize int) (DeveloperAccessLogListResult, error) {
+func (s *Service) ListAllOrgAccessLogsPaginated(page, pageSize int) (OrgAccessLogListResult, error) {
 	page, pageSize = normalizeAccessLogPagination(page, pageSize)
-	items, total, err := s.deps.Store.ListAllDeveloperAccessLogsPaginated(true, page, pageSize)
+	items, total, err := s.deps.Store.ListAllOrgAccessLogsPaginated(true, page, pageSize)
 	if err != nil {
-		return DeveloperAccessLogListResult{}, err
+		return OrgAccessLogListResult{}, err
 	}
-	return DeveloperAccessLogListResult{
+	return OrgAccessLogListResult{
 		Items:    items,
 		Total:    total,
 		Page:     page,
@@ -28,9 +28,9 @@ func (s *Service) ListAllDeveloperAccessLogsPaginated(page, pageSize int) (Devel
 	}, nil
 }
 
-func (s *Service) HardDeleteDeveloperAccessLogs(ids []string) error {
+func (s *Service) HardDeleteOrgAccessLogs(ids []string) error {
 	if len(ids) == 0 {
 		return fmt.Errorf("no access logs selected")
 	}
-	return s.deps.Store.HardDeleteDeveloperAccessLogs(ids)
+	return s.deps.Store.HardDeleteOrgAccessLogs(ids)
 }

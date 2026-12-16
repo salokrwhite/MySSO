@@ -12,10 +12,6 @@ import (
 type PasswordLoginResult = auth.PasswordLoginResult
 type PasswordLoginRiskOptions = auth.PasswordLoginRiskOptions
 type SendMagicLinkInput = auth.SendMagicLinkInput
-type SendMagicLinkResult = auth.SendMagicLinkResult
-type MagicLinkInspectResult = auth.MagicLinkInspectResult
-type MagicLinkPollResult = auth.MagicLinkPollResult
-type AuthTOTPSetupPayload = auth.TOTPSetupPayload
 type RegisterInput = settings.RegisterInput
 type VerificationCooldownError = settings.VerificationCooldownError
 type DeviceBindingInput = settings.DeviceBindingInput

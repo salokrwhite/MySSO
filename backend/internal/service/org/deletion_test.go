@@ -65,10 +65,10 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if _, err := orgSvc.CreateOrgGroup(orgB.ID, owner.ID, "Group B", ""); err != nil {
 		t.Fatalf("create groupB: %v", err)
 	}
-	if _, err := orgSvc.CreateDepartment(orgA.ID, "", "Dept A", 1); err != nil {
+	if _, err := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgA.ID, "", "Dept A", 1); err != nil {
 		t.Fatalf("create deptA: %v", err)
 	}
-	if _, err := orgSvc.CreateDepartment(orgB.ID, "", "Dept B", 1); err != nil {
+	if _, err := orgSvc.CreateDepartmentForActor(rbac.SystemActor(), orgB.ID, "", "Dept B", 1); err != nil {
 		t.Fatalf("create deptB: %v", err)
 	}
 	if err := st.UpsertOrgMember(domain.OrgMember{
@@ -114,7 +114,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("upsert platform policy: %v", err)
 	}
-	if err := st.AppendDeveloperAccessLog(domain.DeveloperAccessLog{
+	if err := st.AppendOrgAccessLog(domain.OrgAccessLog{
 		ID:          "log_a",
 		OwnerUserID: owner.ID,
 		OrgID:       orgA.ID,
@@ -124,7 +124,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("append log A: %v", err)
 	}
-	if err := st.AppendDeveloperAccessLog(domain.DeveloperAccessLog{
+	if err := st.AppendOrgAccessLog(domain.OrgAccessLog{
 		ID:          "log_b",
 		OwnerUserID: owner.ID,
 		OrgID:       orgB.ID,
@@ -158,7 +158,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}
 
 	// Remove other member -> now deletion request succeeds
-	if err := orgSvc.RemoveMember(orgA.ID, member.ID); err != nil {
+	if err := orgSvc.RemoveMemberForActor(rbac.SystemActor(), orgA.ID, member.ID); err != nil {
 		t.Fatalf("remove member: %v", err)
 	}
 	scheduledOrg, err := orgSvc.RequestOrganizationDeletion(orgA.ID, owner.ID, orgA.Name)
@@ -176,7 +176,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if _, _, err := orgSvc.CreateOrgApp(orgA.ID, owner.ID, "Blocked App", "", "", []string{"https://x.com/cb"}, nil, "", false, []string{"openid"}, ""); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {
 		t.Fatalf("expected app creation blocked during cooling-off, got: %v", err)
 	}
-	if _, err := orgSvc.InviteMember(orgA.ID, owner.ID, member.Email, "", ""); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {
+	if _, err := orgSvc.InviteMemberForActor(rbac.SystemActor(), orgA.ID, owner.ID, member.Email, "", ""); err == nil || !strings.Contains(err.Error(), "scheduled for deletion") {
 		t.Fatalf("expected invite blocked during cooling-off, got: %v", err)
 	}
 
@@ -208,7 +208,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if _, err := st.GetOrganization(orgA.ID); err == nil {
 		t.Fatalf("expected orgA to be deleted")
 	}
-	if groupsA, _ := st.ListDeveloperGroupsByOrg(orgA.ID); len(groupsA) != 0 {
+	if groupsA, _ := st.ListOrgGroupsByOrg(orgA.ID); len(groupsA) != 0 {
 		t.Fatalf("expected orgA groups deleted, got %d", len(groupsA))
 	}
 	if deptsA, _ := st.ListOrgDepartments(orgA.ID); len(deptsA) != 0 {
@@ -220,7 +220,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if sA, _ := st.GetSettings("org_gateway_default_deny:" + orgA.ID); sA["org_gateway_default_deny:"+orgA.ID] != "" {
 		t.Fatalf("expected orgA gateway setting deleted")
 	}
-	if logsA, totalA, _ := st.ListDeveloperAccessLogsByOrgPaginated(orgA.ID, true, 1, 20); len(logsA) != 0 || totalA != 0 {
+	if logsA, totalA, _ := st.ListOrgAccessLogsByOrgPaginated(orgA.ID, true, 1, 20); len(logsA) != 0 || totalA != 0 {
 		t.Fatalf("expected orgA logs deleted, got %d", totalA)
 	}
 
@@ -231,7 +231,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if _, err := st.GetApp(appB.ID); err != nil {
 		t.Fatalf("orgB app must remain intact: %v", err)
 	}
-	if groupsB, _ := st.ListDeveloperGroupsByOrg(orgB.ID); len(groupsB) != 1 {
+	if groupsB, _ := st.ListOrgGroupsByOrg(orgB.ID); len(groupsB) != 1 {
 		t.Fatalf("orgB groups must remain intact, got %d", len(groupsB))
 	}
 	if deptsB, _ := st.ListOrgDepartments(orgB.ID); len(deptsB) != 1 {
@@ -252,7 +252,7 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	if sB, _ := st.GetSettings("org_gateway_default_deny:" + orgB.ID); sB["org_gateway_default_deny:"+orgB.ID] != "true" {
 		t.Fatalf("orgB gateway setting must remain intact")
 	}
-	if _, totalB, _ := st.ListDeveloperAccessLogsByOrgPaginated(orgB.ID, true, 1, 20); totalB != 1 {
+	if _, totalB, _ := st.ListOrgAccessLogsByOrgPaginated(orgB.ID, true, 1, 20); totalB != 1 {
 		t.Fatalf("orgB logs must remain intact, got %d", totalB)
 	}
 	if _, err := st.GetUser(owner.ID); err != nil {

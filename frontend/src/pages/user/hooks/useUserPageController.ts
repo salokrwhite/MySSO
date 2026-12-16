@@ -1190,7 +1190,6 @@ export function useUserPageController() {
     contextHolder,
     captchaModal,
     t,
-    navigate,
     sharedSearch,
     sectionItems,
     activeSection,
