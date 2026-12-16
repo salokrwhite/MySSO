@@ -1,4 +1,4 @@
-import { Button, Drawer, Form, Input, Modal, Select, Space, Spin } from "antd";
+import { Button, Drawer, Form, Grid, Input, Modal, Select, Space, Spin } from "antd";
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { PermissionMatrixPicker } from "../../../../components/PermissionMatrixPicker";
@@ -46,6 +46,8 @@ export function AdminRoleModals({
   onSubmitBind,
 }: AdminRoleModalsProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
   return (
     <>
@@ -57,8 +59,11 @@ export function AdminRoleModals({
             : t("orgWorkspace.createRole")
         }
         placement="right"
-        width={640}
-        styles={{ wrapper: { maxWidth: "100vw" } }}
+        width={isMobile ? "100%" : 640}
+        styles={{
+          wrapper: { maxWidth: "100vw" },
+          body: { padding: isMobile ? 16 : 24 },
+        }}
         destroyOnHidden
         onClose={onCloseRoleModal}
         footer={
@@ -107,6 +112,7 @@ export function AdminRoleModals({
       <Modal
         open={bindModalOpen}
         title={t("orgWorkspace.bindRole")}
+        width={isMobile ? "calc(100vw - 24px)" : 480}
         destroyOnHidden
         confirmLoading={submitting}
         onCancel={onCloseBindModal}

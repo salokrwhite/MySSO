@@ -12,10 +12,12 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Empty,
   Form,
   Grid,
   Input,
+  List,
   Modal,
   Popconfirm,
   Radio,
@@ -61,6 +63,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isNarrow = !screens.lg;
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
 
   // Left pane: groups list
@@ -548,13 +551,14 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
             <div
               style={{
                 display: "flex",
+                flexDirection: isMobile ? "column" : "row",
                 justifyContent: "space-between",
-                alignItems: "flex-start",
+                alignItems: isMobile ? "stretch" : "flex-start",
                 gap: 12,
-                flexWrap: "wrap",
+                flexWrap: isMobile ? "nowrap" : "wrap",
               }}
             >
-              <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ minWidth: 0, flex: isMobile ? undefined : 1, width: isMobile ? "100%" : undefined }}>
                 <Space size={8} wrap align="center">
                   <TeamOutlined style={{ color: "#1677ff", fontSize: 18 }} />
                   <Typography.Title level={4} style={{ margin: 0 }}>
@@ -624,19 +628,25 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center",
+                alignItems: isMobile ? "stretch" : "center",
+                flexDirection: isMobile ? "column" : "row",
                 gap: 10,
                 flexWrap: "wrap",
               }}
             >
-              <Space wrap>
+              <Space
+                direction={isMobile ? "vertical" : "horizontal"}
+                wrap={!isMobile}
+                size={isMobile ? 10 : 8}
+                style={{ width: isMobile ? "100%" : undefined }}
+              >
                 <Input
                   allowClear
                   prefix={<SearchOutlined style={{ color: "#999" }} />}
                   placeholder={t("orgWorkspace.searchMembersPlaceholder")}
                   value={memberKeywordInput}
                   onChange={(e) => setMemberKeywordInput(e.target.value)}
-                  style={{ width: 220 }}
+                  style={{ width: isMobile ? "100%" : 220 }}
                 />
                 <TreeSelect
                   allowClear
@@ -650,7 +660,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                     setPage(1);
                   }}
                   treeData={deptTreeData}
-                  style={{ width: 170 }}
+                  style={{ width: isMobile ? "100%" : 170 }}
                 />
                 <Select
                   allowClear
@@ -660,7 +670,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                     setAccountTypeFilter(v || "");
                     setPage(1);
                   }}
-                  style={{ width: 130 }}
+                  style={{ width: isMobile ? "100%" : 130 }}
                   options={[
                     { value: "managed", label: t("orgWorkspace.managedAccount") },
                     { value: "personal", label: t("orgWorkspace.personalAccount") },
@@ -674,7 +684,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                     setStatusFilter(v || "");
                     setPage(1);
                   }}
-                  style={{ width: 115 }}
+                  style={{ width: isMobile ? "100%" : 115 }}
                   options={[
                     { value: "active", label: t("orgWorkspace.statusActive") },
                     { value: "suspended", label: t("orgWorkspace.statusSuspended") },
@@ -682,6 +692,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                 />
                 <Button
                   icon={<ReloadOutlined />}
+                  block={isMobile}
                   onClick={() => void loadGroupMembers()}
                 >
                   {t("orgWorkspace.refresh")}
@@ -695,7 +706,7 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
                   })}
                   onConfirm={() => handleCleanSuspended()}
                 >
-                  <Button danger size="small" loading={removing}>
+                  <Button danger size="small" block={isMobile} loading={removing}>
                     {t("orgWorkspace.groupCleanSuspendedBtn", {
                       count: summary.suspended_count,
                     })}
@@ -752,80 +763,152 @@ export function OrgGroupsPanel({ orgId, canWrite }: OrgGroupsPanelProps) {
               />
             ) : null}
 
-            {/* Paginated Members Table */}
-            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-              <Table<OrgGroupMemberItem>
-              rowKey="user_id"
-              loading={membersLoading}
-              dataSource={members}
-              scroll={{ x: "max-content" }}
-              rowSelection={
-                canWrite
-                  ? {
-                      selectedRowKeys: selectedUserIds,
-                      preserveSelectedRowKeys: true,
-                      onChange: (keys) => setSelectedUserIds(keys.map(String)),
-                    }
-                  : undefined
-              }
-              pagination={{
-                current: page,
-                pageSize,
-                total: membersTotal,
-                showSizeChanger: true,
-                showQuickJumper: true,
-                pageSizeOptions: ["20", "50", "100"],
-                showTotal: (tot) =>
-                  t("orgWorkspace.totalMembersCount", { count: tot }),
-                onChange: (p, ps) => {
-                  setPage(ps !== pageSize ? 1 : p);
-                  setPageSize(ps);
-                },
-              }}
-              columns={[
-                {
-                  title: t("orgWorkspace.memberColumn"),
-                  render: (_, r) => (
-                    <MemberIdentityCell
-                      displayName={r.display_name}
-                      email={r.email}
-                      userId={r.user_id}
-                      employeeNo={r.employee_no}
-                      title={r.title}
-                      accountType={r.account_type}
-                      status={r.status}
-                      departmentIds={r.department_ids}
-                      deptPathMap={deptPathMap}
-                    />
-                  ),
-                },
-                {
-                  title: t("orgWorkspace.groupAddedAtColumn"),
-                  dataIndex: "added_at",
-                  width: 170,
-                  render: (v: string) =>
-                    v ? new Date(v).toLocaleString() : "-",
-                },
-                ...(canWrite
-                  ? [
-                      {
-                        title: t("orgWorkspace.actionsColumn"),
-                        width: 110,
-                        render: (_: unknown, r: OrgGroupMemberItem) => (
-                          <Popconfirm
-                            title={t("orgWorkspace.groupRemoveSingleConfirm")}
-                            onConfirm={() => handleRemoveUsers([r.user_id])}
-                          >
-                            <Button danger size="small">
-                              {t("orgWorkspace.remove")}
-                            </Button>
-                          </Popconfirm>
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+            {/* Paginated Members Table / Mobile Cards */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: isNarrow ? "visible" : "auto" }}>
+              {isMobile ? (
+                <List<OrgGroupMemberItem>
+                  loading={membersLoading}
+                  dataSource={members}
+                  locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                  pagination={{
+                    current: page,
+                    pageSize,
+                    total: membersTotal,
+                    simple: true,
+                    onChange: (p, ps) => {
+                      setPage(ps !== pageSize ? 1 : p);
+                      setPageSize(ps);
+                    },
+                  }}
+                  renderItem={(r) => {
+                    const checked = selectedUserIds.includes(r.user_id);
+                    return (
+                      <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                        <Card size="small" style={{ width: "100%" }}>
+                          <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                            <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+                              {canWrite ? (
+                                <Checkbox
+                                  checked={checked}
+                                  style={{ marginTop: 2 }}
+                                  onChange={(event) => {
+                                    setSelectedUserIds((prev) =>
+                                      event.target.checked
+                                        ? Array.from(new Set([...prev, r.user_id]))
+                                        : prev.filter((id) => id !== r.user_id),
+                                    );
+                                  }}
+                                />
+                              ) : null}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <MemberIdentityCell
+                                  displayName={r.display_name}
+                                  email={r.email}
+                                  userId={r.user_id}
+                                  employeeNo={r.employee_no}
+                                  title={r.title}
+                                  accountType={r.account_type}
+                                  status={r.status}
+                                  departmentIds={r.department_ids}
+                                  deptPathMap={deptPathMap}
+                                />
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {t("orgWorkspace.groupAddedAtColumn")}: {r.added_at ? new Date(r.added_at).toLocaleString() : "-"}
+                              </Typography.Text>
+                              {canWrite ? (
+                                <Popconfirm
+                                  title={t("orgWorkspace.groupRemoveSingleConfirm")}
+                                  onConfirm={() => handleRemoveUsers([r.user_id])}
+                                >
+                                  <Button danger size="small">
+                                    {t("orgWorkspace.remove")}
+                                  </Button>
+                                </Popconfirm>
+                              ) : null}
+                            </div>
+                          </Space>
+                        </Card>
+                      </List.Item>
+                    );
+                  }}
+                />
+              ) : (
+                <Table<OrgGroupMemberItem>
+                  rowKey="user_id"
+                  loading={membersLoading}
+                  dataSource={members}
+                  scroll={{ x: "max-content" }}
+                  rowSelection={
+                    canWrite
+                      ? {
+                          selectedRowKeys: selectedUserIds,
+                          preserveSelectedRowKeys: true,
+                          onChange: (keys) => setSelectedUserIds(keys.map(String)),
+                        }
+                      : undefined
+                  }
+                  pagination={{
+                    current: page,
+                    pageSize,
+                    total: membersTotal,
+                    showSizeChanger: true,
+                    showQuickJumper: true,
+                    pageSizeOptions: ["20", "50", "100"],
+                    showTotal: (tot) =>
+                      t("orgWorkspace.totalMembersCount", { count: tot }),
+                    onChange: (p, ps) => {
+                      setPage(ps !== pageSize ? 1 : p);
+                      setPageSize(ps);
+                    },
+                  }}
+                  columns={[
+                    {
+                      title: t("orgWorkspace.memberColumn"),
+                      render: (_, r) => (
+                        <MemberIdentityCell
+                          displayName={r.display_name}
+                          email={r.email}
+                          userId={r.user_id}
+                          employeeNo={r.employee_no}
+                          title={r.title}
+                          accountType={r.account_type}
+                          status={r.status}
+                          departmentIds={r.department_ids}
+                          deptPathMap={deptPathMap}
+                        />
+                      ),
+                    },
+                    {
+                      title: t("orgWorkspace.groupAddedAtColumn"),
+                      dataIndex: "added_at",
+                      width: 170,
+                      render: (v: string) =>
+                        v ? new Date(v).toLocaleString() : "-",
+                    },
+                    ...(canWrite
+                      ? [
+                          {
+                            title: t("orgWorkspace.actionsColumn"),
+                            width: 110,
+                            render: (_: unknown, r: OrgGroupMemberItem) => (
+                              <Popconfirm
+                                title={t("orgWorkspace.groupRemoveSingleConfirm")}
+                                onConfirm={() => handleRemoveUsers([r.user_id])}
+                              >
+                                <Button danger size="small">
+                                  {t("orgWorkspace.remove")}
+                                </Button>
+                              </Popconfirm>
+                            ),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
             </div>
           </div>
         )}

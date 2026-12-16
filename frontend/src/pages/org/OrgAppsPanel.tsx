@@ -352,15 +352,15 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         renderStatusTag={renderStatusTag}
         renderActions={(r) => (
           <Space size={8} wrap>
-            <Button onClick={() => setDetailApp(r)}>
+            <Button size={isMobile ? "small" : undefined} onClick={() => setDetailApp(r)}>
               {t("orgWorkspace.appDetails")}
             </Button>
             {canWrite ? (
               <>
-                <Button onClick={() => openEditDrawer(r)}>
+                <Button size={isMobile ? "small" : undefined} onClick={() => openEditDrawer(r)}>
                   {t("orgWorkspace.edit")}
                 </Button>
-                <Button onClick={() => void openAccessGroupsModal(r)}>
+                <Button size={isMobile ? "small" : undefined} onClick={() => void openAccessGroupsModal(r)}>
                   {t("orgWorkspace.accessGroups")}
                 </Button>
                 <Popconfirm
@@ -381,6 +381,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                   }}
                 >
                   <Button
+                    size={isMobile ? "small" : undefined}
                     icon={<KeyOutlined />}
                     disabled={r.status !== "approved"}
                   >
@@ -401,7 +402,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
                     }
                   }}
                 >
-                  <Button danger>{t("orgWorkspace.delete")}</Button>
+                  <Button size={isMobile ? "small" : undefined} danger>{t("orgWorkspace.delete")}</Button>
                 </Popconfirm>
               </>
             ) : null}

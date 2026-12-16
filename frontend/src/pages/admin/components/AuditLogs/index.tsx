@@ -1,4 +1,4 @@
-import { Card } from "antd";
+import { Card, Grid } from "antd";
 import type { AuditLog } from "../../types";
 import { BatchActions } from "./BatchActions";
 import { AuditLogTable } from "./AuditLogTable";
@@ -34,9 +34,14 @@ export function AuditLogsPanel({
   onDeleteAll
 }: AuditLogsPanelProps) {
   const { t } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
   return (
-    <Card title={t("admin.auditLogList")}>
+    <Card
+      title={t("admin.auditLogList")}
+      styles={{ body: { padding: isMobile ? 16 : 24 } }}
+    >
       <BatchActions
         selectedCount={selectedAuditLogIds.length}
         loading={deletingAuditLogs}

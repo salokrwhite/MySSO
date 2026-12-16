@@ -1,5 +1,5 @@
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Input, Space, Table, Tag, Typography, message } from "antd";
+import { Alert, Button, Card, Empty, Grid, Input, List, Space, Table, Tag, Typography, message } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
@@ -17,6 +17,8 @@ type OrgAuditPanelProps = {
 
 export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgAccessLogItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -87,7 +89,8 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: isMobile ? "stretch" : "center",
+          flexDirection: isMobile ? "column" : "row",
           gap: 12,
           marginBottom: 16,
           flexWrap: "wrap",
@@ -96,17 +99,23 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.auditTitle")}
         </Typography.Title>
-        <Space wrap>
+        <Space
+          direction={isMobile ? "vertical" : "horizontal"}
+          wrap={!isMobile}
+          size={isMobile ? 10 : 8}
+          style={{ width: isMobile ? "100%" : undefined }}
+        >
           <Input
             allowClear
             prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={t("orgWorkspace.auditSearchPlaceholder")}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            style={{ width: 240 }}
+            style={{ width: isMobile ? "100%" : 240 }}
           />
           <Button
             icon={<ReloadOutlined />}
+            block={isMobile}
             loading={loading}
             onClick={() => void load(page, pageSize)}
           >
@@ -127,101 +136,169 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
           }
         />
       ) : null}
-      <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={filteredItems}
-        scroll={{ x: "max-content" }}
-        pagination={{
-          current: page,
-          pageSize,
-          total,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          pageSizeOptions: [10, 20, 50, 100],
-          showTotal: (count) =>
-            t("orgAudit.totalCount", {
-              count,
-            }),
-          onChange: (nextPage, nextSize) => {
-            setPage(nextSize !== pageSize ? 1 : nextPage);
-            setPageSize(nextSize);
-          },
-        }}
-        columns={[
-          {
-            title: t("orgWorkspace.timeColumn"),
-            dataIndex: "created_at",
-            width: 180,
-            render: (v: string) => new Date(v).toLocaleString(),
-          },
-          {
-            title: t("orgWorkspace.actionColumn"),
-            dataIndex: "action",
-            width: 180,
-            render: (action: string) => (
-              <Tag color={getOrgAuditActionColor(action)}>
-                {formatOrgAuditAction(t, action)}
-              </Tag>
-            ),
-          },
-          {
-            title: t("orgWorkspace.actorColumn"),
-            width: 220,
-            render: (_, record) => {
-              if (record.actor_name || record.actor_email) {
+      {isMobile ? (
+        <List<OrgAccessLogItem>
+          loading={loading}
+          dataSource={filteredItems}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            simple: true,
+            onChange: (nextPage, nextSize) => {
+              setPage(nextSize !== pageSize ? 1 : nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          renderItem={(record) => {
+            const rows = formatOrgAuditDetail(t, record.detail, record.target_id);
+            return (
+              <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                <Card size="small" style={{ width: "100%" }}>
+                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <Tag color={getOrgAuditActionColor(record.action)} style={{ marginInlineEnd: 0 }}>
+                        {formatOrgAuditAction(t, record.action)}
+                      </Tag>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        {new Date(record.created_at).toLocaleString()}
+                      </Typography.Text>
+                    </div>
+
+                    <div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12, marginRight: 6 }}>
+                        {t("orgWorkspace.actorColumn")}:
+                      </Typography.Text>
+                      {record.actor_name || record.actor_email ? (
+                        <Space size={4} wrap>
+                          {record.actor_name ? <Typography.Text strong>{record.actor_name}</Typography.Text> : null}
+                          {record.actor_email ? (
+                            <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: "break-all" }}>
+                              {record.actor_email}
+                            </Typography.Text>
+                          ) : null}
+                        </Space>
+                      ) : (
+                        <Typography.Text type="secondary" style={{ wordBreak: "break-all" }}>
+                          {record.actor_id || "-"}
+                        </Typography.Text>
+                      )}
+                    </div>
+
+                    {rows.length > 0 ? (
+                      <Space direction="vertical" size={2} style={{ width: "100%" }}>
+                        {rows.map((row, idx) => (
+                          <div key={`${row.label}-${idx}`} style={{ fontSize: 12, wordBreak: "break-all" }}>
+                            <Typography.Text type="secondary">{row.label}: </Typography.Text>
+                            <Typography.Text>{row.value}</Typography.Text>
+                          </div>
+                        ))}
+                      </Space>
+                    ) : null}
+                  </Space>
+                </Card>
+              </List.Item>
+            );
+          }}
+        />
+      ) : (
+        <Table
+          rowKey="id"
+          loading={loading}
+          dataSource={filteredItems}
+          scroll={{ x: "max-content" }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            showTotal: (count) =>
+              t("orgAudit.totalCount", {
+                count,
+              }),
+            onChange: (nextPage, nextSize) => {
+              setPage(nextSize !== pageSize ? 1 : nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          columns={[
+            {
+              title: t("orgWorkspace.timeColumn"),
+              dataIndex: "created_at",
+              width: 180,
+              render: (v: string) => new Date(v).toLocaleString(),
+            },
+            {
+              title: t("orgWorkspace.actionColumn"),
+              dataIndex: "action",
+              width: 180,
+              render: (action: string) => (
+                <Tag color={getOrgAuditActionColor(action)}>
+                  {formatOrgAuditAction(t, action)}
+                </Tag>
+              ),
+            },
+            {
+              title: t("orgWorkspace.actorColumn"),
+              width: 220,
+              render: (_, record) => {
+                if (record.actor_name || record.actor_email) {
+                  return (
+                    <div>
+                      {record.actor_name ? (
+                        <Typography.Text strong style={{ display: "block" }}>
+                          {record.actor_name}
+                        </Typography.Text>
+                      ) : null}
+                      {record.actor_email ? (
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12 }}
+                        >
+                          {record.actor_email}
+                        </Typography.Text>
+                      ) : null}
+                    </div>
+                  );
+                }
                 return (
-                  <div>
-                    {record.actor_name ? (
-                      <Typography.Text strong style={{ display: "block" }}>
-                        {record.actor_name}
-                      </Typography.Text>
-                    ) : null}
-                    {record.actor_email ? (
-                      <Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 12 }}
-                      >
-                        {record.actor_email}
-                      </Typography.Text>
-                    ) : null}
-                  </div>
+                  <Typography.Text type="secondary">
+                    {record.actor_id || "-"}
+                  </Typography.Text>
                 );
-              }
-              return (
-                <Typography.Text type="secondary">
-                  {record.actor_id || "-"}
-                </Typography.Text>
-              );
+              },
             },
-          },
-          {
-            title: t("orgAudit.detailColumn"),
-            render: (_, record) => {
-              const rows = formatOrgAuditDetail(
-                t,
-                record.detail,
-                record.target_id,
-              );
-              if (rows.length === 0) {
-                return "-";
-              }
-              return (
-                <Space wrap size={[16, 4]}>
-                  {rows.map((row, idx) => (
-                    <span key={`${row.label}-${idx}`}>
-                      <Typography.Text type="secondary">
-                        {row.label}:{" "}
-                      </Typography.Text>
-                      <Typography.Text>{row.value}</Typography.Text>
-                    </span>
-                  ))}
-                </Space>
-              );
+            {
+              title: t("orgAudit.detailColumn"),
+              render: (_, record) => {
+                const rows = formatOrgAuditDetail(
+                  t,
+                  record.detail,
+                  record.target_id,
+                );
+                if (rows.length === 0) {
+                  return "-";
+                }
+                return (
+                  <Space wrap size={[16, 4]}>
+                    {rows.map((row, idx) => (
+                      <span key={`${row.label}-${idx}`}>
+                        <Typography.Text type="secondary">
+                          {row.label}:{" "}
+                        </Typography.Text>
+                        <Typography.Text>{row.value}</Typography.Text>
+                      </span>
+                    ))}
+                  </Space>
+                );
+              },
             },
-          },
-        ]}
-      />
+          ]}
+        />
+      )}
     </Card>
   );
 }

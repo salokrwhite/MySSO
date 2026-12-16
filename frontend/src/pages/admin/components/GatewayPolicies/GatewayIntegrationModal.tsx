@@ -230,7 +230,7 @@ end`;
           ? t("admin.gatewayPolicySimulator")
           : t("admin.gatewayIntegrationSnippets")
       }
-      width={720}
+      width="min(720px, calc(100vw - 24px))"
       footer={null}
       destroyOnHidden
       onCancel={() => {
@@ -252,11 +252,16 @@ end`;
             }}
             onFinish={(values) => void runSimulation(values)}
           >
-            <Space wrap style={{ width: "100%" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                gap: 12,
+              }}
+            >
               <Form.Item
                 name="method"
                 label="Method"
-                style={{ width: 140 }}
                 rules={[{ required: true }]}
               >
                 <Select
@@ -274,12 +279,11 @@ end`;
               <Form.Item
                 name="path"
                 label="Path"
-                style={{ width: 480, maxWidth: "100%" }}
                 rules={[{ required: true }]}
               >
                 <Input placeholder="/api/orders/123" />
               </Form.Item>
-            </Space>
+            </div>
             <Form.Item name="scopes" label="Token Scopes">
               <Select
                 mode="tags"

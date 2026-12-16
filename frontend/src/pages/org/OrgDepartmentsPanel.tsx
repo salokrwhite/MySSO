@@ -8,6 +8,7 @@ import {
   Card,
   Empty,
   Form,
+  Grid,
   Input,
   InputNumber,
   Modal,
@@ -41,6 +42,8 @@ export function OrgDepartmentsPanel({
   canWrite,
 }: OrgDepartmentsPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<OrgDepartmentItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,18 +156,22 @@ export function OrgDepartmentsPanel({
             <div
               style={{
                 display: "flex",
-                alignItems: "center",
+                alignItems: isMobile ? "flex-start" : "center",
                 justifyContent: "space-between",
-                gap: 16,
-                minWidth: 240,
+                flexWrap: "wrap",
+                gap: isMobile ? 8 : 16,
+                minWidth: isMobile ? 0 : 240,
+                padding: isMobile ? "4px 0" : 0,
               }}
             >
-              <Space>
+              <Space size={6} style={{ minWidth: 0 }}>
                 <ApartmentOutlined />
-                <Typography.Text strong>{dept.name}</Typography.Text>
+                <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                  {dept.name}
+                </Typography.Text>
               </Space>
               {canWrite ? (
-                <Space size={8} onClick={(e) => e.stopPropagation()}>
+                <Space size={6} wrap onClick={(e) => e.stopPropagation()}>
                   <Button
                     size="small"
                     onClick={() => {
@@ -227,7 +234,7 @@ export function OrgDepartmentsPanel({
       treeData: buildNodes(""),
       matchedExpandKeys: Array.from(expandSet),
     };
-  }, [canWrite, form, items, load, messageApi, orgId, searchKeyword, t]);
+  }, [canWrite, form, isMobile, items, load, messageApi, orgId, searchKeyword, t]);
 
   useEffect(() => {
     if (searchKeyword.trim()) {
@@ -273,7 +280,8 @@ export function OrgDepartmentsPanel({
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: isMobile ? "stretch" : "center",
+          flexDirection: isMobile ? "column" : "row",
           gap: 12,
           flexWrap: "wrap",
           marginBottom: 16,
@@ -282,42 +290,49 @@ export function OrgDepartmentsPanel({
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.departmentsTitle")}
         </Typography.Title>
-        <Space wrap>
+        <Space
+          direction={isMobile ? "vertical" : "horizontal"}
+          wrap={!isMobile}
+          size={isMobile ? 10 : 8}
+          style={{ width: isMobile ? "100%" : undefined }}
+        >
           <Input
             allowClear
             prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={t("orgWorkspace.deptSearchPlaceholder")}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            style={{ width: 200 }}
+            style={{ width: isMobile ? "100%" : 200 }}
           />
-          {items.length > 0 ? (
-            <>
-              <Button onClick={() => setExpandedKeys(items.map((d) => d.id))}>
-                {t("orgWorkspace.expandAll")}
+          <Space wrap style={{ width: isMobile ? "100%" : undefined }}>
+            {items.length > 0 ? (
+              <>
+                <Button onClick={() => setExpandedKeys(items.map((d) => d.id))}>
+                  {t("orgWorkspace.expandAll")}
+                </Button>
+                <Button onClick={() => setExpandedKeys([])}>
+                  {t("orgWorkspace.collapseAll")}
+                </Button>
+              </>
+            ) : null}
+            {canWrite ? (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setEditing(null);
+                  form.setFieldsValue({
+                    parent_id: undefined,
+                    name: "",
+                    sort_order: 0,
+                  });
+                  setModalOpen(true);
+                }}
+              >
+                {t("orgWorkspace.createDept")}
               </Button>
-              <Button onClick={() => setExpandedKeys([])}>
-                {t("orgWorkspace.collapseAll")}
-              </Button>
-            </>
-          ) : null}
-          {canWrite ? (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setEditing(null);
-                form.setFieldsValue({
-                  parent_id: undefined,
-                  name: "",
-                  sort_order: 0,
-                });
-                setModalOpen(true);
-              }}
-            >
-              {t("orgWorkspace.createDept")}
-            </Button>
-          ) : null}
+            ) : null}
+          </Space>
         </Space>
       </div>
 
@@ -330,7 +345,7 @@ export function OrgDepartmentsPanel({
           )
         ) : (
           <Tree
-            height={560}
+            height={isMobile ? undefined : 560}
             blockNode
             selectable={false}
             expandedKeys={expandedKeys}

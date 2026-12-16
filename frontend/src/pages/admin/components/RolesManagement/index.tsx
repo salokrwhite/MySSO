@@ -2,7 +2,10 @@ import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
+  Empty,
   Form,
+  Grid,
+  List,
   Popconfirm,
   Space,
   Table,
@@ -29,6 +32,8 @@ import { AdminRoleModals } from "./AdminRoleModals";
 
 export function RolesManagement() {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [roles, setRoles] = useState<RBACRoleItem[]>([]);
   const [bindings, setBindings] = useState<RoleBindingItem[]>([]);
@@ -115,13 +120,18 @@ export function RolesManagement() {
   }, [load]);
 
   return (
-    <Card variant="borderless" style={{ borderRadius: 16 }}>
+    <Card
+      variant="borderless"
+      style={{ borderRadius: 16 }}
+      styles={{ body: { padding: isMobile ? 16 : 24 } }}
+    >
       {contextHolder}
       <div
         style={{
           display: "flex",
+          flexDirection: isMobile ? "column" : "row",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: isMobile ? "stretch" : "center",
           marginBottom: 16,
           flexWrap: "wrap",
           gap: 12,
@@ -130,7 +140,14 @@ export function RolesManagement() {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("adminNav.roles")}
         </Typography.Title>
-        <Space wrap>
+        <Space
+          wrap
+          size={8}
+          style={{
+            width: isMobile ? "100%" : undefined,
+            justifyContent: isMobile ? "flex-end" : undefined,
+          }}
+        >
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
@@ -160,11 +177,123 @@ export function RolesManagement() {
           {
             key: "roles",
             label: t("orgWorkspace.rolesListTab"),
-            children: (
+            children: isMobile ? (
+              <List
+                loading={loading}
+                dataSource={roles}
+                locale={{ emptyText: <Empty /> }}
+                renderItem={(r) => (
+                  <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                    <Card
+                      size="small"
+                      style={{
+                        width: "100%",
+                        borderRadius: 12,
+                        border: "1px solid rgba(18, 38, 58, 0.08)",
+                      }}
+                    >
+                      <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: 8,
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <Space size={6} wrap>
+                              <Typography.Text strong>
+                                {formatBuiltinRoleLabel(t, r.code, r.name)}
+                              </Typography.Text>
+                              {r.is_builtin ? (
+                                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                                  {t("orgWorkspace.builtin")}
+                                </Tag>
+                              ) : null}
+                            </Space>
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {r.code}
+                              </Typography.Text>
+                            </div>
+                          </div>
+                        </div>
+                        <Space wrap size={[4, 4]}>
+                          {(r.permissions || []).slice(0, 6).map((p) => (
+                            <Tag key={p} style={{ marginInlineEnd: 0 }}>
+                              {formatPermissionLabel(t, p)}
+                            </Tag>
+                          ))}
+                          {(r.permissions || []).length > 6 ? (
+                            <Tag style={{ marginInlineEnd: 0 }}>
+                              +{(r.permissions || []).length - 6}
+                            </Tag>
+                          ) : null}
+                        </Space>
+                        {r.code !== "platform_super_admin" ? (
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "flex-end",
+                              gap: 8,
+                              flexWrap: "wrap",
+                              paddingTop: 6,
+                              borderTop: "1px solid rgba(18, 38, 58, 0.06)",
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setEditingRole(r);
+                                roleForm.setFieldsValue({
+                                  code: r.code,
+                                  name: formatBuiltinRoleLabel(t, r.code, r.name),
+                                  description: formatBuiltinRoleDescription(
+                                    t,
+                                    r.code,
+                                    r.description,
+                                  ),
+                                  permissions: r.permissions,
+                                });
+                                setRoleModalOpen(true);
+                              }}
+                            >
+                              {t("common.edit")}
+                            </Button>
+                            {!r.is_builtin ? (
+                              <Popconfirm
+                                title={t("orgWorkspace.deleteRoleConfirm")}
+                                onConfirm={() =>
+                                  void api(`/admin/roles/${r.id}`, {
+                                    method: "DELETE",
+                                  })
+                                    .then(() => load())
+                                    .catch((e) =>
+                                      messageApi.error(
+                                        formatOrgApiError(t, e, t("common.loadingFailed")),
+                                      ),
+                                    )
+                                }
+                              >
+                                <Button size="small" danger>
+                                  {t("orgWorkspace.delete")}
+                                </Button>
+                              </Popconfirm>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </Space>
+                    </Card>
+                  </List.Item>
+                )}
+              />
+            ) : (
               <Table
                 rowKey="id"
                 loading={loading}
                 dataSource={roles}
+                scroll={{ x: 760 }}
                 pagination={false}
                 columns={[
                   {
@@ -224,7 +353,13 @@ export function RolesManagement() {
                               onConfirm={() =>
                                 void api(`/admin/roles/${r.id}`, {
                                   method: "DELETE",
-                                }).then(() => load())
+                                })
+                                  .then(() => load())
+                                  .catch((e) =>
+                                    messageApi.error(
+                                      formatOrgApiError(t, e, t("common.loadingFailed")),
+                                    ),
+                                  )
                               }
                             >
                               <Button danger>
@@ -242,11 +377,76 @@ export function RolesManagement() {
           {
             key: "bindings",
             label: `${t("orgWorkspace.roleBindingsTab")} (${bindingsTotal})`,
-            children: (
+            children: isMobile ? (
+              <List
+                loading={loading}
+                dataSource={bindings}
+                locale={{ emptyText: <Empty /> }}
+                pagination={{
+                  current: bindingPage,
+                  pageSize: bindingPageSize,
+                  total: bindingsTotal,
+                  simple: true,
+                  onChange: (nextPage) => setBindingPage(nextPage),
+                }}
+                renderItem={(r) => (
+                  <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                    <Card
+                      size="small"
+                      style={{
+                        width: "100%",
+                        borderRadius: 12,
+                        border: "1px solid rgba(18, 38, 58, 0.08)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <Space direction="vertical" size={4} style={{ minWidth: 0, flex: "1 1 160px" }}>
+                          <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                            {r.subject_name || r.subject_id}
+                          </Typography.Text>
+                          <div>
+                            <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                              {formatBuiltinRoleLabel(t, r.role_code, r.role_name)}
+                            </Tag>
+                          </div>
+                        </Space>
+                        <Popconfirm
+                          title={t("orgWorkspace.unbindConfirm")}
+                          onConfirm={() =>
+                            void api(`/admin/role-bindings/${r.id}`, {
+                              method: "DELETE",
+                            })
+                              .then(() => load())
+                              .catch((e) =>
+                                messageApi.error(
+                                  formatOrgApiError(t, e, t("common.loadingFailed")),
+                                ),
+                              )
+                          }
+                        >
+                          <Button size="small" danger>
+                            {t("orgWorkspace.unbind")}
+                          </Button>
+                        </Popconfirm>
+                      </div>
+                    </Card>
+                  </List.Item>
+                )}
+              />
+            ) : (
               <Table
                 rowKey="id"
                 loading={loading}
                 dataSource={bindings}
+                scroll={{ x: 560 }}
                 pagination={{
                   current: bindingPage,
                   pageSize: bindingPageSize,

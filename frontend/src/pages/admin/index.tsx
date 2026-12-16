@@ -205,8 +205,12 @@ export function AdminPage() {
       : "site";
   }, [searchParams, settingsTabs]);
 
-  const activeRiskTab = useMemo<"accounts" | "events">(() => {
-    return searchParams.get("tab") === "events" ? "events" : "accounts";
+  const activeRiskTab = useMemo<"accounts" | "events" | "blacklist">(() => {
+    const tab = searchParams.get("tab");
+    if (tab === "events" || tab === "blacklist") {
+      return tab;
+    }
+    return "accounts";
   }, [searchParams]);
 
   useEffect(() => {
@@ -214,7 +218,7 @@ export function AdminPage() {
       return;
     }
     const current = searchParams.get("tab");
-    if (current !== "accounts" && current !== "events") {
+    if (current !== "accounts" && current !== "events" && current !== "blacklist") {
       setSearchParams({ tab: "accounts" }, { replace: true });
     }
   }, [pageType, searchParams, setSearchParams]);

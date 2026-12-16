@@ -2,8 +2,11 @@ import { PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
   Card,
+  Empty,
   Form,
+  Grid,
   Input,
+  List,
   Popconfirm,
   Select,
   Space,
@@ -39,6 +42,8 @@ type OrgRolesPanelProps = {
 
 export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [roles, setRoles] = useState<RBACRoleItem[]>([]);
   const [bindings, setBindings] = useState<RoleBindingItem[]>([]);
@@ -208,7 +213,85 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
           {
             key: "roles",
             label: t("orgWorkspace.rolesListTab"),
-            children: (
+            children: isMobile ? (
+              <List<RBACRoleItem>
+                loading={loading}
+                dataSource={roles}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                pagination={{ pageSize: 20, simple: true, hideOnSinglePage: true }}
+                renderItem={(r) => (
+                  <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                    <Card size="small" style={{ width: "100%" }}>
+                      <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+                          <Space size={6} wrap>
+                            <Typography.Text strong>
+                              {formatBuiltinRoleLabel(t, r.code, r.name)}
+                            </Typography.Text>
+                            {r.is_builtin ? (
+                              <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                                {t("orgWorkspace.builtin")}
+                              </Tag>
+                            ) : null}
+                          </Space>
+                          <Typography.Text type="secondary" code style={{ fontSize: 12 }}>
+                            {r.code}
+                          </Typography.Text>
+                        </div>
+                        <Space wrap size={[4, 4]}>
+                          {(r.permissions || []).slice(0, 6).map((p) => (
+                            <Tag key={p} style={{ marginInlineEnd: 0 }}>
+                              {formatPermissionLabel(t, p)}
+                            </Tag>
+                          ))}
+                          {(r.permissions || []).length > 6 ? (
+                            <Tag style={{ marginInlineEnd: 0 }}>+{(r.permissions || []).length - 6}</Tag>
+                          ) : null}
+                        </Space>
+                        {canWrite && r.code !== "org_owner" ? (
+                          <Space size={8} wrap>
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setEditingRole(r);
+                                roleForm.setFieldsValue({
+                                  code: r.code,
+                                  name: formatBuiltinRoleLabel(t, r.code, r.name),
+                                  description: formatBuiltinRoleDescription(
+                                    t,
+                                    r.code,
+                                    r.description,
+                                  ),
+                                  data_scope: r.data_scope,
+                                  permissions: r.permissions,
+                                });
+                                setRoleModalOpen(true);
+                              }}
+                            >
+                              {t("common.edit")}
+                            </Button>
+                            {!r.is_builtin ? (
+                              <Popconfirm
+                                title={t("orgWorkspace.deleteRoleConfirm")}
+                                onConfirm={() =>
+                                  void orgApi
+                                    .deleteRole(orgId, r.id)
+                                    .then(() => load())
+                                }
+                              >
+                                <Button size="small" danger>
+                                  {t("orgWorkspace.delete")}
+                                </Button>
+                              </Popconfirm>
+                            ) : null}
+                          </Space>
+                        ) : null}
+                      </Space>
+                    </Card>
+                  </List.Item>
+                )}
+              />
+            ) : (
               <Table
                 rowKey="id"
                 loading={loading}
@@ -298,20 +381,25 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
             label: `${t("orgWorkspace.roleBindingsTab")} (${bindings.length})`,
             children: (
               <Space direction="vertical" size={12} style={{ width: "100%" }}>
-                <Space wrap>
+                <Space
+                  direction={isMobile ? "vertical" : "horizontal"}
+                  wrap={!isMobile}
+                  size={isMobile ? 10 : 8}
+                  style={{ width: isMobile ? "100%" : undefined }}
+                >
                   <Input
                     allowClear
                     placeholder={t("orgWorkspace.searchBindingsPlaceholder")}
                     value={bindingSearch}
                     onChange={(e) => setBindingSearch(e.target.value)}
-                    style={{ width: 240 }}
+                    style={{ width: isMobile ? "100%" : 240 }}
                   />
                   <Select
                     allowClear
                     placeholder={t("orgWorkspace.subjectType")}
                     value={bindingTypeFilter || undefined}
                     onChange={(v) => setBindingTypeFilter(v || "")}
-                    style={{ width: 160 }}
+                    style={{ width: isMobile ? "100%" : 160 }}
                     options={[
                       { value: "user", label: t("orgWorkspace.subjectUser") },
                       { value: "group", label: t("orgWorkspace.subjectGroup") },
@@ -322,85 +410,151 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                     ]}
                   />
                 </Space>
-                <Table
-                  rowKey="id"
-                  loading={loading}
-                  dataSource={filteredBindings}
-                  scroll={{ x: "max-content" }}
-                  pagination={{
-                    defaultPageSize: 20,
-                    showSizeChanger: true,
-                    showQuickJumper: true,
-                    pageSizeOptions: ["20", "50", "100"],
-                    showTotal: (tot) =>
-                      t("orgWorkspace.totalMembersCount", { count: tot }),
-                  }}
-                columns={[
-                  {
-                    title: t("orgWorkspace.subjectType"),
-                    dataIndex: "subject_type",
-                    width: 130,
-                    render: (v: string) => (
-                      <Tag
-                        color={
-                          v === "department"
-                            ? "purple"
-                            : v === "group"
-                              ? "cyan"
-                              : "blue"
-                        }
-                      >
-                        {v === "department"
-                          ? t("orgWorkspace.subjectDepartment")
-                          : v === "group"
-                            ? t("orgWorkspace.subjectGroup")
-                            : v === "user"
-                              ? t("orgWorkspace.subjectUser")
-                              : v}
-                      </Tag>
-                    ),
-                  },
-                  {
-                    title: t("orgWorkspace.subjectTarget"),
-                    render: (_, r) => r.subject_name || r.subject_id,
-                  },
-                  {
-                    title: t("orgWorkspace.roleName"),
-                    render: (_, r) => (
-                      <Tag color="geekblue">
-                        {formatBuiltinRoleLabel(t, r.role_code, r.role_name)}
-                      </Tag>
-                    ),
-                  },
-                  ...(canWrite
-                    ? [
-                        {
-                          title: t("orgWorkspace.actionsColumn"),
-                          width: 140,
-                          render: (_: unknown, r: RoleBindingItem) => (
-                            <Popconfirm
-                              title={t("orgWorkspace.unbindConfirm")}
-                              onConfirm={() =>
-                                void orgApi
-                                  .deleteRoleBinding(orgId, r.id)
-                                  .then(() => load())
-                                  .catch((e) =>
-                                    messageApi.error(
-                                      formatOrgApiError(t, e, t("common.loadingFailed")),
-                                    ),
-                                  )
-                              }
-                            >
-                              <Button danger>
-                                {t("orgWorkspace.unbind")}
-                              </Button>
-                            </Popconfirm>
-                          ),
-                        },
-                      ]
-                    : []),
-                  ]}
-                />
+                {isMobile ? (
+                  <List<RoleBindingItem>
+                    loading={loading}
+                    dataSource={filteredBindings}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                    pagination={{ defaultPageSize: 20, simple: true, hideOnSinglePage: true }}
+                    renderItem={(r) => (
+                      <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                        <Card size="small" style={{ width: "100%" }}>
+                          <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>
+                              <Space size={6} wrap>
+                                <Tag
+                                  color={
+                                    r.subject_type === "department"
+                                      ? "purple"
+                                      : r.subject_type === "group"
+                                        ? "cyan"
+                                        : "blue"
+                                  }
+                                  style={{ marginInlineEnd: 0 }}
+                                >
+                                  {r.subject_type === "department"
+                                    ? t("orgWorkspace.subjectDepartment")
+                                    : r.subject_type === "group"
+                                      ? t("orgWorkspace.subjectGroup")
+                                      : r.subject_type === "user"
+                                        ? t("orgWorkspace.subjectUser")
+                                        : r.subject_type}
+                                </Tag>
+                                <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                                  {r.subject_name || r.subject_id}
+                                </Typography.Text>
+                              </Space>
+                              <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
+                                {formatBuiltinRoleLabel(t, r.role_code, r.role_name)}
+                              </Tag>
+                            </div>
+                            {canWrite ? (
+                              <div>
+                                <Popconfirm
+                                  title={t("orgWorkspace.unbindConfirm")}
+                                  onConfirm={() =>
+                                    void orgApi
+                                      .deleteRoleBinding(orgId, r.id)
+                                      .then(() => load())
+                                      .catch((e) =>
+                                        messageApi.error(
+                                          formatOrgApiError(t, e, t("common.loadingFailed")),
+                                        ),
+                                      )
+                                  }
+                                >
+                                  <Button size="small" danger>
+                                    {t("orgWorkspace.unbind")}
+                                  </Button>
+                                </Popconfirm>
+                              </div>
+                            ) : null}
+                          </Space>
+                        </Card>
+                      </List.Item>
+                    )}
+                  />
+                ) : (
+                  <Table
+                    rowKey="id"
+                    loading={loading}
+                    dataSource={filteredBindings}
+                    scroll={{ x: "max-content" }}
+                    pagination={{
+                      defaultPageSize: 20,
+                      showSizeChanger: true,
+                      showQuickJumper: true,
+                      pageSizeOptions: ["20", "50", "100"],
+                      showTotal: (tot) =>
+                        t("orgWorkspace.totalMembersCount", { count: tot }),
+                    }}
+                    columns={[
+                      {
+                        title: t("orgWorkspace.subjectType"),
+                        dataIndex: "subject_type",
+                        width: 130,
+                        render: (v: string) => (
+                          <Tag
+                            color={
+                              v === "department"
+                                ? "purple"
+                                : v === "group"
+                                  ? "cyan"
+                                  : "blue"
+                            }
+                          >
+                            {v === "department"
+                              ? t("orgWorkspace.subjectDepartment")
+                              : v === "group"
+                                ? t("orgWorkspace.subjectGroup")
+                                : v === "user"
+                                  ? t("orgWorkspace.subjectUser")
+                                  : v}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: t("orgWorkspace.subjectTarget"),
+                        render: (_, r) => r.subject_name || r.subject_id,
+                      },
+                      {
+                        title: t("orgWorkspace.roleName"),
+                        render: (_, r) => (
+                          <Tag color="geekblue">
+                            {formatBuiltinRoleLabel(t, r.role_code, r.role_name)}
+                          </Tag>
+                        ),
+                      },
+                      ...(canWrite
+                        ? [
+                            {
+                              title: t("orgWorkspace.actionsColumn"),
+                              width: 140,
+                              render: (_: unknown, r: RoleBindingItem) => (
+                                <Popconfirm
+                                  title={t("orgWorkspace.unbindConfirm")}
+                                  onConfirm={() =>
+                                    void orgApi
+                                      .deleteRoleBinding(orgId, r.id)
+                                      .then(() => load())
+                                      .catch((e) =>
+                                        messageApi.error(
+                                          formatOrgApiError(t, e, t("common.loadingFailed")),
+                                        ),
+                                      )
+                                  }
+                                >
+                                  <Button danger>
+                                    {t("orgWorkspace.unbind")}
+                                  </Button>
+                                </Popconfirm>
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
               </Space>
             ),
           },

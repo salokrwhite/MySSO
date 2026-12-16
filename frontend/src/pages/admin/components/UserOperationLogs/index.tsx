@@ -1,4 +1,4 @@
-import { Button, Card, Descriptions, Drawer, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Checkbox, Descriptions, Drawer, Empty, Grid, Input, List, Modal, Space, Table, Tag, Typography } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminI18n } from "../../i18n";
@@ -20,6 +20,8 @@ type Props = {
 
 export function UserOperationLogsPanel({ sessionToken, messageApi, setError }: Props) {
   const { t, tDynamic } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [items, setItems] = useState<AdminUserOperationLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -100,13 +102,32 @@ export function UserOperationLogsPanel({ sessionToken, messageApi, setError }: P
     });
   }, [loadData, messageApi, sessionToken, setError, t]);
 
+  const selectedKeySet = new Set(selectedIds);
+
   return (
-    <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-        <Space wrap>
+    <Card styles={{ body: { padding: isMobile ? 16 : 24 } }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: isMobile ? "column" : "row",
+          justifyContent: "space-between",
+          alignItems: isMobile ? "stretch" : "center",
+          flexWrap: "wrap",
+          gap: 12,
+          marginBottom: isMobile ? 4 : 16,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            flexWrap: "wrap",
+            width: isMobile ? "100%" : undefined,
+          }}
+        >
           <Input.Search
             allowClear
-            style={{ width: 320 }}
+            style={{ width: isMobile ? "100%" : 320, flex: isMobile ? "1 1 200px" : undefined }}
             value={keyword}
             placeholder={t("admin.searchUserActionPlaceholder")}
             onChange={(e) => {
@@ -124,7 +145,7 @@ export function UserOperationLogsPanel({ sessionToken, messageApi, setError }: P
           <Button onClick={() => void loadData()} loading={loading}>
             {t("admin.refresh")}
           </Button>
-        </Space>
+        </div>
         <BatchActions
           selectedCount={selectedIds.length}
           loading={deleting}
@@ -135,80 +156,167 @@ export function UserOperationLogsPanel({ sessionToken, messageApi, setError }: P
         />
       </div>
 
-      <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={items}
-        scroll={{ x: 900 }}
-        rowSelection={{
-          selectedRowKeys: selectedIds,
-          onChange: (keys) => setSelectedIds(keys.map(String)),
-        }}
-        pagination={{
-          current: page,
-          pageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (count) => t("admin.totalRecords", { count }),
-          onChange: (nextPage, nextSize) => {
-            setPage(nextPage);
-            setPageSize(nextSize);
-          },
-        }}
-        columns={[
-          {
-            title: t("admin.time"),
-            dataIndex: "created_at",
-            width: 180,
-            render: (v: string) => formatAdminDateTime(v),
-          },
-          {
-            title: t("admin.userEmail"),
-            dataIndex: "user_email",
-            width: 220,
-            render: (v: string, r) => (
-              <div>
-                <div>{v || "-"}</div>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {r.user_id}
-                </Typography.Text>
-              </div>
-            ),
-          },
-          {
-            title: t("admin.action2"),
-            dataIndex: "action",
-            width: 240,
-            render: (v: string) => (
-              <Tag color={getLogActionColor(v)}>{formatLogAction(v, tDynamic)}</Tag>
-            ),
-          },
-          {
-            title: t("admin.targetId"),
-            dataIndex: "target_id",
-            width: 200,
-            ellipsis: true,
-            render: (v: string) => v || "-",
-          },
-          {
-            title: t("admin.actions"),
-            key: "ops",
-            width: 100,
-            render: (_: unknown, record) => (
-              <Button type="link" size="small" onClick={() => setSelectedLog(record)}>
-                {t("admin.details")}
-              </Button>
-            ),
-          },
-        ]}
-      />
+      {isMobile ? (
+        <List<AdminUserOperationLogItem>
+          loading={loading}
+          dataSource={items}
+          locale={{ emptyText: <Empty /> }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            simple: true,
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          renderItem={(record) => {
+            const checked = selectedKeySet.has(record.id);
+            return (
+              <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                <Card
+                  size="small"
+                  style={{
+                    width: "100%",
+                    borderRadius: 12,
+                    border: "1px solid rgba(18, 38, 58, 0.08)",
+                  }}
+                >
+                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: 8,
+                      }}
+                    >
+                      <Space size={8} align="start" style={{ minWidth: 0, flex: 1 }}>
+                        <Checkbox
+                          checked={checked}
+                          style={{ marginTop: 2 }}
+                          onChange={(event) => {
+                            const nextKeys = event.target.checked
+                              ? Array.from(new Set([...selectedIds, record.id]))
+                              : selectedIds.filter((k) => k !== record.id);
+                            setSelectedIds(nextKeys);
+                          }}
+                        />
+                        <Tag color={getLogActionColor(record.action)} style={{ marginInlineEnd: 0 }}>
+                          {formatLogAction(record.action, tDynamic)}
+                        </Tag>
+                      </Space>
+                      <Button
+                        type="link"
+                        size="small"
+                        style={{ padding: 0, flexShrink: 0 }}
+                        onClick={() => setSelectedLog(record)}
+                      >
+                        {t("admin.details")}
+                      </Button>
+                    </div>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {formatAdminDateTime(record.created_at)}
+                    </Typography.Text>
+                    <div style={{ fontSize: 13 }}>
+                      <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                        {record.user_email || "-"}
+                      </Typography.Text>
+                      <div>
+                        <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: "break-all" }}>
+                          {record.user_id}
+                        </Typography.Text>
+                      </div>
+                    </div>
+                    {record.target_id ? (
+                      <div style={{ fontSize: 12 }}>
+                        <Typography.Text type="secondary">{t("admin.targetId")}: </Typography.Text>
+                        <Typography.Text style={{ wordBreak: "break-all" }}>{record.target_id}</Typography.Text>
+                      </div>
+                    ) : null}
+                  </Space>
+                </Card>
+              </List.Item>
+            );
+          }}
+        />
+      ) : (
+        <Table
+          rowKey="id"
+          loading={loading}
+          dataSource={items}
+          scroll={{ x: 900 }}
+          rowSelection={{
+            selectedRowKeys: selectedIds,
+            onChange: (keys) => setSelectedIds(keys.map(String)),
+          }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showTotal: (count) => t("admin.totalRecords", { count }),
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          columns={[
+            {
+              title: t("admin.time"),
+              dataIndex: "created_at",
+              width: 180,
+              render: (v: string) => formatAdminDateTime(v),
+            },
+            {
+              title: t("admin.userEmail"),
+              dataIndex: "user_email",
+              width: 220,
+              render: (v: string, r) => (
+                <div>
+                  <div>{v || "-"}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {r.user_id}
+                  </Typography.Text>
+                </div>
+              ),
+            },
+            {
+              title: t("admin.action2"),
+              dataIndex: "action",
+              width: 240,
+              render: (v: string) => (
+                <Tag color={getLogActionColor(v)}>{formatLogAction(v, tDynamic)}</Tag>
+              ),
+            },
+            {
+              title: t("admin.targetId"),
+              dataIndex: "target_id",
+              width: 200,
+              ellipsis: true,
+              render: (v: string) => v || "-",
+            },
+            {
+              title: t("admin.actions"),
+              key: "ops",
+              width: 100,
+              render: (_: unknown, record) => (
+                <Button type="link" size="small" onClick={() => setSelectedLog(record)}>
+                  {t("admin.details")}
+                </Button>
+              ),
+            },
+          ]}
+        />
+      )}
 
       <Drawer
         open={Boolean(selectedLog)}
         onClose={() => setSelectedLog(null)}
         title={t("admin.details")}
         placement="right"
-        width={680}
+        width={isMobile ? "100%" : 680}
       >
         {selectedLog ? (
           <Descriptions column={1} bordered size="small">

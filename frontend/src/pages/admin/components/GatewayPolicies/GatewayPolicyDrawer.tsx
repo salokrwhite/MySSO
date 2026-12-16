@@ -1,4 +1,4 @@
-import { Button, Drawer, Form, Input, Select, Space, Switch } from "antd";
+import { Button, Drawer, Form, Grid, Input, Select, Space, Switch } from "antd";
 import type { FormInstance } from "antd";
 import { useAdminI18n } from "../../i18n";
 import type { Policy, ScopeDefinition } from "../../types";
@@ -45,6 +45,8 @@ export function GatewayPolicyDrawer({
   onSubmit,
 }: GatewayPolicyDrawerProps) {
   const { t } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
   return (
     <Drawer
@@ -55,8 +57,11 @@ export function GatewayPolicyDrawer({
           : t("admin.createGatewayPolicy")
       }
       placement="right"
-      width={520}
-      styles={{ wrapper: { maxWidth: "100vw" } }}
+      width={isMobile ? "100%" : 520}
+      styles={{
+        wrapper: { maxWidth: "100vw" },
+        body: { padding: isMobile ? 16 : 24 },
+      }}
       destroyOnHidden
       onClose={onClose}
       footer={

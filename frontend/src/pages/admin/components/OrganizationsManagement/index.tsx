@@ -3,8 +3,11 @@ import {
   Badge,
   Button,
   Card,
+  Empty,
   Form,
+  Grid,
   Input,
+  List,
   Modal,
   Popconfirm,
   Select,
@@ -32,6 +35,8 @@ import { OrgCreationApplicationsTab } from "./OrgCreationApplicationsTab";
 export function OrganizationsManagement() {
   const { t } = useTranslation();
   const { t: adminT } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
     searchParams.get("tab") === "applications" ? "applications" : "orgs";
@@ -152,7 +157,11 @@ export function OrganizationsManagement() {
   }
 
   return (
-    <Card variant="borderless" style={{ borderRadius: 16 }}>
+    <Card
+      variant="borderless"
+      style={{ borderRadius: 16 }}
+      styles={{ body: { padding: isMobile ? 16 : 24 } }}
+    >
       {contextHolder}
       <div
         style={{
@@ -185,19 +194,29 @@ export function OrganizationsManagement() {
                 <div
                   style={{
                     display: "flex",
-                    justifyContent: "flex-end",
+                    flexDirection: isMobile ? "column" : "row",
+                    justifyContent: isMobile ? "stretch" : "flex-end",
+                    alignItems: isMobile ? "stretch" : "center",
+                    gap: 10,
                     marginBottom: 16,
                   }}
                 >
-                  <Space>
-                    <Input.Search
-                      allowClear
-                      style={{ width: 220 }}
-                      onSearch={(val) => {
-                        setPage(1);
-                        setKeyword(val);
-                      }}
-                    />
+                  <Input.Search
+                    allowClear
+                    style={{ width: isMobile ? "100%" : 220 }}
+                    onSearch={(val) => {
+                      setPage(1);
+                      setKeyword(val);
+                    }}
+                  />
+                  <Space
+                    size={8}
+                    wrap
+                    style={{
+                      width: isMobile ? "100%" : undefined,
+                      justifyContent: isMobile ? "flex-end" : undefined,
+                    }}
+                  >
                     <Button
                       icon={<ReloadOutlined />}
                       loading={loading}
@@ -215,83 +234,183 @@ export function OrganizationsManagement() {
                   </Space>
                 </div>
 
-                <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={items}
-        scroll={{ x: 820 }}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total,
-          onChange: setPage,
-        }}
-        columns={[
-          {
-            title: t("orgSection.orgName"),
-            render: (_, r) => (
-              <div>
-                <Typography.Text strong>{r.name}</Typography.Text>
-                <div>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    @{r.slug}
-                  </Typography.Text>
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: t("orgWorkspace.orgType"),
-            dataIndex: "org_type",
-            width: 150,
-            render: (v: string) => (
-              <Tag color={v === "enterprise" ? "blue" : "default"}>
-                {formatOrgTypeLabel(t, v)}
-              </Tag>
-            ),
-          },
-          {
-            title: t("orgWorkspace.statusColumn"),
-            dataIndex: "status",
-            width: 110,
-            render: (v: string) => (
-              <Tag color={v === "active" ? "green" : "red"}>
-                {formatOrgStatusLabel(t, v)}
-              </Tag>
-            ),
-          },
-          {
-            title: t("orgWorkspace.timeColumn"),
-            dataIndex: "created_at",
-            width: 180,
-            render: (v: string) => new Date(v).toLocaleString(),
-          },
-          {
-            title: t("orgWorkspace.actionsColumn"),
-            fixed: "right",
-            width: 220,
-            render: (_, r) => (
-              <Space size={8}>
-                <Button onClick={() => void toggleStatus(r)}>
-                  {r.status === "active"
-                    ? t("orgWorkspace.disable")
-                    : t("orgWorkspace.enable")}
-                </Button>
-                <Popconfirm
-                  title={t("orgWorkspace.deleteOrgConfirm")}
-                  onConfirm={() =>
-                    void api(`/admin/organizations/${r.id}`, {
-                      method: "DELETE",
-                    }).then(() => load())
-                  }
-                >
-                  <Button danger>{t("orgWorkspace.delete")}</Button>
-                </Popconfirm>
-              </Space>
-            ),
-          },
-        ]}
-      />
+                {isMobile ? (
+                  <List
+                    loading={loading}
+                    dataSource={items}
+                    locale={{ emptyText: <Empty /> }}
+                    pagination={{
+                      current: page,
+                      pageSize: 20,
+                      total,
+                      simple: true,
+                      onChange: setPage,
+                    }}
+                    renderItem={(r) => (
+                      <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                        <Card
+                          size="small"
+                          style={{
+                            width: "100%",
+                            borderRadius: 12,
+                            border: "1px solid rgba(18, 38, 58, 0.08)",
+                          }}
+                        >
+                          <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "flex-start",
+                                gap: 8,
+                              }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                                  {r.name}
+                                </Typography.Text>
+                                <div>
+                                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                    @{r.slug}
+                                  </Typography.Text>
+                                </div>
+                              </div>
+                              <Tag color={r.status === "active" ? "green" : "red"} style={{ marginInlineEnd: 0 }}>
+                                {formatOrgStatusLabel(t, r.status)}
+                              </Tag>
+                            </div>
+                            <Space size={8} wrap>
+                              <Tag color={r.org_type === "enterprise" ? "blue" : "default"} style={{ marginInlineEnd: 0 }}>
+                                {formatOrgTypeLabel(t, r.org_type)}
+                              </Tag>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {new Date(r.created_at).toLocaleString()}
+                              </Typography.Text>
+                            </Space>
+                            <div
+                              style={{
+                                display: "flex",
+                                justifyContent: "flex-end",
+                                gap: 8,
+                                flexWrap: "wrap",
+                                paddingTop: 4,
+                                borderTop: "1px solid rgba(18, 38, 58, 0.06)",
+                              }}
+                            >
+                              <Button size="small" onClick={() => void toggleStatus(r)}>
+                                {r.status === "active"
+                                  ? t("orgWorkspace.disable")
+                                  : t("orgWorkspace.enable")}
+                              </Button>
+                              <Popconfirm
+                                title={t("orgWorkspace.deleteOrgConfirm")}
+                                onConfirm={() =>
+                                  void api(`/admin/organizations/${r.id}`, {
+                                    method: "DELETE",
+                                  })
+                                    .then(() => load())
+                                    .catch((err) =>
+                                      messageApi.error(
+                                        formatOrgApiError(t, err, t("common.loadingFailed")),
+                                      ),
+                                    )
+                                }
+                              >
+                                <Button size="small" danger>
+                                  {t("orgWorkspace.delete")}
+                                </Button>
+                              </Popconfirm>
+                            </div>
+                          </Space>
+                        </Card>
+                      </List.Item>
+                    )}
+                  />
+                ) : (
+                  <Table
+                    rowKey="id"
+                    loading={loading}
+                    dataSource={items}
+                    scroll={{ x: 820 }}
+                    pagination={{
+                      current: page,
+                      pageSize: 20,
+                      total,
+                      onChange: setPage,
+                    }}
+                    columns={[
+                      {
+                        title: t("orgSection.orgName"),
+                        render: (_, r) => (
+                          <div>
+                            <Typography.Text strong>{r.name}</Typography.Text>
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                @{r.slug}
+                              </Typography.Text>
+                            </div>
+                          </div>
+                        ),
+                      },
+                      {
+                        title: t("orgWorkspace.orgType"),
+                        dataIndex: "org_type",
+                        width: 150,
+                        render: (v: string) => (
+                          <Tag color={v === "enterprise" ? "blue" : "default"}>
+                            {formatOrgTypeLabel(t, v)}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: t("orgWorkspace.statusColumn"),
+                        dataIndex: "status",
+                        width: 110,
+                        render: (v: string) => (
+                          <Tag color={v === "active" ? "green" : "red"}>
+                            {formatOrgStatusLabel(t, v)}
+                          </Tag>
+                        ),
+                      },
+                      {
+                        title: t("orgWorkspace.timeColumn"),
+                        dataIndex: "created_at",
+                        width: 180,
+                        render: (v: string) => new Date(v).toLocaleString(),
+                      },
+                      {
+                        title: t("orgWorkspace.actionsColumn"),
+                        fixed: "right",
+                        width: 220,
+                        render: (_, r) => (
+                          <Space size={8}>
+                            <Button onClick={() => void toggleStatus(r)}>
+                              {r.status === "active"
+                                ? t("orgWorkspace.disable")
+                                : t("orgWorkspace.enable")}
+                            </Button>
+                            <Popconfirm
+                              title={t("orgWorkspace.deleteOrgConfirm")}
+                              onConfirm={() =>
+                                void api(`/admin/organizations/${r.id}`, {
+                                  method: "DELETE",
+                                })
+                                  .then(() => load())
+                                  .catch((err) =>
+                                    messageApi.error(
+                                      formatOrgApiError(t, err, t("common.loadingFailed")),
+                                    ),
+                                  )
+                              }
+                            >
+                              <Button danger>{t("orgWorkspace.delete")}</Button>
+                            </Popconfirm>
+                          </Space>
+                        ),
+                      },
+                    ]}
+                  />
+                )}
               </>
             ),
           },
@@ -315,6 +434,7 @@ export function OrganizationsManagement() {
       <Modal
         open={modalOpen}
         title={t("orgSection.createOrg")}
+        width={isMobile ? "calc(100vw - 24px)" : 520}
         destroyOnHidden
         confirmLoading={submitting}
         onCancel={() => setModalOpen(false)}

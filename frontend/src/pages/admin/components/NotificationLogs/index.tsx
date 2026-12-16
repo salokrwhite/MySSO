@@ -1,4 +1,4 @@
-import { Button, Card, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
+import { Button, Card, Checkbox, Empty, Grid, Input, List, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useCallback, useEffect, useState } from "react";
 import { useAdminI18n } from "../../i18n";
@@ -19,6 +19,8 @@ type Props = {
 
 export function NotificationLogsPanel({ sessionToken, messageApi, setError }: Props) {
   const { t } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [items, setItems] = useState<AdminUserNotificationLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -119,13 +121,43 @@ export function NotificationLogsPanel({ sessionToken, messageApi, setError }: Pr
     }
   }
 
+  const selectedKeySet = new Set(selectedIds);
+
+  function renderStatusTag(r: AdminUserNotificationLogItem) {
+    if (r.deleted_at) {
+      return <Tag color="default" style={{ marginInlineEnd: 0 }}>{t("admin.notifStatusDeleted")}</Tag>;
+    }
+    if (r.read_at) {
+      return <Tag color="blue" style={{ marginInlineEnd: 0 }}>{t("admin.notifStatusRead")}</Tag>;
+    }
+    return <Tag color="gold" style={{ marginInlineEnd: 0 }}>{t("admin.notifStatusUnread")}</Tag>;
+  }
+
   return (
-    <Card>
-      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-        <Space wrap>
+    <Card styles={{ body: { padding: isMobile ? 16 : 24 } }}>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: isMobile ? "column" : "row",
+          justifyContent: "space-between",
+          alignItems: isMobile ? "stretch" : "center",
+          flexWrap: "wrap",
+          gap: 12,
+          marginBottom: isMobile ? 4 : 16,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexDirection: isMobile ? "column" : "row",
+            gap: 8,
+            flexWrap: "wrap",
+            width: isMobile ? "100%" : undefined,
+          }}
+        >
           <Input.Search
             allowClear
-            style={{ width: 260 }}
+            style={{ width: isMobile ? "100%" : 260 }}
             value={keyword}
             placeholder={t("admin.searchNotificationPlaceholder")}
             onChange={(e) => {
@@ -140,40 +172,42 @@ export function NotificationLogsPanel({ sessionToken, messageApi, setError }: Pr
               setPage(1);
             }}
           />
-          <Select
-            style={{ width: 180 }}
-            value={typeFilter}
-            onChange={(v) => {
-              setTypeFilter(v);
-              setPage(1);
-            }}
-            options={[
-              { value: "", label: t("admin.all") },
-              { value: "org_member_removed", label: t("admin.notifTypeOrgMemberRemoved") },
-              { value: "org_member_suspended", label: t("admin.notifTypeOrgMemberSuspended") },
-              { value: "org_member_enabled", label: t("admin.notifTypeOrgMemberEnabled") },
-              { value: "org_creation_approved", label: t("admin.notifTypeOrgCreationApproved") },
-              { value: "org_creation_rejected", label: t("admin.notifTypeOrgCreationRejected") },
-            ]}
-          />
-          <Select
-            style={{ width: 140 }}
-            value={statusFilter}
-            onChange={(v) => {
-              setStatusFilter(v);
-              setPage(1);
-            }}
-            options={[
-              { value: "", label: t("admin.all") },
-              { value: "unread", label: t("admin.notifStatusUnread") },
-              { value: "read", label: t("admin.notifStatusRead") },
-              { value: "deleted", label: t("admin.notifStatusDeleted") },
-            ]}
-          />
-          <Button onClick={() => void loadData()} loading={loading}>
-            {t("admin.refresh")}
-          </Button>
-        </Space>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: isMobile ? "100%" : undefined }}>
+            <Select
+              style={{ width: isMobile ? undefined : 180, flex: isMobile ? "1 1 130px" : undefined }}
+              value={typeFilter}
+              onChange={(v) => {
+                setTypeFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: "", label: t("admin.all") },
+                { value: "org_member_removed", label: t("admin.notifTypeOrgMemberRemoved") },
+                { value: "org_member_suspended", label: t("admin.notifTypeOrgMemberSuspended") },
+                { value: "org_member_enabled", label: t("admin.notifTypeOrgMemberEnabled") },
+                { value: "org_creation_approved", label: t("admin.notifTypeOrgCreationApproved") },
+                { value: "org_creation_rejected", label: t("admin.notifTypeOrgCreationRejected") },
+              ]}
+            />
+            <Select
+              style={{ width: isMobile ? undefined : 140, flex: isMobile ? "1 1 100px" : undefined }}
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: "", label: t("admin.all") },
+                { value: "unread", label: t("admin.notifStatusUnread") },
+                { value: "read", label: t("admin.notifStatusRead") },
+                { value: "deleted", label: t("admin.notifStatusDeleted") },
+              ]}
+            />
+            <Button onClick={() => void loadData()} loading={loading}>
+              {t("admin.refresh")}
+            </Button>
+          </div>
+        </div>
         <BatchActions
           selectedCount={selectedIds.length}
           loading={deleting}
@@ -184,81 +218,159 @@ export function NotificationLogsPanel({ sessionToken, messageApi, setError }: Pr
         />
       </div>
 
-      <Table
-        rowKey="id"
-        loading={loading}
-        dataSource={items}
-        scroll={{ x: 1000 }}
-        rowSelection={{
-          selectedRowKeys: selectedIds,
-          onChange: (keys) => setSelectedIds(keys.map(String)),
-        }}
-        pagination={{
-          current: page,
-          pageSize,
-          total,
-          showSizeChanger: true,
-          showTotal: (count) => t("admin.totalRecords", { count }),
-          onChange: (nextPage, nextSize) => {
-            setPage(nextPage);
-            setPageSize(nextSize);
-          },
-        }}
-        columns={[
-          {
-            title: t("admin.time"),
-            dataIndex: "created_at",
-            width: 180,
-            render: (v: string) => formatAdminDateTime(v),
-          },
-          {
-            title: t("admin.userEmail"),
-            dataIndex: "user_email",
-            width: 220,
-            render: (v: string, r) => (
-              <div>
-                <div>{v || "-"}</div>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {r.user_id}
-                </Typography.Text>
-              </div>
-            ),
-          },
-          {
-            title: t("admin.notificationType"),
-            dataIndex: "type",
-            width: 190,
-            render: (v: string) => renderTypeLabel(v),
-          },
-          {
-            title: t("admin.organizationName"),
-            dataIndex: "org_name",
-            width: 180,
-            ellipsis: true,
-            render: (v: string, r) => v || r.org_id || "-",
-          },
-          {
-            title: t("admin.notificationStatus"),
-            key: "status",
-            width: 120,
-            render: (_: unknown, r) => {
-              if (r.deleted_at) {
-                return <Tag color="default">{t("admin.notifStatusDeleted")}</Tag>;
-              }
-              if (r.read_at) {
-                return <Tag color="blue">{t("admin.notifStatusRead")}</Tag>;
-              }
-              return <Tag color="gold">{t("admin.notifStatusUnread")}</Tag>;
+      {isMobile ? (
+        <List<AdminUserNotificationLogItem>
+          loading={loading}
+          dataSource={items}
+          locale={{ emptyText: <Empty /> }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            simple: true,
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
             },
-          },
-          {
-            title: t("admin.readAt"),
-            dataIndex: "read_at",
-            width: 180,
-            render: (v?: string | null) => (v ? formatAdminDateTime(v) : "-"),
-          },
-        ]}
-      />
+          }}
+          renderItem={(record) => {
+            const checked = selectedKeySet.has(record.id);
+            return (
+              <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                <Card
+                  size="small"
+                  style={{
+                    width: "100%",
+                    borderRadius: 12,
+                    border: "1px solid rgba(18, 38, 58, 0.08)",
+                  }}
+                >
+                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: 8,
+                      }}
+                    >
+                      <Space size={8} align="start" style={{ minWidth: 0, flex: 1 }}>
+                        <Checkbox
+                          checked={checked}
+                          style={{ marginTop: 2 }}
+                          onChange={(event) => {
+                            const nextKeys = event.target.checked
+                              ? Array.from(new Set([...selectedIds, record.id]))
+                              : selectedIds.filter((k) => k !== record.id);
+                            setSelectedIds(nextKeys);
+                          }}
+                        />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                            {record.user_email || "-"}
+                          </Typography.Text>
+                          <div>
+                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              {formatAdminDateTime(record.created_at)}
+                            </Typography.Text>
+                          </div>
+                        </div>
+                      </Space>
+                      <div style={{ flexShrink: 0 }}>{renderStatusTag(record)}</div>
+                    </div>
+                    <Space size={6} wrap>
+                      {renderTypeLabel(record.type)}
+                    </Space>
+                    {(record.org_name || record.org_id) ? (
+                      <div style={{ fontSize: 12 }}>
+                        <Typography.Text type="secondary">{t("admin.organizationName")}: </Typography.Text>
+                        <Typography.Text style={{ wordBreak: "break-word" }}>
+                          {record.org_name || record.org_id}
+                        </Typography.Text>
+                      </div>
+                    ) : null}
+                    {record.read_at ? (
+                      <div style={{ fontSize: 12 }}>
+                        <Typography.Text type="secondary">
+                          {t("admin.readAt")}: {formatAdminDateTime(record.read_at)}
+                        </Typography.Text>
+                      </div>
+                    ) : null}
+                  </Space>
+                </Card>
+              </List.Item>
+            );
+          }}
+        />
+      ) : (
+        <Table
+          rowKey="id"
+          loading={loading}
+          dataSource={items}
+          scroll={{ x: 1000 }}
+          rowSelection={{
+            selectedRowKeys: selectedIds,
+            onChange: (keys) => setSelectedIds(keys.map(String)),
+          }}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showTotal: (count) => t("admin.totalRecords", { count }),
+            onChange: (nextPage, nextSize) => {
+              setPage(nextPage);
+              setPageSize(nextSize);
+            },
+          }}
+          columns={[
+            {
+              title: t("admin.time"),
+              dataIndex: "created_at",
+              width: 180,
+              render: (v: string) => formatAdminDateTime(v),
+            },
+            {
+              title: t("admin.userEmail"),
+              dataIndex: "user_email",
+              width: 220,
+              render: (v: string, r) => (
+                <div>
+                  <div>{v || "-"}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {r.user_id}
+                  </Typography.Text>
+                </div>
+              ),
+            },
+            {
+              title: t("admin.notificationType"),
+              dataIndex: "type",
+              width: 190,
+              render: (v: string) => renderTypeLabel(v),
+            },
+            {
+              title: t("admin.organizationName"),
+              dataIndex: "org_name",
+              width: 180,
+              ellipsis: true,
+              render: (v: string, r) => v || r.org_id || "-",
+            },
+            {
+              title: t("admin.notificationStatus"),
+              key: "status",
+              width: 120,
+              render: (_: unknown, r) => renderStatusTag(r),
+            },
+            {
+              title: t("admin.readAt"),
+              dataIndex: "read_at",
+              width: 180,
+              render: (v?: string | null) => (v ? formatAdminDateTime(v) : "-"),
+            },
+          ]}
+        />
+      )}
     </Card>
   );
 }

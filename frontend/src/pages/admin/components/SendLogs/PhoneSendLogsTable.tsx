@@ -1,4 +1,4 @@
-import { Table, Typography } from "antd";
+import { Card, Checkbox, Empty, Grid, List, Space, Table, Typography } from "antd";
 import type { TablePaginationConfig, TableRowSelection } from "antd/es/table/interface";
 import type { PhoneSendLog } from "../../types";
 import { useAdminI18n } from "../../i18n";
@@ -28,6 +28,114 @@ function formatDateTime(value: string) {
 
 export function PhoneSendLogsTable({ logs, pagination, rowSelection }: PhoneSendLogsTableProps) {
   const { t } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
+
+  if (isMobile) {
+    const selectedKeys = new Set(
+      (rowSelection?.selectedRowKeys || []).map((k) => String(k)),
+    );
+    const mobilePagination =
+      pagination && typeof pagination === "object"
+        ? {
+            current: pagination.current,
+            pageSize: pagination.pageSize,
+            total: pagination.total,
+            simple: true,
+            onChange: pagination.onChange,
+          }
+        : { pageSize: 10, simple: true };
+
+    return (
+      <List
+        dataSource={logs}
+        locale={{ emptyText: <Empty /> }}
+        pagination={mobilePagination}
+        renderItem={(record) => {
+          const checked = selectedKeys.has(record.id);
+          return (
+            <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+              <Card
+                size="small"
+                style={{
+                  width: "100%",
+                  borderRadius: 12,
+                  border: "1px solid rgba(18, 38, 58, 0.08)",
+                }}
+              >
+                <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 8,
+                    }}
+                  >
+                    <Space size={8} align="start" style={{ minWidth: 0, flex: 1 }}>
+                      {rowSelection?.onChange ? (
+                        <Checkbox
+                          checked={checked}
+                          style={{ marginTop: 2 }}
+                          onChange={(event) => {
+                            const nextKeys = event.target.checked
+                              ? Array.from(new Set([...selectedKeys, record.id]))
+                              : Array.from(selectedKeys).filter((k) => k !== record.id);
+                            const nextRows = logs.filter((item) => nextKeys.includes(item.id));
+                            rowSelection.onChange?.(nextKeys, nextRows, { type: "single" });
+                          }}
+                        />
+                      ) : null}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                          {record.target_phone || "-"}
+                        </Typography.Text>
+                        <div>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {formatDateTime(record.created_at)}
+                          </Typography.Text>
+                        </div>
+                      </div>
+                    </Space>
+                  </div>
+                  {record.account_email ? (
+                    <div style={{ fontSize: 12 }}>
+                      <Typography.Text type="secondary">
+                        {t("admin.userAccount")}:{" "}
+                      </Typography.Text>
+                      <Typography.Text style={{ wordBreak: "break-all" }}>
+                        {record.account_email}
+                      </Typography.Text>
+                    </div>
+                  ) : null}
+                  <div
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      background: "#f8fafc",
+                      border: "1px solid rgba(18, 38, 58, 0.06)",
+                    }}
+                  >
+                    <Typography.Paragraph
+                      style={{
+                        marginBottom: 0,
+                        whiteSpace: "pre-wrap",
+                        wordBreak: "break-word",
+                        fontSize: 13,
+                      }}
+                    >
+                      {record.content || "-"}
+                    </Typography.Paragraph>
+                  </div>
+                </Space>
+              </Card>
+            </List.Item>
+          );
+        }}
+      />
+    );
+  }
+
   return (
     <Table
       rowKey="id"

@@ -86,29 +86,33 @@ export function SharedAppToolbar({
         />
       </Space>
       <div style={{ width: isMobile ? "100%" : "auto" }}>
-        <Space wrap style={{ width: isMobile ? "100%" : undefined }}>
-          {onCreate && createLabel ? (
-            <Button
-              type="primary"
-              icon={createIcon}
-              block={isMobile}
-              onClick={onCreate}
-            >
-              {createLabel}
-            </Button>
-          ) : null}
-          {onRefresh && refreshLabel ? (
-            <Button
-              icon={<ReloadOutlined />}
-              loading={refreshing}
-              block={isMobile}
-              onClick={onRefresh}
-            >
-              {refreshLabel}
-            </Button>
-          ) : null}
-          {extraActions}
-        </Space>
+        {extraActions && !onCreate && !onRefresh ? (
+          extraActions
+        ) : (
+          <Space wrap style={{ width: isMobile ? "100%" : undefined }}>
+            {onCreate && createLabel ? (
+              <Button
+                type="primary"
+                icon={createIcon}
+                block={isMobile}
+                onClick={onCreate}
+              >
+                {createLabel}
+              </Button>
+            ) : null}
+            {onRefresh && refreshLabel ? (
+              <Button
+                icon={<ReloadOutlined />}
+                loading={refreshing}
+                block={isMobile}
+                onClick={onRefresh}
+              >
+                {refreshLabel}
+              </Button>
+            ) : null}
+            {extraActions}
+          </Space>
+        )}
       </div>
     </div>
   );

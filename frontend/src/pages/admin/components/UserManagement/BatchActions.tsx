@@ -53,10 +53,15 @@ export function BatchActions({
         flexWrap: "wrap"
       }}
     >
-      <Space wrap direction={isMobile ? "vertical" : "horizontal"} style={{ width: isMobile ? "100%" : undefined }}>
+      <Space
+        wrap={isMobile}
+        size={8}
+        direction={isMobile ? "vertical" : "horizontal"}
+        style={{ width: isMobile ? "100%" : undefined }}
+      >
         <Select
           value={statusFilter}
-          style={{ width: isMobile ? "100%" : 180 }}
+          style={{ width: isMobile ? "100%" : 128 }}
           onChange={onStatusFilterChange}
           options={[
             { label: t("admin.allStatuses"), value: "all" },
@@ -68,7 +73,7 @@ export function BatchActions({
         />
         <Select
           value={accountTypeFilter}
-          style={{ width: isMobile ? "100%" : 180 }}
+          style={{ width: isMobile ? "100%" : 140 }}
           onChange={onAccountTypeFilterChange}
           options={[
             { label: t("admin.allAccountTypes"), value: "all" },
@@ -80,20 +85,26 @@ export function BatchActions({
           allowClear
           value={emailKeyword}
           placeholder={t("admin.searchUserEmail")}
-          style={{ width: isMobile ? "100%" : 260 }}
+          style={{ width: isMobile ? "100%" : 185 }}
           onChange={(event) => onEmailKeywordChange(event.target.value)}
         />
         <Input.Search
           allowClear
           value={userIDKeyword}
           placeholder={t("admin.enterExactUserId")}
-          style={{ width: isMobile ? "100%" : 260 }}
+          style={{ width: isMobile ? "100%" : 195 }}
           onChange={(event) => onUserIDKeywordChange(event.target.value)}
         />
       </Space>
 
-      <Space wrap style={{ width: isMobile ? "100%" : undefined, justifyContent: isMobile ? "flex-start" : "flex-end" }}>
-        <Typography.Text type="secondary">{t("admin.usersSelected", { count: selectedCount })}</Typography.Text>
+      <Space
+        wrap={isMobile}
+        size={8}
+        style={{ width: isMobile ? "100%" : undefined, justifyContent: isMobile ? "flex-start" : "flex-end" }}
+      >
+        <Typography.Text type="secondary" style={{ whiteSpace: "nowrap" }}>
+          {t("admin.usersSelected", { count: selectedCount })}
+        </Typography.Text>
         <Button loading={refreshing} onClick={onRefresh}>
           {t("admin.refresh")}
         </Button>

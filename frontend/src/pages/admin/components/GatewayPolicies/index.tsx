@@ -11,9 +11,11 @@ import {
   Alert,
   Button,
   Card,
+  Empty,
   Form,
   Grid,
   Input,
+  List,
   Modal,
   Popconfirm,
   Select,
@@ -289,11 +291,20 @@ export function GatewayPoliciesManagement({
   }
 
   return (
-    <Space direction="vertical" size={20} style={{ width: "100%" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        gap: 20,
+        width: "100%",
+        minWidth: 0,
+      }}
+    >
       {contextHolder}
       <Card
         variant="borderless"
         style={{ borderRadius: 16 }}
+        styles={{ body: { padding: isMobile ? 16 : 24 } }}
         loading={!configLoaded}
         title={t("admin.gatewaySecurityConfig")}
         extra={
@@ -331,9 +342,11 @@ export function GatewayPoliciesManagement({
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+              gridTemplateColumns: isMobile ? "minmax(0, 1fr)" : "repeat(auto-fit, minmax(260px, 1fr))",
               gap: 16,
               alignItems: "start",
+              width: "100%",
+              minWidth: 0,
             }}
           >
             <Form.Item
@@ -341,6 +354,7 @@ export function GatewayPoliciesManagement({
               label={t("admin.gatewayDefaultPolicyLabel")}
               extra={t("admin.gatewayDefaultPolicyHint")}
               valuePropName="checked"
+              style={{ minWidth: 0 }}
             >
               <Switch
                 disabled={!canWrite}
@@ -353,9 +367,23 @@ export function GatewayPoliciesManagement({
               label={t("admin.gatewayProxyModeLabel")}
               extra={t("admin.gatewayProxyModeHint")}
               rules={[{ required: true }]}
+              style={{ minWidth: 0 }}
             >
               <Select
                 disabled={!canWrite}
+                style={{ width: "100%" }}
+                optionRender={(option) => (
+                  <div
+                    style={{
+                      whiteSpace: "normal",
+                      wordBreak: "break-word",
+                      lineHeight: 1.45,
+                      paddingBlock: 2,
+                    }}
+                  >
+                    {option.label}
+                  </div>
+                )}
                 options={[
                   {
                     value: "nginx",
@@ -372,6 +400,7 @@ export function GatewayPoliciesManagement({
               name="shared_secret"
               label={t("admin.gatewaySharedSecretLabel")}
               extra={t("admin.gatewaySharedSecretHint")}
+              style={{ minWidth: 0 }}
               rules={[
                 {
                   validator: async (_, value: string | undefined) => {
@@ -391,6 +420,7 @@ export function GatewayPoliciesManagement({
             >
               <Input.Password
                 disabled={!canWrite}
+                style={{ width: "100%" }}
                 placeholder={
                   config.shared_secret_configured
                     ? t("admin.gatewaySharedSecretKeepPlaceholder")
@@ -434,12 +464,17 @@ export function GatewayPoliciesManagement({
         </Form>
       </Card>
 
-      <Card variant="borderless" style={{ borderRadius: 16 }}>
+      <Card
+        variant="borderless"
+        style={{ borderRadius: 16 }}
+        styles={{ body: { padding: isMobile ? 16 : 24 } }}
+      >
         <div
           style={{
             display: "flex",
+            flexDirection: isMobile ? "column" : "row",
             justifyContent: "space-between",
-            alignItems: "center",
+            alignItems: isMobile ? "stretch" : "center",
             gap: 12,
             marginBottom: 16,
             flexWrap: "wrap",
@@ -453,8 +488,9 @@ export function GatewayPoliciesManagement({
               {t("admin.gatewayPoliciesSubtitle")}
             </Typography.Text>
           </div>
-          <Space wrap>
+          <Space wrap size={8}>
             <Button
+              size={isMobile ? "small" : "middle"}
               icon={<ReloadOutlined />}
               loading={loading}
               onClick={() => void load()}
@@ -462,6 +498,7 @@ export function GatewayPoliciesManagement({
               {t("admin.refresh")}
             </Button>
             <Button
+              size={isMobile ? "small" : "middle"}
               icon={<PlayCircleOutlined />}
               onClick={() => {
                 setIntegrationDefaultTab("simulate");
@@ -471,6 +508,7 @@ export function GatewayPoliciesManagement({
               {t("admin.gatewayPolicySimulator")}
             </Button>
             <Button
+              size={isMobile ? "small" : "middle"}
               icon={<CodeOutlined />}
               onClick={() => {
                 setIntegrationDefaultTab("snippets");
@@ -481,6 +519,7 @@ export function GatewayPoliciesManagement({
             </Button>
             {canWrite ? (
               <Button
+                size={isMobile ? "small" : "middle"}
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => {
@@ -504,105 +543,97 @@ export function GatewayPoliciesManagement({
           </Space>
         </div>
 
-        <Table
-          rowKey="id"
-          loading={loading}
-          dataSource={policies}
-          pagination={false}
-          scroll={{ x: 1080 }}
-          columns={[
-            {
-              title: t("admin.name"),
-              dataIndex: "name",
-              width: 190,
-              render: (value: string, record: Policy) => (
-                <div>
-                  <Typography.Text strong>{value}</Typography.Text>
-                  {record.description ? (
-                    <div>
-                      <Typography.Text
-                        type="secondary"
-                        style={{ fontSize: 12 }}
-                      >
-                        {record.description}
-                      </Typography.Text>
+        {isMobile ? (
+          <List
+            loading={loading}
+            dataSource={policies}
+            locale={{ emptyText: <Empty /> }}
+            renderItem={(record) => (
+              <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                <Card
+                  size="small"
+                  style={{
+                    width: "100%",
+                    borderRadius: 12,
+                    border: "1px solid rgba(18, 38, 58, 0.08)",
+                  }}
+                >
+                  <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                          {record.name}
+                        </Typography.Text>
+                        {record.description ? (
+                          <div>
+                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              {record.description}
+                            </Typography.Text>
+                          </div>
+                        ) : null}
+                      </div>
+                      <Switch
+                        size="small"
+                        disabled={!canWrite}
+                        checked={record.enabled !== false}
+                        loading={togglingId === record.id}
+                        checkedChildren={t("admin.on")}
+                        unCheckedChildren={t("admin.off")}
+                        onChange={(checked) => void handleToggleEnabled(record, checked)}
+                      />
                     </div>
-                  ) : null}
-                </div>
-              ),
-            },
-            {
-              title: "Method",
-              dataIndex: "method",
-              width: 100,
-              render: (value: string) => (
-                <Tag color={METHOD_COLORS[value] || "default"}>{value}</Tag>
-              ),
-            },
-            {
-              title: "Path",
-              dataIndex: "path",
-              width: 220,
-              render: (value: string) => (
-                <Typography.Text code>{value}</Typography.Text>
-              ),
-            },
-            {
-              title: "Scopes",
-              dataIndex: "scopes",
-              width: 210,
-              render: (value: string[]) =>
-                (value || []).length > 0 ? (
-                  <Space wrap size={4}>
-                    {value.map((s) => (
-                      <Tag key={s} color="geekblue">
-                        {s}
+                    <Space size={6} wrap>
+                      <Tag color={METHOD_COLORS[record.method] || "default"} style={{ marginInlineEnd: 0 }}>
+                        {record.method}
                       </Tag>
-                    ))}
-                  </Space>
-                ) : (
-                  "-"
-                ),
-            },
-            {
-              title: "Claims",
-              dataIndex: "claims",
-              width: 190,
-              render: (value: string[]) =>
-                (value || []).length > 0 ? (
-                  <Space wrap size={4}>
-                    {value.map((c) => (
-                      <Tag key={c}>{c}</Tag>
-                    ))}
-                  </Space>
-                ) : (
-                  "-"
-                ),
-            },
-            {
-              title: t("admin.status"),
-              dataIndex: "enabled",
-              width: 110,
-              render: (value: boolean, record: Policy) => (
-                <Switch
-                  disabled={!canWrite}
-                  checked={value !== false}
-                  loading={togglingId === record.id}
-                  checkedChildren={t("admin.on")}
-                  unCheckedChildren={t("admin.off")}
-                  onChange={(checked) => void handleToggleEnabled(record, checked)}
-                />
-              ),
-            },
-            ...(canWrite
-              ? [
-                  {
-                    title: t("admin.actions"),
-                    width: 180,
-                    fixed: isMobile ? undefined : ("right" as const),
-                    render: (_: unknown, record: Policy) => (
-                      <Space size={8}>
+                      <Typography.Text code style={{ wordBreak: "break-all" }}>
+                        {record.path}
+                      </Typography.Text>
+                    </Space>
+                    {(record.scopes || []).length > 0 ? (
+                      <Space wrap size={[4, 4]}>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          Scopes:
+                        </Typography.Text>
+                        {(record.scopes || []).map((s) => (
+                          <Tag key={s} color="geekblue" style={{ marginInlineEnd: 0 }}>
+                            {s}
+                          </Tag>
+                        ))}
+                      </Space>
+                    ) : null}
+                    {(record.claims || []).length > 0 ? (
+                      <Space wrap size={[4, 4]}>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          Claims:
+                        </Typography.Text>
+                        {(record.claims || []).map((c) => (
+                          <Tag key={c} style={{ marginInlineEnd: 0 }}>
+                            {c}
+                          </Tag>
+                        ))}
+                      </Space>
+                    ) : null}
+                    {canWrite ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "flex-end",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          paddingTop: 6,
+                          borderTop: "1px solid rgba(18, 38, 58, 0.06)",
+                        }}
+                      >
                         <Button
+                          size="small"
                           onClick={() => {
                             setEditingPolicy(record);
                             policyForm.setFieldsValue({
@@ -624,17 +655,150 @@ export function GatewayPoliciesManagement({
                           title={t("admin.deleteGatewayPolicyConfirm")}
                           onConfirm={() => void handleDeletePolicy(record.id)}
                         >
-                          <Button danger icon={<DeleteOutlined />}>
+                          <Button size="small" danger icon={<DeleteOutlined />}>
                             {t("admin.delete")}
                           </Button>
                         </Popconfirm>
-                      </Space>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
+                      </div>
+                    ) : null}
+                  </Space>
+                </Card>
+              </List.Item>
+            )}
+          />
+        ) : (
+          <Table
+            rowKey="id"
+            loading={loading}
+            dataSource={policies}
+            pagination={false}
+            scroll={{ x: 1080 }}
+            columns={[
+              {
+                title: t("admin.name"),
+                dataIndex: "name",
+                width: 190,
+                render: (value: string, record: Policy) => (
+                  <div>
+                    <Typography.Text strong>{value}</Typography.Text>
+                    {record.description ? (
+                      <div>
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12 }}
+                        >
+                          {record.description}
+                        </Typography.Text>
+                      </div>
+                    ) : null}
+                  </div>
+                ),
+              },
+              {
+                title: "Method",
+                dataIndex: "method",
+                width: 100,
+                render: (value: string) => (
+                  <Tag color={METHOD_COLORS[value] || "default"}>{value}</Tag>
+                ),
+              },
+              {
+                title: "Path",
+                dataIndex: "path",
+                width: 220,
+                render: (value: string) => (
+                  <Typography.Text code>{value}</Typography.Text>
+                ),
+              },
+              {
+                title: "Scopes",
+                dataIndex: "scopes",
+                width: 210,
+                render: (value: string[]) =>
+                  (value || []).length > 0 ? (
+                    <Space wrap size={4}>
+                      {value.map((s) => (
+                        <Tag key={s} color="geekblue">
+                          {s}
+                        </Tag>
+                      ))}
+                    </Space>
+                  ) : (
+                    "-"
+                  ),
+              },
+              {
+                title: "Claims",
+                dataIndex: "claims",
+                width: 190,
+                render: (value: string[]) =>
+                  (value || []).length > 0 ? (
+                    <Space wrap size={4}>
+                      {value.map((c) => (
+                        <Tag key={c}>{c}</Tag>
+                      ))}
+                    </Space>
+                  ) : (
+                    "-"
+                  ),
+              },
+              {
+                title: t("admin.status"),
+                dataIndex: "enabled",
+                width: 110,
+                render: (value: boolean, record: Policy) => (
+                  <Switch
+                    disabled={!canWrite}
+                    checked={value !== false}
+                    loading={togglingId === record.id}
+                    checkedChildren={t("admin.on")}
+                    unCheckedChildren={t("admin.off")}
+                    onChange={(checked) => void handleToggleEnabled(record, checked)}
+                  />
+                ),
+              },
+              ...(canWrite
+                ? [
+                    {
+                      title: t("admin.actions"),
+                      width: 180,
+                      fixed: "right" as const,
+                      render: (_: unknown, record: Policy) => (
+                        <Space size={8}>
+                          <Button
+                            onClick={() => {
+                              setEditingPolicy(record);
+                              policyForm.setFieldsValue({
+                                id: record.id,
+                                name: record.name,
+                                method: record.method || "ANY",
+                                path: record.path,
+                                scopes: record.scopes || [],
+                                claims: record.claims || [],
+                                enabled: record.enabled !== false,
+                                description: record.description || "",
+                              });
+                              setDrawerOpen(true);
+                            }}
+                          >
+                            {t("admin.edit")}
+                          </Button>
+                          <Popconfirm
+                            title={t("admin.deleteGatewayPolicyConfirm")}
+                            onConfirm={() => void handleDeletePolicy(record.id)}
+                          >
+                            <Button danger icon={<DeleteOutlined />}>
+                              {t("admin.delete")}
+                            </Button>
+                          </Popconfirm>
+                        </Space>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
       </Card>
 
       <GatewayPolicyDrawer
@@ -665,6 +829,7 @@ export function GatewayPoliciesManagement({
       <Modal
         open={Boolean(generatedSecret)}
         title={t("admin.gatewayGeneratedSecretModalTitle")}
+        width={isMobile ? "calc(100vw - 24px)" : 520}
         onCancel={() => setGeneratedSecret("")}
         destroyOnHidden
         footer={[
@@ -694,6 +859,6 @@ export function GatewayPoliciesManagement({
           />
         </Space>
       </Modal>
-    </Space>
+    </div>
   );
 }

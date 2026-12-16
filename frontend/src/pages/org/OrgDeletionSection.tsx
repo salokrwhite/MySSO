@@ -10,6 +10,7 @@ import {
   Button,
   Checkbox,
   Divider,
+  Grid,
   Input,
   Modal,
   Space,
@@ -39,6 +40,8 @@ export function OrgDeletionSection({
   hideDivider = false,
 }: OrgDeletionSectionProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const navigate = useNavigate();
   const [messageApi, contextHolder] = message.useMessage();
   const [check, setCheck] = useState<OrgDeletionCheck | null>(null);
@@ -249,7 +252,7 @@ export function OrgDeletionSection({
       <Modal
         open={wizardOpen}
         title={t("orgWorkspace.deleteOrgModalTitle")}
-        width={600}
+        width={isMobile ? "calc(100vw - 32px)" : 600}
         destroyOnHidden
         maskClosable={!submitting}
         onCancel={closeWizard}
@@ -258,6 +261,7 @@ export function OrgDeletionSection({
         <Steps
           current={step}
           size="small"
+          direction={isMobile ? "vertical" : "horizontal"}
           style={{ marginBottom: 24, marginTop: 8 }}
           items={[
             { title: t("orgWorkspace.deleteOrgStep1Title") },

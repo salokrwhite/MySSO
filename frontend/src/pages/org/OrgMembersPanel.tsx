@@ -7,9 +7,12 @@ import {
 import {
   Button,
   Card,
+  Checkbox,
+  Empty,
   Form,
   Grid,
   Input,
+  List,
   Popconfirm,
   Select,
   Space,
@@ -157,6 +160,213 @@ export function OrgMembersPanel({
     [departments],
   );
 
+  const renderInvitationStatusTag = (v: string) => {
+    if (v === "pending") {
+      return (
+        <Tag color="processing">
+          {t("orgWorkspace.invitationStatusPending")}
+        </Tag>
+      );
+    }
+    if (v === "accepted") {
+      return (
+        <Tag color="green">
+          {t("orgWorkspace.invitationStatusAccepted")}
+        </Tag>
+      );
+    }
+    if (v === "revoked") {
+      return (
+        <Tag>
+          {t("orgWorkspace.invitationStatusRevoked")}
+        </Tag>
+      );
+    }
+    if (v === "expired") {
+      return (
+        <Tag color="red">
+          {t("orgWorkspace.invitationStatusExpired")}
+        </Tag>
+      );
+    }
+    return <Tag>{v}</Tag>;
+  };
+
+  const renderMemberActions = (r: OrgMemberItem, compact = false) => {
+    const isOwner = Boolean(
+      (ownerUserId && r.user_id === ownerUserId) ||
+        (r.role_names || []).some(
+          (n) => n === "org_owner" || n === "组织所有者",
+        ),
+    );
+    const isSuspended = r.status === "suspended";
+    const btnSize = compact ? "small" : undefined;
+    return (
+      <Space size={8} wrap>
+        <Button
+          size={btnSize}
+          onClick={() => {
+            setEditingMember(r);
+            editForm.setFieldsValue({
+              status: r.status,
+              employee_no: r.employee_no,
+              title: r.title,
+              department_ids: r.department_ids || [],
+              role_ids: r.direct_role_ids ?? r.role_ids ?? [],
+            });
+          }}
+        >
+          {t("common.edit")}
+        </Button>
+        {isOwner ? (
+          <Tooltip title={t("orgWorkspace.ownerCannotBeSuspended")}>
+            <Button size={btnSize} disabled>
+              {t("orgWorkspace.disable")}
+            </Button>
+          </Tooltip>
+        ) : isSuspended ? (
+          <Popconfirm
+            title={t("orgWorkspace.enableMemberConfirm")}
+            onConfirm={() =>
+              orgApi
+                .updateMember(orgId, r.user_id, {
+                  status: "active",
+                  employee_no: r.employee_no,
+                  title: r.title,
+                })
+                .then(() => {
+                  messageApi.success(t("orgWorkspace.memberEnabled"));
+                  return loadMembers();
+                })
+                .catch((e) => {
+                  messageApi.error(
+                    formatOrgApiError(t, e, t("common.loadingFailed")),
+                  );
+                })
+            }
+          >
+            <Button size={btnSize} type="primary" ghost>
+              {t("orgWorkspace.enable")}
+            </Button>
+          </Popconfirm>
+        ) : (
+          <Popconfirm
+            title={t("orgWorkspace.suspendMemberConfirm")}
+            onConfirm={() =>
+              orgApi
+                .updateMember(orgId, r.user_id, {
+                  status: "suspended",
+                  employee_no: r.employee_no,
+                  title: r.title,
+                })
+                .then(() => {
+                  messageApi.success(t("orgWorkspace.memberSuspended"));
+                  return loadMembers();
+                })
+                .catch((e) => {
+                  messageApi.error(
+                    formatOrgApiError(t, e, t("common.loadingFailed")),
+                  );
+                })
+            }
+          >
+            <Button size={btnSize}>{t("orgWorkspace.disable")}</Button>
+          </Popconfirm>
+        )}
+        {r.account_type === "managed" ? (
+          <Button
+            size={btnSize}
+            icon={<KeyOutlined />}
+            onClick={() => setResetPwdMember(r)}
+          >
+            {t("orgWorkspace.resetPassword")}
+          </Button>
+        ) : null}
+        {isOwner ? (
+          <Tooltip title={t("orgWorkspace.ownerCannotBeRemoved")}>
+            <Button size={btnSize} danger disabled>
+              {t("orgWorkspace.remove")}
+            </Button>
+          </Tooltip>
+        ) : (
+          <Popconfirm
+            title={t("orgWorkspace.removeMemberConfirm")}
+            onConfirm={() =>
+              orgApi
+                .removeMember(orgId, r.user_id)
+                .then(() => {
+                  messageApi.success(t("orgWorkspace.memberRemoved"));
+                  return loadMembers();
+                })
+                .catch((e) => {
+                  messageApi.error(
+                    formatOrgApiError(t, e, t("common.loadingFailed")),
+                  );
+                })
+            }
+          >
+            <Button size={btnSize} danger>
+              {t("orgWorkspace.remove")}
+            </Button>
+          </Popconfirm>
+        )}
+      </Space>
+    );
+  };
+
+  const renderInvitationActions = (r: OrgInvitationRecord, compact = false) => {
+    const btnSize = compact ? "small" : undefined;
+    return (
+      <Space size={8} wrap>
+        {r.status === "pending" ? (
+          <Button
+            size={btnSize}
+            onClick={() =>
+              void orgApi
+                .revokeInvitation(orgId, r.id)
+                .then(() => {
+                  messageApi.success(t("orgWorkspace.saved"));
+                  return loadInvitations();
+                })
+                .catch((e) =>
+                  messageApi.error(
+                    formatOrgApiError(t, e, t("common.loadingFailed")),
+                  ),
+                )
+            }
+          >
+            {t("orgWorkspace.revoke")}
+          </Button>
+        ) : null}
+        <Popconfirm
+          title={t("orgWorkspace.deleteInvitationConfirm")}
+          onConfirm={() =>
+            void orgApi
+              .deleteInvitation(orgId, r.id)
+              .then(() => {
+                messageApi.success(t("orgWorkspace.deleted"));
+                setSelectedInvIds((prev) => prev.filter((id) => id !== r.id));
+                if (invitations.length <= 1 && invPage > 1) {
+                  setInvPage(invPage - 1);
+                  return undefined;
+                }
+                return loadInvitations();
+              })
+              .catch((e) =>
+                messageApi.error(
+                  formatOrgApiError(t, e, t("common.loadingFailed")),
+                ),
+              )
+          }
+        >
+          <Button size={btnSize} danger>
+            {t("orgWorkspace.delete")}
+          </Button>
+        </Popconfirm>
+      </Space>
+    );
+  };
+
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
       {contextHolder}
@@ -164,7 +374,8 @@ export function OrgMembersPanel({
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: isMobile ? "stretch" : "center",
+          flexDirection: isMobile ? "column" : "row",
           gap: 12,
           marginBottom: 16,
           flexWrap: "wrap",
@@ -173,11 +384,16 @@ export function OrgMembersPanel({
         <Typography.Title level={4} style={{ margin: 0 }}>
           {t("orgWorkspace.membersTitle")}
         </Typography.Title>
-        <Space wrap>
+        <Space
+          direction={isMobile ? "vertical" : "horizontal"}
+          wrap={!isMobile}
+          size={isMobile ? 10 : 8}
+          style={{ width: isMobile ? "100%" : undefined }}
+        >
           <Input.Search
             allowClear
             placeholder={t("orgWorkspace.searchMembersPlaceholder")}
-            style={{ width: 220 }}
+            style={{ width: isMobile ? "100%" : 220 }}
             onSearch={(val) => {
               setPage(1);
               setKeyword(val);
@@ -195,7 +411,7 @@ export function OrgMembersPanel({
               setPage(1);
             }}
             treeData={deptTreeData}
-            style={{ width: 170 }}
+            style={{ width: isMobile ? "100%" : 170 }}
           />
           <Select
             allowClear
@@ -205,33 +421,35 @@ export function OrgMembersPanel({
               setStatusFilter(v || "");
               setPage(1);
             }}
-            style={{ width: 120 }}
+            style={{ width: isMobile ? "100%" : 120 }}
             options={[
               { value: "active", label: t("orgWorkspace.statusActive") },
               { value: "suspended", label: t("orgWorkspace.statusSuspended") },
             ]}
           />
-          <Button
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={() => void refreshAll()}
-          >
-            {t("orgWorkspace.refresh")}
-          </Button>
-          {canWrite ? (
-            <>
-              <Button icon={<MailOutlined />} onClick={() => setInviteOpen(true)}>
-                {t("orgWorkspace.inviteMember")}
-              </Button>
-              <Button
-                type="primary"
-                icon={<UserAddOutlined />}
-                onClick={() => setManagedOpen(true)}
-              >
-                {t("orgWorkspace.createManagedMember")}
-              </Button>
-            </>
-          ) : null}
+          <Space wrap style={{ width: isMobile ? "100%" : undefined }}>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => void refreshAll()}
+            >
+              {t("orgWorkspace.refresh")}
+            </Button>
+            {canWrite ? (
+              <>
+                <Button icon={<MailOutlined />} onClick={() => setInviteOpen(true)}>
+                  {t("orgWorkspace.inviteMember")}
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<UserAddOutlined />}
+                  onClick={() => setManagedOpen(true)}
+                >
+                  {t("orgWorkspace.createManagedMember")}
+                </Button>
+              </>
+            ) : null}
+          </Space>
         </Space>
       </div>
 
@@ -240,7 +458,100 @@ export function OrgMembersPanel({
           {
             key: "members",
             label: `${t("orgWorkspace.membersTab")} (${total})`,
-            children: (
+            children: isMobile ? (
+              <List
+                loading={membersLoading}
+                dataSource={members}
+                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                pagination={{
+                  current: page,
+                  pageSize,
+                  total,
+                  simple: true,
+                  onChange: (next, nextSize) => {
+                    setPage(nextSize !== pageSize ? 1 : next);
+                    setPageSize(nextSize);
+                  },
+                }}
+                renderItem={(r) => {
+                  const isOwner = Boolean(
+                    (ownerUserId && r.user_id === ownerUserId) ||
+                      (r.role_names || []).some(
+                        (n) => n === "org_owner" || n === "组织所有者",
+                      ),
+                  );
+                  return (
+                    <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                      <Card size="small" style={{ width: "100%" }}>
+                        <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <Space size={6} wrap align="center">
+                                <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                                  {r.display_name || r.email}
+                                </Typography.Text>
+                                {isOwner ? (
+                                  <Tag color="gold" style={{ marginInlineEnd: 0 }}>
+                                    {t("orgWorkspace.ownerBadge")}
+                                  </Tag>
+                                ) : null}
+                              </Space>
+                              <div>
+                                <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: "break-all" }}>
+                                  {r.email}
+                                </Typography.Text>
+                              </div>
+                            </div>
+                            <Space size={4} wrap style={{ justifyContent: "flex-end" }}>
+                              <Tag color={r.account_type === "managed" ? "purple" : "blue"} style={{ marginInlineEnd: 0 }}>
+                                {r.account_type === "managed"
+                                  ? t("orgWorkspace.managedAccount")
+                                  : t("orgWorkspace.personalAccount")}
+                              </Tag>
+                              <Tag color={r.status === "active" ? "green" : "red"} style={{ marginInlineEnd: 0 }}>
+                                {r.status === "active"
+                                  ? t("orgWorkspace.statusActive")
+                                  : t("orgWorkspace.statusSuspended")}
+                              </Tag>
+                            </Space>
+                          </div>
+
+                          {(r.department_ids || []).length > 0 ? (
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12, marginRight: 6 }}>
+                                {t("orgWorkspace.departmentsColumn")}:
+                              </Typography.Text>
+                              <Space wrap size={4}>
+                                {(r.department_ids || []).map((id) => (
+                                  <Tag key={id} style={{ marginInlineEnd: 0 }}>{deptMap[id] || id}</Tag>
+                                ))}
+                              </Space>
+                            </div>
+                          ) : null}
+
+                          {(r.role_names || []).length > 0 ? (
+                            <div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12, marginRight: 6 }}>
+                                {t("orgWorkspace.rolesColumn")}:
+                              </Typography.Text>
+                              <Space wrap size={4}>
+                                {(r.role_names || []).map((name) => (
+                                  <Tag key={name} color="geekblue" style={{ marginInlineEnd: 0 }}>
+                                    {formatBuiltinRoleLabel(t, name)}
+                                  </Tag>
+                                ))}
+                              </Space>
+                            </div>
+                          ) : null}
+
+                          {canWrite ? renderMemberActions(r, true) : null}
+                        </Space>
+                      </Card>
+                    </List.Item>
+                  );
+                }}
+              />
+            ) : (
               <Table
                 rowKey="id"
                 loading={membersLoading}
@@ -348,134 +659,9 @@ export function OrgMembersPanel({
                     ? [
                         {
                           title: t("orgWorkspace.actionsColumn"),
-                          fixed: isMobile ? undefined : ("right" as const),
+                          fixed: "right" as const,
                           width: 340,
-                          render: (_: unknown, r: OrgMemberItem) => {
-                            const isOwner = Boolean(
-                              (ownerUserId && r.user_id === ownerUserId) ||
-                                (r.role_names || []).some(
-                                  (n) => n === "org_owner" || n === "组织所有者",
-                                ),
-                            );
-                            const isSuspended = r.status === "suspended";
-                            return (
-                              <Space size={8} wrap>
-                                <Button
-                                  onClick={() => {
-                                    setEditingMember(r);
-                                    editForm.setFieldsValue({
-                                      status: r.status,
-                                      employee_no: r.employee_no,
-                                      title: r.title,
-                                      department_ids: r.department_ids || [],
-                                      role_ids: r.direct_role_ids ?? r.role_ids ?? [],
-                                    });
-                                  }}
-                                >
-                                  {t("common.edit")}
-                                </Button>
-                                {isOwner ? (
-                                  <Tooltip title={t("orgWorkspace.ownerCannotBeSuspended")}>
-                                    <Button disabled>
-                                      {t("orgWorkspace.disable")}
-                                    </Button>
-                                  </Tooltip>
-                                ) : isSuspended ? (
-                                  <Popconfirm
-                                    title={t("orgWorkspace.enableMemberConfirm")}
-                                    onConfirm={() =>
-                                      orgApi
-                                        .updateMember(orgId, r.user_id, {
-                                          status: "active",
-                                          employee_no: r.employee_no,
-                                          title: r.title,
-                                        })
-                                        .then(() => {
-                                          messageApi.success(
-                                            t("orgWorkspace.memberEnabled"),
-                                          );
-                                          return loadMembers();
-                                        })
-                                        .catch((e) => {
-                                          messageApi.error(
-                                            formatOrgApiError(t, e, t("common.loadingFailed")),
-                                          );
-                                        })
-                                    }
-                                  >
-                                    <Button type="primary" ghost>
-                                      {t("orgWorkspace.enable")}
-                                    </Button>
-                                  </Popconfirm>
-                                ) : (
-                                  <Popconfirm
-                                    title={t("orgWorkspace.suspendMemberConfirm")}
-                                    onConfirm={() =>
-                                      orgApi
-                                        .updateMember(orgId, r.user_id, {
-                                          status: "suspended",
-                                          employee_no: r.employee_no,
-                                          title: r.title,
-                                        })
-                                        .then(() => {
-                                          messageApi.success(
-                                            t("orgWorkspace.memberSuspended"),
-                                          );
-                                          return loadMembers();
-                                        })
-                                        .catch((e) => {
-                                          messageApi.error(
-                                            formatOrgApiError(t, e, t("common.loadingFailed")),
-                                          );
-                                        })
-                                    }
-                                  >
-                                    <Button>
-                                      {t("orgWorkspace.disable")}
-                                    </Button>
-                                  </Popconfirm>
-                                )}
-                                {r.account_type === "managed" ? (
-                                  <Button
-                                    icon={<KeyOutlined />}
-                                    onClick={() => setResetPwdMember(r)}
-                                  >
-                                    {t("orgWorkspace.resetPassword")}
-                                  </Button>
-                                ) : null}
-                                {isOwner ? (
-                                  <Tooltip title={t("orgWorkspace.ownerCannotBeRemoved")}>
-                                    <Button danger disabled>
-                                      {t("orgWorkspace.remove")}
-                                    </Button>
-                                  </Tooltip>
-                                ) : (
-                                  <Popconfirm
-                                    title={t("orgWorkspace.removeMemberConfirm")}
-                                    onConfirm={() =>
-                                      orgApi
-                                        .removeMember(orgId, r.user_id)
-                                        .then(() => {
-                                          messageApi.success(
-                                            t("orgWorkspace.memberRemoved"),
-                                          );
-                                          return loadMembers();
-                                        })
-                                        .catch((e) => {
-                                          messageApi.error(
-                                            formatOrgApiError(t, e, t("common.loadingFailed")),
-                                          );
-                                        })
-                                    }
-                                  >
-                                    <Button danger>
-                                      {t("orgWorkspace.remove")}
-                                    </Button>
-                                  </Popconfirm>
-                                )}
-                              </Space>
-                            );
-                          },
+                          render: (_: unknown, r: OrgMemberItem) => renderMemberActions(r, false),
                         },
                       ]
                     : []),
@@ -507,8 +693,8 @@ export function OrgMembersPanel({
                         count: selectedInvIds.length,
                       })}
                     </Typography.Text>
-                    <Space size={8}>
-                      <Button onClick={() => setSelectedInvIds([])}>
+                    <Space size={8} wrap>
+                      <Button size={isMobile ? "small" : undefined} onClick={() => setSelectedInvIds([])}>
                         {t("orgWorkspace.clearSelection")}
                       </Button>
                       <Popconfirm
@@ -540,159 +726,125 @@ export function OrgMembersPanel({
                           }
                         }}
                       >
-                        <Button danger loading={batchDeleting}>
+                        <Button size={isMobile ? "small" : undefined} danger loading={batchDeleting}>
                           {t("orgWorkspace.batchDelete")}
                         </Button>
                       </Popconfirm>
                     </Space>
                   </div>
                 ) : null}
-                <Table
-                  rowKey="id"
-                  loading={invLoading}
-                  dataSource={invitations}
-                  scroll={{ x: "max-content" }}
-                  rowSelection={
-                    canWrite
-                      ? {
-                          selectedRowKeys: selectedInvIds,
-                          onChange: (keys) =>
-                            setSelectedInvIds(keys.map((k) => String(k))),
+                {isMobile ? (
+                  <List
+                    loading={invLoading}
+                    dataSource={invitations}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+                    pagination={{
+                      current: invPage,
+                      pageSize: invPageSize,
+                      total: invTotal,
+                      simple: true,
+                      onChange: (nextPage, nextSize) => {
+                        setSelectedInvIds([]);
+                        if (nextSize !== invPageSize) {
+                          setInvPage(1);
+                          setInvPageSize(nextSize);
+                        } else {
+                          setInvPage(nextPage);
                         }
-                      : undefined
-                  }
-                  pagination={{
-                    current: invPage,
-                    pageSize: invPageSize,
-                    total: invTotal,
-                    showSizeChanger: true,
-                    pageSizeOptions: ["10", "20", "50", "100"],
-                    onChange: (nextPage, nextSize) => {
-                      setSelectedInvIds([]);
-                      if (nextSize !== invPageSize) {
-                        setInvPage(1);
-                        setInvPageSize(nextSize);
-                      } else {
-                        setInvPage(nextPage);
-                      }
-                    },
-                  }}
-                  columns={[
-                    { title: t("profile.email"), dataIndex: "email" },
-                    {
-                      title: t("orgWorkspace.statusColumn"),
-                      dataIndex: "status",
-                      width: 120,
-                      render: (v: string) => {
-                        if (v === "pending") {
-                          return (
-                            <Tag color="processing">
-                              {t("orgWorkspace.invitationStatusPending")}
-                            </Tag>
-                          );
-                        }
-                        if (v === "accepted") {
-                          return (
-                            <Tag color="green">
-                              {t("orgWorkspace.invitationStatusAccepted")}
-                            </Tag>
-                          );
-                        }
-                        if (v === "revoked") {
-                          return (
-                            <Tag>
-                              {t("orgWorkspace.invitationStatusRevoked")}
-                            </Tag>
-                          );
-                        }
-                        if (v === "expired") {
-                          return (
-                            <Tag color="red">
-                              {t("orgWorkspace.invitationStatusExpired")}
-                            </Tag>
-                          );
-                        }
-                        return <Tag>{v}</Tag>;
                       },
-                    },
-                    {
-                      title: t("orgWorkspace.expiresAt"),
-                      dataIndex: "expires_at",
-                      render: (v: string) => new Date(v).toLocaleString(),
-                    },
-                    ...(canWrite
-                      ? [
-                          {
-                            title: t("orgWorkspace.actionsColumn"),
-                            width: 200,
-                            render: (_: unknown, r: OrgInvitationRecord) => (
-                              <Space size={8}>
-                                {r.status === "pending" ? (
-                                  <Button
-                                    onClick={() =>
-                                      void orgApi
-                                        .revokeInvitation(orgId, r.id)
-                                        .then(() => {
-                                          messageApi.success(
-                                            t("orgWorkspace.saved"),
-                                          );
-                                          return loadInvitations();
-                                        })
-                                        .catch((e) =>
-                                          messageApi.error(
-                                            formatOrgApiError(
-                                              t,
-                                              e,
-                                              t("common.loadingFailed"),
-                                            ),
-                                          ),
-                                        )
-                                    }
-                                  >
-                                    {t("orgWorkspace.revoke")}
-                                  </Button>
-                                ) : null}
-                                <Popconfirm
-                                  title={t("orgWorkspace.deleteInvitationConfirm")}
-                                  onConfirm={() =>
-                                    void orgApi
-                                      .deleteInvitation(orgId, r.id)
-                                      .then(() => {
-                                        messageApi.success(
-                                          t("orgWorkspace.deleted"),
-                                        );
+                    }}
+                    renderItem={(r) => {
+                      const checked = selectedInvIds.includes(r.id);
+                      return (
+                        <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                          <Card size="small" style={{ width: "100%" }}>
+                            <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
+                                <Space size={8} align="start" style={{ minWidth: 0, flex: 1 }}>
+                                  {canWrite ? (
+                                    <Checkbox
+                                      checked={checked}
+                                      onChange={(event) => {
                                         setSelectedInvIds((prev) =>
-                                          prev.filter((id) => id !== r.id),
+                                          event.target.checked
+                                            ? Array.from(new Set([...prev, r.id]))
+                                            : prev.filter((id) => id !== r.id),
                                         );
-                                        if (
-                                          invitations.length <= 1 &&
-                                          invPage > 1
-                                        ) {
-                                          setInvPage(invPage - 1);
-                                          return undefined;
-                                        }
-                                        return loadInvitations();
-                                      })
-                                      .catch((e) =>
-                                        messageApi.error(
-                                          formatOrgApiError(
-                                            t,
-                                            e,
-                                            t("common.loadingFailed"),
-                                          ),
-                                        ),
-                                      )
-                                  }
-                                >
-                                  <Button danger>{t("orgWorkspace.delete")}</Button>
-                                </Popconfirm>
-                              </Space>
-                            ),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
+                                      }}
+                                    />
+                                  ) : null}
+                                  <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                                    {r.email}
+                                  </Typography.Text>
+                                </Space>
+                                {renderInvitationStatusTag(r.status)}
+                              </div>
+                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {t("orgWorkspace.expiresAt")}: {new Date(r.expires_at).toLocaleString()}
+                              </Typography.Text>
+                              {canWrite ? renderInvitationActions(r, true) : null}
+                            </Space>
+                          </Card>
+                        </List.Item>
+                      );
+                    }}
+                  />
+                ) : (
+                  <Table
+                    rowKey="id"
+                    loading={invLoading}
+                    dataSource={invitations}
+                    scroll={{ x: "max-content" }}
+                    rowSelection={
+                      canWrite
+                        ? {
+                            selectedRowKeys: selectedInvIds,
+                            onChange: (keys) =>
+                              setSelectedInvIds(keys.map((k) => String(k))),
+                          }
+                        : undefined
+                    }
+                    pagination={{
+                      current: invPage,
+                      pageSize: invPageSize,
+                      total: invTotal,
+                      showSizeChanger: true,
+                      pageSizeOptions: ["10", "20", "50", "100"],
+                      onChange: (nextPage, nextSize) => {
+                        setSelectedInvIds([]);
+                        if (nextSize !== invPageSize) {
+                          setInvPage(1);
+                          setInvPageSize(nextSize);
+                        } else {
+                          setInvPage(nextPage);
+                        }
+                      },
+                    }}
+                    columns={[
+                      { title: t("profile.email"), dataIndex: "email" },
+                      {
+                        title: t("orgWorkspace.statusColumn"),
+                        dataIndex: "status",
+                        width: 120,
+                        render: (v: string) => renderInvitationStatusTag(v),
+                      },
+                      {
+                        title: t("orgWorkspace.expiresAt"),
+                        dataIndex: "expires_at",
+                        render: (v: string) => new Date(v).toLocaleString(),
+                      },
+                      ...(canWrite
+                        ? [
+                            {
+                              title: t("orgWorkspace.actionsColumn"),
+                              width: 200,
+                              render: (_: unknown, r: OrgInvitationRecord) => renderInvitationActions(r, false),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
               </>
             ),
           },

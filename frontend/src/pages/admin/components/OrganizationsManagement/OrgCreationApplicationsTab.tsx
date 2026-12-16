@@ -1,10 +1,14 @@
 import { DownloadOutlined, FileOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
   Button,
+  Card,
   Descriptions,
   Drawer,
+  Empty,
   Form,
+  Grid,
   Input,
+  List,
   Modal,
   Popconfirm,
   Segmented,
@@ -38,6 +42,8 @@ export function OrgCreationApplicationsTab({
 }: OrgCreationApplicationsTabProps) {
   const { t } = useTranslation();
   const { t: adminT } = useAdminI18n();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<AdminOrgCreationApplicationItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -199,145 +205,260 @@ export function OrgCreationApplicationsTab({
       <div
         style={{
           display: "flex",
+          flexDirection: isMobile ? "column" : "row",
           justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
+          alignItems: isMobile ? "stretch" : "center",
+          gap: 10,
           flexWrap: "wrap",
           marginBottom: 16,
         }}
       >
-        <Segmented
-          value={statusFilter}
-          onChange={(val) => setStatusFilter(String(val))}
-          options={[
-            { label: t("orgApplication.statusAll"), value: "all" },
-            { label: t("orgApplication.statusPending"), value: "pending" },
-            { label: t("orgApplication.statusApproved"), value: "approved" },
-            { label: t("orgApplication.statusRejected"), value: "rejected" },
-          ]}
-        />
-        <Button
-          icon={<ReloadOutlined />}
-          loading={loading}
-          onClick={() => void load()}
-        >
-          {adminT("admin.refresh")}
-        </Button>
+        <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+          <Segmented
+            block={isMobile}
+            value={statusFilter}
+            onChange={(val) => setStatusFilter(String(val))}
+            options={[
+              { label: t("orgApplication.statusAll"), value: "all" },
+              { label: t("orgApplication.statusPending"), value: "pending" },
+              { label: t("orgApplication.statusApproved"), value: "approved" },
+              { label: t("orgApplication.statusRejected"), value: "rejected" },
+            ]}
+          />
+        </div>
+        <div style={{ display: "flex", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={loading}
+            onClick={() => void load()}
+          >
+            {adminT("admin.refresh")}
+          </Button>
+        </div>
       </div>
 
-      <Table
-        rowKey="user_id"
-        loading={loading}
-        dataSource={items}
-        scroll={{ x: 960 }}
-        pagination={{ pageSize: 20 }}
-        columns={[
-          {
-            title: t("orgApplication.applicantCol"),
-            width: 210,
-            render: (_, r) => (
-              <div>
-                <Typography.Text strong>
-                  {r.display_name || r.email}
-                </Typography.Text>
-                <div>
+      {isMobile ? (
+        <List
+          loading={loading}
+          dataSource={items}
+          locale={{ emptyText: <Empty /> }}
+          pagination={{ pageSize: 20, simple: true }}
+          renderItem={(r) => (
+            <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+              <Card
+                size="small"
+                style={{
+                  width: "100%",
+                  borderRadius: 12,
+                  border: "1px solid rgba(18, 38, 58, 0.08)",
+                }}
+              >
+                <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ minWidth: 0 }}>
+                      <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                        {r.application?.org_name || "-"}
+                      </Typography.Text>
+                      <div>
+                        <Tag style={{ marginTop: 4, marginInlineEnd: 0 }}>
+                          {entityTypeLabel(r.application?.entity_type)}
+                        </Tag>
+                      </div>
+                    </div>
+                    {statusTag(r.application?.status)}
+                  </div>
+                  <div style={{ fontSize: 13 }}>
+                    <Typography.Text type="secondary">
+                      {t("orgApplication.applicantCol")}:{" "}
+                    </Typography.Text>
+                    <Typography.Text>
+                      {r.display_name ? `${r.display_name} (${r.email})` : r.email}
+                    </Typography.Text>
+                  </div>
+                  <div style={{ fontSize: 13 }}>
+                    <Typography.Text type="secondary">
+                      {t("orgApplication.contactCol")}:{" "}
+                    </Typography.Text>
+                    <Typography.Text>
+                      {r.application?.contact_name || "-"} · {r.application?.contact_info || "-"}
+                    </Typography.Text>
+                  </div>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {r.email}
+                    {r.application?.submitted_at
+                      ? new Date(r.application.submitted_at).toLocaleString()
+                      : "-"}
                   </Typography.Text>
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: t("orgApplication.orgInfoCol"),
-            width: 200,
-            render: (_, r) => (
-              <div>
-                <Typography.Text strong>
-                  {r.application?.org_name || "-"}
-                </Typography.Text>
-                <div>
-                  <Tag style={{ marginTop: 4 }}>
-                    {entityTypeLabel(r.application?.entity_type)}
-                  </Tag>
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: t("orgApplication.contactCol"),
-            width: 180,
-            render: (_, r) => (
-              <div>
-                <div>{r.application?.contact_name || "-"}</div>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {r.application?.contact_info || "-"}
-                </Typography.Text>
-              </div>
-            ),
-          },
-          {
-            title: t("orgApplication.statusCol"),
-            width: 110,
-            render: (_, r) => statusTag(r.application?.status),
-          },
-          {
-            title: t("orgApplication.submittedAtCol"),
-            width: 170,
-            render: (_, r) =>
-              r.application?.submitted_at
-                ? new Date(r.application.submitted_at).toLocaleString()
-                : "-",
-          },
-          {
-            title: t("orgWorkspace.actionsColumn"),
-            fixed: "right",
-            width: 320,
-            render: (_, r) => (
-              <Space size={8}>
-                <Button onClick={() => setDetailItem(r)}>
-                  {t("orgApplication.viewDetail")}
-                </Button>
-                {r.application?.status === "pending" ? (
-                  <>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: 8,
+                      flexWrap: "wrap",
+                      paddingTop: 6,
+                      borderTop: "1px solid rgba(18, 38, 58, 0.06)",
+                    }}
+                  >
+                    <Button size="small" onClick={() => setDetailItem(r)}>
+                      {t("orgApplication.viewDetail")}
+                    </Button>
+                    {r.application?.status === "pending" ? (
+                      <>
+                        <Popconfirm
+                          title={t("orgApplication.approveConfirm")}
+                          onConfirm={() => void handleApprove(r)}
+                        >
+                          <Button size="small" type="primary" loading={submitting}>
+                            {t("orgApplication.approveBtn")}
+                          </Button>
+                        </Popconfirm>
+                        <Button
+                          size="small"
+                          danger
+                          onClick={() => {
+                            setRejectTarget(r);
+                            rejectForm.resetFields();
+                          }}
+                        >
+                          {t("orgApplication.rejectBtn")}
+                        </Button>
+                      </>
+                    ) : null}
                     <Popconfirm
-                      title={t("orgApplication.approveConfirm")}
-                      onConfirm={() => void handleApprove(r)}
+                      title={t("orgApplication.deleteConfirm")}
+                      onConfirm={() => void handleDelete(r)}
                     >
-                      <Button type="primary" loading={submitting}>
-                        {t("orgApplication.approveBtn")}
+                      <Button size="small" danger loading={submitting}>
+                        {t("orgWorkspace.delete")}
                       </Button>
                     </Popconfirm>
-                    <Button
-                      danger
-                      onClick={() => {
-                        setRejectTarget(r);
-                        rejectForm.resetFields();
-                      }}
-                    >
-                      {t("orgApplication.rejectBtn")}
-                    </Button>
-                  </>
-                ) : null}
-                <Popconfirm
-                  title={t("orgApplication.deleteConfirm")}
-                  onConfirm={() => void handleDelete(r)}
-                >
-                  <Button danger loading={submitting}>
-                    {t("orgWorkspace.delete")}
+                  </div>
+                </Space>
+              </Card>
+            </List.Item>
+          )}
+        />
+      ) : (
+        <Table
+          rowKey="user_id"
+          loading={loading}
+          dataSource={items}
+          scroll={{ x: 960 }}
+          pagination={{ pageSize: 20 }}
+          columns={[
+            {
+              title: t("orgApplication.applicantCol"),
+              width: 210,
+              render: (_, r) => (
+                <div>
+                  <Typography.Text strong>
+                    {r.display_name || r.email}
+                  </Typography.Text>
+                  <div>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                      {r.email}
+                    </Typography.Text>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              title: t("orgApplication.orgInfoCol"),
+              width: 200,
+              render: (_, r) => (
+                <div>
+                  <Typography.Text strong>
+                    {r.application?.org_name || "-"}
+                  </Typography.Text>
+                  <div>
+                    <Tag style={{ marginTop: 4 }}>
+                      {entityTypeLabel(r.application?.entity_type)}
+                    </Tag>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              title: t("orgApplication.contactCol"),
+              width: 180,
+              render: (_, r) => (
+                <div>
+                  <div>{r.application?.contact_name || "-"}</div>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {r.application?.contact_info || "-"}
+                  </Typography.Text>
+                </div>
+              ),
+            },
+            {
+              title: t("orgApplication.statusCol"),
+              width: 110,
+              render: (_, r) => statusTag(r.application?.status),
+            },
+            {
+              title: t("orgApplication.submittedAtCol"),
+              width: 170,
+              render: (_, r) =>
+                r.application?.submitted_at
+                  ? new Date(r.application.submitted_at).toLocaleString()
+                  : "-",
+            },
+            {
+              title: t("orgWorkspace.actionsColumn"),
+              fixed: "right",
+              width: 320,
+              render: (_, r) => (
+                <Space size={8}>
+                  <Button onClick={() => setDetailItem(r)}>
+                    {t("orgApplication.viewDetail")}
                   </Button>
-                </Popconfirm>
-              </Space>
-            ),
-          },
-        ]}
-      />
+                  {r.application?.status === "pending" ? (
+                    <>
+                      <Popconfirm
+                        title={t("orgApplication.approveConfirm")}
+                        onConfirm={() => void handleApprove(r)}
+                      >
+                        <Button type="primary" loading={submitting}>
+                          {t("orgApplication.approveBtn")}
+                        </Button>
+                      </Popconfirm>
+                      <Button
+                        danger
+                        onClick={() => {
+                          setRejectTarget(r);
+                          rejectForm.resetFields();
+                        }}
+                      >
+                        {t("orgApplication.rejectBtn")}
+                      </Button>
+                    </>
+                  ) : null}
+                  <Popconfirm
+                    title={t("orgApplication.deleteConfirm")}
+                    onConfirm={() => void handleDelete(r)}
+                  >
+                    <Button danger loading={submitting}>
+                      {t("orgWorkspace.delete")}
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]}
+        />
+      )}
 
       <Drawer
         open={Boolean(detailItem)}
         title={t("orgApplication.detailDrawerTitle")}
         placement="right"
-        width={540}
+        width={isMobile ? "100%" : 540}
         onClose={() => setDetailItem(null)}
       >
         {detailItem ? (
@@ -379,12 +500,13 @@ export function OrgCreationApplicationsTab({
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "space-between",
+                        flexWrap: "wrap",
                         gap: 8,
                       }}
                     >
                       <Space size={6} style={{ minWidth: 0 }}>
                         <FileOutlined />
-                        <Typography.Text ellipsis style={{ maxWidth: 260 }}>
+                        <Typography.Text ellipsis style={{ maxWidth: isMobile ? 180 : 260 }}>
                           {att.name}
                         </Typography.Text>
                         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -425,6 +547,7 @@ export function OrgCreationApplicationsTab({
       <Modal
         open={Boolean(rejectTarget)}
         title={t("orgApplication.rejectModalTitle")}
+        width={isMobile ? "calc(100vw - 24px)" : 480}
         destroyOnHidden
         confirmLoading={submitting}
         onCancel={() => setRejectTarget(null)}

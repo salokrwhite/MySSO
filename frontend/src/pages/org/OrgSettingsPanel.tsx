@@ -1,5 +1,5 @@
 import { ApartmentOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Input, Spin, Switch, Tabs, Typography, message } from "antd";
+import { Button, Card, Form, Grid, Input, Spin, Switch, Tabs, Typography, message } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -30,6 +30,8 @@ export function OrgSettingsPanel({
   onUpdated,
 }: OrgSettingsPanelProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [searchParams, setSearchParams] = useSearchParams();
   const [messageApi, contextHolder] = message.useMessage();
   const [saving, setSaving] = useState(false);
@@ -350,7 +352,7 @@ export function OrgSettingsPanel({
                 <Input.TextArea rows={3} />
               </Form.Item>
               {canWrite ? (
-                <Button type="primary" htmlType="submit" loading={saving}>
+                <Button type="primary" htmlType="submit" block={isMobile} loading={saving}>
                   {t("common.save")}
                 </Button>
               ) : null}
@@ -445,7 +447,7 @@ export function OrgSettingsPanel({
                 <Switch />
               </Form.Item>
               {canWrite ? (
-                <Button type="primary" htmlType="submit" loading={saving}>
+                <Button type="primary" htmlType="submit" block={isMobile} loading={saving}>
                   {t("common.save")}
                 </Button>
               ) : null}

@@ -508,7 +508,10 @@ export function AppReview({
         onClose={() => setRevealedSecret(undefined)}
       />
 
-      <Card title={t("admin.applicationReview")}>
+      <Card
+        title={t("admin.applicationManagement")}
+        styles={{ body: { padding: isMobile ? 16 : 24 } }}
+      >
         <SharedAppToolbar
           isMobile={isMobile}
           statusValue={statusFilter}
@@ -838,6 +841,7 @@ export function AppReview({
               <Space wrap>
                 <DatePicker.RangePicker
                   showTime={false}
+                  style={{ width: isMobile ? "100%" : undefined }}
                   value={historyRange}
                   onChange={(value) =>
                     setHistoryRange((value as [Dayjs | null, Dayjs | null]) ?? null)

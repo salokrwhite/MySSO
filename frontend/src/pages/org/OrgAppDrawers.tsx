@@ -5,6 +5,7 @@ import {
   Descriptions,
   Drawer,
   Form,
+  Grid,
   Input,
   Select,
   Space,
@@ -83,6 +84,8 @@ export function OrgAppDrawers({
   renderStatusTag,
 }: OrgAppDrawersProps) {
   const { t } = useTranslation();
+  const screens = Grid.useBreakpoint();
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const iconValue = Form.useWatch("icon_url", form) || "";
 
   return (
@@ -315,7 +318,7 @@ export function OrgAppDrawers({
                 </Typography.Text>
               </div>
             </Space>
-            <Descriptions bordered column={1} size="small">
+            <Descriptions bordered column={1} size="small" layout={isMobile ? "vertical" : "horizontal"}>
               <Descriptions.Item label={t("orgWorkspace.appName")}>
                 {detailApp.name}
               </Descriptions.Item>

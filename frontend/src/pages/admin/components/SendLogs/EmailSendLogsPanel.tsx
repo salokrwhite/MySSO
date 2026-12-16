@@ -59,7 +59,10 @@ export function EmailSendLogsPanel({
   }, [keyword, keywordInput, onKeywordChange]);
 
   return (
-    <Card title={t("admin.emailSendLogs")}>
+    <Card
+      title={t("admin.emailSendLogs")}
+      styles={{ body: { padding: isMobile ? 16 : 24 } }}
+    >
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Input.Search
           allowClear
