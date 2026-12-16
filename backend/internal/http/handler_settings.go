@@ -139,6 +139,16 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 		"developer_announcement_enabled":          developerAnnouncementEnabled,
 		"developer_announcement_content":          developerAnnouncementContent,
 	}
+	if s.services != nil && s.services.Settings != nil {
+		pwdPolicy := s.services.Settings.GetPasswordPolicy()
+		payload["password_min_length"] = pwdPolicy.MinLength
+		payload["password_max_length"] = pwdPolicy.MaxLength
+		payload["password_require_uppercase"] = pwdPolicy.RequireUppercase
+		payload["password_require_lowercase"] = pwdPolicy.RequireLowercase
+		payload["password_require_digit"] = pwdPolicy.RequireDigit
+		payload["password_require_special"] = pwdPolicy.RequireSpecial
+		payload["password_forbid_email_substring"] = pwdPolicy.ForbidEmailSubstring
+	}
 	if qrLoginEnabled {
 		payload["app_current_version_code"] = appCurrentVersionCode
 		payload["app_current_version_name"] = appCurrentVersionName
@@ -355,6 +365,42 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if req.EnablePasswordLogin != nil {
 		enablePasswordLogin = *req.EnablePasswordLogin
 	}
+	passwordMinLength := currentSettings.PasswordMinLength
+	if req.PasswordMinLength != nil {
+		passwordMinLength = *req.PasswordMinLength
+	}
+	passwordMaxLength := currentSettings.PasswordMaxLength
+	if req.PasswordMaxLength != nil {
+		passwordMaxLength = *req.PasswordMaxLength
+	}
+	passwordRequireUppercase := currentSettings.PasswordRequireUppercase
+	if req.PasswordRequireUppercase != nil {
+		passwordRequireUppercase = *req.PasswordRequireUppercase
+	}
+	passwordRequireLowercase := currentSettings.PasswordRequireLowercase
+	if req.PasswordRequireLowercase != nil {
+		passwordRequireLowercase = *req.PasswordRequireLowercase
+	}
+	passwordRequireDigit := currentSettings.PasswordRequireDigit
+	if req.PasswordRequireDigit != nil {
+		passwordRequireDigit = *req.PasswordRequireDigit
+	}
+	passwordRequireSpecial := currentSettings.PasswordRequireSpecial
+	if req.PasswordRequireSpecial != nil {
+		passwordRequireSpecial = *req.PasswordRequireSpecial
+	}
+	passwordForbidEmailSubstring := currentSettings.PasswordForbidEmailSubstring
+	if req.PasswordForbidEmailSubstring != nil {
+		passwordForbidEmailSubstring = *req.PasswordForbidEmailSubstring
+	}
+	passwordHistoryCount := currentSettings.PasswordHistoryCount
+	if req.PasswordHistoryCount != nil {
+		passwordHistoryCount = *req.PasswordHistoryCount
+	}
+	passwordMaxAgeDays := currentSettings.PasswordMaxAgeDays
+	if req.PasswordMaxAgeDays != nil {
+		passwordMaxAgeDays = *req.PasswordMaxAgeDays
+	}
 	enableEmailOTPLogin := currentSettings.EnableEmailOTPLogin
 	if req.EnableEmailOTPLogin != nil {
 		enableEmailOTPLogin = *req.EnableEmailOTPLogin
@@ -423,6 +469,15 @@ func (s *Server) handleUpdateSystemSettings(c *gin.Context) {
 	if err := s.services.Settings.UpdateSystemSettingsWithPrivilege(service.SystemSettings{
 		AllowUserRegistration:                req.AllowUserRegistration,
 		EnablePasswordLogin:                  enablePasswordLogin,
+		PasswordMinLength:                    passwordMinLength,
+		PasswordMaxLength:                    passwordMaxLength,
+		PasswordRequireUppercase:             passwordRequireUppercase,
+		PasswordRequireLowercase:             passwordRequireLowercase,
+		PasswordRequireDigit:                 passwordRequireDigit,
+		PasswordRequireSpecial:               passwordRequireSpecial,
+		PasswordForbidEmailSubstring:         passwordForbidEmailSubstring,
+		PasswordHistoryCount:                 passwordHistoryCount,
+		PasswordMaxAgeDays:                   passwordMaxAgeDays,
 		EnableEmailOTPLogin:                  enableEmailOTPLogin,
 		EnableMagicLinkLogin:                 enableMagicLinkLogin,
 		MagicLinkTTLMinute:                   magicLinkTTLMinute,

@@ -11,6 +11,14 @@ import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 import { isCaptchaCancelledError } from "../../utils/captcha";
 import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
+import { AccountLanguageModal } from "../../components/AccountLanguageModal";
+import {
+  ACCOUNT_LOCALE_STORAGE_KEY,
+  accountLocaleLabel,
+  normalizeAccountLocale,
+  type AccountLocale,
+} from "../../i18n/accountLocale";
+import { withUpdatedSearch } from "../../utils/urlState";
 
 type EnrollmentMFAMethod = "email" | "sms" | "totp";
 
@@ -23,7 +31,9 @@ export function ForcedMFAEnrollmentPage() {
   const [loadingTotpSetup, setLoadingTotpSetup] = useState(false);
   const [pendingRecoveryCodes, setPendingRecoveryCodes] = useState<string[]>([]);
   const [pendingLoginResult, setPendingLoginResult] = useState<LoginFlowResponse | null>(null);
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const { t, i18n } = useTranslation();
+  const accountLocale = normalizeAccountLocale(i18n.language);
   const navigate = useNavigate();
   const location = useLocation();
   const [challengeState] = useState(() =>
@@ -183,11 +193,28 @@ export function ForcedMFAEnrollmentPage() {
     }
   }
 
+  function updateAccountLocale(nextLocale: AccountLocale) {
+    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
+    void i18n.changeLanguage(nextLocale);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: withUpdatedSearch(location.search, { locale: nextLocale }),
+      },
+      { replace: true },
+    );
+  }
+
   return (
     <div className="center-page login-page login-page--glass">
       {contextHolder}
       {captchaModal}
       <div className="login-page__backdrop" aria-hidden="true" />
+      <div className="auth-page-toolbar">
+        <Button type="link" className="auth-language-button" onClick={() => setLanguageModalOpen(true)}>
+          {accountLocaleLabel[accountLocale]}
+        </Button>
+      </div>
       <Card className="auth-card auth-card--glass">
         <Space direction="vertical" size={20} style={{ width: "100%" }}>
           <div>
@@ -283,15 +310,25 @@ export function ForcedMFAEnrollmentPage() {
               </Form.Item>
             )}
 
-            <Button type="primary" htmlType="submit" block loading={submitting}>
-              {t("auth.completeForcedMfaEnrollment")}
-            </Button>
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Button type="primary" htmlType="submit" block loading={submitting}>
+                {t("auth.completeForcedMfaEnrollment")}
+              </Button>
+              <Button block danger onClick={() => navigate("/login", { replace: true })}>
+                {t("auth.cancelForcedMfaEnrollment")}
+              </Button>
+            </Space>
           </Form>
-          <Button block danger onClick={() => navigate("/login", { replace: true })}>
-            {t("auth.cancelForcedMfaEnrollment")}
-          </Button>
         </Space>
       </Card>
+      <AccountLanguageModal
+        open={languageModalOpen}
+        currentLocale={accountLocale}
+        title={t("header.languageModalTitle")}
+        description={t("header.languageModalDesc")}
+        onClose={() => setLanguageModalOpen(false)}
+        onSelect={(locale) => updateAccountLocale(locale)}
+      />
 
       <RecoveryCodesModal
         open={pendingRecoveryCodes.length > 0}

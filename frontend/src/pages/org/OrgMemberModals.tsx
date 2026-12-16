@@ -1,4 +1,4 @@
-import { Alert, Button, Drawer, Form, Input, Modal, Select, Space, Tabs, TreeSelect, Typography } from "antd";
+import { Alert, Button, Checkbox, Drawer, Form, Input, Modal, Select, Space, Tabs, TreeSelect, Typography } from "antd";
 import type { FormInstance } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,6 +54,7 @@ type OrgMemberModalsProps = {
     title?: string;
     role_id?: string;
     department_ids?: string[];
+    force_password_change?: boolean;
   }) => void;
   onSubmitEdit: (values: {
     status: "active" | "suspended";
@@ -62,7 +63,7 @@ type OrgMemberModalsProps = {
     department_ids?: string[];
     role_ids?: string[];
   }) => void;
-  onSubmitResetPwd: (values: { password: string }) => void;
+  onSubmitResetPwd: (values: { password: string; force_password_change?: boolean }) => void;
 };
 
 export function OrgMemberModals({
@@ -410,6 +411,9 @@ export function OrgMemberModals({
           >
             <Input.Password />
           </Form.Item>
+          <Form.Item name="force_password_change" valuePropName="checked" initialValue={true}>
+            <Checkbox>{t("orgWorkspace.forcePasswordChangeOnFirstLogin")}</Checkbox>
+          </Form.Item>
           <Form.Item name="employee_no" label={t("orgWorkspace.employeeNo")}>
             <Input />
           </Form.Item>
@@ -523,6 +527,9 @@ export function OrgMemberModals({
             rules={[{ required: true, min: 8 }]}
           >
             <Input.Password />
+          </Form.Item>
+          <Form.Item name="force_password_change" valuePropName="checked" initialValue={true} style={{ marginBottom: 0 }}>
+            <Checkbox>{t("orgWorkspace.forcePasswordChangeOnNextLogin")}</Checkbox>
           </Form.Item>
         </Form>
       </Modal>

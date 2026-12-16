@@ -9,6 +9,7 @@ import (
 	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/orgdomain"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/settings"
 	"mysso/backend/internal/store"
 	"strings"
@@ -512,12 +513,13 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 	if currentPassword == "" || newPassword == "" {
 		return fmt.Errorf("current password and new password are required")
 	}
-	if len(newPassword) < 8 {
-		return fmt.Errorf("new password must be at least 8 characters")
-	}
 
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
+		return err
+	}
+	pwdPolicy := s.settings.GetPasswordPolicy()
+	if err := passwordpolicy.ValidatePassword(newPassword, user.Email, pwdPolicy); err != nil {
 		return err
 	}
 	if err := s.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
@@ -533,8 +535,8 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 	if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
 		user = refreshed
 	}
-	if security.VerifyPassword(newPassword, user.Password) {
-		return fmt.Errorf("new password must be different from current password")
+	if err := passwordpolicy.CheckPasswordHistory(s.deps.Store, user.ID, newPassword, user.Password, pwdPolicy.HistoryCount); err != nil {
+		return err
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "change_password"); err != nil {
 		return err
@@ -544,13 +546,27 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 	if err != nil {
 		return err
 	}
+	now := time.Now().UTC()
 	user.Password = passwordHash
+	user.PasswordChangedAt = &now
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 		return err
 	}
+	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
+	s.clearForcePasswordChangePolicy(user.ID)
 	s.audit.Record(user.ID, user.Role, "user.profile.update_password", user.ID, nil)
 	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_password", user.ID, nil)
 	return nil
+}
+
+func (s *UserService) clearForcePasswordChangePolicy(userID string) {
+	policy, err := s.deps.Store.GetUserSecurityPolicy(userID)
+	if err != nil || !policy.ForcePasswordChangeNextLogin {
+		return
+	}
+	policy.ForcePasswordChangeNextLogin = false
+	policy.UpdatedAt = time.Now().UTC()
+	_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
 }
 
 func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, deviceID string) error {
@@ -560,8 +576,9 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 	if email == "" || code == "" || newPassword == "" {
 		return fmt.Errorf("email, verification code and new password are required")
 	}
-	if len(newPassword) < 8 {
-		return fmt.Errorf("new password must be at least 8 characters")
+	pwdPolicy := s.settings.GetPasswordPolicy()
+	if err := passwordpolicy.ValidatePassword(newPassword, email, pwdPolicy); err != nil {
+		return err
 	}
 
 	attempt := userAttemptAuditContext{
@@ -598,8 +615,8 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 		}
 		return fmt.Errorf("invalid or expired verification code")
 	}
-	if user.Password != "" && security.VerifyPassword(newPassword, user.Password) {
-		return fmt.Errorf("new password must be different from current password")
+	if err := passwordpolicy.CheckPasswordHistory(s.deps.Store, user.ID, newPassword, user.Password, pwdPolicy.HistoryCount); err != nil {
+		return err
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "reset_password"); err != nil {
 		return err
@@ -612,10 +629,14 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 		return err
 	}
 
+	now := time.Now().UTC()
 	user.Password = passwordHash
+	user.PasswordChangedAt = &now
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 		return err
 	}
+	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
+	s.clearForcePasswordChangePolicy(user.ID)
 	s.resetUserAttempt(attempt)
 	s.audit.Record(user.ID, user.Role, "user.password.reset_by_email", user.ID, map[string]any{
 		"email": email,

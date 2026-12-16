@@ -5,6 +5,7 @@ export type OrgSettings = {
   enable_passkey_login: boolean;
   enable_qr_login?: boolean;
   restrict_app_login_to_org: boolean;
+  password_max_age_days?: number;
   allowed_email_domains?: string[];
   restrict_email_domain_platform_register?: boolean;
 };

@@ -112,7 +112,11 @@ func (s *Service) BatchInviteMembersForActor(actor rbac.ActorContext, orgID, inv
 	return res, nil
 }
 
-func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string) (BatchOperationResult, error) {
+func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, orgID string, items []BatchManagedMemberInput, defaultRoleID string, defaultDepartmentIDs []string, forcePasswordChange ...bool) (BatchOperationResult, error) {
+	shouldForce := true
+	if len(forcePasswordChange) > 0 {
+		shouldForce = forcePasswordChange[0]
+	}
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return BatchOperationResult{}, err
 	}
@@ -165,7 +169,7 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 		go func() {
 			defer wg.Done()
 			for idx := range jobs {
-				preHashed[idx], hashErrs[idx] = security.HashPassword(items[idx].Password)
+				preHashed[idx], hashErrs[idx] = security.HashPassword(strings.TrimSpace(items[idx].Password))
 			}
 		}()
 	}
@@ -212,6 +216,7 @@ func (s *Service) BatchCreateManagedMembersForActor(actor rbac.ActorContext, org
 			item.Title,
 			roleID,
 			deptIDs,
+			shouldForce,
 		)
 		if err != nil {
 			res.Failed = append(res.Failed, BatchOperationFailure{

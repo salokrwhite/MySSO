@@ -84,8 +84,34 @@ export function translateCommonBackendError(
   if (lower.startsWith("user status is ")) {
     return t("errors.userStatusInvalid");
   }
+  const minLenMatch = normalized.match(/^(?:new )?password must be at least (\d+) characters$/i);
+  if (minLenMatch?.[1]) {
+    return t("errors.passwordTooShort", { min: Number(minLenMatch[1]) });
+  }
+  const maxLenMatch = normalized.match(/^(?:new )?password must be at most (\d+) characters$/i);
+  if (maxLenMatch?.[1]) {
+    return t("errors.passwordTooLong", { max: Number(maxLenMatch[1]) });
+  }
+  const historyMatch = normalized.match(/^new password must not match any of your last (\d+) passwords$/i);
+  if (historyMatch?.[1]) {
+    return t("errors.passwordHistoryReused", { count: Number(historyMatch[1]) });
+  }
 
   switch (lower) {
+    case "password must contain at least one uppercase letter":
+      return t("errors.passwordRequireUppercase");
+    case "password must contain at least one lowercase letter":
+      return t("errors.passwordRequireLowercase");
+    case "password must contain at least one digit":
+      return t("errors.passwordRequireDigit");
+    case "password must contain at least one special character":
+      return t("errors.passwordRequireSpecial");
+    case "password must not contain your email username":
+      return t("errors.passwordForbidEmailSubstring");
+    case "password change challenge is invalid or expired":
+      return t("errors.passwordChangeChallengeExpired");
+    case "challenge token and new password are required":
+      return t("errors.passwordChangeChallengeExpired");
     case "email and password are required":
       return t("errors.emailAndPasswordRequired");
     case "invalid credentials":

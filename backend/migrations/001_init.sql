@@ -434,6 +434,7 @@ CREATE TABLE `users` (
   `announcement_enabled` tinyint(1) NOT NULL DEFAULT '0',
   `announcement_content` text,
   `auth_version` int(11) NOT NULL DEFAULT '1',
+  `password_changed_at` datetime DEFAULT NULL,
   `last_login_at` datetime DEFAULT NULL,
   `last_device_ip` varchar(64) DEFAULT '',
   `deletion_requested_at` datetime DEFAULT NULL,
@@ -722,4 +723,13 @@ CREATE TABLE IF NOT EXISTS `magic_link_challenges` (
   KEY `idx_magic_link_email_created` (`email`,`created_at`),
   KEY `idx_magic_link_user_id` (`user_id`),
   KEY `idx_magic_link_expires_at` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `user_password_histories` (
+  `id` varchar(64) NOT NULL,
+  `user_id` varchar(64) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_uph_user_created` (`user_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

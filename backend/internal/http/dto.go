@@ -250,6 +250,15 @@ type requestAccountDeletionRequest struct {
 type updateSystemSettingsRequest struct {
 	AllowUserRegistration                bool   `json:"allow_user_registration"`
 	EnablePasswordLogin                  *bool     `json:"enable_password_login"`
+	PasswordMinLength                    *int      `json:"password_min_length"`
+	PasswordMaxLength                    *int      `json:"password_max_length"`
+	PasswordRequireUppercase             *bool     `json:"password_require_uppercase"`
+	PasswordRequireLowercase             *bool     `json:"password_require_lowercase"`
+	PasswordRequireDigit                 *bool     `json:"password_require_digit"`
+	PasswordRequireSpecial               *bool     `json:"password_require_special"`
+	PasswordForbidEmailSubstring         *bool     `json:"password_forbid_email_substring"`
+	PasswordHistoryCount                 *int      `json:"password_history_count"`
+	PasswordMaxAgeDays                   *int      `json:"password_max_age_days"`
 	EnableEmailOTPLogin                  *bool     `json:"enable_email_otp_login"`
 	EnableMagicLinkLogin                 *bool     `json:"enable_magic_link_login"`
 	MagicLinkTTLMinute                   *int      `json:"magic_link_ttl_minutes"`
@@ -497,26 +506,28 @@ type freezeUserRequest struct {
 }
 
 type createAdminUserRequest struct {
-	Email        string `json:"email"`
-	DisplayName  string `json:"display_name"`
-	Password     string `json:"password"`
-	Role         string `json:"role"`
-	Status       string `json:"status"`
-	FreezeReason string `json:"freeze_reason"`
-	Country      string `json:"country"`
+	Email               string `json:"email"`
+	DisplayName         string `json:"display_name"`
+	Password            string `json:"password"`
+	ForcePasswordChange bool   `json:"force_password_change"`
+	Role                string `json:"role"`
+	Status              string `json:"status"`
+	FreezeReason        string `json:"freeze_reason"`
+	Country             string `json:"country"`
 }
 
 type updateAdminUserRequest struct {
-	Email        string  `json:"email"`
-	DisplayName  string  `json:"display_name"`
-	Phone        string  `json:"phone"`
-	Password     string  `json:"password"`
-	Role         string  `json:"role"`
-	Status       string  `json:"status"`
-	FreezeReason string  `json:"freeze_reason"`
-	Country      string  `json:"country"`
-	Gender       *string `json:"gender"`
-	CanCreateOrg *bool   `json:"can_create_org"`
+	Email               string  `json:"email"`
+	DisplayName         string  `json:"display_name"`
+	Phone               string  `json:"phone"`
+	Password            string  `json:"password"`
+	ForcePasswordChange bool    `json:"force_password_change"`
+	Role                string  `json:"role"`
+	Status              string  `json:"status"`
+	FreezeReason        string  `json:"freeze_reason"`
+	Country             string  `json:"country"`
+	Gender              *string `json:"gender"`
+	CanCreateOrg        *bool   `json:"can_create_org"`
 }
 
 type batchUsersRequest struct {
@@ -563,9 +574,10 @@ type updateUserAnnouncementRequest struct {
 }
 
 type updateUserSecurityPolicyRequest struct {
-	ForcePhoneBindingNextLogin  bool   `json:"force_phone_binding_next_login"`
-	ForceMFAEnrollmentNextLogin bool   `json:"force_mfa_enrollment_next_login"`
-	LoginStepUpMode             string `json:"login_step_up_mode"`
+	ForcePhoneBindingNextLogin   bool   `json:"force_phone_binding_next_login"`
+	ForceMFAEnrollmentNextLogin  bool   `json:"force_mfa_enrollment_next_login"`
+	ForcePasswordChangeNextLogin bool   `json:"force_password_change_next_login"`
+	LoginStepUpMode              string `json:"login_step_up_mode"`
 }
 
 type installValidateDBRequest struct {

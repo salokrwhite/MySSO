@@ -132,6 +132,7 @@ type OrgSettings struct {
 	EnablePasskeyLogin                  bool     `json:"enable_passkey_login"`
 	EnableQRLogin                       bool     `json:"enable_qr_login"`
 	RestrictAppLoginToOrg               bool     `json:"restrict_app_login_to_org"`
+	PasswordMaxAgeDays                  int      `json:"password_max_age_days"`
 	AllowedEmailDomains                 []string `json:"allowed_email_domains,omitempty"`
 	RestrictEmailDomainPlatformRegister bool     `json:"restrict_email_domain_platform_register"`
 }

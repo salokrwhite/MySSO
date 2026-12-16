@@ -9,11 +9,21 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/passwordpolicy"
 )
 
 type SystemSettings struct {
 	AllowUserRegistration                bool     `json:"allow_user_registration"`
 	EnablePasswordLogin                  bool     `json:"enable_password_login"`
+	PasswordMinLength                    int      `json:"password_min_length"`
+	PasswordMaxLength                    int      `json:"password_max_length"`
+	PasswordRequireUppercase             bool     `json:"password_require_uppercase"`
+	PasswordRequireLowercase             bool     `json:"password_require_lowercase"`
+	PasswordRequireDigit                 bool     `json:"password_require_digit"`
+	PasswordRequireSpecial               bool     `json:"password_require_special"`
+	PasswordForbidEmailSubstring         bool     `json:"password_forbid_email_substring"`
+	PasswordHistoryCount                 int      `json:"password_history_count"`
+	PasswordMaxAgeDays                   int      `json:"password_max_age_days"`
 	EnableEmailOTPLogin                  bool     `json:"enable_email_otp_login"`
 	EnableMagicLinkLogin                 bool     `json:"enable_magic_link_login"`
 	MagicLinkTTLMinute                   int      `json:"magic_link_ttl_minutes"`
@@ -216,6 +226,27 @@ type SettingsService struct {
 }
 
 type Service = SettingsService
+
+func (s *SettingsService) GetPasswordPolicy() passwordpolicy.Policy {
+	if s == nil {
+		return passwordpolicy.DefaultPolicy()
+	}
+	sys, err := s.GetSystemSettings()
+	if err != nil {
+		return passwordpolicy.DefaultPolicy()
+	}
+	return passwordpolicy.Normalize(passwordpolicy.Policy{
+		MinLength:            sys.PasswordMinLength,
+		MaxLength:            sys.PasswordMaxLength,
+		RequireUppercase:     sys.PasswordRequireUppercase,
+		RequireLowercase:     sys.PasswordRequireLowercase,
+		RequireDigit:         sys.PasswordRequireDigit,
+		RequireSpecial:       sys.PasswordRequireSpecial,
+		ForbidEmailSubstring: sys.PasswordForbidEmailSubstring,
+		HistoryCount:         sys.PasswordHistoryCount,
+		MaxAgeDays:           sys.PasswordMaxAgeDays,
+	})
+}
 
 type VerificationCodeDailyLimit struct {
 	Email int

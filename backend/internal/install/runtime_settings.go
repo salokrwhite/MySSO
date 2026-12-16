@@ -116,6 +116,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrgEmailDomainsTable,
 		ensureHighScaleIndexesAndTables,
 		ensureTOTPAndMagicLinkSchema,
+		ensurePasswordLifecycleSchema,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

@@ -117,14 +117,15 @@ func (s *Server) handleCreateUser(c *gin.Context) {
 		return
 	}
 	user, err := s.services.Admin.CreateUser(admin.ID, service.CreateUserInput{
-		Email:             req.Email,
-		DisplayName:       req.DisplayName,
-		Password:          req.Password,
-		Role:              domain.Role(req.Role),
-		Status:            domain.UserStatus(req.Status),
-		FreezeReason:      req.FreezeReason,
-		Country:           req.Country,
-		ActorIsSuperAdmin: actor.IsOwnerOrSuper,
+		Email:               req.Email,
+		DisplayName:         req.DisplayName,
+		Password:            req.Password,
+		ForcePasswordChange: req.ForcePasswordChange,
+		Role:                domain.Role(req.Role),
+		Status:              domain.UserStatus(req.Status),
+		FreezeReason:        req.FreezeReason,
+		Country:             req.Country,
+		ActorIsSuperAdmin:   actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -142,11 +143,12 @@ func (s *Server) handleUpdateUser(c *gin.Context) {
 		return
 	}
 	user, err := s.services.Admin.UpdateUser(admin.ID, c.Param("id"), service.UpdateUserInput{
-		Email:             req.Email,
-		DisplayName:       req.DisplayName,
-		Phone:             req.Phone,
-		Password:          req.Password,
-		Role:              domain.Role(req.Role),
+		Email:               req.Email,
+		DisplayName:         req.DisplayName,
+		Phone:               req.Phone,
+		Password:            req.Password,
+		ForcePasswordChange: req.ForcePasswordChange,
+		Role:                domain.Role(req.Role),
 		Status:            domain.UserStatus(req.Status),
 		FreezeReason:      req.FreezeReason,
 		Country:           req.Country,
@@ -240,10 +242,11 @@ func (s *Server) handleUpdateUserSecurityPolicy(c *gin.Context) {
 		return
 	}
 	result, err := s.services.Admin.UpdateUserSecurityPolicy(admin.ID, c.Param("id"), service.UpdateUserSecurityPolicyInput{
-		ForcePhoneBindingNextLogin:  req.ForcePhoneBindingNextLogin,
-		ForceMFAEnrollmentNextLogin: req.ForceMFAEnrollmentNextLogin,
-		LoginStepUpMode:             domain.LoginStepUpMode(req.LoginStepUpMode),
-		ActorIsSuperAdmin:           actor.IsOwnerOrSuper,
+		ForcePhoneBindingNextLogin:   req.ForcePhoneBindingNextLogin,
+		ForceMFAEnrollmentNextLogin:  req.ForceMFAEnrollmentNextLogin,
+		ForcePasswordChangeNextLogin: req.ForcePasswordChangeNextLogin,
+		LoginStepUpMode:              domain.LoginStepUpMode(req.LoginStepUpMode),
+		ActorIsSuperAdmin:            actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

@@ -1,5 +1,5 @@
 import { ApartmentOutlined } from "@ant-design/icons";
-import { Button, Card, Form, Grid, Input, Spin, Switch, Tabs, Typography, message } from "antd";
+import { Button, Card, Form, Grid, Input, InputNumber, Spin, Switch, Tabs, Typography, message } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -132,6 +132,8 @@ export function OrgSettingsPanel({
           organization.settings?.enable_qr_login ?? false,
         restrict_app_login_to_org:
           organization.settings?.restrict_app_login_to_org ?? false,
+        password_max_age_days:
+          organization.settings?.password_max_age_days ?? 0,
       });
     }
   }, [activeTab, basicForm, securityForm, organization]);
@@ -201,6 +203,8 @@ export function OrgSettingsPanel({
             organization?.settings?.enable_qr_login ?? false,
           restrict_app_login_to_org:
             organization?.settings?.restrict_app_login_to_org ?? false,
+          password_max_age_days:
+            organization?.settings?.password_max_age_days ?? 0,
           allowed_email_domains:
             organization?.settings?.allowed_email_domains ?? [],
           restrict_email_domain_platform_register:
@@ -226,6 +230,7 @@ export function OrgSettingsPanel({
     enable_passkey_login?: boolean;
     enable_qr_login?: boolean;
     restrict_app_login_to_org?: boolean;
+    password_max_age_days?: number;
   }) {
     if (!organization) return;
     setSaving(true);
@@ -241,6 +246,7 @@ export function OrgSettingsPanel({
           enable_passkey_login: Boolean(values.enable_passkey_login),
           enable_qr_login: Boolean(values.enable_qr_login),
           restrict_app_login_to_org: Boolean(values.restrict_app_login_to_org),
+          password_max_age_days: Number(values.password_max_age_days || 0),
           allowed_email_domains:
             organization.settings?.allowed_email_domains ?? [],
           restrict_email_domain_platform_register:
@@ -381,6 +387,8 @@ export function OrgSettingsPanel({
                   organization.settings?.enable_qr_login ?? false,
                 restrict_app_login_to_org:
                   organization.settings?.restrict_app_login_to_org ?? false,
+                password_max_age_days:
+                  organization.settings?.password_max_age_days ?? 0,
               }}
               onFinish={saveSecurity}
             >
@@ -445,6 +453,14 @@ export function OrgSettingsPanel({
                 valuePropName="checked"
               >
                 <Switch />
+              </Form.Item>
+              <Form.Item
+                name="password_max_age_days"
+                label={t("orgWorkspace.passwordMaxAgeDays")}
+                extra={t("orgWorkspace.passwordMaxAgeDaysDesc")}
+                rules={[{ type: "number", min: 0, max: 3650 }]}
+              >
+                <InputNumber min={0} max={3650} precision={0} style={{ width: isMobile ? "100%" : 200 }} />
               </Form.Item>
               {canWrite ? (
                 <Button type="primary" htmlType="submit" block={isMobile} loading={saving}>

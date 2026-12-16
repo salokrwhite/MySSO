@@ -144,6 +144,12 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 			return domain.Organization{}, dErr
 		}
 		updatedSettings := *settings
+		if updatedSettings.PasswordMaxAgeDays < 0 {
+			updatedSettings.PasswordMaxAgeDays = 0
+		}
+		if updatedSettings.PasswordMaxAgeDays > 3650 {
+			updatedSettings.PasswordMaxAgeDays = 3650
+		}
 		// AllowedEmailDomains is strictly derived from DNS-verified org_email_domains records.
 		updatedSettings.AllowedEmailDomains = verifiedDomains
 		if len(verifiedDomains) == 0 {

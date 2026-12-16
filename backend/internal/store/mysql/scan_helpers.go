@@ -9,17 +9,18 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), phone, display_name, COALESCE(avatar_url, ''), password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, COALESCE(freeze_source, ''), mfa_enabled, mfa_method, COALESCE(mfa_secret, ''), COALESCE(mfa_recovery_codes_json, ''), COALESCE(totp_last_step, 0), COALESCE(announcement_enabled, 0), COALESCE(announcement_content, ''), security_policy_json, auth_version, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at`
+const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), phone, display_name, COALESCE(avatar_url, ''), password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, COALESCE(freeze_source, ''), mfa_enabled, mfa_method, COALESCE(mfa_secret, ''), COALESCE(mfa_recovery_codes_json, ''), COALESCE(totp_last_step, 0), COALESCE(announcement_enabled, 0), COALESCE(announcement_content, ''), security_policy_json, auth_version, password_changed_at, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at`
 
 func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error) {
 	var item domain.User
 	var orgCreationAppJSON sql.NullString
 	var recoveryCodesRaw string
 	var securityPolicyJSON sql.NullString
+	var passwordChangedAt sql.NullTime
 	var lastLoginAt sql.NullTime
 	var deletionRequestedAt sql.NullTime
 	var deletionScheduledAt sql.NullTime
-	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.EmailVerified, &item.Phone, &item.DisplayName, &item.AvatarURL, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.CanCreateOrg, &orgCreationAppJSON, &item.Status, &item.FreezeReason, &item.FreezeSource, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &recoveryCodesRaw, &item.TOTPLastStep, &item.AnnouncementEnabled, &item.AnnouncementContent, &securityPolicyJSON, &item.AuthVersion, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
+	if err := scanner.Scan(&item.ID, &item.Country, &item.Gender, &item.PreferredLocale, &item.Email, &item.EmailVerified, &item.Phone, &item.DisplayName, &item.AvatarURL, &item.Password, &item.Role, &item.AccountType, &item.HomeOrgID, &item.CanCreateOrg, &orgCreationAppJSON, &item.Status, &item.FreezeReason, &item.FreezeSource, &item.MFAEnabled, &item.MFAMethod, &item.MFASecret, &recoveryCodesRaw, &item.TOTPLastStep, &item.AnnouncementEnabled, &item.AnnouncementContent, &securityPolicyJSON, &item.AuthVersion, &passwordChangedAt, &lastLoginAt, &item.CreatedAt, &item.LastDeviceIP, &deletionRequestedAt, &deletionScheduledAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.User{}, ErrNotFound
 		}
@@ -50,6 +51,10 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error)
 			}
 			item.SecurityPolicy = &policy
 		}
+	}
+	if passwordChangedAt.Valid {
+		t := passwordChangedAt.Time
+		item.PasswordChangedAt = &t
 	}
 	if lastLoginAt.Valid {
 		t := lastLoginAt.Time

@@ -99,6 +99,13 @@ const locale = {
       },
     },
     auth: {
+      forcedPasswordChangeTitle: "Change Your Password",
+      forcedPasswordChangeDesc: "The system requires you to set a new password before continuing.",
+      forcedPasswordChangeExpiredTitle: "Your Password Has Expired",
+      forcedPasswordChangeExpiredDesc: "Your password has exceeded the {{days}}-day validity period. Please set a new password to continue.",
+      forcedPasswordChangeAccount: "Account: {{email}}",
+      forcedPasswordChangeSubmit: "Update Password and Continue",
+      forcedPasswordChangeSuccess: "Password updated successfully",
       magicLinkLogin: "Magic Link",
       magicLinkLoginHint: "No password needed. We will send an approval link to your email—open it on any device, match the verification code, and approve so this page signs in automatically.",
       sendMagicLink: "Send Approval Link",
@@ -254,8 +261,7 @@ const locale = {
       loginStepUpExpired:
         "The extra sign-in verification session expired. Please sign in again.",
       forcedMfaEnrollmentTitle: "Two-Factor Authentication Must Be Enabled",
-      forcedMfaEnrollmentDesc:
-        "An administrator requires this account to enable two-factor authentication before this sign-in can finish.",
+      forcedMfaEnrollmentDesc: "The system requires this account to enable two-factor authentication before completing sign-in.",
       forcedMfaEnrollmentExpired:
         "The forced MFA enrollment session expired. Please sign in again.",
       completeForcedMfaEnrollment: "Enable and Continue",
@@ -1181,7 +1187,21 @@ const locale = {
       "leaveSuccess": "Left organization",
       "leaveFailed": "Failed to leave organization"
     },
+    passwordPolicy: {
+      requirementsTitle: "Password requirements:",
+      lengthRange: "Between {{min}} and {{max}} characters long",
+      requireUppercase: "At least one uppercase letter (A-Z)",
+      requireLowercase: "At least one lowercase letter (a-z)",
+      requireDigit: "At least one digit (0-9)",
+      requireSpecial: "At least one special character (e.g. !@#$%)",
+      forbidEmailSubstring: "Must not contain your email username",
+    },
+
     orgWorkspace: {
+      passwordMaxAgeDays: "Managed Member Password Expiration (Days)",
+      passwordMaxAgeDaysDesc: "Force managed members to change password after this many days on next password sign-in (0 = inherit platform default).",
+      forcePasswordChangeOnFirstLogin: "Require password change on first password sign-in",
+      forcePasswordChangeOnNextLogin: "Require password change on next password sign-in",
       groupCsvTooManyRows: "At most {{max}} records can be parsed at once",
       enableMagicLinkLogin: "Allow Magic Link Sign-In",
       "workspaceTitle": "Organization Workspace",

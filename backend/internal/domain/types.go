@@ -105,7 +105,8 @@ type User struct {
 	AnnouncementContent    string                  `json:"-"`
 	SecurityPolicy         *UserSecurityPolicy     `json:"-"`
 	AuthVersion            int                     `json:"-"`
-	LastLoginAt         *time.Time `json:"last_login_at,omitempty"`
+	PasswordChangedAt      *time.Time              `json:"password_changed_at,omitempty"`
+	LastLoginAt            *time.Time              `json:"last_login_at,omitempty"`
 	CreatedAt           time.Time  `json:"created_at"`
 	LastDeviceIP        string     `json:"last_device_ip,omitempty"`
 	DeletionRequestedAt *time.Time `json:"deletion_requested_at,omitempty"`
@@ -176,12 +177,38 @@ const (
 )
 
 type UserSecurityPolicy struct {
-	UserID                      string          `json:"user_id"`
-	ForcePhoneBindingNextLogin  bool            `json:"force_phone_binding_next_login"`
-	ForceMFAEnrollmentNextLogin bool            `json:"force_mfa_enrollment_next_login"`
-	LoginStepUpMode             LoginStepUpMode `json:"login_step_up_mode"`
-	CreatedAt                   time.Time       `json:"created_at"`
-	UpdatedAt                   time.Time       `json:"updated_at"`
+	UserID                       string          `json:"user_id"`
+	ForcePhoneBindingNextLogin   bool            `json:"force_phone_binding_next_login"`
+	ForceMFAEnrollmentNextLogin  bool            `json:"force_mfa_enrollment_next_login"`
+	ForcePasswordChangeNextLogin bool            `json:"force_password_change_next_login"`
+	LoginStepUpMode              LoginStepUpMode `json:"login_step_up_mode"`
+	CreatedAt                    time.Time       `json:"created_at"`
+	UpdatedAt                    time.Time       `json:"updated_at"`
+}
+
+type UserPasswordHistory struct {
+	ID           string    `json:"id"`
+	UserID       string    `json:"user_id"`
+	PasswordHash string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type LoginPasswordChangeChallenge struct {
+	Token               string
+	UserID              string
+	TargetOrgID         string
+	ForceOrgMFA         bool
+	LoginMethod         string
+	ACR                 string
+	Reason              string
+	PasswordAgeDays     int
+	MaxAgeDays          int
+	ClientIP            string
+	RiskClientJSON      string
+	RiskStepUpSatisfied bool
+	RiskAssessed        bool
+	ExpiresAt           time.Time
+	CreatedAt           time.Time
 }
 
 type LoginStepUpChallenge struct {
@@ -204,8 +231,10 @@ type LoginMFAEnrollmentChallenge struct {
 	TargetOrgID         string
 	LoginMethod         string
 	ACR                 string
+	ClientIP            string
 	RiskClientJSON      string
 	RiskStepUpSatisfied bool
+	RiskAssessed        bool
 	ExpiresAt           time.Time
 	CreatedAt           time.Time
 }

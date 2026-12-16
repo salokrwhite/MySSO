@@ -232,6 +232,8 @@ func (s *Server) registerRoutes() {
 	api.POST("/auth/login-mfa-enrollment/code", s.rateLimitIP("auth_mfa_enroll_code", 15, time.Minute), s.handleSendLoginMFAEnrollmentCode)
 	api.POST("/auth/login-mfa-enrollment/totp/setup", s.rateLimitIP("auth_mfa_enroll_totp", 15, time.Minute), s.handleBeginLoginMFAEnrollmentTOTPSetup)
 	api.POST("/auth/login-mfa-enrollment/complete", s.rateLimitIP("auth_mfa_enroll_complete", 30, time.Minute), s.handleCompleteLoginMFAEnrollment)
+	api.POST("/auth/password-change/info", s.rateLimitIP("auth_pwd_change_info", 30, time.Minute), s.handlePasswordChangeChallengeInfo)
+	api.POST("/auth/password-change/complete", s.rateLimitIP("auth_pwd_change_complete", 20, time.Minute), s.handleCompletePasswordChangeChallenge)
 	api.POST("/auth/deletion-login/confirm", s.rateLimitIP("auth_deletion_confirm", 20, time.Minute), s.handleConfirmDeletionLogin)
 	api.POST("/auth/login-otp", s.rateLimitIP("auth_login_otp", 30, time.Minute), s.handleOTPLogin)
 	api.POST("/auth/login-sms", s.rateLimitIP("auth_login_sms", 30, time.Minute), s.handleSMSLogin)

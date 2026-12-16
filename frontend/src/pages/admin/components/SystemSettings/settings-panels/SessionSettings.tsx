@@ -146,6 +146,60 @@ export function SessionSettings({ form, initialValues, saving, onSave }: Session
             />
           </Form.Item>
         </Card>
+        <Card
+          size="small"
+          style={{ marginBottom: 16 }}
+          title={t("admin.passwordPolicyTitle")}
+        >
+          <Form.Item
+            name="password_min_length"
+            label={t("admin.passwordMinLength")}
+            extra={t("admin.passwordMinLengthDesc")}
+            rules={[{ required: true, type: "number", min: 6, max: 64 }]}
+          >
+            <InputNumber min={6} max={64} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="password_max_length"
+            label={t("admin.passwordMaxLength")}
+            extra={t("admin.passwordMaxLengthDesc")}
+            rules={[{ required: true, type: "number", min: 16, max: 72 }]}
+          >
+            <InputNumber min={16} max={72} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item name="password_require_uppercase" valuePropName="checked" style={{ marginBottom: 8 }}>
+            <Checkbox>{t("admin.passwordRequireUppercase")}</Checkbox>
+          </Form.Item>
+          <Form.Item name="password_require_lowercase" valuePropName="checked" style={{ marginBottom: 8 }}>
+            <Checkbox>{t("admin.passwordRequireLowercase")}</Checkbox>
+          </Form.Item>
+          <Form.Item name="password_require_digit" valuePropName="checked" style={{ marginBottom: 8 }}>
+            <Checkbox>{t("admin.passwordRequireDigit")}</Checkbox>
+          </Form.Item>
+          <Form.Item name="password_require_special" valuePropName="checked" style={{ marginBottom: 8 }}>
+            <Checkbox>{t("admin.passwordRequireSpecial")}</Checkbox>
+          </Form.Item>
+          <Form.Item name="password_forbid_email_substring" valuePropName="checked" style={{ marginBottom: 16 }}>
+            <Checkbox>{t("admin.passwordForbidEmailSubstring")}</Checkbox>
+          </Form.Item>
+          <Form.Item
+            name="password_history_count"
+            label={t("admin.passwordHistoryCount")}
+            extra={t("admin.passwordHistoryCountDesc")}
+            rules={[{ required: true, type: "number", min: 0, max: 20 }]}
+          >
+            <InputNumber min={0} max={20} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+          <Form.Item
+            name="password_max_age_days"
+            label={t("admin.passwordMaxAgeDays")}
+            extra={t("admin.passwordMaxAgeDaysDesc")}
+            rules={[{ required: true, type: "number", min: 0, max: 3650 }]}
+            style={{ marginBottom: 0 }}
+          >
+            <InputNumber min={0} max={3650} precision={0} style={{ width: 200 }} />
+          </Form.Item>
+        </Card>
         <Button type="primary" onClick={onSave} loading={saving}>
           {t("admin.saveUserSessionSettings")}
         </Button>

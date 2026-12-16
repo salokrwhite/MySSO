@@ -30,6 +30,7 @@ export type LoginFlowResponse = {
   requires_phone_binding?: boolean;
   requires_deletion_confirmation?: boolean;
   requires_step_up_verification?: boolean;
+  requires_password_change?: boolean;
   requires_mfa_enrollment_setup?: boolean;
   challenge_token?: string;
   mfa_method?: "email" | "sms" | "totp";
@@ -42,6 +43,10 @@ export type LoginFlowResponse = {
   step_up_mode?: "none" | "email" | "sms" | "email_and_sms";
   masked_email_target?: string;
   masked_phone_target?: string;
+  password_change_challenge_token?: string;
+  password_change_reason?: "forced" | "expired" | string;
+  password_age_days?: number;
+  password_max_age_days?: number;
   mfa_enrollment_challenge_token?: string;
   available_mfa_methods?: Array<"email" | "sms" | "totp">;
   recovery_codes?: string[];
@@ -224,6 +229,25 @@ export async function handleLoginFlowResult(
     navigate(
       {
         pathname: "/login-step-up",
+        search: nextSearchStr,
+      },
+      { replace: true },
+    );
+    return true;
+  }
+  if (
+    result.requires_password_change &&
+    result.password_change_challenge_token
+  ) {
+    saveAuthChallenge("password_change", {
+      challengeToken: result.password_change_challenge_token,
+      reason: result.password_change_reason || "forced",
+      ageDays: String(result.password_age_days ?? 0),
+      maxAgeDays: String(result.password_max_age_days ?? 0),
+    });
+    navigate(
+      {
+        pathname: "/login/change-password",
         search: nextSearchStr,
       },
       { replace: true },

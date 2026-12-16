@@ -45,28 +45,30 @@ func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
 }
 
 type CreateUserInput struct {
-	Email             string
-	DisplayName       string
-	Password          string
-	Role              domain.Role
-	Status            domain.UserStatus
-	FreezeReason      string
-	Country           string
-	ActorIsSuperAdmin bool
+	Email               string
+	DisplayName         string
+	Password            string
+	ForcePasswordChange bool
+	Role                domain.Role
+	Status              domain.UserStatus
+	FreezeReason        string
+	Country             string
+	ActorIsSuperAdmin   bool
 }
 
 type UpdateUserInput struct {
-	Email             string
-	DisplayName       string
-	Phone             string
-	Password          string
-	Role              domain.Role
-	Status            domain.UserStatus
-	FreezeReason      string
-	Country           string
-	Gender            *string
-	CanCreateOrg      *bool
-	ActorIsSuperAdmin bool
+	Email               string
+	DisplayName         string
+	Phone               string
+	Password            string
+	ForcePasswordChange bool
+	Role                domain.Role
+	Status              domain.UserStatus
+	FreezeReason        string
+	Country             string
+	Gender              *string
+	CanCreateOrg        *bool
+	ActorIsSuperAdmin   bool
 }
 
 type AdminAuthorizedApp struct {
@@ -117,22 +119,24 @@ type AuditLogListResult struct {
 }
 
 type UserSecurityPolicyView struct {
-	ForcePhoneBindingNextLogin  bool     `json:"force_phone_binding_next_login"`
-	ForceMFAEnrollmentNextLogin bool     `json:"force_mfa_enrollment_next_login"`
-	LoginStepUpMode             string   `json:"login_step_up_mode"`
-	HasEmail                    bool     `json:"has_email"`
-	HasPhone                    bool     `json:"has_phone"`
-	PhoneVerificationEnabled    bool     `json:"phone_verification_enabled"`
-	MFAEnabled                  bool     `json:"mfa_enabled"`
-	MFAMethod                   string   `json:"mfa_method"`
-	AvailableMFAMethods         []string `json:"available_mfa_methods"`
+	ForcePhoneBindingNextLogin   bool     `json:"force_phone_binding_next_login"`
+	ForceMFAEnrollmentNextLogin  bool     `json:"force_mfa_enrollment_next_login"`
+	ForcePasswordChangeNextLogin bool     `json:"force_password_change_next_login"`
+	LoginStepUpMode              string   `json:"login_step_up_mode"`
+	HasEmail                     bool     `json:"has_email"`
+	HasPhone                     bool     `json:"has_phone"`
+	PhoneVerificationEnabled     bool     `json:"phone_verification_enabled"`
+	MFAEnabled                   bool     `json:"mfa_enabled"`
+	MFAMethod                    string   `json:"mfa_method"`
+	AvailableMFAMethods          []string `json:"available_mfa_methods"`
 }
 
 type UpdateUserSecurityPolicyInput struct {
-	ForcePhoneBindingNextLogin  bool
-	ForceMFAEnrollmentNextLogin bool
-	LoginStepUpMode             domain.LoginStepUpMode
-	ActorIsSuperAdmin           bool
+	ForcePhoneBindingNextLogin   bool
+	ForceMFAEnrollmentNextLogin  bool
+	ForcePasswordChangeNextLogin bool
+	LoginStepUpMode              domain.LoginStepUpMode
+	ActorIsSuperAdmin            bool
 }
 
 func (s *AdminService) GetDashboardSummary() (DashboardSummary, error) {

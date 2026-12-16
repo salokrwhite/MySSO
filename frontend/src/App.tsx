@@ -51,6 +51,11 @@ const ForcedMFAEnrollmentPage = lazyWithRetry(() =>
     default: m.ForcedMFAEnrollmentPage,
   })),
 );
+const ForcedPasswordChangePage = lazyWithRetry(() =>
+  import("./pages/auth/ForcedPasswordChangePage").then((m) => ({
+    default: m.ForcedPasswordChangePage,
+  })),
+);
 const AuthorizePage = lazyWithRetry(() =>
   import("./pages/auth/AuthorizePage").then((m) => ({ default: m.AuthorizePage })),
 );
@@ -483,6 +488,10 @@ export function App() {
       <Route
         path="/forced-mfa-enrollment"
         element={<ForcedMFAEnrollmentPage />}
+      />
+      <Route
+        path="/login/change-password"
+        element={<ForcedPasswordChangePage />}
       />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route

@@ -8,6 +8,7 @@ import (
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/store"
 	"strings"
 	"time"
@@ -101,8 +102,9 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	if input.Role == domain.RoleAdmin && !input.ActorIsSuperAdmin {
 		return domain.User{}, fmt.Errorf("forbidden: only super administrators can create admin accounts")
 	}
-	if len(password) < 8 {
-		return domain.User{}, fmt.Errorf("password must be at least 8 characters")
+	pwdPolicy := passwordpolicy.LoadFromStore(s.deps.Store)
+	if err := passwordpolicy.ValidatePassword(password, email, pwdPolicy); err != nil {
+		return domain.User{}, err
 	}
 	if input.Status != domain.UserActive && input.Status != domain.UserFrozen {
 		return domain.User{}, fmt.Errorf("unsupported status")
@@ -126,23 +128,30 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 		freezeSource = domain.FreezeSourcePlatform
 	}
 	user := domain.User{
-		ID:           uuid.NewString(),
-		Country:      country,
-		Email:        email,
-		EmailVerified: true,
-		DisplayName:  displayName,
-		Password:     passwordHash,
-		Role:         input.Role,
-		Status:       input.Status,
-		FreezeReason: freezeReason,
-		FreezeSource: freezeSource,
-		MFAEnabled:   false,
-		MFAMethod:    "",
-		MFASecret:    "",
-		CreatedAt:    now,
+		ID:                uuid.NewString(),
+		Country:           country,
+		Email:             email,
+		EmailVerified:     true,
+		DisplayName:       displayName,
+		Password:          passwordHash,
+		PasswordChangedAt: &now,
+		Role:              input.Role,
+		Status:            input.Status,
+		FreezeReason:      freezeReason,
+		FreezeSource:      freezeSource,
+		MFAEnabled:        false,
+		MFAMethod:         "",
+		MFASecret:         "",
+		CreatedAt:         now,
 	}
 	if err := s.deps.Store.CreateUser(user); err != nil {
 		return domain.User{}, err
+	}
+	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
+	if input.ForcePasswordChange {
+		policy := auth.DefaultUserSecurityPolicy(user.ID)
+		policy.ForcePasswordChangeNextLogin = true
+		_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
 	}
 	if user.Role == domain.RoleAdmin {
 		s.syncPlatformSuperAdminBinding(user.ID, true)
@@ -198,8 +207,12 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 			return domain.User{}, fmt.Errorf("phone already bound")
 		}
 	}
-	if password != "" && len(password) < 8 {
-		return domain.User{}, fmt.Errorf("password must be at least 8 characters")
+	var pwdPolicy passwordpolicy.Policy
+	if password != "" {
+		pwdPolicy = passwordpolicy.LoadFromStore(s.deps.Store)
+		if err := passwordpolicy.ValidatePassword(password, email, pwdPolicy); err != nil {
+			return domain.User{}, err
+		}
 	}
 	if !input.ActorIsSuperAdmin {
 		if s.isProtectedPlatformAdminAccount(user) {
@@ -239,7 +252,9 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		if hashErr != nil {
 			return domain.User{}, hashErr
 		}
+		now := time.Now().UTC()
 		user.Password = passwordHash
+		user.PasswordChangedAt = &now
 		passwordUpdated = true
 	}
 
@@ -260,6 +275,18 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	}
 	if err != nil {
 		return domain.User{}, err
+	}
+	if passwordUpdated {
+		passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, user.Password, pwdPolicy.HistoryCount)
+		if input.ForcePasswordChange {
+			policy, pErr := s.deps.Store.GetUserSecurityPolicy(user.ID)
+			if pErr != nil {
+				policy = auth.DefaultUserSecurityPolicy(user.ID)
+			}
+			policy.ForcePasswordChangeNextLogin = true
+			policy.UpdatedAt = time.Now().UTC()
+			_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+		}
 	}
 	if before.Role != user.Role {
 		s.syncPlatformSuperAdminBinding(user.ID, user.Role == domain.RoleAdmin)
@@ -618,15 +645,16 @@ func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyV
 	}
 	phoneEnabled := s.isPhoneVerificationEnabled()
 	return UserSecurityPolicyView{
-		ForcePhoneBindingNextLogin:  policy.ForcePhoneBindingNextLogin,
-		ForceMFAEnrollmentNextLogin: policy.ForceMFAEnrollmentNextLogin,
-		LoginStepUpMode:             string(policy.LoginStepUpMode),
-		HasEmail:                    strings.TrimSpace(user.Email) != "",
-		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		PhoneVerificationEnabled:    phoneEnabled,
-		MFAEnabled:                  authutil.EffectiveUserMFAEnabled(user),
-		MFAMethod:                   effectiveMFAMethod(user),
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
+		ForcePhoneBindingNextLogin:   policy.ForcePhoneBindingNextLogin,
+		ForceMFAEnrollmentNextLogin:  policy.ForceMFAEnrollmentNextLogin,
+		ForcePasswordChangeNextLogin: policy.ForcePasswordChangeNextLogin,
+		LoginStepUpMode:              string(policy.LoginStepUpMode),
+		HasEmail:                     strings.TrimSpace(user.Email) != "",
+		HasPhone:                     strings.TrimSpace(user.Phone) != "",
+		PhoneVerificationEnabled:     phoneEnabled,
+		MFAEnabled:                   authutil.EffectiveUserMFAEnabled(user),
+		MFAMethod:                    effectiveMFAMethod(user),
+		AvailableMFAMethods:          auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
 }
 
@@ -681,31 +709,38 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 			input.LoginStepUpMode != current.LoginStepUpMode {
 			return UserSecurityPolicyView{}, fmt.Errorf("phone verification is disabled")
 		}
+	} else if input.LoginStepUpMode == domain.LoginStepUpModeSMS &&
+		strings.TrimSpace(user.Phone) == "" &&
+		!input.ForcePhoneBindingNextLogin {
+		return UserSecurityPolicyView{}, fmt.Errorf("cannot require sms-only login verification for a user without a bound phone unless phone binding is also required")
 	}
 	current.ForcePhoneBindingNextLogin = input.ForcePhoneBindingNextLogin
 	current.ForceMFAEnrollmentNextLogin = input.ForceMFAEnrollmentNextLogin
+	current.ForcePasswordChangeNextLogin = input.ForcePasswordChangeNextLogin
 	current.LoginStepUpMode = input.LoginStepUpMode
 	current.UpdatedAt = time.Now().UTC()
 	if err := s.deps.Store.UpsertUserSecurityPolicy(current); err != nil {
 		return UserSecurityPolicyView{}, err
 	}
 	detail := map[string]any{
-		"force_phone_binding_next_login":  current.ForcePhoneBindingNextLogin,
-		"force_mfa_enrollment_next_login": current.ForceMFAEnrollmentNextLogin,
-		"login_step_up_mode":              current.LoginStepUpMode,
+		"force_phone_binding_next_login":   current.ForcePhoneBindingNextLogin,
+		"force_mfa_enrollment_next_login":  current.ForceMFAEnrollmentNextLogin,
+		"force_password_change_next_login": current.ForcePasswordChangeNextLogin,
+		"login_step_up_mode":               current.LoginStepUpMode,
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.security_policy.update", userID, detail)
 	s.deps.AppendUserOperationLog(userID, "admin.user.security_policy.update", userID, detail)
 	return UserSecurityPolicyView{
-		ForcePhoneBindingNextLogin:  current.ForcePhoneBindingNextLogin,
-		ForceMFAEnrollmentNextLogin: current.ForceMFAEnrollmentNextLogin,
-		LoginStepUpMode:             string(current.LoginStepUpMode),
-		HasEmail:                    strings.TrimSpace(user.Email) != "",
-		HasPhone:                    strings.TrimSpace(user.Phone) != "",
-		PhoneVerificationEnabled:    phoneEnabled,
-		MFAEnabled:                  authutil.EffectiveUserMFAEnabled(user),
-		MFAMethod:                   effectiveMFAMethod(user),
-		AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
+		ForcePhoneBindingNextLogin:   current.ForcePhoneBindingNextLogin,
+		ForceMFAEnrollmentNextLogin:  current.ForceMFAEnrollmentNextLogin,
+		ForcePasswordChangeNextLogin: current.ForcePasswordChangeNextLogin,
+		LoginStepUpMode:              string(current.LoginStepUpMode),
+		HasEmail:                     strings.TrimSpace(user.Email) != "",
+		HasPhone:                     strings.TrimSpace(user.Phone) != "",
+		PhoneVerificationEnabled:     phoneEnabled,
+		MFAEnabled:                   authutil.EffectiveUserMFAEnabled(user),
+		MFAMethod:                    effectiveMFAMethod(user),
+		AvailableMFAMethods:          auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
 	}, nil
 }
 

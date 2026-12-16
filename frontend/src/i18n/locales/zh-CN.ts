@@ -99,6 +99,13 @@ const locale = {
       },
     },
     auth: {
+      forcedPasswordChangeTitle: "请修改您的登录密码",
+      forcedPasswordChangeDesc: "系统要求您在继续使用前更换为新的个人密码。",
+      forcedPasswordChangeExpiredTitle: "您的密码已过期",
+      forcedPasswordChangeExpiredDesc: "当前密码已超过 {{days}} 天有效期，请设置新密码后继续登录。",
+      forcedPasswordChangeAccount: "当前账号：{{email}}",
+      forcedPasswordChangeSubmit: "确认修改并继续登录",
+      forcedPasswordChangeSuccess: "密码修改成功",
       magicLinkLogin: "魔法链接",
       magicLinkLoginHint: "无需输入密码。系统将向您的邮箱发送登录确认链接，您可在任意设备邮箱中核对确认码并批准，当前页面将自动完成登录。",
       sendMagicLink: "发送登录确认链接",
@@ -237,8 +244,7 @@ const locale = {
         "此账号本次登录需要同时完成邮箱和手机号验证。邮箱：{{email}}，手机号：{{phone}}。",
       loginStepUpExpired: "登录附加验证已失效，请重新登录",
       forcedMfaEnrollmentTitle: "需要先开启二级验证",
-      forcedMfaEnrollmentDesc:
-        "管理员要求当前账号在本次登录完成前先开启二级验证。完成后才会进入系统。",
+      forcedMfaEnrollmentDesc: "系统要求当前账号在本次登录完成前先开启二级验证。",
       forcedMfaEnrollmentExpired: "强制开启二级验证会话已失效，请重新登录",
       completeForcedMfaEnrollment: "开启并继续登录",
       cancelForcedMfaEnrollment: "取消并返回登录",
@@ -1091,7 +1097,21 @@ const locale = {
       "leaveSuccess": "已退出该组织",
       "leaveFailed": "退出组织失败"
     },
+    passwordPolicy: {
+      requirementsTitle: "密码安全要求：",
+      lengthRange: "长度需在 {{min}} ~ {{max}} 位之间",
+      requireUppercase: "必须包含至少 1 个大写字母（A-Z）",
+      requireLowercase: "必须包含至少 1 个小写字母（a-z）",
+      requireDigit: "必须包含至少 1 个数字（0-9）",
+      requireSpecial: "必须包含至少 1 个特殊符号（如 !@#$%）",
+      forbidEmailSubstring: "不得包含当前邮箱的用户名部分",
+    },
+
     orgWorkspace: {
+      passwordMaxAgeDays: "托管成员密码有效期（天）",
+      passwordMaxAgeDaysDesc: "超过该天数后，企业托管成员下次密码登录时将强制修改密码（0 表示跟随平台默认设置）。",
+      forcePasswordChangeOnFirstLogin: "首次密码登录时强制修改初始密码",
+      forcePasswordChangeOnNextLogin: "下次密码登录时强制修改密码",
       groupCsvTooManyRows: "单次最多支持解析 {{max}} 条记录",
       enableMagicLinkLogin: "允许魔法链接登录",
       "workspaceTitle": "组织工作台",

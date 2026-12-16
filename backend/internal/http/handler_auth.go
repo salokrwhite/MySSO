@@ -69,6 +69,17 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 		attachExtraLoginFlowMeta(payload, result)
 		return payload, false
 	}
+	if result.RequiresPasswordChange {
+		payload := gin.H{
+			"requires_password_change":       true,
+			"password_change_challenge_token": result.PasswordChangeChallengeToken,
+			"password_change_reason":         result.PasswordChangeReason,
+			"password_age_days":              result.PasswordAgeDays,
+			"password_max_age_days":          result.PasswordMaxAgeDays,
+		}
+		attachExtraLoginFlowMeta(payload, result)
+		return payload, false
+	}
 	if result.RequiresMFAEnrollmentSetup {
 		payload := gin.H{
 			"requires_mfa_enrollment_setup":  true,
@@ -266,6 +277,62 @@ func (s *Server) handleSMSLogin(c *gin.Context) {
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		return
+	}
+	writeLoginFlowResponse(c, s, result)
+}
+
+func (s *Server) handlePasswordChangeChallengeInfo(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	var req struct {
+		ChallengeToken string `json:"challenge_token"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	token := strings.TrimSpace(req.ChallengeToken)
+	if token == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "challenge token is required"})
+		return
+	}
+	info, err := s.services.Auth.GetPasswordChangeChallengeInfo(token)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, info)
+}
+
+func (s *Server) handleCompletePasswordChangeChallenge(c *gin.Context) {
+	if !s.requireInstalled(c) {
+		return
+	}
+	deviceID := s.ensureDeviceIDCookie(c)
+	var req struct {
+		ChallengeToken  string `json:"challenge_token"`
+		NewPassword     string `json:"new_password"`
+		DeviceKeyID     string `json:"device_key_id"`
+		DevicePublicKey string `json:"device_public_key"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	result, err := s.services.Auth.CompletePasswordChangeChallenge(
+		req.ChallengeToken,
+		req.NewPassword,
+		c.ClientIP(),
+		deviceID,
+		deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey),
+	)
+	if err != nil {
+		if writeSecurityFlowError(c, err) {
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 	writeLoginFlowResponse(c, s, result)

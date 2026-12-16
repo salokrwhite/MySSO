@@ -868,3 +868,21 @@ func ensureRiskControlTables(db *sql.DB) error {
 	}
 	return nil
 }
+
+func ensurePasswordLifecycleSchema(db *sql.DB) error {
+	if err := ensureColumn(db, "users", "password_changed_at", `ALTER TABLE users ADD COLUMN password_changed_at DATETIME NULL AFTER auth_version`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS user_password_histories (
+			id VARCHAR(64) PRIMARY KEY,
+			user_id VARCHAR(64) NOT NULL,
+			password_hash VARCHAR(255) NOT NULL,
+			created_at DATETIME NOT NULL,
+			INDEX idx_uph_user_created (user_id, created_at)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	return nil
+}

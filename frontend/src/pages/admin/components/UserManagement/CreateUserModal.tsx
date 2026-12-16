@@ -1,4 +1,4 @@
-import { Form, Input, Modal, Select } from "antd";
+import { Checkbox, Form, Input, Modal, Select } from "antd";
 import { useEffect, useState } from "react";
 import { fetchPublicSettings } from "../../../../publicSettings";
 import { getAllowedCountries } from "../../../../utils/countries";
@@ -96,6 +96,9 @@ export function CreateUserModal({
           ]}
         >
           <Input.Password placeholder={t("admin.pleaseEnterTheInitialPassword")} />
+        </Form.Item>
+        <Form.Item name="force_password_change" valuePropName="checked" initialValue={false}>
+          <Checkbox>{t("admin.forcePasswordChangeCheckbox")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="role"

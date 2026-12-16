@@ -10,7 +10,9 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/rbac"
+	"mysso/backend/internal/store"
 )
 
 func (s *Service) GetMember(orgID, userID string) (domain.OrgMember, error) {
@@ -307,24 +309,30 @@ func (s *Service) isEmailDomainVerifiedForOrg(orgID, email string) bool {
 	return err == nil && rec.OrgID == orgID && rec.Status == domain.OrgEmailDomainVerified
 }
 
-func (s *Service) CreateManagedMemberForActor(actor rbac.ActorContext, orgID, email, displayName, password, employeeNo, title, roleID string, departmentIDs []string) (domain.OrgMember, error) {
+func (s *Service) CreateManagedMemberForActor(actor rbac.ActorContext, orgID, email, displayName, password, employeeNo, title, roleID string, departmentIDs []string, forcePasswordChange ...bool) (domain.OrgMember, error) {
 	if err := s.ensureNotScheduledForDeletion(orgID); err != nil {
 		return domain.OrgMember{}, err
 	}
 	if _, err := s.store.GetOrganization(orgID); err != nil {
 		return domain.OrgMember{}, err
 	}
-	return s.createManagedMemberWithPasswordHash(actor, orgID, email, displayName, password, "", employeeNo, title, roleID, departmentIDs)
+	shouldForce := true
+	if len(forcePasswordChange) > 0 {
+		shouldForce = forcePasswordChange[0]
+	}
+	return s.createManagedMemberWithPasswordHash(actor, orgID, email, displayName, password, "", employeeNo, title, roleID, departmentIDs, shouldForce)
 }
 
-func (s *Service) createManagedMemberWithPasswordHash(actor rbac.ActorContext, orgID, email, displayName, rawPassword, preHashedPassword, employeeNo, title, roleID string, departmentIDs []string) (domain.OrgMember, error) {
+func (s *Service) createManagedMemberWithPasswordHash(actor rbac.ActorContext, orgID, email, displayName, rawPassword, preHashedPassword, employeeNo, title, roleID string, departmentIDs []string, forcePasswordChange bool) (domain.OrgMember, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	displayName = strings.TrimSpace(displayName)
+	rawPassword = strings.TrimSpace(rawPassword)
 	if email == "" || !strings.Contains(email, "@") {
 		return domain.OrgMember{}, fmt.Errorf("valid email is required")
 	}
-	if len(rawPassword) < 8 {
-		return domain.OrgMember{}, fmt.Errorf("password must be at least 8 characters")
+	pwdPolicy := passwordpolicy.LoadFromStore(s.store)
+	if err := passwordpolicy.ValidatePassword(rawPassword, email, pwdPolicy); err != nil {
+		return domain.OrgMember{}, err
 	}
 	emailDomain := domain.ExtractEmailDomain(email)
 	if emailDomain == "" {
@@ -363,21 +371,26 @@ func (s *Service) createManagedMemberWithPasswordHash(actor rbac.ActorContext, o
 	}
 	now := time.Now().UTC()
 	user := domain.User{
-		ID:              "usr_" + uuid.NewString(),
-		Email:           email,
-		EmailVerified:   true,
-		EmailUnverified: false,
-		DisplayName:     displayName,
-		Password:        hashed,
-		Role:            domain.RoleUser,
-		AccountType:     domain.AccountTypeManaged,
-		HomeOrgID:       orgID,
-		Status:          domain.UserActive,
-		AuthVersion:     1,
-		CreatedAt:       now,
+		ID:                "usr_" + uuid.NewString(),
+		Email:             email,
+		EmailVerified:     true,
+		EmailUnverified:   false,
+		DisplayName:       displayName,
+		Password:          hashed,
+		PasswordChangedAt: &now,
+		Role:              domain.RoleUser,
+		AccountType:       domain.AccountTypeManaged,
+		HomeOrgID:         orgID,
+		Status:            domain.UserActive,
+		AuthVersion:       1,
+		CreatedAt:         now,
 	}
 	if err := s.store.CreateUser(user); err != nil {
 		return domain.OrgMember{}, err
+	}
+	passwordpolicy.RecordPasswordHistory(s.store, user.ID, hashed, pwdPolicy.HistoryCount)
+	if forcePasswordChange {
+		s.setUserForcePasswordChange(user.ID, true)
 	}
 	member := domain.OrgMember{
 		ID:          "om_" + uuid.NewString(),
@@ -574,10 +587,8 @@ func (s *Service) UpdateMemberForActor(actor rbac.ActorContext, orgID, userID st
 	return s.store.GetOrgMember(orgID, userID)
 }
 
-func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, orgID, userID, newPassword string) error {
-	if len(newPassword) < 8 {
-		return fmt.Errorf("password must be at least 8 characters")
-	}
+func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, orgID, userID, newPassword string, forcePasswordChange ...bool) error {
+	newPassword = strings.TrimSpace(newPassword)
 	if _, err := s.store.GetOrgMember(orgID, userID); err != nil {
 		return err
 	}
@@ -594,18 +605,52 @@ func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, or
 	if user.AccountType != domain.AccountTypeManaged || user.HomeOrgID != orgID {
 		return fmt.Errorf("only enterprise-managed accounts belonging to this organization can have their password reset")
 	}
+	pwdPolicy := passwordpolicy.LoadFromStore(s.store)
+	if err := passwordpolicy.ValidatePassword(newPassword, user.Email, pwdPolicy); err != nil {
+		return err
+	}
 	hashed, err := security.HashPassword(newPassword)
 	if err != nil {
 		return err
 	}
+	now := time.Now().UTC()
 	user.Password = hashed
+	user.PasswordChangedAt = &now
 	user.AuthVersion++
 	if err := s.store.UpdateUserAndInvalidateAuth(user); err != nil {
 		return err
 	}
+	passwordpolicy.RecordPasswordHistory(s.store, user.ID, hashed, pwdPolicy.HistoryCount)
+	shouldForce := true
+	if len(forcePasswordChange) > 0 {
+		shouldForce = forcePasswordChange[0]
+	}
+	s.setUserForcePasswordChange(user.ID, shouldForce)
 	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
 	return nil
+}
+
+func (s *Service) setUserForcePasswordChange(userID string, enabled bool) {
+	policy, err := s.store.GetUserSecurityPolicy(userID)
+	if err != nil {
+		if err != store.ErrNotFound {
+			return
+		}
+		now := time.Now().UTC()
+		policy = domain.UserSecurityPolicy{
+			UserID:          userID,
+			LoginStepUpMode: domain.LoginStepUpModeNone,
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		}
+	}
+	if policy.ForcePasswordChangeNextLogin == enabled {
+		return
+	}
+	policy.ForcePasswordChangeNextLogin = enabled
+	policy.UpdatedAt = time.Now().UTC()
+	_ = s.store.UpsertUserSecurityPolicy(policy)
 }
 
 func (s *Service) RemoveMemberForActor(actor rbac.ActorContext, orgID, userID string) error {

@@ -40,8 +40,9 @@ type MemoryStore struct {
 	magicLinkChallenges   map[string]domain.MagicLinkChallenge
 	passkeys              map[string]domain.Passkey
 	passkeyUsageLogs      []domain.PasskeyUsageLog
-	userSecurityPolicies map[string]domain.UserSecurityPolicy
-	userNotifications    []domain.UserNotification
+	userSecurityPolicies  map[string]domain.UserSecurityPolicy
+	userPasswordHistories map[string][]domain.UserPasswordHistory
+	userNotifications     []domain.UserNotification
 	authCodes             map[string]domain.AuthorizationCode
 	consents              map[string]domain.Consent
 	refreshTokens         map[string]domain.RefreshToken
@@ -172,6 +173,7 @@ func NewStore() *MemoryStore {
 		passkeys:              map[string]domain.Passkey{},
 		passkeyUsageLogs:      []domain.PasskeyUsageLog{},
 		userSecurityPolicies:  map[string]domain.UserSecurityPolicy{},
+		userPasswordHistories: map[string][]domain.UserPasswordHistory{},
 		authCodes:             map[string]domain.AuthorizationCode{},
 		consents:              map[string]domain.Consent{},
 		refreshTokens:         map[string]domain.RefreshToken{},

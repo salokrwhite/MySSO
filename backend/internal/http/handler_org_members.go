@@ -175,19 +175,24 @@ func (s *Server) handleOrgCreateManagedMember(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	var req struct {
-		Email         string   `json:"email"`
-		DisplayName   string   `json:"display_name"`
-		Password      string   `json:"password"`
-		EmployeeNo    string   `json:"employee_no"`
-		Title         string   `json:"title"`
-		RoleID        string   `json:"role_id"`
-		DepartmentIDs []string `json:"department_ids"`
+		Email               string   `json:"email"`
+		DisplayName         string   `json:"display_name"`
+		Password            string   `json:"password"`
+		EmployeeNo          string   `json:"employee_no"`
+		Title               string   `json:"title"`
+		RoleID              string   `json:"role_id"`
+		DepartmentIDs       []string `json:"department_ids"`
+		ForcePasswordChange *bool    `json:"force_password_change"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	member, err := s.services.Org.CreateManagedMemberForActor(s.currentOrgActor(c), orgItem.ID, req.Email, req.DisplayName, req.Password, req.EmployeeNo, req.Title, req.RoleID, req.DepartmentIDs)
+	forcePasswordChange := true
+	if req.ForcePasswordChange != nil {
+		forcePasswordChange = *req.ForcePasswordChange
+	}
+	member, err := s.services.Org.CreateManagedMemberForActor(s.currentOrgActor(c), orgItem.ID, req.Email, req.DisplayName, req.Password, req.EmployeeNo, req.Title, req.RoleID, req.DepartmentIDs, forcePasswordChange)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -209,12 +214,17 @@ func (s *Server) handleOrgBatchCreateManagedMembers(c *gin.Context) {
 		Items                []orgsvc.BatchManagedMemberInput `json:"items"`
 		DefaultRoleID        string                           `json:"default_role_id"`
 		DefaultDepartmentIDs []string                         `json:"default_department_ids"`
+		ForcePasswordChange  *bool                            `json:"force_password_change"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	res, err := s.services.Org.BatchCreateManagedMembersForActor(s.currentOrgActor(c), orgItem.ID, req.Items, req.DefaultRoleID, req.DefaultDepartmentIDs)
+	forcePasswordChange := true
+	if req.ForcePasswordChange != nil {
+		forcePasswordChange = *req.ForcePasswordChange
+	}
+	res, err := s.services.Org.BatchCreateManagedMembersForActor(s.currentOrgActor(c), orgItem.ID, req.Items, req.DefaultRoleID, req.DefaultDepartmentIDs, forcePasswordChange)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -273,13 +283,18 @@ func (s *Server) handleOrgResetManagedMemberPassword(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	targetUserID := c.Param("userId")
 	var req struct {
-		Password string `json:"password"`
+		Password            string `json:"password"`
+		ForcePasswordChange *bool  `json:"force_password_change"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := s.services.Org.ResetManagedMemberPasswordForActor(s.currentOrgActor(c), orgItem.ID, targetUserID, req.Password); err != nil {
+	forcePasswordChange := true
+	if req.ForcePasswordChange != nil {
+		forcePasswordChange = *req.ForcePasswordChange
+	}
+	if err := s.services.Org.ResetManagedMemberPasswordForActor(s.currentOrgActor(c), orgItem.ID, targetUserID, req.Password, forcePasswordChange); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

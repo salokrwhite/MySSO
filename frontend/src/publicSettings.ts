@@ -15,6 +15,13 @@ export type PublicSettings = {
   developer_announcement_content?: string;
   allow_user_registration?: boolean;
   enable_password_login?: boolean;
+  password_min_length?: number;
+  password_max_length?: number;
+  password_require_uppercase?: boolean;
+  password_require_lowercase?: boolean;
+  password_require_digit?: boolean;
+  password_require_special?: boolean;
+  password_forbid_email_substring?: boolean;
   enable_email_otp_login?: boolean;
   enable_magic_link_login?: boolean;
   magic_link_ttl_minutes?: number;

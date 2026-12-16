@@ -1,6 +1,13 @@
 import { Button, Form, Input, Modal, Space, Typography } from "antd";
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { fetchPublicSettings } from "../../../publicSettings";
+import {
+  buildPasswordPolicyHints,
+  extractPasswordPolicy,
+  validatePasswordAgainstPolicy,
+  type PasswordPolicyRules,
+} from "../../../utils/passwordPolicy";
 
 type PasswordFormValues = {
   current_password: string;
@@ -34,6 +41,7 @@ export function EditPasswordModal({
 }: EditPasswordModalProps) {
   const { t } = useTranslation();
   const [form] = Form.useForm<PasswordFormValues>();
+  const [policy, setPolicy] = useState<PasswordPolicyRules>(() => extractPasswordPolicy(null));
   const currentCodeSendable =
     requiresCurrentCode &&
     (currentMFAMethod === "email" || currentMFAMethod === "sms") &&
@@ -42,8 +50,22 @@ export function EditPasswordModal({
   useEffect(() => {
     if (!open) {
       form.resetFields();
+      return;
     }
+    let active = true;
+    void fetchPublicSettings()
+      .then((settings) => {
+        if (active) {
+          setPolicy(extractPasswordPolicy(settings));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [form, open]);
+
+  const policyHints = useMemo(() => buildPasswordPolicyHints(policy, t), [policy, t]);
 
   return (
     <Modal
@@ -119,8 +141,21 @@ export function EditPasswordModal({
           name="new_password"
           rules={[
             { required: true, message: t("security.newPasswordPlaceholder") },
-            { min: 8, message: t("security.passwordMinLength") }
+            {
+              validator: (_, value) => {
+                if (!value) return Promise.resolve();
+                const err = validatePasswordAgainstPolicy(value, policy, t);
+                return err ? Promise.reject(new Error(err)) : Promise.resolve();
+              },
+            },
           ]}
+          extra={
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12 }}>
+              {policyHints.map((hint) => (
+                <li key={hint}>{hint}</li>
+              ))}
+            </ul>
+          }
         >
           <Input.Password autoComplete="new-password" placeholder={t("security.newPasswordPlaceholder")} />
         </Form.Item>

@@ -17,6 +17,7 @@ const (
 	authChallengeTypePhoneBinding        = "phone_binding"
 	authChallengeTypeLoginStepUp         = "login_step_up"
 	authChallengeTypeLoginMFAEnrollment  = "login_mfa_enrollment"
+	authChallengeTypeLoginPasswordChange = "login_password_change"
 )
 
 func (s *MySQLStore) saveAuthChallenge(challenge domain.AuthChallenge) error {

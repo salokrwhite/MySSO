@@ -16,6 +16,7 @@ const (
 	authChallengeTypePhoneBinding        = "phone_binding"
 	authChallengeTypeLoginStepUp         = "login_step_up"
 	authChallengeTypeLoginMFAEnrollment  = "login_mfa_enrollment"
+	authChallengeTypeLoginPasswordChange = "login_password_change"
 )
 
 func (s *MemoryStore) saveAuthChallengeLocked(challenge domain.AuthChallenge) {

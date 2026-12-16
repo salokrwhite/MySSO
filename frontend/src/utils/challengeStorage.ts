@@ -2,6 +2,7 @@ export type AuthChallengeKind =
   | "mfa"
   | "phone_binding"
   | "step_up"
+  | "password_change"
   | "mfa_enrollment"
   | "deletion_confirm";
 
@@ -10,6 +11,7 @@ const ALL_KINDS: AuthChallengeKind[] = [
   "mfa",
   "phone_binding",
   "step_up",
+  "password_change",
   "mfa_enrollment",
   "deletion_confirm",
 ];

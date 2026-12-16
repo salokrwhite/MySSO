@@ -51,6 +51,7 @@ export type AdminDashboardSummary = {
 export type UserSecurityPolicy = {
   force_phone_binding_next_login: boolean;
   force_mfa_enrollment_next_login: boolean;
+  force_password_change_next_login?: boolean;
   login_step_up_mode: "none" | "email" | "sms" | "email_and_sms";
   has_email: boolean;
   has_phone: boolean;
@@ -63,6 +64,7 @@ export type UserSecurityPolicy = {
 export type UpdateUserSecurityPolicyInput = {
   force_phone_binding_next_login: boolean;
   force_mfa_enrollment_next_login: boolean;
+  force_password_change_next_login?: boolean;
   login_step_up_mode: "none" | "email" | "sms" | "email_and_sms";
 };
 
@@ -96,6 +98,7 @@ export type CreateUserInput = {
   email: string;
   display_name: string;
   password: string;
+  force_password_change?: boolean;
   role: string;
   account_type?: "personal" | "managed";
   is_managed_account?: boolean;
@@ -116,6 +119,7 @@ export type UpdateUserInput = {
   display_name: string;
   phone: string;
   password?: string;
+  force_password_change?: boolean;
   role: string;
   status: string;
   country: string;
@@ -408,6 +412,15 @@ export type ScopeDefinition = {
 export type SystemSettings = {
   allow_user_registration: boolean;
   enable_password_login: boolean;
+  password_min_length: number;
+  password_max_length: number;
+  password_require_uppercase: boolean;
+  password_require_lowercase: boolean;
+  password_require_digit: boolean;
+  password_require_special: boolean;
+  password_forbid_email_substring: boolean;
+  password_history_count: number;
+  password_max_age_days: number;
   enable_email_otp_login: boolean;
   enable_magic_link_login: boolean;
   magic_link_ttl_minutes: number;

@@ -10,6 +10,7 @@ import (
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/common/templateutil"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
@@ -93,8 +94,9 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		return RegisterResult{}, countryErr
 	}
 	country = validatedCountry
-	if len(password) < 8 {
-		return RegisterResult{}, fmt.Errorf("password must be at least 8 characters")
+	pwdPolicy := s.settings.GetPasswordPolicy()
+	if err := passwordpolicy.ValidatePassword(password, email, pwdPolicy); err != nil {
+		return RegisterResult{}, err
 	}
 	if input.Role != domain.RoleUser {
 		return RegisterResult{}, fmt.Errorf("unsupported self-registration role")
@@ -185,6 +187,7 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		user.EmailUnverified = false
 		user.Phone = ""
 		user.Password = passwordHash
+		user.PasswordChangedAt = &now
 		user.AccountType = domain.AccountTypePersonal
 		user.HomeOrgID = ""
 		user.Status = status
@@ -239,24 +242,26 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	} else {
 		user = domain.User{
-			ID:              uuid.NewString(),
-			Country:         country,
-			Email:           email,
-			Phone:           "",
-			DisplayName:     templateutil.DeriveDisplayName(email),
-			Password:        passwordHash,
-			Role:            input.Role,
-			AccountType:     domain.AccountTypePersonal,
-			Status:          status,
-			PreferredLocale: preferredLocaleForRegistrationCountry(country),
-			MFAEnabled:      false,
-			MFASecret:       "",
-			CreatedAt:       now,
+			ID:                uuid.NewString(),
+			Country:           country,
+			Email:             email,
+			Phone:             "",
+			DisplayName:       templateutil.DeriveDisplayName(email),
+			Password:          passwordHash,
+			PasswordChangedAt: &now,
+			Role:              input.Role,
+			AccountType:       domain.AccountTypePersonal,
+			Status:            status,
+			PreferredLocale:   preferredLocaleForRegistrationCountry(country),
+			MFAEnabled:        false,
+			MFASecret:         "",
+			CreatedAt:         now,
 		}
 		if err := s.deps.Store.CreateUser(user); err != nil {
 			return RegisterResult{}, err
 		}
 	}
+	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
 	s.audit.Record(user.ID, user.Role, "user.register", user.ID, map[string]any{
 		"upgraded_from_managed": upgradingManaged,
 		"previous_home_org_id":  previousHomeOrgID,

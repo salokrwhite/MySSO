@@ -46,6 +46,7 @@ type PasswordLoginResult struct {
 	RequiresMFA                  bool
 	RequiresPhoneBinding         bool
 	RequiresStepUpVerification   bool
+	RequiresPasswordChange       bool
 	RequiresMFAEnrollmentSetup   bool
 	ChallengeToken               string
 	MFAMethod                    string
@@ -56,6 +57,10 @@ type PasswordLoginResult struct {
 	StepUpMode                   string
 	MaskedEmailTarget            string
 	MaskedPhoneTarget            string
+	PasswordChangeChallengeToken string
+	PasswordChangeReason         string
+	PasswordAgeDays              int
+	PasswordMaxAgeDays           int
 	MFAEnrollmentChallengeToken  string
 	AvailableMFAMethods          []string
 	RequiresDeletionConfirmation bool

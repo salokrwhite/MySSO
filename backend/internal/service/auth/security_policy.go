@@ -26,6 +26,8 @@ type postAuthRiskOptions struct {
 	RiskStepUpSatisfied  bool
 	RiskCaptchaSatisfied bool
 	RiskCaptchaAllowed   bool
+	RiskAssessed         bool
+	RiskAssessedIP       string
 	TargetOrgID          string
 	ForceOrgMFA          bool
 }
@@ -260,12 +262,24 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 		if assessment.Action != riskservice.ActionAllow && opts.RiskStepUpSatisfied {
 			assessment.Action = riskservice.ActionAllow
 			assessment.Message = ""
-			_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "login_step_up_completed")
+			if !(opts.RiskAssessed && strings.TrimSpace(opts.RiskAssessedIP) == strings.TrimSpace(ip)) {
+				_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "login_step_up_completed")
+			}
 		}
 		hasRiskAssessment = true
 		finalAssessment = assessment
 	}
-	if result, enforced, err := s.maybeRequireMFAEnrollment(user, policy, loginMethod, acr, clientRisk, opts); err != nil {
+	nextOpts := opts
+	if hasRiskAssessment {
+		nextOpts.RiskAssessed = true
+		nextOpts.RiskAssessedIP = strings.TrimSpace(ip)
+	}
+	if result, enforced, err := s.maybeRequirePasswordChange(user, policy, loginMethod, acr, ip, clientRisk, nextOpts); err != nil {
+		return PasswordLoginResult{}, err
+	} else if enforced {
+		return result, nil
+	}
+	if result, enforced, err := s.maybeRequireMFAEnrollment(user, policy, loginMethod, acr, ip, clientRisk, nextOpts); err != nil {
 		return PasswordLoginResult{}, err
 	} else if enforced {
 		return result, nil
@@ -345,7 +359,7 @@ func (s *AuthService) maybeRequireLoginStepUp(user domain.User, policy domain.Us
 	}, true, nil
 }
 
-func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions) (PasswordLoginResult, bool, error) {
+func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.UserSecurityPolicy, loginMethod, acr, ip string, clientRisk riskservice.ClientInfo, opts postAuthRiskOptions) (PasswordLoginResult, bool, error) {
 	if !policy.ForceMFAEnrollmentNextLogin && !opts.ForceOrgMFA {
 		return PasswordLoginResult{}, false, nil
 	}
@@ -375,8 +389,10 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 		UserID:              user.ID,
 		LoginMethod:         loginMethod,
 		ACR:                 acr,
+		ClientIP:            strings.TrimSpace(ip),
 		RiskClientJSON:      encodeRiskClient(clientRisk),
 		RiskStepUpSatisfied: opts.RiskStepUpSatisfied,
+		RiskAssessed:        opts.RiskAssessed,
 		TargetOrgID:         strings.TrimSpace(opts.TargetOrgID),
 		ExpiresAt:           time.Now().UTC().Add(mfaEnrollmentChallengeTTL),
 		CreatedAt:           time.Now().UTC(),
@@ -402,13 +418,13 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode, 
 		}
 		return domain.LoginStepUpModeEmail, nil
 	case domain.LoginStepUpModeSMS:
-		if !phoneVerificationEnabled {
+		if !phoneVerificationEnabled || strings.TrimSpace(user.Phone) == "" {
 			if strings.TrimSpace(user.Email) != "" {
 				return domain.LoginStepUpModeEmail, nil
 			}
-			return domain.LoginStepUpModeNone, nil
-		}
-		if strings.TrimSpace(user.Phone) == "" {
+			if !phoneVerificationEnabled {
+				return domain.LoginStepUpModeNone, nil
+			}
 			return domain.LoginStepUpModeNone, fmt.Errorf("no available login verification target for current account")
 		}
 		return domain.LoginStepUpModeSMS, nil
@@ -720,7 +736,12 @@ func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method
 	} else if !authutil.IsMultiFactorOrPasskeyACR(enrolledACR) {
 		enrolledACR += "+mfa"
 	}
-	result, err := s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, enrolledACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID}, binding...)
+	result, err := s.continuePostAuthenticationWithRiskOptions(user, ip, challenge.LoginMethod, enrolledACR, decodeRiskClient(challenge.RiskClientJSON), postAuthRiskOptions{
+		RiskStepUpSatisfied: challenge.RiskStepUpSatisfied,
+		RiskAssessed:        challenge.RiskAssessed,
+		RiskAssessedIP:      challenge.ClientIP,
+		TargetOrgID:         challenge.TargetOrgID,
+	}, binding...)
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}

@@ -129,6 +129,7 @@ export const orgApi = {
       title?: string;
       role_id?: string;
       department_ids?: string[];
+      force_password_change?: boolean;
     },
   ) =>
     api<{ member: OrgMemberItem }>(`/orgs/${orgId}/members/managed`, {
@@ -149,6 +150,7 @@ export const orgApi = {
       }>;
       default_role_id?: string;
       default_department_ids?: string[];
+      force_password_change?: boolean;
     },
   ) =>
     api<{
@@ -174,10 +176,18 @@ export const orgApi = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  resetManagedPassword: (orgId: string, userId: string, password: string) =>
+  resetManagedPassword: (
+    orgId: string,
+    userId: string,
+    password: string,
+    forcePasswordChange = true,
+  ) =>
     api(`/orgs/${orgId}/members/${userId}/reset-password`, {
       method: "POST",
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({
+        password,
+        force_password_change: forcePasswordChange,
+      }),
     }),
   removeMember: (orgId: string, userId: string) =>
     api(`/orgs/${orgId}/members/${userId}`, { method: "DELETE" }),

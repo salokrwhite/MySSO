@@ -134,6 +134,16 @@ type SecurityPolicyStore interface {
 	GetLoginMFAEnrollmentChallenge(token string) (domain.LoginMFAEnrollmentChallenge, error)
 	ConsumeLoginMFAEnrollmentChallenge(token string, consumedAt time.Time) error
 	DeleteLoginMFAEnrollmentChallenge(token string) error
+	SaveLoginPasswordChangeChallenge(challenge domain.LoginPasswordChangeChallenge) error
+	GetLoginPasswordChangeChallenge(token string) (domain.LoginPasswordChangeChallenge, error)
+	ConsumeLoginPasswordChangeChallenge(token string, consumedAt time.Time) error
+	DeleteLoginPasswordChangeChallenge(token string) error
+}
+
+type PasswordHistoryStore interface {
+	AppendUserPasswordHistory(item domain.UserPasswordHistory) error
+	ListRecentUserPasswordHistories(userID string, limit int) ([]domain.UserPasswordHistory, error)
+	PruneUserPasswordHistories(userID string, keep int) error
 }
 
 type SessionStore interface {
@@ -364,6 +374,7 @@ type Store interface {
 	PasskeyStore
 	PhoneBindingChallengeStore
 	SecurityPolicyStore
+	PasswordHistoryStore
 	SessionStore
 	QRLoginStore
 	AppStore

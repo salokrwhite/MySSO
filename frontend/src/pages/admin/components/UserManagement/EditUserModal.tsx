@@ -1,4 +1,4 @@
-import { Button, Drawer, Form, Input, Select, Space, Switch } from "antd";
+import { Button, Checkbox, Drawer, Form, Input, Select, Space, Switch } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchPublicSettings } from "../../../../publicSettings";
@@ -133,6 +133,9 @@ export function EditUserModal({
           extra={t("admin.leaveBlankToKeepThe")}
         >
           <Input.Password placeholder={t("admin.leaveBlankToKeepUnchanged")} />
+        </Form.Item>
+        <Form.Item name="force_password_change" valuePropName="checked" initialValue={false}>
+          <Checkbox>{t("admin.forcePasswordChangeCheckbox")}</Checkbox>
         </Form.Item>
         <Form.Item
           name="country"

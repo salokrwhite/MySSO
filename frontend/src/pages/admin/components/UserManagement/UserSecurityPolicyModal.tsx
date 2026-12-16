@@ -28,6 +28,14 @@ export function UserSecurityPolicyModal({
 }: UserSecurityPolicyModalProps) {
   const [form] = Form.useForm<UpdateUserSecurityPolicyInput>();
   const { t } = useAdminI18n();
+  const watchForcePhoneBinding = Form.useWatch("force_phone_binding_next_login", form);
+  const watchStepUpMode = Form.useWatch("login_step_up_mode", form);
+  const smsOnlyUnavailable = Boolean(
+    policy &&
+      policy.phone_verification_enabled !== false &&
+      !policy.has_phone &&
+      !watchForcePhoneBinding,
+  );
 
   useEffect(() => {
     if (!open) {
@@ -38,6 +46,7 @@ export function UserSecurityPolicyModal({
       form.setFieldsValue({
         force_phone_binding_next_login: false,
         force_mfa_enrollment_next_login: false,
+        force_password_change_next_login: false,
         login_step_up_mode: "none",
       });
       return;
@@ -45,6 +54,7 @@ export function UserSecurityPolicyModal({
     form.setFieldsValue({
       force_phone_binding_next_login: policy.force_phone_binding_next_login,
       force_mfa_enrollment_next_login: policy.force_mfa_enrollment_next_login,
+      force_password_change_next_login: Boolean(policy.force_password_change_next_login),
       login_step_up_mode: policy.login_step_up_mode,
     });
   }, [form, open, policy]);
@@ -155,7 +165,7 @@ export function UserSecurityPolicyModal({
             </Card>
           ) : null}
           <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            {t("admin.loginStepUpVerificationDegrades")}
+            {t("admin.loginStepUpVerificationDegrades")} {t("admin.securityPolicyExecutionOrderHint")}
           </Typography.Paragraph>
           <Form form={form} layout="vertical" initialValues={{ login_step_up_mode: "none" }}>
             <Form.Item
@@ -175,7 +185,17 @@ export function UserSecurityPolicyModal({
                 }
               />
             </Form.Item>
-            <Form.Item label={t("admin.loginStepUpVerification")} name="login_step_up_mode">
+            <Form.Item
+              label={t("admin.loginStepUpVerification")}
+              name="login_step_up_mode"
+              extra={
+                smsOnlyUnavailable && watchStepUpMode === "sms"
+                  ? t("admin.smsStepUpRequiresPhoneOrBinding")
+                  : smsOnlyUnavailable
+                    ? t("admin.smsStepUpRequiresPhoneOrBinding")
+                    : undefined
+              }
+            >
               <Radio.Group>
                 <Space direction="vertical">
                   <Radio value="none">{t("admin.disabled4")}</Radio>
@@ -183,8 +203,9 @@ export function UserSecurityPolicyModal({
                   <Radio
                     value="sms"
                     disabled={
-                      policy?.phone_verification_enabled === false &&
-                      policy?.login_step_up_mode !== "sms"
+                      (policy?.phone_verification_enabled === false &&
+                        policy?.login_step_up_mode !== "sms") ||
+                      (smsOnlyUnavailable && policy?.login_step_up_mode !== "sms")
                     }
                   >
                     {t("admin.phoneVerification")}
@@ -205,6 +226,14 @@ export function UserSecurityPolicyModal({
               label={t("admin.requireMfaEnrollmentAfterNext")}
               name="force_mfa_enrollment_next_login"
               valuePropName="checked"
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              label={t("admin.requirePasswordChangeOnNext")}
+              name="force_password_change_next_login"
+              valuePropName="checked"
+              extra={t("admin.requirePasswordChangeOnNextDesc")}
             >
               <Switch />
             </Form.Item>

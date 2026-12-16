@@ -948,6 +948,7 @@ export function OrgMembersPanel({
               orgId,
               resetPwdMember.user_id,
               values.password,
+              values.force_password_change !== false,
             );
             messageApi.success(t("orgWorkspace.passwordResetSuccess"));
             setResetPwdMember(null);

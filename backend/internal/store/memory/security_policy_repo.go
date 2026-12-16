@@ -129,10 +129,18 @@ func (s *MemoryStore) ConsumeLoginStepUpChallenge(token string, consumedAt time.
 
 func (s *MemoryStore) SaveLoginMFAEnrollmentChallenge(challenge domain.LoginMFAEnrollmentChallenge) error {
 	payload, err := authChallengePayload(struct {
+		ClientIP            string `json:"client_ip,omitempty"`
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
 		TargetOrgID         string `json:"target_org_id,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, RiskStepUpSatisfied: challenge.RiskStepUpSatisfied, TargetOrgID: challenge.TargetOrgID})
+	}{
+		ClientIP:            challenge.ClientIP,
+		RiskClientJSON:      challenge.RiskClientJSON,
+		RiskStepUpSatisfied: challenge.RiskStepUpSatisfied,
+		RiskAssessed:        challenge.RiskAssessed,
+		TargetOrgID:         challenge.TargetOrgID,
+	})
 	if err != nil {
 		return err
 	}
@@ -159,8 +167,10 @@ func (s *MemoryStore) GetLoginMFAEnrollmentChallenge(token string) (domain.Login
 		return domain.LoginMFAEnrollmentChallenge{}, ErrNotFound
 	}
 	payload, err := parseAuthChallengePayload[struct {
+		ClientIP            string `json:"client_ip,omitempty"`
 		RiskClientJSON      string `json:"risk_client_json,omitempty"`
 		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
 		TargetOrgID         string `json:"target_org_id,omitempty"`
 	}](item.PayloadJSON)
 	if err != nil {
@@ -171,8 +181,10 @@ func (s *MemoryStore) GetLoginMFAEnrollmentChallenge(token string) (domain.Login
 		UserID:              item.UserID,
 		LoginMethod:         item.Channel,
 		ACR:                 item.ACR,
+		ClientIP:            payload.ClientIP,
 		RiskClientJSON:      payload.RiskClientJSON,
 		RiskStepUpSatisfied: payload.RiskStepUpSatisfied,
+		RiskAssessed:        payload.RiskAssessed,
 		TargetOrgID:         payload.TargetOrgID,
 		ExpiresAt:           item.ExpiresAt,
 		CreatedAt:           item.CreatedAt,
@@ -189,4 +201,144 @@ func (s *MemoryStore) ConsumeLoginMFAEnrollmentChallenge(token string, consumedA
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.consumeAuthChallengeLocked(token, authChallengeTypeLoginMFAEnrollment, consumedAt)
+}
+
+func (s *MemoryStore) SaveLoginPasswordChangeChallenge(challenge domain.LoginPasswordChangeChallenge) error {
+	payload, err := authChallengePayload(struct {
+		TargetOrgID         string `json:"target_org_id,omitempty"`
+		ForceOrgMFA         bool   `json:"force_org_mfa,omitempty"`
+		Reason              string `json:"reason,omitempty"`
+		PasswordAgeDays     int    `json:"password_age_days,omitempty"`
+		MaxAgeDays          int    `json:"max_age_days,omitempty"`
+		ClientIP            string `json:"client_ip,omitempty"`
+		RiskClientJSON      string `json:"risk_client_json,omitempty"`
+		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
+	}{
+		TargetOrgID:         challenge.TargetOrgID,
+		ForceOrgMFA:         challenge.ForceOrgMFA,
+		Reason:              challenge.Reason,
+		PasswordAgeDays:     challenge.PasswordAgeDays,
+		MaxAgeDays:          challenge.MaxAgeDays,
+		ClientIP:            challenge.ClientIP,
+		RiskClientJSON:      challenge.RiskClientJSON,
+		RiskStepUpSatisfied: challenge.RiskStepUpSatisfied,
+		RiskAssessed:        challenge.RiskAssessed,
+	})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saveAuthChallengeLocked(domain.AuthChallenge{
+		Token:         challenge.Token,
+		ChallengeType: authChallengeTypeLoginPasswordChange,
+		UserID:        challenge.UserID,
+		Channel:       challenge.LoginMethod,
+		ACR:           challenge.ACR,
+		PayloadJSON:   payload,
+		ExpiresAt:     challenge.ExpiresAt,
+		CreatedAt:     challenge.CreatedAt,
+	})
+	return nil
+}
+
+func (s *MemoryStore) GetLoginPasswordChangeChallenge(token string) (domain.LoginPasswordChangeChallenge, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, err := s.getAuthChallengeLocked(token, authChallengeTypeLoginPasswordChange, true)
+	if err != nil {
+		return domain.LoginPasswordChangeChallenge{}, ErrNotFound
+	}
+	payload, err := parseAuthChallengePayload[struct {
+		TargetOrgID         string `json:"target_org_id,omitempty"`
+		ForceOrgMFA         bool   `json:"force_org_mfa,omitempty"`
+		Reason              string `json:"reason,omitempty"`
+		PasswordAgeDays     int    `json:"password_age_days,omitempty"`
+		MaxAgeDays          int    `json:"max_age_days,omitempty"`
+		ClientIP            string `json:"client_ip,omitempty"`
+		RiskClientJSON      string `json:"risk_client_json,omitempty"`
+		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
+		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
+	}](item.PayloadJSON)
+	if err != nil {
+		return domain.LoginPasswordChangeChallenge{}, err
+	}
+	return domain.LoginPasswordChangeChallenge{
+		Token:               item.Token,
+		UserID:              item.UserID,
+		TargetOrgID:         payload.TargetOrgID,
+		ForceOrgMFA:         payload.ForceOrgMFA,
+		LoginMethod:         item.Channel,
+		ACR:                 item.ACR,
+		Reason:              payload.Reason,
+		PasswordAgeDays:     payload.PasswordAgeDays,
+		MaxAgeDays:          payload.MaxAgeDays,
+		ClientIP:            payload.ClientIP,
+		RiskClientJSON:      payload.RiskClientJSON,
+		RiskStepUpSatisfied: payload.RiskStepUpSatisfied,
+		RiskAssessed:        payload.RiskAssessed,
+		ExpiresAt:           item.ExpiresAt,
+		CreatedAt:           item.CreatedAt,
+	}, nil
+}
+
+func (s *MemoryStore) DeleteLoginPasswordChangeChallenge(token string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deleteAuthChallengeLocked(token, authChallengeTypeLoginPasswordChange)
+}
+
+func (s *MemoryStore) ConsumeLoginPasswordChangeChallenge(token string, consumedAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.consumeAuthChallengeLocked(token, authChallengeTypeLoginPasswordChange, consumedAt)
+}
+
+func (s *MemoryStore) AppendUserPasswordHistory(item domain.UserPasswordHistory) error {
+	if item.UserID == "" || item.PasswordHash == "" {
+		return nil
+	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = time.Now().UTC()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.userPasswordHistories == nil {
+		s.userPasswordHistories = map[string][]domain.UserPasswordHistory{}
+	}
+	s.userPasswordHistories[item.UserID] = append([]domain.UserPasswordHistory{item}, s.userPasswordHistories[item.UserID]...)
+	return nil
+}
+
+func (s *MemoryStore) ListRecentUserPasswordHistories(userID string, limit int) ([]domain.UserPasswordHistory, error) {
+	if userID == "" || limit <= 0 {
+		return []domain.UserPasswordHistory{}, nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	list := s.userPasswordHistories[userID]
+	if len(list) == 0 {
+		return []domain.UserPasswordHistory{}, nil
+	}
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	out := make([]domain.UserPasswordHistory, len(list))
+	copy(out, list)
+	return out, nil
+}
+
+func (s *MemoryStore) PruneUserPasswordHistories(userID string, keep int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if keep <= 0 {
+		delete(s.userPasswordHistories, userID)
+		return nil
+	}
+	list := s.userPasswordHistories[userID]
+	if len(list) > keep {
+		s.userPasswordHistories[userID] = list[:keep]
+	}
+	return nil
 }
