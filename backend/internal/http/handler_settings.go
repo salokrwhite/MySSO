@@ -3,6 +3,7 @@ package http
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,13 +29,9 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	homePageAnnouncementContent := appdefaults.DefaultHomePageAnnouncementContent
 	userCenterAnnouncementEnabled := appdefaults.DefaultUserCenterAnnouncementEnabled
 	userCenterAnnouncementContent := appdefaults.DefaultUserCenterAnnouncementContent
-	developerAnnouncementEnabled := appdefaults.DefaultDeveloperAnnouncementEnabled
-	developerAnnouncementContent := appdefaults.DefaultDeveloperAnnouncementContent
 	frontendBaseURL := strings.TrimSpace(s.cfg.HTTP.FrontendBase)
 	firstPartyClientID := strings.TrimSpace(s.cfg.OIDC.FirstPartyClientID)
 	firstPartyScope := strings.TrimSpace(s.cfg.OIDC.FirstPartyScope)
-	autoApproveClientIDs := append([]string{}, s.cfg.OIDC.AutoApproveClientIDs...)
-	autoApproveHosts := append([]string{}, s.cfg.OIDC.AutoApproveHosts...)
 	verificationCodeCooldownSeconds := appdefaults.DefaultVerificationCodeCooldownSeconds
 	captchaEnabled := appdefaults.DefaultCaptchaEnabled
 	passwordLoginEnabled := true
@@ -51,6 +48,7 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	allowedCountries := []string{}
 	allowUserRegistration := appdefaults.DefaultAllowUserRegistration
 	enablePhoneVerification := true
+	includeCountries := containsCSVToken(c.Query("include"), "countries")
 	if s.services != nil {
 		settings, err := s.services.Settings.GetSystemSettingsReadOnly()
 		if err == nil && settings != nil && strings.TrimSpace(settings.SiteName) != "" {
@@ -67,11 +65,17 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			siteICPRecordNumber = strings.TrimSpace(settings.SiteICPRecordNumber)
 			sitePublicSecurityRecordNumber = strings.TrimSpace(settings.SitePublicSecurityRecordNumber)
 			homePageAnnouncementEnabled = settings.HomePageAnnouncementEnabled
-			homePageAnnouncementContent = strings.TrimSpace(settings.HomePageAnnouncementContent)
+			if homePageAnnouncementEnabled {
+				homePageAnnouncementContent = strings.TrimSpace(settings.HomePageAnnouncementContent)
+			} else {
+				homePageAnnouncementContent = ""
+			}
 			userCenterAnnouncementEnabled = settings.UserCenterAnnouncementEnabled
-			userCenterAnnouncementContent = strings.TrimSpace(settings.UserCenterAnnouncementContent)
-			developerAnnouncementEnabled = settings.DeveloperAnnouncementEnabled
-			developerAnnouncementContent = strings.TrimSpace(settings.DeveloperAnnouncementContent)
+			if userCenterAnnouncementEnabled {
+				userCenterAnnouncementContent = strings.TrimSpace(settings.UserCenterAnnouncementContent)
+			} else {
+				userCenterAnnouncementContent = ""
+			}
 			frontendBaseURL = strings.TrimSpace(settings.FrontendBaseURL)
 			firstPartyClientID = strings.TrimSpace(settings.OIDCFirstPartyClientID)
 			firstPartyScope = strings.TrimSpace(settings.OIDCFirstPartyScope)
@@ -86,67 +90,139 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 			passkeyLoginEnabled = settings.EnablePasskeyLogin
 			totpMFAEnabled = settings.EnableTOTPMFA
 			qrLoginEnabled = settings.EnableQRLogin
-			appCurrentVersionCode = settings.APPCurrentVersionCode
-			appCurrentVersionName = strings.TrimSpace(settings.APPCurrentVersionName)
-			appDownloadURL = service.NormalizePublicHTTPURL(settings.APPDownloadURL)
-			appForceUpdate = settings.APPForceUpdate
-			if len(settings.AllowedCountries) > 0 {
+			if qrLoginEnabled {
+				appCurrentVersionCode = settings.APPCurrentVersionCode
+				appCurrentVersionName = strings.TrimSpace(settings.APPCurrentVersionName)
+				appDownloadURL = service.NormalizePublicHTTPURL(settings.APPDownloadURL)
+				appForceUpdate = settings.APPForceUpdate
+			}
+			if includeCountries && len(settings.AllowedCountries) > 0 {
 				allowedCountries = append([]string{}, settings.AllowedCountries...)
-			}
-			for _, clientID := range service.SplitListSetting(settings.OIDCAutoApproveClientIDs) {
-				if !containsString(autoApproveClientIDs, clientID) {
-					autoApproveClientIDs = append(autoApproveClientIDs, clientID)
-				}
-			}
-			for _, host := range service.SplitListSetting(settings.OIDCAutoApproveRedirectHosts) {
-				if !containsString(autoApproveHosts, host) {
-					autoApproveHosts = append(autoApproveHosts, host)
-				}
-			}
-			if firstPartyClientID != "" && !containsString(autoApproveClientIDs, firstPartyClientID) {
-				autoApproveClientIDs = append(autoApproveClientIDs, firstPartyClientID)
 			}
 		}
 	}
+	payload := gin.H{
+		"site_name":                               siteName,
+		"site_name_en":                            siteNameEN,
+		"site_browser_title":                      siteBrowserTitle,
+		"site_browser_title_en":                   siteBrowserTitleEN,
+		"allow_user_registration":                 allowUserRegistration,
+		"enable_password_login":                   passwordLoginEnabled,
+		"enable_email_otp_login":                  emailOTPLoginEnabled,
+		"enable_magic_link_login":                 magicLinkLoginEnabled,
+		"magic_link_ttl_minutes":                  magicLinkTTLMinutes,
+		"enable_passkey_login":                    passkeyLoginEnabled,
+		"enable_totp_mfa":                         totpMFAEnabled,
+		"enable_phone_verification":               enablePhoneVerification,
+		"enable_qr_login":                         qrLoginEnabled,
+		"site_logo_data_url":                      siteLogoDataURL,
+		"site_footer_text":                        siteFooterText,
+		"site_icp_record_number":                  siteICPRecordNumber,
+		"site_public_security_record_number":      sitePublicSecurityRecordNumber,
+		"frontend_base_url":                       frontendBaseURL,
+		"oidc_first_party_client_id":              firstPartyClientID,
+		"oidc_first_party_scope":                  firstPartyScope,
+		"smtp_verification_code_cooldown_seconds": verificationCodeCooldownSeconds,
+		"captcha_enabled":                         captchaEnabled,
+		"home_page_announcement_enabled":          homePageAnnouncementEnabled,
+		"home_page_announcement_content":          homePageAnnouncementContent,
+		"user_center_announcement_enabled":        userCenterAnnouncementEnabled,
+		"user_center_announcement_content":        userCenterAnnouncementContent,
+	}
+	if qrLoginEnabled {
+		payload["app_current_version_code"] = appCurrentVersionCode
+		payload["app_current_version_name"] = appCurrentVersionName
+		payload["app_download_url"] = appDownloadURL
+		payload["app_force_update"] = appForceUpdate
+	}
+	if includeCountries {
+		payload["allowed_countries"] = allowedCountries
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"data": gin.H{
-			"site_name":                               siteName,
-			"site_name_en":                            siteNameEN,
-			"site_browser_title":                      siteBrowserTitle,
-			"site_browser_title_en":                   siteBrowserTitleEN,
-			"allow_user_registration":                 allowUserRegistration,
-			"enable_password_login":                   passwordLoginEnabled,
-			"enable_email_otp_login":                  emailOTPLoginEnabled,
-			"enable_magic_link_login":                 magicLinkLoginEnabled,
-			"magic_link_ttl_minutes":                  magicLinkTTLMinutes,
-			"enable_passkey_login":                    passkeyLoginEnabled,
-			"enable_totp_mfa":                         totpMFAEnabled,
-			"enable_phone_verification":               enablePhoneVerification,
-			"enable_qr_login":                         qrLoginEnabled,
-			"app_current_version_code":                appCurrentVersionCode,
-			"app_current_version_name":                appCurrentVersionName,
-			"app_download_url":                        appDownloadURL,
-			"app_force_update":                        appForceUpdate,
-			"site_logo_data_url":                      siteLogoDataURL,
-			"site_footer_text":                        siteFooterText,
-			"site_icp_record_number":                  siteICPRecordNumber,
-			"site_public_security_record_number":      sitePublicSecurityRecordNumber,
-			"frontend_base_url":                       frontendBaseURL,
-			"oidc_first_party_client_id":              firstPartyClientID,
-			"oidc_first_party_scope":                  firstPartyScope,
-			"oidc_auto_approve_client_ids":            autoApproveClientIDs,
-			"oidc_auto_approve_redirect_hosts":        autoApproveHosts,
-			"smtp_verification_code_cooldown_seconds": verificationCodeCooldownSeconds,
-			"captcha_enabled":                         captchaEnabled,
-			"home_page_announcement_enabled":          homePageAnnouncementEnabled,
-			"home_page_announcement_content":          homePageAnnouncementContent,
-			"user_center_announcement_enabled":        userCenterAnnouncementEnabled,
-			"user_center_announcement_content":        userCenterAnnouncementContent,
-			"developer_announcement_enabled":          developerAnnouncementEnabled,
-			"developer_announcement_content":          developerAnnouncementContent,
-			"allowed_countries":                       allowedCountries,
-		},
+		"data": payload,
 	})
+}
+
+func containsCSVToken(raw, target string) bool {
+	target = strings.ToLower(strings.TrimSpace(target))
+	if target == "" || strings.TrimSpace(raw) == "" {
+		return false
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if strings.ToLower(strings.TrimSpace(part)) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) isAutoApproveClientRedirect(clientID, redirectURI string) bool {
+	clientID = strings.TrimSpace(clientID)
+	redirectURI = strings.TrimSpace(redirectURI)
+	if clientID == "" || redirectURI == "" {
+		return false
+	}
+	parsedRedirect, err := url.Parse(redirectURI)
+	if err != nil || parsedRedirect.Host == "" {
+		return false
+	}
+	firstPartyClientID := strings.TrimSpace(s.cfg.OIDC.FirstPartyClientID)
+	frontendBaseURL := strings.TrimSpace(s.cfg.HTTP.FrontendBase)
+	approvedClientIDs := append([]string{}, s.cfg.OIDC.AutoApproveClientIDs...)
+	approvedHosts := append([]string{}, s.cfg.OIDC.AutoApproveHosts...)
+	if s.services != nil {
+		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil {
+			if v := strings.TrimSpace(settings.OIDCFirstPartyClientID); v != "" {
+				firstPartyClientID = v
+			}
+			if v := strings.TrimSpace(settings.FrontendBaseURL); v != "" {
+				frontendBaseURL = v
+			}
+			for _, id := range service.SplitListSetting(settings.OIDCAutoApproveClientIDs) {
+				if !containsString(approvedClientIDs, id) {
+					approvedClientIDs = append(approvedClientIDs, id)
+				}
+			}
+			for _, host := range service.SplitListSetting(settings.OIDCAutoApproveRedirectHosts) {
+				if !containsString(approvedHosts, host) {
+					approvedHosts = append(approvedHosts, host)
+				}
+			}
+		}
+	}
+	if firstPartyClientID != "" && !containsString(approvedClientIDs, firstPartyClientID) {
+		approvedClientIDs = append(approvedClientIDs, firstPartyClientID)
+	}
+	if !containsString(approvedClientIDs, clientID) {
+		return false
+	}
+	if parsedFrontend, err := url.Parse(frontendBaseURL); err == nil && parsedFrontend.Host != "" {
+		approvedHosts = append(approvedHosts, parsedFrontend.Host)
+	}
+	redirectHost := strings.ToLower(strings.TrimSpace(parsedRedirect.Hostname()))
+	redirectAuthority := strings.ToLower(strings.TrimSpace(parsedRedirect.Host))
+	for _, rawHost := range approvedHosts {
+		normalized := strings.ToLower(strings.TrimSpace(rawHost))
+		if normalized == "" {
+			continue
+		}
+		if strings.Contains(normalized, "://") {
+			if parsed, err := url.Parse(normalized); err == nil && strings.ToLower(strings.TrimSpace(parsed.Host)) == redirectAuthority {
+				return true
+			}
+			continue
+		}
+		if strings.Contains(normalized, ":") {
+			if redirectAuthority == normalized {
+				return true
+			}
+			continue
+		}
+		if redirectHost == normalized {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) handleCaptcha(c *gin.Context) {

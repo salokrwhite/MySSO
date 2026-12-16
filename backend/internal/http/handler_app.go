@@ -54,6 +54,11 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
 		return
 	}
+	redirectURI := strings.TrimSpace(c.Query("redirect_uri"))
+	autoApprove := false
+	if redirectURI != "" {
+		autoApprove = s.isAutoApproveClientRedirect(app.ClientID, redirectURI)
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
 			"id":                        app.ID,
@@ -64,6 +69,7 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 			"post_logout_redirect_uris": app.PostLogoutRedirectURIs,
 			"frontchannel_logout_uri":   app.FrontChannelLogoutURI,
 			"org_locked":                strings.TrimSpace(app.OrgID) != "",
+			"auto_approve":              autoApprove,
 		},
 	})
 }

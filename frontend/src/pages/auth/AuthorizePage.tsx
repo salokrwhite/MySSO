@@ -38,7 +38,6 @@ import {
   getRequestedPermissions,
   getUserInitial,
   resolveAssetURL,
-  shouldAutoApproveAuthorization,
   translateAuthorizeError,
   type CurrentUser,
   type CurrentUserResponse,
@@ -319,9 +318,12 @@ export function AuthorizePage() {
     if (promptValues.has("none")) {
       Promise.all([
         api<PublicSettings>("/public/settings"),
+        api<PublicApp>(
+          `/public/apps/${encodeURIComponent(params.client_id)}?redirect_uri=${encodeURIComponent(params.redirect_uri)}`,
+        ).catch(() => null),
         fetchAndSyncIdentityContext({ force: true }),
       ])
-        .then(([settings, syncedCtx]) => {
+        .then(([settings, publicApp, syncedCtx]) => {
           if (!active) {
             return;
           }
@@ -335,7 +337,7 @@ export function AuthorizePage() {
             (o) => o.org_id === actOrgId,
           );
           setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
-          const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
+          const canAutoApprove = publicApp?.data?.auto_approve === true;
           setAutoApproveEnabled(canAutoApprove);
           if (!canAutoApprove) {
             setError("consent_required");
@@ -367,10 +369,13 @@ export function AuthorizePage() {
 
     Promise.all([
       api<PublicSettings>("/public/settings"),
+      api<PublicApp>(
+        `/public/apps/${encodeURIComponent(params.client_id)}?redirect_uri=${encodeURIComponent(params.redirect_uri)}`,
+      ).catch(() => null),
       api<CurrentUserResponse>("/me"),
       fetchAndSyncIdentityContext({ force: true }).catch(() => null),
     ])
-      .then(([settings, me]) => {
+      .then(([settings, publicApp, me]) => {
         if (!active) {
           return;
         }
@@ -396,7 +401,7 @@ export function AuthorizePage() {
           (o) => o.org_id === actOrgId,
         );
         setActiveOrgDisplayName(matchedOrg?.name?.trim() || "");
-        const canAutoApprove = shouldAutoApproveAuthorization(params.client_id, params.redirect_uri, settings.data);
+        const canAutoApprove = publicApp?.data?.auto_approve === true;
         setAutoApproveEnabled(canAutoApprove);
         if (canAutoApprove) {
           void authorize(actOrgId);

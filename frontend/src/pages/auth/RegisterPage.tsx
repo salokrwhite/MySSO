@@ -95,7 +95,7 @@ export function RegisterPage() {
 
   useEffect(() => {
     let active = true;
-    void api<{ data?: { allow_user_registration?: boolean; site_footer_text?: string; allowed_countries?: string[] } }>("/public/settings")
+    void api<{ data?: { allow_user_registration?: boolean; site_footer_text?: string; allowed_countries?: string[] } }>("/public/settings?include=countries")
       .then((result) => {
         if (!active) {
           return;

@@ -9,8 +9,6 @@ export type PublicSettings = {
     site_footer_text?: string;
     frontend_base_url?: string;
     oidc_first_party_client_id?: string;
-    oidc_auto_approve_client_ids?: string[];
-    oidc_auto_approve_redirect_hosts?: string[];
   };
 };
 
@@ -22,6 +20,7 @@ export type PublicApp = {
     icon_url?: string;
     description?: string;
     org_locked?: boolean;
+    auto_approve?: boolean;
   };
 };
 
@@ -60,69 +59,6 @@ export type PermissionItem = {
   title: string;
   description: string;
 };
-
-function normalizeHost(value: string) {
-  return value.trim().toLowerCase();
-}
-
-function getAuthority(rawURL: string) {
-  try {
-    return normalizeHost(new URL(rawURL).host);
-  } catch {
-    return "";
-  }
-}
-
-function matchesApprovedRedirect(redirectURI: string, approvedValues: string[]) {
-  let redirectURL: URL;
-  try {
-    redirectURL = new URL(redirectURI);
-  } catch {
-    return false;
-  }
-  const redirectHost = normalizeHost(redirectURL.hostname);
-  const redirectAuthority = normalizeHost(redirectURL.host);
-  return approvedValues.some((value) => {
-    const normalized = normalizeHost(value);
-    if (!normalized) {
-      return false;
-    }
-    if (normalized.includes("://")) {
-      try {
-        return redirectAuthority === normalizeHost(new URL(normalized).host);
-      } catch {
-        return false;
-      }
-    }
-    if (normalized.includes(":")) {
-      return redirectAuthority === normalized;
-    }
-    return redirectHost === normalized;
-  });
-}
-
-export function shouldAutoApproveAuthorization(
-  clientID: string,
-  redirectURI: string,
-  settings?: PublicSettings["data"]
-) {
-  const approvedClientIDs = new Set(
-    [
-      settings?.oidc_first_party_client_id || "",
-      ...(settings?.oidc_auto_approve_client_ids || [])
-    ]
-      .map((item) => item.trim())
-      .filter(Boolean)
-  );
-  if (approvedClientIDs.has(clientID.trim())) {
-    const approvedHosts = [
-      getAuthority(settings?.frontend_base_url || ""),
-      ...(settings?.oidc_auto_approve_redirect_hosts || []).map(normalizeHost)
-    ].filter(Boolean);
-    return matchesApprovedRedirect(redirectURI, approvedHosts);
-  }
-  return false;
-}
 
 export function getFallbackAppDisplayName(clientID: string, redirectURI: string) {
   try {

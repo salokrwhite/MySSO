@@ -11,8 +11,6 @@ export type PublicSettings = {
   site_public_security_record_number?: string;
   user_center_announcement_enabled?: boolean;
   user_center_announcement_content?: string;
-  developer_announcement_enabled?: boolean;
-  developer_announcement_content?: string;
   allow_user_registration?: boolean;
   enable_password_login?: boolean;
   enable_email_otp_login?: boolean;
