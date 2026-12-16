@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/appurl"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/rbac"
 )
 
@@ -114,6 +116,7 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		return domain.Organization{}, err
 	}
 	prevStatus := existing.Status
+	prevSettings := existing.Settings
 	if trimmed := strings.TrimSpace(name); trimmed != "" {
 		existing.Name = trimmed
 	}
@@ -133,8 +136,8 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		existing.LogoURL = safeLogoURL
 	}
 	if settings != nil {
-		if !settings.EnablePasswordLogin && !settings.EnableEmailOTPLogin && !settings.EnableMagicLinkLogin && !settings.EnablePasskeyLogin {
-			return domain.Organization{}, fmt.Errorf("at least one organization login method must remain enabled")
+		if err := s.validateOrgLoginSettingsAgainstPlatform(prevSettings, *settings); err != nil {
+			return domain.Organization{}, err
 		}
 		verifiedDomains, dErr := s.listVerifiedDomainNames(orgID)
 		if dErr != nil {
@@ -159,8 +162,56 @@ func (s *Service) UpdateOrganization(orgID, name, slug, description, logoURL str
 		_ = s.store.RevokeRefreshTokensByOrg(orgID)
 		_ = s.store.ClearSessionsActiveOrgByOrg(orgID)
 	}
+	if settings != nil {
+		if (!prevSettings.RequireMFA && existing.Settings.RequireMFA) ||
+			(!prevSettings.RestrictAppLoginToOrg && existing.Settings.RestrictAppLoginToOrg) {
+			_ = s.store.RevokeRefreshTokensByOrg(orgID)
+		}
+	}
 	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
 	return existing, nil
+}
+
+func (s *Service) validateOrgLoginSettingsAgainstPlatform(prev, next domain.OrgSettings) error {
+	values, err := s.store.GetSettings(
+		"enable_password_login",
+		"enable_magic_link_login",
+		"enable_passkey_login",
+		"enable_qr_login",
+	)
+	if err != nil {
+		values = map[string]string{}
+	}
+	platformPassword := authutil.FallbackBoolSetting(values["enable_password_login"], true)
+	platformMagic := authutil.FallbackBoolSetting(values["enable_magic_link_login"], appdefaults.DefaultEnableMagicLinkLogin)
+	platformPasskey := authutil.FallbackBoolSetting(values["enable_passkey_login"], true)
+	platformQR := authutil.FallbackBoolSetting(values["enable_qr_login"], false)
+
+	if next.EnablePasswordLogin && !prev.EnablePasswordLogin && !platformPassword {
+		return fmt.Errorf("login method is disabled by platform settings")
+	}
+	if next.EnableMagicLinkLogin && !prev.EnableMagicLinkLogin && !platformMagic {
+		return fmt.Errorf("login method is disabled by platform settings")
+	}
+	if next.EnablePasskeyLogin && !prev.EnablePasskeyLogin && !platformPasskey {
+		return fmt.Errorf("login method is disabled by platform settings")
+	}
+	if next.EnableQRLogin && !prev.EnableQRLogin && !platformQR {
+		return fmt.Errorf("login method is disabled by platform settings")
+	}
+
+	effPassword := next.EnablePasswordLogin && platformPassword
+	effMagic := next.EnableMagicLinkLogin && platformMagic
+	effPasskey := next.EnablePasskeyLogin && platformPasskey
+	effQR := next.EnableQRLogin && platformQR
+
+	if !effPassword && !effMagic && !effPasskey && !effQR {
+		return fmt.Errorf("at least one organization login method enabled by platform must remain active")
+	}
+	if (platformPassword || platformMagic) && !effPassword && !effMagic {
+		return fmt.Errorf("at least one initial login method (password or magic link) must remain enabled")
+	}
+	return nil
 }
 
 func (s *Service) UpdateOrganizationLogoURL(orgID, logoURL string) (domain.Organization, error) {

@@ -121,6 +121,10 @@ export function translateCommonBackendError(
       return t("errors.orgPasskeyLoginDisabled");
     case "qr login is disabled":
       return t("errors.qrLoginDisabled");
+    case "qr login is disabled by organization policy":
+      return t("orgErrors.orgQrLoginDisabled", { defaultValue: t("errors.qrLoginDisabled") });
+    case "current login method is not allowed by organization policy":
+      return t("orgErrors.orgLoginMethodNotAllowed", { defaultValue: normalized });
     case "qr login session expired":
     case "qr login result expired or invalid":
     case "qr login challenge is not pending":

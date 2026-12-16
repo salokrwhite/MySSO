@@ -95,7 +95,15 @@ func (s *OAuthService) GenerateAuthorizationCodeWithPromptContext(session domain
 		return "", fmt.Errorf("acr_values_not_satisfied")
 	}
 	effectiveOrgID := strings.TrimSpace(app.OrgID)
-	if effectiveOrgID == "" {
+	if effectiveOrgID != "" {
+		if orgItem, orgErr := s.deps.Store.GetOrganization(effectiveOrgID); orgErr == nil &&
+			!orgItem.Settings.RestrictAppLoginToOrg &&
+			app.AccessScope == domain.AppAccessScopeAllUsers {
+			if member, mErr := s.deps.Store.GetOrgMember(effectiveOrgID, session.UserID); mErr != nil || member.Status != domain.OrgMemberActive {
+				effectiveOrgID = ""
+			}
+		}
+	} else {
 		effectiveOrgID = strings.TrimSpace(session.ActiveOrgID)
 	}
 	code := domain.AuthorizationCode{

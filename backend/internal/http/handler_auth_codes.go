@@ -2,10 +2,12 @@ package http
 
 import (
 	"errors"
+	"net/http"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service"
-	"net/http"
 )
 
 func (s *Server) handleSendEmailCode(c *gin.Context) {
@@ -15,6 +17,10 @@ func (s *Server) handleSendEmailCode(c *gin.Context) {
 	var req emailCodeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(req.Purpose), "login") && !s.services.Settings.IsEmailOTPLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "email otp login is disabled"})
 		return
 	}
 	if !s.requireCaptchaForCodeSend(c, captchaContext{

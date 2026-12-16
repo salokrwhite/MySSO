@@ -193,13 +193,22 @@ func (s *Server) handleAdminUpdateOrganization(c *gin.Context) {
 		Description string                    `json:"description"`
 		LogoURL     string                    `json:"logo_url"`
 		Status      domain.OrganizationStatus `json:"status"`
-		Settings    *domain.OrgSettings       `json:"settings"`
+		Settings    *orgSettingsPatchRequest  `json:"settings"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	updated, err := s.services.Org.UpdateOrganization(orgID, req.Name, req.Slug, req.Description, req.LogoURL, req.Settings, req.Status)
+	var mergedSettings *domain.OrgSettings
+	if req.Settings != nil {
+		existingOrg, getErr := s.services.Org.GetOrganization(orgID)
+		if getErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": getErr.Error()})
+			return
+		}
+		mergedSettings = mergeOrgSettingsPatch(existingOrg.Settings, req.Settings)
+	}
+	updated, err := s.services.Org.UpdateOrganization(orgID, req.Name, req.Slug, req.Description, req.LogoURL, mergedSettings, req.Status)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

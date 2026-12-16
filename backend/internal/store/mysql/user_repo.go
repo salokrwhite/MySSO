@@ -125,7 +125,7 @@ func (s *MySQLStore) ListUsers() []domain.User {
 	return items
 }
 
-func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error) {
+func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) ([]domain.User, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -134,7 +134,7 @@ func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, status
 	}
 
 	whereParts := []string{"1 = 1"}
-	args := make([]any, 0, 4)
+	args := make([]any, 0, 5)
 
 	normalizedKeyword := strings.ToLower(strings.TrimSpace(emailKeyword))
 	if normalizedKeyword != "" {
@@ -156,6 +156,16 @@ func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, status
 			whereParts = append(whereParts, "status = ? AND deletion_scheduled_at IS NULL")
 			args = append(args, normalizedStatus)
 		}
+	}
+
+	normalizedAccountType := strings.ToLower(strings.TrimSpace(accountTypeFilter))
+	switch normalizedAccountType {
+	case string(domain.AccountTypeManaged):
+		whereParts = append(whereParts, "account_type = ?")
+		args = append(args, string(domain.AccountTypeManaged))
+	case string(domain.AccountTypePersonal):
+		whereParts = append(whereParts, "(account_type = ? OR account_type = '' OR account_type IS NULL)")
+		args = append(args, string(domain.AccountTypePersonal))
 	}
 
 	whereClause := strings.Join(whereParts, " AND ")

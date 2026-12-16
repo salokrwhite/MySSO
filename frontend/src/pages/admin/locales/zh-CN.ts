@@ -1352,6 +1352,14 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.adminCannotEnableMfaHint": "管理员无法代用户开启 2FA。如需强制开启，请勾选下方「下次登录后强制开启双重认证」。",
   "admin.userMfaDisabledSuccess": "已关闭该用户的双重认证（2FA）",
   "admin.failedToDisableUserMfa": "关闭用户双重认证失败",
+  "admin.allAccountTypes": "全部账号类型",
+  "admin.managedAccountType": "企业托管账号",
+  "admin.personalAccountType": "个人账号",
+  "admin.managedAccountFlag": "托管账号标识",
+  "admin.managedAccountYes": "是",
+  "admin.managedAccountNo": "否",
+  "admin.managedOrganization": "托管企业",
+  "admin.organizationOwner": "组织拥有者",
 };
 
 export default zhCN;

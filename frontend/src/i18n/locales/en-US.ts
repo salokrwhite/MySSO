@@ -312,7 +312,6 @@ const locale = {
         confirm: "Confirm and Continue",
         cancel: "Cancel and Return to Sign In",
         errors: {
-      orgPasswordLoginDisabled: "Password sign-in is disabled by this organization. Please choose another method.",
           applicationRejected: "Application Rejected",
           applicationRejectedWithReason: "Application Rejected: {{reason}}",
           applicationAccessRestricted: "Application access is restricted",
@@ -893,6 +892,13 @@ const locale = {
       "viewDetail": "Materials"
     },
     orgErrors: {
+      "orgLoginMethodNotAllowed": "Your current login method is not allowed by this organization's security policy. Please sign in again using an allowed method.",
+      "orgQrLoginDisabled": "QR code login is disabled by organization policy.",
+      "orgPasskeyLoginDisabled": "Passkey login is disabled by organization policy.",
+      "orgRequireMfaSelfFirst": "Please enable MFA (or bind a passkey) and sign in with strong verification on your own account before requiring MFA for organization members.",
+      "orgLoginMethodDisabledByPlatform": "This login method is disabled in platform settings and cannot be enabled here.",
+      "orgAtLeastOnePlatformLoginMethod": "At least one login method enabled on the platform must remain active for the organization.",
+      "orgAtLeastOneInitialLoginMethod": "At least one initial login method (Password or Magic Link) must remain enabled so new members can sign in.",
       "orgCreationPermRequired": "Organization creation permission is required. Please submit an application for review.",
       "orgCreationPermAlreadyGranted": "You already have permission to create organizations.",
       "orgCreationAppAlreadyPending": "You already have a pending application under review.",
@@ -1295,6 +1301,8 @@ const locale = {
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "enableQRLogin": "Allow QR Code Login",
+    "loginMethodDisabledByPlatform": "This login method is disabled platform-wide and cannot be configured.",
     "passkeyDisabledByPlatform": "Passkey is disabled platform-wide; this setting currently has no effect.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       "dangerZoneTitle": "Danger Zone: Delete Organization",

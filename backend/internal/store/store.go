@@ -39,7 +39,7 @@ type UserStore interface {
 	GetUser(id string) (domain.User, error)
 	GetUsersByIDs(ids []string) (map[string]domain.User, error)
 	ListUsers() []domain.User
-	ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error)
+	ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) ([]domain.User, int, error)
 	ListOrgCreationApplications(statusFilter string) ([]domain.User, error)
 	CountUsers(statusFilter string) (int, error)
 	UpdateUser(user domain.User) error
@@ -302,6 +302,7 @@ type CleanupStore interface {
 type OrganizationStore interface {
 	CreateOrganization(org domain.Organization) error
 	GetOrganization(id string) (domain.Organization, error)
+	GetOrganizationsByIDs(ids []string) (map[string]domain.Organization, error)
 	FindOrganizationBySlug(slug string) (domain.Organization, error)
 	ListOrganizations(page, pageSize int, keyword, statusFilter string) ([]domain.Organization, int, error)
 	ListOrganizationsByUser(userID string) ([]domain.Organization, error)

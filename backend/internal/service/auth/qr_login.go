@@ -189,6 +189,9 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 		if orgErr != nil {
 			return QRLoginStatusResult{}, orgErr
 		}
+		if !orgItem.Settings.EnableQRLogin {
+			return QRLoginStatusResult{}, fmt.Errorf("qr login is disabled by organization policy")
+		}
 		opts.TargetOrgID = orgItem.ID
 		opts.ForceOrgMFA = orgItem.Settings.RequireMFA
 	}

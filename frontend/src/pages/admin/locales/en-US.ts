@@ -1350,6 +1350,14 @@ const enUS = {
   "admin.adminCannotEnableMfaHint": "Administrators cannot enable 2FA on behalf of a user. To enforce enrollment, enable \"Require MFA Enrollment on Next Sign-In\" below.",
   "admin.userMfaDisabledSuccess": "User 2FA has been disabled",
   "admin.failedToDisableUserMfa": "Failed to disable user 2FA",
+  "admin.allAccountTypes": "All Account Types",
+  "admin.managedAccountType": "Enterprise Managed Account",
+  "admin.personalAccountType": "Personal Account",
+  "admin.managedAccountFlag": "Managed Account",
+  "admin.managedAccountYes": "Yes",
+  "admin.managedAccountNo": "No",
+  "admin.managedOrganization": "Managed Organization",
+  "admin.organizationOwner": "Organization Owner",
 } as const;
 
 export type AdminTranslationKey = keyof typeof enUS;

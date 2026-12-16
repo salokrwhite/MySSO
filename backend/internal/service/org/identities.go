@@ -145,11 +145,14 @@ func (s *Service) SwitchActiveIdentity(sessionToken string, user domain.User, ta
 	if _, err := s.GetActiveMember(orgItem.ID, user.ID); err != nil {
 		return domain.IdentityOption{}, fmt.Errorf("not an active member of this organization")
 	}
+	sessionACR := ""
+	if sess, sErr := s.store.GetSession(sessionToken); sErr == nil {
+		sessionACR = sess.ACR
+	}
+	if ok, reason := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, sessionACR); !ok {
+		return domain.IdentityOption{}, fmt.Errorf("%s", reason)
+	}
 	if orgItem.Settings.RequireMFA {
-		sessionACR := ""
-		if sess, sErr := s.store.GetSession(sessionToken); sErr == nil {
-			sessionACR = sess.ACR
-		}
 		if !authutil.SessionSatisfiesOrgMFA(s.store, user, sessionACR) {
 			return domain.IdentityOption{}, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
 		}

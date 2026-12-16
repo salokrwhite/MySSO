@@ -128,9 +128,9 @@ const (
 type OrgSettings struct {
 	RequireMFA                          bool     `json:"require_mfa"`
 	EnablePasswordLogin                 bool     `json:"enable_password_login"`
-	EnableEmailOTPLogin                 bool     `json:"enable_email_otp_login"`
 	EnableMagicLinkLogin                bool     `json:"enable_magic_link_login"`
 	EnablePasskeyLogin                  bool     `json:"enable_passkey_login"`
+	EnableQRLogin                       bool     `json:"enable_qr_login"`
 	RestrictAppLoginToOrg               bool     `json:"restrict_app_login_to_org"`
 	AllowedEmailDomains                 []string `json:"allowed_email_domains,omitempty"`
 	RestrictEmailDomainPlatformRegister bool     `json:"restrict_email_domain_platform_register"`
@@ -140,9 +140,9 @@ func DefaultOrgSettings() OrgSettings {
 	return OrgSettings{
 		RequireMFA:            false,
 		EnablePasswordLogin:   true,
-		EnableEmailOTPLogin:   true,
 		EnableMagicLinkLogin:  true,
 		EnablePasskeyLogin:    true,
+		EnableQRLogin:         false,
 		RestrictAppLoginToOrg: false,
 	}
 }

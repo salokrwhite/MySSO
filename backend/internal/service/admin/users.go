@@ -396,9 +396,9 @@ func (s *AdminService) ListUsers() []domain.User {
 	return s.deps.Store.ListUsers()
 }
 
-func (s *AdminService) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) (UserListResult, error) {
+func (s *AdminService) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) (UserListResult, error) {
 	page, pageSize = normalizePagination(page, pageSize)
-	items, total, err := s.deps.Store.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID)
+	items, total, err := s.deps.Store.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID, accountTypeFilter)
 	if err != nil {
 		return UserListResult{}, err
 	}
@@ -411,11 +411,16 @@ func (s *AdminService) ListUsersPaginated(page, pageSize int, emailKeyword, stat
 }
 
 type AdminUserBatchMeta struct {
-	PasskeyCount        int
-	AuthorizedApps      []AdminAuthorizedApp
-	AnnouncementEnabled bool
-	AnnouncementContent string
-	SecurityPolicy      UserSecurityPolicyView
+	PasskeyCount         int
+	AuthorizedApps       []AdminAuthorizedApp
+	AnnouncementEnabled  bool
+	AnnouncementContent  string
+	SecurityPolicy       UserSecurityPolicyView
+	ManagedOrgName       string
+	ManagedOrgSlug       string
+	ManagedOrgOwnerID    string
+	ManagedOrgOwnerName  string
+	ManagedOrgOwnerEmail string
 }
 
 func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminUserBatchMeta, error) {
@@ -424,8 +429,12 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 		return out, nil
 	}
 	userIDs := make([]string, 0, len(users))
+	managedOrgIDs := make([]string, 0)
 	for _, u := range users {
 		userIDs = append(userIDs, u.ID)
+		if u.AccountType == domain.AccountTypeManaged && strings.TrimSpace(u.HomeOrgID) != "" {
+			managedOrgIDs = append(managedOrgIDs, strings.TrimSpace(u.HomeOrgID))
+		}
 	}
 	passkeyCounts, err := s.deps.Store.CountPasskeysByUsers(userIDs)
 	if err != nil {
@@ -434,6 +443,26 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 	consentsByUser, err := s.deps.Store.ListConsentsByUsers(userIDs)
 	if err != nil {
 		return nil, err
+	}
+	orgsByID := make(map[string]domain.Organization)
+	ownersByID := make(map[string]domain.User)
+	if len(managedOrgIDs) > 0 {
+		orgsByID, err = s.deps.Store.GetOrganizationsByIDs(managedOrgIDs)
+		if err != nil {
+			return nil, err
+		}
+		ownerIDs := make([]string, 0, len(orgsByID))
+		for _, orgItem := range orgsByID {
+			if oid := strings.TrimSpace(orgItem.OwnerUserID); oid != "" {
+				ownerIDs = append(ownerIDs, oid)
+			}
+		}
+		if len(ownerIDs) > 0 {
+			ownersByID, err = s.deps.Store.GetUsersByIDs(ownerIDs)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	for _, u := range users {
 		consents := consentsByUser[u.ID]
@@ -478,11 +507,28 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 		if policy.LoginStepUpMode == "" {
 			policy.LoginStepUpMode = domain.LoginStepUpModeNone
 		}
+		var managedOrgName, managedOrgSlug, managedOrgOwnerID, managedOrgOwnerName, managedOrgOwnerEmail string
+		if u.AccountType == domain.AccountTypeManaged && strings.TrimSpace(u.HomeOrgID) != "" {
+			if orgItem, ok := orgsByID[strings.TrimSpace(u.HomeOrgID)]; ok {
+				managedOrgName = orgItem.Name
+				managedOrgSlug = orgItem.Slug
+				managedOrgOwnerID = strings.TrimSpace(orgItem.OwnerUserID)
+				if owner, okOwner := ownersByID[managedOrgOwnerID]; okOwner {
+					managedOrgOwnerName = strings.TrimSpace(owner.DisplayName)
+					managedOrgOwnerEmail = strings.TrimSpace(owner.Email)
+				}
+			}
+		}
 		out[u.ID] = AdminUserBatchMeta{
-			PasskeyCount:        passkeyCounts[u.ID],
-			AuthorizedApps:      apps,
-			AnnouncementEnabled: u.AnnouncementEnabled,
-			AnnouncementContent: strings.TrimSpace(u.AnnouncementContent),
+			PasskeyCount:         passkeyCounts[u.ID],
+			AuthorizedApps:       apps,
+			AnnouncementEnabled:  u.AnnouncementEnabled,
+			AnnouncementContent:  strings.TrimSpace(u.AnnouncementContent),
+			ManagedOrgName:       managedOrgName,
+			ManagedOrgSlug:       managedOrgSlug,
+			ManagedOrgOwnerID:    managedOrgOwnerID,
+			ManagedOrgOwnerName:  managedOrgOwnerName,
+			ManagedOrgOwnerEmail: managedOrgOwnerEmail,
 			SecurityPolicy: UserSecurityPolicyView{
 				ForcePhoneBindingNextLogin:  policy.ForcePhoneBindingNextLogin,
 				ForceMFAEnrollmentNextLogin: policy.ForceMFAEnrollmentNextLogin,

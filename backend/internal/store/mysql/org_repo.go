@@ -95,6 +95,51 @@ func (s *MySQLStore) GetOrganization(id string) (domain.Organization, error) {
 	`, id))
 }
 
+func (s *MySQLStore) GetOrganizationsByIDs(ids []string) (map[string]domain.Organization, error) {
+	result := make(map[string]domain.Organization)
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return result, nil
+	}
+	placeholders := strings.TrimRight(strings.Repeat("?,", len(unique)), ",")
+	args := make([]any, len(unique))
+	for i, id := range unique {
+		args[i] = id
+	}
+	query := fmt.Sprintf(`
+		SELECT id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, deletion_requested_at, deletion_scheduled_at, created_at, updated_at
+		FROM organizations WHERE id IN (%s)
+	`, placeholders) // #nosec G201 -- placeholders are generated from integer slice length
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		org, err := scanOrganization(rows)
+		if err != nil {
+			return nil, err
+		}
+		result[org.ID] = org
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 func (s *MySQLStore) FindOrganizationBySlug(slug string) (domain.Organization, error) {
 	return scanOrganization(s.db.QueryRow(`
 		SELECT id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, deletion_requested_at, deletion_scheduled_at, created_at, updated_at

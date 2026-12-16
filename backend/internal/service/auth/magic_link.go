@@ -725,7 +725,7 @@ func (s *AuthService) PollMagicLinkWithRisk(
 		clientRisk,
 		postAuthRiskOptions{
 			TargetOrgID: targetOrgID,
-			ForceOrgMFA: targetOrg != nil && targetOrg.Settings.RequireMFA,
+			ForceOrgMFA: (targetOrg != nil && targetOrg.Settings.RequireMFA) || strictMFARequired,
 		},
 		binding...,
 	)

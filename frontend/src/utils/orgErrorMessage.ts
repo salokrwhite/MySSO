@@ -97,6 +97,13 @@ const ORG_ERROR_KEYS: Record<string, string> = {
   "domain is required": "domainRequired",
   "valid email root domain is required": "domainRequired",
   "domain not bound to this organization": "domainNotBound",
+  "current login method is not allowed by organization policy": "orgLoginMethodNotAllowed",
+  "qr login is disabled by organization policy": "orgQrLoginDisabled",
+  "passkey login is disabled by organization policy": "orgPasskeyLoginDisabled",
+  "enable mfa on your own account before requiring mfa for organization members": "orgRequireMfaSelfFirst",
+  "login method is disabled by platform settings": "orgLoginMethodDisabledByPlatform",
+  "at least one organization login method enabled by platform must remain active": "orgAtLeastOnePlatformLoginMethod",
+  "at least one initial login method (password or magic link) must remain enabled": "orgAtLeastOneInitialLoginMethod",
 };
 
 export function formatOrgApiError(

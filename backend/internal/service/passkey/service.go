@@ -15,6 +15,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
@@ -168,6 +169,15 @@ func (s *PasskeyService) PrepareRegistration(userID, currentPassword, currentMFA
 	if err != nil {
 		return nil, err
 	}
+	if user.AccountType == domain.AccountTypeManaged {
+		orgItem, _, orgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user)
+		if orgErr != nil {
+			return nil, orgErr
+		}
+		if !orgItem.Settings.EnablePasskeyLogin {
+			return nil, fmt.Errorf("passkey login is disabled by organization policy")
+		}
+	}
 	if err := s.user.VerifyCurrentPassword(user, currentPassword, ip, deviceID); err != nil {
 		return nil, err
 	}
@@ -224,6 +234,15 @@ func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credential
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.Passkey{}, err
+	}
+	if user.AccountType == domain.AccountTypeManaged {
+		orgItem, _, orgErr := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user)
+		if orgErr != nil {
+			return domain.Passkey{}, orgErr
+		}
+		if !orgItem.Settings.EnablePasskeyLogin {
+			return domain.Passkey{}, fmt.Errorf("passkey login is disabled by organization policy")
+		}
 	}
 	challenge, err := s.deps.Store.GetPasskeyRegistrationChallenge(challengeToken)
 	if err != nil || challenge.UserID != user.ID {
@@ -310,6 +329,7 @@ func (s *PasskeyService) DeletePasskey(userID, passkeyID, currentPassword, curre
 	if err := s.deps.Store.DeletePasskey(userID, passkeyID); err != nil {
 		return fmt.Errorf("passkey not found")
 	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	s.audit.Record(user.ID, user.Role, "user.passkey.delete", user.ID, map[string]any{"passkey_id": passkeyID})
 	s.deps.AppendUserOperationLog(user.ID, "user.passkey.delete", passkeyID, map[string]any{"passkey_id": passkeyID})
 	return nil

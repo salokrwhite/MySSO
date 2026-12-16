@@ -18,6 +18,7 @@ export async function fetchAdminUsers(
     emailKeyword?: string;
     status?: string;
     userID?: string;
+    accountType?: string;
   },
 ) {
   const params = new URLSearchParams();
@@ -35,6 +36,9 @@ export async function fetchAdminUsers(
   }
   if (query?.status?.trim() && query.status !== "all") {
     params.set("status", query.status.trim());
+  }
+  if (query?.accountType?.trim() && query.accountType !== "all") {
+    params.set("account_type", query.accountType.trim());
   }
   const path = `/admin/users${params.size > 0 ? `?${params.toString()}` : ""}`;
   return api<UserListResponse>(

@@ -233,20 +233,32 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if err := s.accessControl.EnsureAppAccessAllowed(clientID, user.ID, now); err != nil {
 		return nil, err
 	}
-	effectiveOrgID := strings.TrimSpace(existing.OrgID)
-	if effectiveOrgID == "" {
-		effectiveOrgID = strings.TrimSpace(app.OrgID)
+	tokenOrgID := strings.TrimSpace(existing.OrgID)
+	appOrgID := strings.TrimSpace(app.OrgID)
+	policyOrgID := tokenOrgID
+	if policyOrgID == "" {
+		policyOrgID = appOrgID
 	}
-	if effectiveOrgID != "" {
-		orgItem, orgErr := s.deps.Store.GetOrganization(effectiveOrgID)
+	if policyOrgID != "" {
+		orgItem, orgErr := s.deps.Store.GetOrganization(policyOrgID)
 		if orgErr != nil || orgItem.Status != domain.OrgStatusActive {
 			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
 			return nil, fmt.Errorf("organization is disabled or unavailable")
 		}
-		member, mErr := s.deps.Store.GetOrgMember(effectiveOrgID, user.ID)
-		if mErr != nil || member.Status != domain.OrgMemberActive {
+		if orgItem.Settings.RequireMFA && !authutil.IsMultiFactorOrPasskeyACR(existing.ACR) {
 			_ = s.deps.Store.RevokeRefreshToken(existing.Token)
-			return nil, fmt.Errorf("organization membership is inactive")
+			return nil, fmt.Errorf("organization requires multi-factor authentication (MFA) to be enabled")
+		}
+		if tokenOrgID != "" {
+			member, mErr := s.deps.Store.GetOrgMember(tokenOrgID, user.ID)
+			if mErr != nil || member.Status != domain.OrgMemberActive {
+				_ = s.deps.Store.RevokeRefreshToken(existing.Token)
+				return nil, fmt.Errorf("organization membership is inactive")
+			}
+			if ok, reason := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, existing.ACR); !ok {
+				_ = s.deps.Store.RevokeRefreshToken(existing.Token)
+				return nil, fmt.Errorf("%s", reason)
+			}
 		}
 	}
 
@@ -299,7 +311,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 		"azp":     clientID,
 		"app_ver": appAccessVersion,
 	}
-	s.attachOrgClaims(accessTokenClaims, token.Scopes, user.ID, effectiveOrgID)
+	s.attachOrgClaims(accessTokenClaims, token.Scopes, user.ID, tokenOrgID)
 	if authutil.Contains(token.Scopes, "email") {
 		accessTokenClaims["email"] = user.Email
 		accessTokenClaims["email_verified"] = user.EmailVerified
@@ -341,7 +353,7 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	if authutil.Contains(token.Scopes, "role") {
 		idTokenClaims["role"] = string(user.Role)
 	}
-	s.attachOrgClaims(idTokenClaims, token.Scopes, user.ID, effectiveOrgID)
+	s.attachOrgClaims(idTokenClaims, token.Scopes, user.ID, tokenOrgID)
 	idToken, err := s.deps.JWT.Sign(user.ID, clientID, s.deps.Cfg.OIDC.AccessTokenTTL, idTokenClaims)
 	if err != nil {
 		return nil, err

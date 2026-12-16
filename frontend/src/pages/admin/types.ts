@@ -12,6 +12,13 @@ export type User = {
   freeze_reason?: string;
   role: string;
   account_type?: "personal" | "managed";
+  is_managed_account?: boolean;
+  home_org_id?: string;
+  managed_org_name?: string;
+  managed_org_slug?: string;
+  managed_org_owner_id?: string;
+  managed_org_owner_name?: string;
+  managed_org_owner_email?: string;
   can_create_org?: boolean;
   status: string;
   mfa_enabled: boolean;
@@ -93,6 +100,13 @@ export type CreateUserInput = {
   password: string;
   role: string;
   account_type?: "personal" | "managed";
+  is_managed_account?: boolean;
+  home_org_id?: string;
+  managed_org_name?: string;
+  managed_org_slug?: string;
+  managed_org_owner_id?: string;
+  managed_org_owner_name?: string;
+  managed_org_owner_email?: string;
   can_create_org?: boolean;
   status: string;
   country: string;

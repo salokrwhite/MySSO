@@ -1,4 +1,4 @@
-import { Descriptions, Drawer, Typography } from "antd";
+import { Descriptions, Drawer, Tag, Typography } from "antd";
 import { getCountries } from "../../../../utils/countries";
 import { useAdminI18n } from "../../i18n";
 import type { User } from "../../types";
@@ -47,6 +47,24 @@ export function UserDetailModal({
   onCancel,
 }: UserDetailModalProps) {
   const { t, tDynamic, locale } = useAdminI18n();
+  const isManagedAccount = Boolean(
+    user && (user.is_managed_account || user.account_type === "managed"),
+  );
+  const managedOrgDisplay = user
+    ? user.managed_org_name
+      ? user.managed_org_slug
+        ? `${user.managed_org_name} (${user.managed_org_slug})`
+        : user.managed_org_name
+      : user.home_org_id || "-"
+    : "-";
+  const managedOrgOwnerDisplay = user
+    ? user.managed_org_owner_name && user.managed_org_owner_email
+      ? `${user.managed_org_owner_name} (${user.managed_org_owner_email})`
+      : user.managed_org_owner_email ||
+        user.managed_org_owner_name ||
+        user.managed_org_owner_id ||
+        "-"
+    : "-";
 
   return (
     <Drawer
@@ -89,6 +107,23 @@ export function UserDetailModal({
             <Descriptions.Item label={t("admin.role")}>
               {getRoleLabel(user.role, tDynamic)}
             </Descriptions.Item>
+            <Descriptions.Item label={t("admin.managedAccountFlag")}>
+              <Tag color={isManagedAccount ? "blue" : "default"}>
+                {isManagedAccount
+                  ? t("admin.managedAccountYes")
+                  : t("admin.managedAccountNo")}
+              </Tag>
+            </Descriptions.Item>
+            {isManagedAccount ? (
+              <>
+                <Descriptions.Item label={t("admin.managedOrganization")}>
+                  {managedOrgDisplay}
+                </Descriptions.Item>
+                <Descriptions.Item label={t("admin.organizationOwner")}>
+                  {managedOrgOwnerDisplay}
+                </Descriptions.Item>
+              </>
+            ) : null}
             <Descriptions.Item label={t("admin.status")}>
               <UserStatusTag
                 status={user.status}

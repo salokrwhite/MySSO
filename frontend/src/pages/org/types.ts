@@ -1,9 +1,9 @@
 export type OrgSettings = {
   require_mfa: boolean;
   enable_password_login: boolean;
-  enable_email_otp_login: boolean;
   enable_magic_link_login?: boolean;
   enable_passkey_login: boolean;
+  enable_qr_login?: boolean;
   restrict_app_login_to_org: boolean;
   allowed_email_domains?: string[];
   restrict_email_domain_platform_register?: boolean;

@@ -52,13 +52,13 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "not an active member of this organization"})
 			return
 		}
-		if orgItem.Settings.RequireMFA {
-			sessionACR := ""
-			if sessVal, ok := c.Get("session"); ok {
-				if typedSess, valid := sessVal.(domain.Session); valid {
-					sessionACR = typedSess.ACR
-				}
+		sessionACR := ""
+		if sessVal, ok := c.Get("session"); ok {
+			if typedSess, valid := sessVal.(domain.Session); valid {
+				sessionACR = typedSess.ACR
 			}
+		}
+		if orgItem.Settings.RequireMFA {
 			if !authutil.SessionSatisfiesOrgMFA(s.services.Passkey, user, sessionACR) {
 				c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
 					"error": "organization requires multi-factor authentication (MFA) to be enabled",
@@ -66,6 +66,13 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 				})
 				return
 			}
+		}
+		if ok, reason := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, sessionACR); !ok {
+			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
+				"error": reason,
+				"code":  "org_login_method_not_allowed",
+			})
+			return
 		}
 		actor := s.services.RBAC.BuildOrgActor(orgItem, user.ID)
 		if !rbac.HasAnyPermission(actor.Perms, required...) {

@@ -96,7 +96,7 @@ func (s *MemoryStore) ListOrgCreationApplications(statusFilter string) ([]domain
 	return items, nil
 }
 
-func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID string) ([]domain.User, int, error) {
+func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) ([]domain.User, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -110,6 +110,7 @@ func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statu
 	normalizedKeyword := strings.ToLower(strings.TrimSpace(emailKeyword))
 	normalizedStatus := strings.ToLower(strings.TrimSpace(statusFilter))
 	normalizedUserID := strings.TrimSpace(userID)
+	normalizedAccountType := strings.ToLower(strings.TrimSpace(accountTypeFilter))
 	filtered := make([]domain.User, 0, len(s.users))
 	for _, user := range s.users {
 		if normalizedUserID != "" && user.ID != normalizedUserID {
@@ -124,6 +125,16 @@ func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statu
 					continue
 				}
 			} else if string(user.Status) != normalizedStatus || user.DeletionScheduledAt != nil {
+				continue
+			}
+		}
+		switch normalizedAccountType {
+		case string(domain.AccountTypeManaged):
+			if user.AccountType != domain.AccountTypeManaged {
+				continue
+			}
+		case string(domain.AccountTypePersonal):
+			if user.AccountType == domain.AccountTypeManaged {
 				continue
 			}
 		}

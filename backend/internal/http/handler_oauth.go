@@ -645,7 +645,10 @@ func normalizeAuthorizeError(message string) string {
 	case "application not found":
 		return "invalid_request"
 	default:
-		if strings.HasPrefix(strings.TrimSpace(message), "application rejected:") || strings.HasPrefix(strings.TrimSpace(message), "application access banned:") {
+		trimmed := strings.TrimSpace(message)
+		if strings.HasPrefix(trimmed, "application rejected:") ||
+			strings.HasPrefix(trimmed, "application access banned:") ||
+			strings.HasPrefix(trimmed, "application access restricted:") {
 			return "access_denied"
 		}
 		return "invalid_request"

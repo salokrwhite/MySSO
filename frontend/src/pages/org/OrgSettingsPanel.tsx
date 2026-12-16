@@ -35,7 +35,12 @@ export function OrgSettingsPanel({
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [clearingAvatar, setClearingAvatar] = useState(false);
-  const [platformPasskeyEnabled, setPlatformPasskeyEnabled] = useState(true);
+  const [platformLoginSwitches, setPlatformLoginSwitches] = useState({
+    password: true,
+    magicLink: true,
+    passkey: true,
+    qrLogin: false,
+  });
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [basicForm] = Form.useForm();
   const [securityForm] = Form.useForm();
@@ -87,7 +92,12 @@ export function OrgSettingsPanel({
     void fetchPublicSettings()
       .then((settings) => {
         if (active) {
-          setPlatformPasskeyEnabled(settings.enable_passkey_login !== false);
+          setPlatformLoginSwitches({
+            password: settings.enable_password_login !== false,
+            magicLink: settings.enable_magic_link_login !== false,
+            passkey: settings.enable_passkey_login !== false,
+            qrLogin: settings.enable_qr_login === true,
+          });
         }
       })
       .catch(() => undefined);
@@ -115,12 +125,12 @@ export function OrgSettingsPanel({
         require_mfa: organization.settings?.require_mfa ?? false,
         enable_password_login:
           organization.settings?.enable_password_login ?? true,
-        enable_email_otp_login:
-          organization.settings?.enable_email_otp_login ?? true,
         enable_magic_link_login:
           organization.settings?.enable_magic_link_login ?? true,
         enable_passkey_login:
           organization.settings?.enable_passkey_login ?? true,
+        enable_qr_login:
+          organization.settings?.enable_qr_login ?? false,
         restrict_app_login_to_org:
           organization.settings?.restrict_app_login_to_org ?? false,
       });
@@ -184,12 +194,12 @@ export function OrgSettingsPanel({
           require_mfa: organization?.settings?.require_mfa ?? false,
           enable_password_login:
             organization?.settings?.enable_password_login ?? true,
-          enable_email_otp_login:
-            organization?.settings?.enable_email_otp_login ?? true,
           enable_magic_link_login:
             organization?.settings?.enable_magic_link_login ?? true,
           enable_passkey_login:
             organization?.settings?.enable_passkey_login ?? true,
+          enable_qr_login:
+            organization?.settings?.enable_qr_login ?? false,
           restrict_app_login_to_org:
             organization?.settings?.restrict_app_login_to_org ?? false,
           allowed_email_domains:
@@ -213,9 +223,9 @@ export function OrgSettingsPanel({
   async function saveSecurity(values: {
     require_mfa?: boolean;
     enable_password_login?: boolean;
-    enable_email_otp_login?: boolean;
     enable_magic_link_login?: boolean;
     enable_passkey_login?: boolean;
+    enable_qr_login?: boolean;
     restrict_app_login_to_org?: boolean;
   }) {
     if (!organization) return;
@@ -228,9 +238,9 @@ export function OrgSettingsPanel({
         settings: {
           require_mfa: Boolean(values.require_mfa),
           enable_password_login: Boolean(values.enable_password_login),
-          enable_email_otp_login: Boolean(values.enable_email_otp_login),
           enable_magic_link_login: Boolean(values.enable_magic_link_login),
           enable_passkey_login: Boolean(values.enable_passkey_login),
+          enable_qr_login: Boolean(values.enable_qr_login),
           restrict_app_login_to_org: Boolean(values.restrict_app_login_to_org),
           allowed_email_domains:
             organization.settings?.allowed_email_domains ?? [],
@@ -366,12 +376,12 @@ export function OrgSettingsPanel({
                 require_mfa: organization.settings?.require_mfa ?? false,
                 enable_password_login:
                   organization.settings?.enable_password_login ?? true,
-                enable_email_otp_login:
-                  organization.settings?.enable_email_otp_login ?? true,
                 enable_magic_link_login:
                   organization.settings?.enable_magic_link_login ?? true,
                 enable_passkey_login:
                   organization.settings?.enable_passkey_login ?? true,
+                enable_qr_login:
+                  organization.settings?.enable_qr_login ?? false,
                 restrict_app_login_to_org:
                   organization.settings?.restrict_app_login_to_org ?? false,
               }}
@@ -388,37 +398,61 @@ export function OrgSettingsPanel({
                 name="enable_password_login"
                 label={t("orgWorkspace.enablePasswordLogin")}
                 valuePropName="checked"
+                extra={
+                  !platformLoginSwitches.password
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
+                        defaultValue:
+                          "平台已关闭此登录方式，当前不可配置。",
+                      })
+                    : undefined
+                }
               >
-                <Switch />
-              </Form.Item>
-              <Form.Item
-                name="enable_email_otp_login"
-                label={t("orgWorkspace.enableEmailOTPLogin")}
-                valuePropName="checked"
-              >
-                <Switch />
+                <Switch disabled={!platformLoginSwitches.password} />
               </Form.Item>
               <Form.Item
                 name="enable_magic_link_login"
                 label={t("orgWorkspace.enableMagicLinkLogin", { defaultValue: "允许魔法链接登录" })}
                 valuePropName="checked"
+                extra={
+                  !platformLoginSwitches.magicLink
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
+                        defaultValue:
+                          "平台已关闭此登录方式，当前不可配置。",
+                      })
+                    : undefined
+                }
               >
-                <Switch />
+                <Switch disabled={!platformLoginSwitches.magicLink} />
               </Form.Item>
               <Form.Item
                 name="enable_passkey_login"
                 label={t("orgWorkspace.enablePasskeyLogin")}
                 valuePropName="checked"
                 extra={
-                  !platformPasskeyEnabled
-                    ? t("orgWorkspace.passkeyDisabledByPlatform", {
+                  !platformLoginSwitches.passkey
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
                         defaultValue:
-                          "平台已关闭通行密钥功能，此开关当前不生效。",
+                          "平台已关闭此登录方式，当前不可配置。",
                       })
                     : undefined
                 }
               >
-                <Switch disabled={!platformPasskeyEnabled} />
+                <Switch disabled={!platformLoginSwitches.passkey} />
+              </Form.Item>
+              <Form.Item
+                name="enable_qr_login"
+                label={t("orgWorkspace.enableQRLogin", { defaultValue: "允许扫码登录" })}
+                valuePropName="checked"
+                extra={
+                  !platformLoginSwitches.qrLogin
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
+                        defaultValue:
+                          "平台已关闭此登录方式，当前不可配置。",
+                      })
+                    : undefined
+                }
+              >
+                <Switch disabled={!platformLoginSwitches.qrLogin} />
               </Form.Item>
               <Form.Item
                 name="restrict_app_login_to_org"

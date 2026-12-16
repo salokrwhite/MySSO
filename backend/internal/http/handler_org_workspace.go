@@ -10,8 +10,48 @@ import (
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/common/appurl"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/rbac"
 )
+
+type orgSettingsPatchRequest struct {
+	RequireMFA                          *bool `json:"require_mfa"`
+	EnablePasswordLogin                 *bool `json:"enable_password_login"`
+	EnableMagicLinkLogin                *bool `json:"enable_magic_link_login"`
+	EnablePasskeyLogin                  *bool `json:"enable_passkey_login"`
+	EnableQRLogin                       *bool `json:"enable_qr_login"`
+	RestrictAppLoginToOrg               *bool `json:"restrict_app_login_to_org"`
+	RestrictEmailDomainPlatformRegister *bool `json:"restrict_email_domain_platform_register"`
+}
+
+func mergeOrgSettingsPatch(base domain.OrgSettings, patch *orgSettingsPatchRequest) *domain.OrgSettings {
+	if patch == nil {
+		return nil
+	}
+	merged := base
+	if patch.RequireMFA != nil {
+		merged.RequireMFA = *patch.RequireMFA
+	}
+	if patch.EnablePasswordLogin != nil {
+		merged.EnablePasswordLogin = *patch.EnablePasswordLogin
+	}
+	if patch.EnableMagicLinkLogin != nil {
+		merged.EnableMagicLinkLogin = *patch.EnableMagicLinkLogin
+	}
+	if patch.EnablePasskeyLogin != nil {
+		merged.EnablePasskeyLogin = *patch.EnablePasskeyLogin
+	}
+	if patch.EnableQRLogin != nil {
+		merged.EnableQRLogin = *patch.EnableQRLogin
+	}
+	if patch.RestrictAppLoginToOrg != nil {
+		merged.RestrictAppLoginToOrg = *patch.RestrictAppLoginToOrg
+	}
+	if patch.RestrictEmailDomainPlatformRegister != nil {
+		merged.RestrictEmailDomainPlatformRegister = *patch.RestrictEmailDomainPlatformRegister
+	}
+	return &merged
+}
 
 func (s *Server) handleOrgOverview(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
@@ -39,17 +79,30 @@ func (s *Server) handleOrgUpdateSettings(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
 	var req struct {
-		Name        string              `json:"name"`
-		Slug        string              `json:"slug"`
-		Description string              `json:"description"`
-		LogoURL     string              `json:"logo_url"`
-		Settings    *domain.OrgSettings `json:"settings"`
+		Name        string                   `json:"name"`
+		Slug        string                   `json:"slug"`
+		Description string                   `json:"description"`
+		LogoURL     string                   `json:"logo_url"`
+		Settings    *orgSettingsPatchRequest `json:"settings"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	updated, err := s.services.Org.UpdateOrganization(orgItem.ID, req.Name, req.Slug, req.Description, req.LogoURL, req.Settings, "")
+	mergedSettings := mergeOrgSettingsPatch(orgItem.Settings, req.Settings)
+	if mergedSettings != nil && !orgItem.Settings.RequireMFA && mergedSettings.RequireMFA {
+		sessionACR := ""
+		if sessVal, ok := c.Get("session"); ok {
+			if typedSess, valid := sessVal.(domain.Session); valid {
+				sessionACR = typedSess.ACR
+			}
+		}
+		if !authutil.SessionSatisfiesOrgMFA(s.services.Passkey, user, sessionACR) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "enable mfa on your own account before requiring mfa for organization members"})
+			return
+		}
+	}
+	updated, err := s.services.Org.UpdateOrganization(orgItem.ID, req.Name, req.Slug, req.Description, req.LogoURL, mergedSettings, "")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

@@ -110,13 +110,21 @@ func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Sess
 			return cachedSessionEntry{}, fmt.Errorf("session expired")
 		}
 		if user.AccountType == domain.AccountTypeManaged {
-			if _, _, err := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user); err != nil {
+			orgItem, _, err := orgdomain.ValidateManagedUserOrgAccess(s.deps.Store, user)
+			if err != nil {
 				_ = s.deps.Store.DeleteSession(sessionToken)
 				return cachedSessionEntry{}, fmt.Errorf("session expired")
 			}
-			if session.ActiveOrgID != user.HomeOrgID {
-				_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, user.HomeOrgID)
-				session.ActiveOrgID = user.HomeOrgID
+			mfaOK := !orgItem.Settings.RequireMFA || authutil.SessionSatisfiesOrgMFA(s.deps.Store, user, session.ACR)
+			loginMethodOK, _ := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, session.ACR)
+			if mfaOK && loginMethodOK {
+				if session.ActiveOrgID != user.HomeOrgID {
+					_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, user.HomeOrgID)
+					session.ActiveOrgID = user.HomeOrgID
+				}
+			} else if session.ActiveOrgID != "" {
+				_ = s.deps.Store.UpdateSessionActiveOrg(session.Token, "")
+				session.ActiveOrgID = ""
 			}
 		}
 		return cachedSessionEntry{

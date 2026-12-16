@@ -135,6 +135,7 @@ export function AdminPage() {
   const [riskLevelFilter, setRiskLevelFilter] = useState("all");
   const [deletingRiskEvents, setDeletingRiskEvents] = useState(false);
   const [userStatusFilter, setUserStatusFilter] = useState("all");
+  const [userAccountTypeFilter, setUserAccountTypeFilter] = useState("all");
   const [userEmailKeyword, setUserEmailKeyword] = useState("");
   const [userIDKeyword, setUserIDKeyword] = useState("");
   const [appStatusFilter, setAppStatusFilter] = useState("all");
@@ -224,8 +225,9 @@ export function AdminPage() {
       emailKeyword: userEmailKeyword,
       status: userStatusFilter,
       userID: userIDKeyword,
+      accountType: userAccountTypeFilter,
     }),
-    [userEmailKeyword, userIDKeyword, userPage, userPageSize, userStatusFilter],
+    [userAccountTypeFilter, userEmailKeyword, userIDKeyword, userPage, userPageSize, userStatusFilter],
   );
   const appsQuery = useMemo(
     () => ({
@@ -597,7 +599,7 @@ export function AdminPage() {
       return;
     }
     setSelectedUserIds([]);
-  }, [pageType, userEmailKeyword, userIDKeyword, userStatusFilter, userPage, userPageSize]);
+  }, [pageType, userAccountTypeFilter, userEmailKeyword, userIDKeyword, userStatusFilter, userPage, userPageSize]);
 
   useEffect(() => {
     if (pageType !== "apps") {
@@ -696,6 +698,7 @@ export function AdminPage() {
           currentPage={userPage}
           pageSize={userPageSize}
           statusFilter={userStatusFilter}
+          accountTypeFilter={userAccountTypeFilter}
           emailKeyword={userEmailKeyword}
           userIDKeyword={userIDKeyword}
           onPageChange={(page, pageSize) => {
@@ -704,6 +707,10 @@ export function AdminPage() {
           }}
           onStatusFilterChange={(value) => {
             setUserStatusFilter(value);
+            setUserPage(1);
+          }}
+          onAccountTypeFilterChange={(value) => {
+            setUserAccountTypeFilter(value);
             setUserPage(1);
           }}
           onEmailKeywordChange={(value) => {

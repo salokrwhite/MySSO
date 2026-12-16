@@ -18,8 +18,9 @@ func (s *Server) handleUsers(c *gin.Context) {
 	emailKeyword := strings.TrimSpace(c.Query("email_keyword"))
 	statusFilter := strings.TrimSpace(c.Query("status"))
 	userID := strings.TrimSpace(c.Query("user_id"))
+	accountTypeFilter := strings.TrimSpace(c.Query("account_type"))
 
-	result, err := s.services.Admin.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID)
+	result, err := s.services.Admin.ListUsersPaginated(page, pageSize, emailKeyword, statusFilter, userID, accountTypeFilter)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
@@ -58,6 +59,13 @@ func (s *Server) handleUsers(c *gin.Context) {
 			"gender":                        user.Gender,
 			"role":                          user.Role,
 			"account_type":                  user.AccountType,
+			"is_managed_account":            user.AccountType == domain.AccountTypeManaged,
+			"home_org_id":                   user.HomeOrgID,
+			"managed_org_name":              meta.ManagedOrgName,
+			"managed_org_slug":              meta.ManagedOrgSlug,
+			"managed_org_owner_id":          meta.ManagedOrgOwnerID,
+			"managed_org_owner_name":        meta.ManagedOrgOwnerName,
+			"managed_org_owner_email":       meta.ManagedOrgOwnerEmail,
 			"can_create_org":                canCreateOrgMap[user.ID],
 			"status":                        user.Status,
 			"freeze_reason":                 user.FreezeReason,

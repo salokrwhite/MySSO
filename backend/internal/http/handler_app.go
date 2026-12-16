@@ -59,6 +59,15 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 	if redirectURI != "" {
 		autoApprove = s.isAutoApproveClientRedirect(app.ClientID, redirectURI)
 	}
+	orgLocked := false
+	if appOrgID := strings.TrimSpace(app.OrgID); appOrgID != "" {
+		orgLocked = true
+		if orgItem, orgErr := s.services.Org.GetOrganization(appOrgID); orgErr == nil {
+			if !orgItem.Settings.RestrictAppLoginToOrg && app.AccessScope == domain.AppAccessScopeAllUsers {
+				orgLocked = false
+			}
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
 			"id":                        app.ID,
@@ -68,7 +77,7 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 			"description":               app.Description,
 			"post_logout_redirect_uris": app.PostLogoutRedirectURIs,
 			"frontchannel_logout_uri":   app.FrontChannelLogoutURI,
-			"org_locked":                strings.TrimSpace(app.OrgID) != "",
+			"org_locked":                orgLocked,
 			"auto_approve":              autoApprove,
 		},
 	})

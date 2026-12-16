@@ -25,10 +25,12 @@ type UserManagementProps = {
   currentPage: number;
   pageSize: number;
   statusFilter: string;
+  accountTypeFilter: string;
   emailKeyword: string;
   userIDKeyword: string;
   onPageChange: (page: number, pageSize: number) => void;
   onStatusFilterChange: (value: string) => void;
+  onAccountTypeFilterChange: (value: string) => void;
   onEmailKeywordChange: (value: string) => void;
   onUserIDKeywordChange: (value: string) => void;
   selectedUserIds: string[];
@@ -110,6 +112,8 @@ export function UserManagement(props: UserManagementProps) {
         refreshing={props.refreshing}
         statusFilter={props.statusFilter}
         onStatusFilterChange={props.onStatusFilterChange}
+        accountTypeFilter={props.accountTypeFilter}
+        onAccountTypeFilterChange={props.onAccountTypeFilterChange}
         emailKeyword={props.emailKeyword}
         onEmailKeywordChange={props.onEmailKeywordChange}
         userIDKeyword={props.userIDKeyword}

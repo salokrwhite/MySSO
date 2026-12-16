@@ -158,3 +158,32 @@ func SessionSatisfiesOrgMFA(dataStore interface {
 	}
 	return IsMultiFactorOrPasskeyACR(sessionACR)
 }
+
+func BaseLoginMethodFromACR(acr string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(acr))
+	trimmed = strings.TrimSuffix(trimmed, "+mfa")
+	return trimmed
+}
+
+func SessionSatisfiesOrgLoginPolicy(orgSettings domain.OrgSettings, sessionACR string) (bool, string) {
+	base := BaseLoginMethodFromACR(sessionACR)
+	switch base {
+	case "urn:mysso:acr:password":
+		if orgSettings.EnablePasswordLogin {
+			return true, ""
+		}
+	case "urn:mysso:acr:magic-link":
+		if orgSettings.EnableMagicLinkLogin {
+			return true, ""
+		}
+	case "urn:mysso:acr:passkey":
+		if orgSettings.EnablePasskeyLogin {
+			return true, ""
+		}
+	case "urn:mysso:acr:qr-login":
+		if orgSettings.EnableQRLogin {
+			return true, ""
+		}
+	}
+	return false, "current login method is not allowed by organization policy"
+}

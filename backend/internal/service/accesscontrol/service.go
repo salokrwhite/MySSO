@@ -224,9 +224,18 @@ func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID
 	}
 	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
 		if orgItem, orgErr := s.deps.Store.GetOrganization(orgID); orgErr == nil {
+			isActiveOrgMember := false
+			if member, mErr := s.deps.Store.GetOrgMember(orgID, session.UserID); mErr == nil && member.Status == domain.OrgMemberActive {
+				isActiveOrgMember = true
+			}
 			if orgItem.Settings.RequireMFA {
 				if user, uErr := s.deps.Store.GetUser(session.UserID); uErr == nil && !authutil.SessionSatisfiesOrgMFA(s.deps.Store, user, session.ACR) {
 					return fmt.Errorf("application access restricted: organization requires multi-factor authentication (MFA)")
+				}
+			}
+			if isActiveOrgMember || orgItem.Settings.RestrictAppLoginToOrg {
+				if ok, reason := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, session.ACR); !ok {
+					return fmt.Errorf("application access restricted: %s", reason)
 				}
 			}
 			if orgItem.Settings.RestrictAppLoginToOrg && strings.TrimSpace(session.ActiveOrgID) != orgID {

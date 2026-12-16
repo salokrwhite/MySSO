@@ -7,6 +7,8 @@ type BatchActionsProps = {
   refreshing: boolean;
   statusFilter: string;
   onStatusFilterChange: (value: string) => void;
+  accountTypeFilter: string;
+  onAccountTypeFilterChange: (value: string) => void;
   emailKeyword: string;
   onEmailKeywordChange: (value: string) => void;
   userIDKeyword: string;
@@ -23,6 +25,8 @@ export function BatchActions({
   refreshing,
   statusFilter,
   onStatusFilterChange,
+  accountTypeFilter,
+  onAccountTypeFilterChange,
   emailKeyword,
   onEmailKeywordChange,
   userIDKeyword,
@@ -60,6 +64,16 @@ export function BatchActions({
             { label: t("admin.frozen"), value: "frozen" },
             { label: t("admin.pending"), value: "pending" },
             { label: t("admin.deleting"), value: "deleting" }
+          ]}
+        />
+        <Select
+          value={accountTypeFilter}
+          style={{ width: isMobile ? "100%" : 180 }}
+          onChange={onAccountTypeFilterChange}
+          options={[
+            { label: t("admin.allAccountTypes"), value: "all" },
+            { label: t("admin.managedAccountType"), value: "managed" },
+            { label: t("admin.personalAccountType"), value: "personal" }
           ]}
         />
         <Input.Search

@@ -139,6 +139,22 @@ func (s *MemoryStore) GetOrganization(id string) (domain.Organization, error) {
 	return org, nil
 }
 
+func (s *MemoryStore) GetOrganizationsByIDs(ids []string) (map[string]domain.Organization, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]domain.Organization, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if org, ok := s.organizations[id]; ok {
+			out[id] = org
+		}
+	}
+	return out, nil
+}
+
 func (s *MemoryStore) FindOrganizationBySlug(slug string) (domain.Organization, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
