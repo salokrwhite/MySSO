@@ -125,7 +125,6 @@ type PhoneBindingChallengeStore interface {
 type SecurityPolicyStore interface {
 	GetUserSecurityPolicy(userID string) (domain.UserSecurityPolicy, error)
 	UpsertUserSecurityPolicy(policy domain.UserSecurityPolicy) error
-	UpdatePhoneBindingRiskState(userID, mode string, required bool, loginCount int) error
 	DeleteUserSecurityPolicy(userID string) error
 	SaveLoginStepUpChallenge(challenge domain.LoginStepUpChallenge) error
 	GetLoginStepUpChallenge(token string) (domain.LoginStepUpChallenge, error)

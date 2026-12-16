@@ -359,9 +359,6 @@ export function useSystemSettings(
       "risk_auto_block_threshold",
       "risk_max_failed_logins",
       "risk_lockout_minutes",
-      "risk_score_window_days",
-      "risk_failed_login_score_weight",
-      "risk_failed_login_score_cap",
       "risk_enable_geo_check",
       "risk_enable_device_check",
       "risk_enable_behavior_check",
@@ -370,17 +367,8 @@ export function useSystemSettings(
       "risk_allow_block_step_up",
       "risk_trusted_device_days",
       "risk_mitigation_hours",
-      "risk_trusted_device_score_discount",
-      "risk_mitigation_score_discount",
-      "risk_high_risk_geo_discount",
-      "risk_new_device_discount",
-      "risk_ip_change_discount",
       "risk_trusted_ips",
-      "risk_high_risk_countries",
-      "risk_phone_binding_enabled",
-      "risk_immediate_bind_probability",
-      "risk_delayed_bind_probability",
-      "risk_delayed_bind_login_count"
+      "risk_high_risk_countries"
     ]);
     await saveSystemSettings(values, "admin.riskControlSettingsSaved");
   }, [riskForm, saveSystemSettings]);

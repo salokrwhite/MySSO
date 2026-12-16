@@ -138,19 +138,12 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		"aliyun_sms_bind_phone_template_code",
 		"aliyun_sms_delete_template_code",
 		"risk_control_enabled",
-		"risk_phone_binding_enabled",
-		"risk_immediate_bind_probability",
-		"risk_delayed_bind_probability",
-		"risk_delayed_bind_login_count",
 		"risk_medium_threshold",
 		"risk_high_threshold",
 		"risk_critical_threshold",
 		"risk_auto_block_threshold",
 		"risk_max_failed_logins",
 		"risk_lockout_minutes",
-		"risk_score_window_days",
-		"risk_failed_login_score_weight",
-		"risk_failed_login_score_cap",
 		"risk_enable_geo_check",
 		"risk_enable_device_check",
 		"risk_enable_behavior_check",
@@ -159,11 +152,6 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		"risk_allow_block_step_up",
 		"risk_trusted_device_days",
 		"risk_mitigation_hours",
-		"risk_trusted_device_score_discount",
-		"risk_mitigation_score_discount",
-		"risk_high_risk_geo_discount",
-		"risk_new_device_discount",
-		"risk_ip_change_discount",
 		"risk_trusted_ips",
 		"risk_high_risk_countries",
 		"developer_managed_users_search_window_seconds",
@@ -221,24 +209,6 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		TTL:                time.Duration(parseIntSetting(values["captcha_ttl_seconds"], appdefaults.DefaultCaptchaTTLSeconds)) * time.Second,
 	})
 
-	riskImmediateProbability := appdefaults.DefaultRiskImmediateBindProbability
-	if raw := strings.TrimSpace(values["risk_immediate_bind_probability"]); raw != "" {
-		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 && parsed <= 100 {
-			riskImmediateProbability = parsed
-		}
-	}
-	riskDelayedProbability := appdefaults.DefaultRiskDelayedBindProbability
-	if raw := strings.TrimSpace(values["risk_delayed_bind_probability"]); raw != "" {
-		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 && parsed <= 100 {
-			riskDelayedProbability = parsed
-		}
-	}
-	riskDelayedLoginCount := appdefaults.DefaultRiskDelayedBindLoginCount
-	if raw := strings.TrimSpace(values["risk_delayed_bind_login_count"]); raw != "" {
-		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed > 0 {
-			riskDelayedLoginCount = parsed
-		}
-	}
 	developerManagedUsersSearchWindowSec := appdefaults.DefaultDeveloperManagedUsersSearchWindow
 	if raw := strings.TrimSpace(values["developer_managed_users_search_window_seconds"]); raw != "" {
 		if parsed, parseErr := strconv.Atoi(raw); parseErr == nil && parsed >= 0 {
@@ -377,19 +347,12 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		AliyunSMSBindPhoneTemplateCode:       strings.TrimSpace(values["aliyun_sms_bind_phone_template_code"]),
 		AliyunSMSDeleteTemplateCode:          strings.TrimSpace(values["aliyun_sms_delete_template_code"]),
 		RiskControlEnabled:                   authutil.FallbackBoolSetting(values["risk_control_enabled"], appdefaults.DefaultRiskControlEnabled),
-		RiskPhoneBindingEnabled:              authutil.FallbackBoolSetting(values["risk_phone_binding_enabled"], appdefaults.DefaultRiskPhoneBindingEnabled),
-		RiskImmediateBindProbability:         riskImmediateProbability,
-		RiskDelayedBindProbability:           riskDelayedProbability,
-		RiskDelayedBindLoginCount:            riskDelayedLoginCount,
 		RiskMediumThreshold:                  parseIntSetting(values["risk_medium_threshold"], 30),
 		RiskHighThreshold:                    parseIntSetting(values["risk_high_threshold"], 60),
 		RiskCriticalThreshold:                parseIntSetting(values["risk_critical_threshold"], 80),
 		RiskAutoBlockThreshold:               parseIntSetting(values["risk_auto_block_threshold"], 90),
 		RiskMaxFailedLogins:                  parseIntSetting(values["risk_max_failed_logins"], 5),
 		RiskLockoutMinutes:                   parseIntSetting(values["risk_lockout_minutes"], 15),
-		RiskScoreWindowDays:                  parseIntSetting(values["risk_score_window_days"], 30),
-		RiskFailedLoginScoreWeight:           parseIntSetting(values["risk_failed_login_score_weight"], 5),
-		RiskFailedLoginScoreCap:              parseIntSetting(values["risk_failed_login_score_cap"], 30),
 		RiskEnableGeoCheck:                   authutil.FallbackBoolSetting(values["risk_enable_geo_check"], true),
 		RiskEnableDeviceCheck:                authutil.FallbackBoolSetting(values["risk_enable_device_check"], true),
 		RiskEnableBehaviorCheck:              authutil.FallbackBoolSetting(values["risk_enable_behavior_check"], true),
@@ -398,11 +361,6 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		RiskAllowBlockStepUp:                 authutil.FallbackBoolSetting(values["risk_allow_block_step_up"], true),
 		RiskTrustedDeviceDays:                parseIntSetting(values["risk_trusted_device_days"], 30),
 		RiskMitigationHours:                  parseIntSetting(values["risk_mitigation_hours"], 72),
-		RiskTrustedDeviceScoreDiscount:       parseIntSetting(values["risk_trusted_device_score_discount"], 20),
-		RiskMitigationScoreDiscount:          parseIntSetting(values["risk_mitigation_score_discount"], 15),
-		RiskHighRiskGeoDiscount:              parseIntSetting(values["risk_high_risk_geo_discount"], 20),
-		RiskNewDeviceDiscount:                parseIntSetting(values["risk_new_device_discount"], 10),
-		RiskIPChangeDiscount:                 parseIntSetting(values["risk_ip_change_discount"], 8),
 		RiskTrustedIPs:                       strings.TrimSpace(values["risk_trusted_ips"]),
 		RiskHighRiskCountries:                strings.TrimSpace(values["risk_high_risk_countries"]),
 		DeveloperManagedUsersSearchWindowSec: developerManagedUsersSearchWindowSec,

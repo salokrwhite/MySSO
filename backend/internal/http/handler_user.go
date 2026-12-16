@@ -151,6 +151,10 @@ func (s *Server) handleClearReadNotifications(c *gin.Context) {
 }
 
 func (s *Server) handleListPasskeys(c *gin.Context) {
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
+		return
+	}
 	user := c.MustGet("user").(domain.User)
 	items, err := s.services.Passkey.ListPasskeys(user.ID)
 	if err != nil {
@@ -161,6 +165,10 @@ func (s *Server) handleListPasskeys(c *gin.Context) {
 }
 
 func (s *Server) handlePreparePasskeyRegistration(c *gin.Context) {
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
+		return
+	}
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
 	var req passkeyRegisterOptionsRequest
@@ -180,6 +188,10 @@ func (s *Server) handlePreparePasskeyRegistration(c *gin.Context) {
 }
 
 func (s *Server) handleCompletePasskeyRegistration(c *gin.Context) {
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
+		return
+	}
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
 	var req passkeyRegisterVerifyRequest
@@ -199,6 +211,10 @@ func (s *Server) handleCompletePasskeyRegistration(c *gin.Context) {
 }
 
 func (s *Server) handleDeletePasskey(c *gin.Context) {
+	if !s.services.Settings.IsPasskeyLoginEnabled() {
+		c.JSON(http.StatusForbidden, gin.H{"error": "passkey login is disabled"})
+		return
+	}
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
 	var req deletePasskeyRequest

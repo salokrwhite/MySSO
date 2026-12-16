@@ -89,10 +89,6 @@ const (
 	DefaultOIDCAutoApproveClientIDs           = ""
 	DefaultOIDCAutoApproveRedirectHosts       = ""
 	DefaultRiskControlEnabled                 = false
-	DefaultRiskPhoneBindingEnabled            = false
-	DefaultRiskImmediateBindProbability       = 50
-	DefaultRiskDelayedBindProbability         = 50
-	DefaultRiskDelayedBindLoginCount          = 3
 	DefaultDeveloperManagedUsersSearchWindow  = 10
 	DefaultDeveloperManagedUsersSearchLimit   = 5
 	MaxDeveloperManagedUsersSearchWindow      = 3600

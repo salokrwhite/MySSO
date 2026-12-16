@@ -9,6 +9,7 @@ export type PublicUserSettings = Pick<
   | "user_center_announcement_content"
   | "enable_phone_verification"
   | "enable_totp_mfa"
+  | "enable_passkey_login"
 >;
 
 export type PublicSiteBranding = Pick<
@@ -86,6 +87,7 @@ export async function fetchPublicUserSettings() {
         settings.user_center_announcement_content,
       enable_phone_verification: settings.enable_phone_verification,
       enable_totp_mfa: settings.enable_totp_mfa,
+      enable_passkey_login: settings.enable_passkey_login,
     } satisfies PublicUserSettings,
   };
 }

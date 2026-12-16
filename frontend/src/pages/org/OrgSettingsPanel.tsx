@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { API_BASE } from "../../api/client";
 import { AvatarUploader } from "../../components/AvatarUploader";
 import { fetchAndSyncIdentityContext } from "../../identitySession";
+import { fetchPublicSettings } from "../../publicSettings";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { orgApi } from "./services/orgApi";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
@@ -34,6 +35,7 @@ export function OrgSettingsPanel({
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [clearingAvatar, setClearingAvatar] = useState(false);
+  const [platformPasskeyEnabled, setPlatformPasskeyEnabled] = useState(true);
   const backendOrigin = API_BASE.replace(/\/api$/, "");
   const [basicForm] = Form.useForm();
   const [securityForm] = Form.useForm();
@@ -79,6 +81,20 @@ export function OrgSettingsPanel({
 
   const activeMeta =
     tabs.find((item) => item.key === activeTab) ?? tabs[0];
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSettings()
+      .then((settings) => {
+        if (active) {
+          setPlatformPasskeyEnabled(settings.enable_passkey_login !== false);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (scrollBodyRef.current) {
@@ -393,8 +409,16 @@ export function OrgSettingsPanel({
                 name="enable_passkey_login"
                 label={t("orgWorkspace.enablePasskeyLogin")}
                 valuePropName="checked"
+                extra={
+                  !platformPasskeyEnabled
+                    ? t("orgWorkspace.passkeyDisabledByPlatform", {
+                        defaultValue:
+                          "平台已关闭通行密钥功能，此开关当前不生效。",
+                      })
+                    : undefined
+                }
               >
-                <Switch />
+                <Switch disabled={!platformPasskeyEnabled} />
               </Form.Item>
               <Form.Item
                 name="restrict_app_login_to_org"

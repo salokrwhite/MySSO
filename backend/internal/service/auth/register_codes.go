@@ -170,16 +170,7 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 	}
 
 	now := time.Now().UTC()
-	riskMode, err := s.selectPhoneBindingRiskMode(country)
-	if err != nil {
-		return RegisterResult{}, err
-	}
 	status := domain.UserActive
-	riskRequired := false
-	if riskMode == phoneBindingModeImmediate {
-		status = domain.UserPending
-		riskRequired = true
-	}
 	if _, restricted := orgdomain.IsEmailDomainRestrictedForPlatformRegister(s.deps.Store, email); restricted {
 		return RegisterResult{}, fmt.Errorf("email domain is restricted by organization policy")
 	}
@@ -266,42 +257,14 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 			return RegisterResult{}, err
 		}
 	}
-	rollbackUser := func(cause error) error {
-		if upgradingManaged {
-			return cause
-		}
-		if deleteErr := s.deps.Store.DeleteUser(user.ID); deleteErr != nil {
-			return fmt.Errorf("%w (rollback user failed: %v)", cause, deleteErr)
-		}
-		return cause
-	}
-	if riskMode != phoneBindingModeNone || riskRequired {
-		if err := s.savePhoneBindingRiskState(user.ID, phoneBindingRiskState{
-			Mode:       riskMode,
-			Required:   riskRequired,
-			LoginCount: 0,
-		}); err != nil {
-			return RegisterResult{}, rollbackUser(err)
-		}
-	}
 	s.audit.Record(user.ID, user.Role, "user.register", user.ID, map[string]any{
 		"upgraded_from_managed": upgradingManaged,
 		"previous_home_org_id":  previousHomeOrgID,
-		"country": country,
-		"ip":      input.IP,
+		"country":               country,
+		"ip":                    input.IP,
 	})
-	result := RegisterResult{User: user}
-	if riskMode == phoneBindingModeImmediate {
-		challenge, challengeErr := s.createPhoneBindingChallenge(user, "post_register", "urn:mysso:acr:phone-binding")
-		if challengeErr != nil {
-			return RegisterResult{}, rollbackUser(challengeErr)
-		}
-		result.RequiresPhoneBinding = true
-		result.PhoneBindingChallengeToken = challenge.Token
-		result.PhoneBindingReason = "post_register"
-	}
 	s.resetAuthAttempt(attempt)
-	return result, nil
+	return RegisterResult{User: user}, nil
 }
 
 func (s *AuthService) SendPublicEmailVerificationCode(email, country, purpose string) (int, error) {

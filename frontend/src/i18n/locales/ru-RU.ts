@@ -638,6 +638,7 @@ securityP3:
       passkeyLastUsedIP: "IP последнего использования",
       passkeyCreatedAt: "Дата привязки",
       passkeyEmpty: "Нет привязанных ключей доступа",
+    passkeyUnavailable: "Эта функция недоступна",
       passkeyManageVerify:
         "Для защиты аккаунта подтвердите текущие учётные данные перед добавлением или удалением ключа доступа.",
       currentMfaCode: "Текущий код 2FA",
@@ -1144,6 +1145,7 @@ securityP3:
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "passkeyDisabledByPlatform": "Ключи доступа отключены на уровне платформы; эта настройка сейчас не действует.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       myOrgSuspendedHint: "Ваше членство в этой организации отключено администратором. Доступ к рабочему пространству и приложениям организации временно закрыт.",
     },

@@ -101,6 +101,8 @@ export function useUserPageController() {
   const [phoneVerificationEnabled, setPhoneVerificationEnabled] =
     useState(true);
   const [totpMFAEnabled, setTotpMFAEnabled] = useState(true);
+  const [passkeyLoginEnabled, setPasskeyLoginEnabled] = useState(false);
+  const [publicSettingsLoaded, setPublicSettingsLoaded] = useState(false);
   const [user, setUser] = useState<CurrentUser>();
   const [consents, setConsents] = useState<Consent[]>([]);
   const [error, setError] = useState<string>();
@@ -428,6 +430,8 @@ export function useUserPageController() {
           result.data?.enable_phone_verification !== false,
         );
         setTotpMFAEnabled(result.data?.enable_totp_mfa !== false);
+        setPasskeyLoginEnabled(result.data?.enable_passkey_login !== false);
+        setPublicSettingsLoaded(true);
       })
       .catch(() => {
         if (!active) {
@@ -437,6 +441,8 @@ export function useUserPageController() {
         setUserCenterAnnouncementContent("");
         setPhoneVerificationEnabled(true);
         setTotpMFAEnabled(true);
+        setPasskeyLoginEnabled(false);
+        setPublicSettingsLoaded(true);
       });
     return () => {
       active = false;
@@ -464,11 +470,19 @@ export function useUserPageController() {
   }, [sessionToken, t]);
 
   useEffect(() => {
-    if (!sessionToken || activeSection !== "security" || passkeysLoaded) {
+    if (!sessionToken || activeSection !== "security" || !publicSettingsLoaded) {
+      return;
+    }
+    if (!passkeyLoginEnabled) {
+      setPasskeys([]);
+      setPasskeysLoaded(true);
+      return;
+    }
+    if (passkeysLoaded) {
       return;
     }
     void loadPasskeys();
-  }, [activeSection, passkeysLoaded, sessionToken]);
+  }, [activeSection, passkeyLoginEnabled, passkeysLoaded, publicSettingsLoaded, sessionToken]);
 
   useEffect(() => {
     if (!sessionToken || activeSection !== "bindings" || consentsLoaded) {
@@ -1178,6 +1192,7 @@ export function useUserPageController() {
     activeSection,
     isMobile,
     passkeySupported,
+    passkeyLoginEnabled,
     phoneVerificationEnabled,
     totpMFAEnabled,
     userCenterAnnouncementEnabled,

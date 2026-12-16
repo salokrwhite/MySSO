@@ -17,6 +17,7 @@ type SecuritySectionProps = {
   mfaUpdating: boolean;
   passkeys: PasskeyItem[];
   passkeySupported: boolean;
+  passkeyLoginEnabled: boolean;
   onAddPasskey: () => void;
   onDeletePasskey: (id: string) => void;
 };
@@ -34,6 +35,7 @@ export function SecuritySection({
   mfaUpdating,
   passkeys,
   passkeySupported,
+  passkeyLoginEnabled,
   onAddPasskey,
   onDeletePasskey
 }: SecuritySectionProps) {
@@ -157,38 +159,46 @@ export function SecuritySection({
                 <Typography.Text strong>{t("security.passkeys")}</Typography.Text>
                 <Typography.Paragraph type="secondary">{t("security.passkeysDesc")}</Typography.Paragraph>
                 <Typography.Text type="secondary">
-                  {passkeys.length > 0 ? `${passkeys.length}` : t("security.passkeyEmpty")}
+                  {!passkeyLoginEnabled
+                    ? t("security.passkeyUnavailable", { defaultValue: "此功能不可用" })
+                    : passkeys.length > 0
+                      ? `${passkeys.length}`
+                      : t("security.passkeyEmpty")}
                 </Typography.Text>
               </div>
             </div>
-            <Button type="link" disabled={!passkeySupported} onClick={onAddPasskey}>
-              {t("security.addPasskey")}
-            </Button>
-          </div>
-          {passkeys.map((passkey) => (
-            <div className="account-info-row" key={passkey.id}>
-              <div className="account-info-main">
-                <span className="account-info-icon icon-green">
-                  <KeyOutlined />
-                </span>
-                <div>
-                  <Typography.Text strong>{passkey.name}</Typography.Text>
-                  <Typography.Paragraph type="secondary">
-                    {t("security.passkeyCreatedAt")}: {formatDateTime(passkey.created_at)}
-                  </Typography.Paragraph>
-                  <Typography.Text type="secondary">
-                    {t("security.passkeyLastUsed")}: {passkey.last_used_at ? formatDateTime(passkey.last_used_at) : t("common.noRecord")}
-                  </Typography.Text>
-                  <Typography.Text type="secondary">
-                    {t("security.passkeyLastUsedIP")}: {passkey.last_used_ip || t("common.noRecord")}
-                  </Typography.Text>
-                </div>
-              </div>
-              <Button danger type="link" onClick={() => onDeletePasskey(passkey.id)}>
-                {t("security.deletePasskey")}
+            {passkeyLoginEnabled ? (
+              <Button type="link" disabled={!passkeySupported} onClick={onAddPasskey}>
+                {t("security.addPasskey")}
               </Button>
-            </div>
-          ))}
+            ) : null}
+          </div>
+          {passkeyLoginEnabled
+            ? passkeys.map((passkey) => (
+                <div className="account-info-row" key={passkey.id}>
+                  <div className="account-info-main">
+                    <span className="account-info-icon icon-green">
+                      <KeyOutlined />
+                    </span>
+                    <div>
+                      <Typography.Text strong>{passkey.name}</Typography.Text>
+                      <Typography.Paragraph type="secondary">
+                        {t("security.passkeyCreatedAt")}: {formatDateTime(passkey.created_at)}
+                      </Typography.Paragraph>
+                      <Typography.Text type="secondary">
+                        {t("security.passkeyLastUsed")}: {passkey.last_used_at ? formatDateTime(passkey.last_used_at) : t("common.noRecord")}
+                      </Typography.Text>
+                      <Typography.Text type="secondary">
+                        {t("security.passkeyLastUsedIP")}: {passkey.last_used_ip || t("common.noRecord")}
+                      </Typography.Text>
+                    </div>
+                  </div>
+                  <Button danger type="link" onClick={() => onDeletePasskey(passkey.id)}>
+                    {t("security.deletePasskey")}
+                  </Button>
+                </div>
+              ))
+            : null}
         </div>
       </div>
 

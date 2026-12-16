@@ -70,53 +70,6 @@ func (s *MySQLStore) UpsertUserSecurityPolicy(policy domain.UserSecurityPolicy) 
 	return tx.Commit()
 }
 
-func (s *MySQLStore) UpdatePhoneBindingRiskState(userID, mode string, required bool, loginCount int) error {
-	if loginCount < 0 {
-		loginCount = 0
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	var raw sql.NullString
-	if err := tx.QueryRow(`SELECT security_policy_json FROM users WHERE id = ? FOR UPDATE`, userID).Scan(&raw); err != nil {
-		if err == sql.ErrNoRows {
-			return ErrNotFound
-		}
-		return err
-	}
-	now := time.Now().UTC()
-	policy := domain.UserSecurityPolicy{
-		UserID:          userID,
-		LoginStepUpMode: domain.LoginStepUpModeNone,
-		CreatedAt:       now,
-	}
-	if raw.Valid && strings.TrimSpace(raw.String) != "" {
-		var parsed domain.UserSecurityPolicy
-		if json.Unmarshal([]byte(raw.String), &parsed) == nil {
-			policy = parsed
-			policy.UserID = userID
-			if policy.LoginStepUpMode == "" {
-				policy.LoginStepUpMode = domain.LoginStepUpModeNone
-			}
-		}
-	}
-	policy.PhoneBindingRiskMode = strings.TrimSpace(mode)
-	policy.PhoneBindingRiskRequired = required
-	policy.PhoneBindingRiskLoginCount = loginCount
-	policy.UpdatedAt = now
-	encoded, err := json.Marshal(policy)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE users SET security_policy_json = ? WHERE id = ?`, string(encoded), userID); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 func (s *MySQLStore) DeleteUserSecurityPolicy(userID string) error {
 	_, err := s.db.Exec(`UPDATE users SET security_policy_json = NULL WHERE id = ?`, userID)
 	return err

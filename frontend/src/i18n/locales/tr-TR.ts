@@ -622,6 +622,7 @@ securityP3:
       passkeyLastUsedIP: "Son Kullanılan IP",
       passkeyCreatedAt: "Oluşturulma Zamanı",
       passkeyEmpty: "Bağlı passkey yok",
+    passkeyUnavailable: "Bu özellik kullanılamıyor",
       passkeyManageVerify:
         "Hesabınızı korumak için, bir passkey eklemeden veya silmeden önce mevcut kimlik bilgilerinizi doğrulayın.",
       currentMfaCode: "Mevcut MFA Kodu",
@@ -1124,6 +1125,7 @@ securityP3:
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "passkeyDisabledByPlatform": "Geçiş anahtarı platform genelinde devre dışı; bu ayar şu anda etkili değil.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       myOrgSuspendedHint: "Bu kuruluştaki üyeliğiniz yönetici tarafından devre dışı bırakıldı. Şu anda çalışma alanına veya kuruluş uygulamalarına erişemezsiniz.",
     },

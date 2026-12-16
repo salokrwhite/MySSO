@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -38,30 +37,6 @@ func (s *MemoryStore) UpsertUserSecurityPolicy(policy domain.UserSecurityPolicy)
 		policy.LoginStepUpMode = domain.LoginStepUpModeNone
 	}
 	s.userSecurityPolicies[policy.UserID] = policy
-	return nil
-}
-
-func (s *MemoryStore) UpdatePhoneBindingRiskState(userID, mode string, required bool, loginCount int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	policy, ok := s.userSecurityPolicies[userID]
-	now := time.Now().UTC()
-	if !ok {
-		policy = domain.UserSecurityPolicy{
-			UserID:          userID,
-			LoginStepUpMode: domain.LoginStepUpModeNone,
-			CreatedAt:       now,
-		}
-	}
-	if loginCount < 0 {
-		loginCount = 0
-	}
-	policy.PhoneBindingRiskMode = strings.TrimSpace(mode)
-	policy.PhoneBindingRiskRequired = required
-	policy.PhoneBindingRiskLoginCount = loginCount
-	policy.UpdatedAt = now
-	s.userSecurityPolicies[userID] = policy
 	return nil
 }
 

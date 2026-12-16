@@ -1154,7 +1154,7 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.viewEvents": "查看明细",
   "admin.whenDisabledEmailOtpLogin": "关闭后，登录页不再显示邮箱验证码登录入口，同时服务端会拒绝邮箱验证码登录请求。",
   "admin.whenDisabledHistoricalLogTables": "关闭后将暂停清理历史日志表，但过期会话、验证码和已过期黑名单仍会自动清理。",
-  "admin.whenDisabledPasskeyLoginIs": "关闭后，登录页不再显示通行密钥登录入口，同时服务端会拒绝通行密钥登录请求。",
+  "admin.whenDisabledPasskeyLoginIs": "关闭后，登录页及所有登录入口不再显示通行密钥登录，用户中心通行密钥将显示不可用，同时服务端会拒绝通行密钥登录与绑定管理请求。",
   "admin.whenDisabledPasswordLoginIs": "关闭后，登录页不再显示密码登录入口，同时服务端会拒绝密码登录请求。",
   "admin.whenDisabledTheLoginPage": "手机号/短信功能总开关。开启后，短信登录、绑定/换绑手机号、双重认证选择短信、登录强化短信、注销账号校验短信及风控强制绑手机将统一生效；关闭后以上场景全部停用，存量短信 MFA 用户会自动降级为邮箱验证码验证，不会锁死账号。",
   "admin.enablePhoneVerificationRequiresSms": "请先在「短信配置」中启用并配置短信通道，才可开启手机号验证总开关。",

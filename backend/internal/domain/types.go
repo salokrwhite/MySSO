@@ -180,9 +180,6 @@ type UserSecurityPolicy struct {
 	ForcePhoneBindingNextLogin  bool            `json:"force_phone_binding_next_login"`
 	ForceMFAEnrollmentNextLogin bool            `json:"force_mfa_enrollment_next_login"`
 	LoginStepUpMode             LoginStepUpMode `json:"login_step_up_mode"`
-	PhoneBindingRiskMode        string          `json:"phone_binding_risk_mode"`
-	PhoneBindingRiskRequired    bool            `json:"phone_binding_risk_required"`
-	PhoneBindingRiskLoginCount  int             `json:"phone_binding_risk_login_count"`
 	CreatedAt                   time.Time       `json:"created_at"`
 	UpdatedAt                   time.Time       `json:"updated_at"`
 }

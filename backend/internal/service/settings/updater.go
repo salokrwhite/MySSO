@@ -363,25 +363,9 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		input.AliyunSMSRegionID = appdefaults.DefaultAliyunSMSRegionID
 	}
 
-	input.RiskImmediateBindProbability = clampInt(input.RiskImmediateBindProbability, 0, 100)
-	input.RiskDelayedBindProbability = clampInt(input.RiskDelayedBindProbability, 0, 100)
-	if input.RiskDelayedBindLoginCount <= 0 {
-		input.RiskDelayedBindLoginCount = appdefaults.DefaultRiskDelayedBindLoginCount
-	}
 	input.RiskTrustedDeviceDays = clampInt(input.RiskTrustedDeviceDays, 0, 365)
 	input.RiskMitigationHours = clampInt(input.RiskMitigationHours, 0, 8760)
-	input.RiskTrustedDeviceScoreDiscount = clampInt(input.RiskTrustedDeviceScoreDiscount, 0, 100)
-	input.RiskMitigationScoreDiscount = clampInt(input.RiskMitigationScoreDiscount, 0, 100)
-	input.RiskHighRiskGeoDiscount = clampInt(input.RiskHighRiskGeoDiscount, 0, 100)
-	input.RiskNewDeviceDiscount = clampInt(input.RiskNewDeviceDiscount, 0, 100)
-	input.RiskIPChangeDiscount = clampInt(input.RiskIPChangeDiscount, 0, 100)
-	input.RiskScoreWindowDays = clampInt(input.RiskScoreWindowDays, 1, 365)
-	input.RiskFailedLoginScoreWeight = clampInt(input.RiskFailedLoginScoreWeight, 0, 100)
-	input.RiskFailedLoginScoreCap = clampInt(input.RiskFailedLoginScoreCap, 0, 100)
-	if input.RiskImmediateBindProbability+input.RiskDelayedBindProbability != 100 {
-		return fmt.Errorf("risk probabilities must add up to 100")
-	}
-	if input.RiskControlEnabled || input.RiskPhoneBindingEnabled {
+	if input.RiskControlEnabled {
 		if err := validateRiskControlPrerequisites(input); err != nil {
 			return err
 		}
@@ -525,19 +509,12 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"aliyun_sms_bind_phone_template_code":           strings.TrimSpace(input.AliyunSMSBindPhoneTemplateCode),
 		"aliyun_sms_delete_template_code":               strings.TrimSpace(input.AliyunSMSDeleteTemplateCode),
 		"risk_control_enabled":                          strconv.FormatBool(input.RiskControlEnabled),
-		"risk_phone_binding_enabled":                    strconv.FormatBool(input.RiskPhoneBindingEnabled),
-		"risk_immediate_bind_probability":               strconv.Itoa(input.RiskImmediateBindProbability),
-		"risk_delayed_bind_probability":                 strconv.Itoa(input.RiskDelayedBindProbability),
-		"risk_delayed_bind_login_count":                 strconv.Itoa(input.RiskDelayedBindLoginCount),
 		"risk_medium_threshold":                         strconv.Itoa(input.RiskMediumThreshold),
 		"risk_high_threshold":                           strconv.Itoa(input.RiskHighThreshold),
 		"risk_critical_threshold":                       strconv.Itoa(input.RiskCriticalThreshold),
 		"risk_auto_block_threshold":                     strconv.Itoa(input.RiskAutoBlockThreshold),
 		"risk_max_failed_logins":                        strconv.Itoa(input.RiskMaxFailedLogins),
 		"risk_lockout_minutes":                          strconv.Itoa(input.RiskLockoutMinutes),
-		"risk_score_window_days":                        strconv.Itoa(input.RiskScoreWindowDays),
-		"risk_failed_login_score_weight":                strconv.Itoa(input.RiskFailedLoginScoreWeight),
-		"risk_failed_login_score_cap":                   strconv.Itoa(input.RiskFailedLoginScoreCap),
 		"risk_enable_geo_check":                         strconv.FormatBool(input.RiskEnableGeoCheck),
 		"risk_enable_device_check":                      strconv.FormatBool(input.RiskEnableDeviceCheck),
 		"risk_enable_behavior_check":                    strconv.FormatBool(input.RiskEnableBehaviorCheck),
@@ -546,11 +523,6 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		"risk_allow_block_step_up":                      strconv.FormatBool(input.RiskAllowBlockStepUp),
 		"risk_trusted_device_days":                      strconv.Itoa(input.RiskTrustedDeviceDays),
 		"risk_mitigation_hours":                         strconv.Itoa(input.RiskMitigationHours),
-		"risk_trusted_device_score_discount":            strconv.Itoa(input.RiskTrustedDeviceScoreDiscount),
-		"risk_mitigation_score_discount":                strconv.Itoa(input.RiskMitigationScoreDiscount),
-		"risk_high_risk_geo_discount":                   strconv.Itoa(input.RiskHighRiskGeoDiscount),
-		"risk_new_device_discount":                      strconv.Itoa(input.RiskNewDeviceDiscount),
-		"risk_ip_change_discount":                       strconv.Itoa(input.RiskIPChangeDiscount),
 		"risk_trusted_ips":                              strings.TrimSpace(input.RiskTrustedIPs),
 		"risk_high_risk_countries":                      strings.TrimSpace(input.RiskHighRiskCountries),
 		"developer_managed_users_search_window_seconds": strconv.Itoa(input.DeveloperManagedUsersSearchWindowSec),
@@ -659,15 +631,6 @@ func validateRiskControlPrerequisites(input SystemSettings) error {
 	if input.RiskLockoutMinutes <= 0 {
 		return fmt.Errorf("risk lockout minutes must be greater than 0")
 	}
-	if input.RiskScoreWindowDays <= 0 || input.RiskScoreWindowDays > 365 {
-		return fmt.Errorf("risk score window days must be between 1 and 365")
-	}
-	if input.RiskFailedLoginScoreWeight < 0 || input.RiskFailedLoginScoreWeight > 100 {
-		return fmt.Errorf("risk failed login score weight must be between 0 and 100")
-	}
-	if input.RiskFailedLoginScoreCap < 0 || input.RiskFailedLoginScoreCap > 100 {
-		return fmt.Errorf("risk failed login score cap must be between 0 and 100")
-	}
 	for _, item := range parseRiskListSetting(input.RiskTrustedIPs) {
 		if net.ParseIP(item) == nil {
 			if _, _, err := net.ParseCIDR(item); err != nil {
@@ -682,31 +645,6 @@ func validateRiskControlPrerequisites(input SystemSettings) error {
 		strings.TrimSpace(input.SMTPPassword) == "" ||
 		strings.TrimSpace(input.SMTPFrom) == "" {
 		return fmt.Errorf("please complete the email delivery configuration before enabling risk control")
-	}
-	if strings.TrimSpace(input.SMSProvider) == "" || strings.EqualFold(strings.TrimSpace(input.SMSProvider), "disabled") {
-		return fmt.Errorf("please complete the sms delivery configuration before enabling risk control")
-	}
-	if strings.TrimSpace(input.SMSTemplateProvider) == "" || strings.EqualFold(strings.TrimSpace(input.SMSTemplateProvider), "disabled") {
-		return fmt.Errorf("please complete the sms template configuration before enabling risk control")
-	}
-
-	switch strings.TrimSpace(input.SMSProvider) {
-	case "smsbao":
-		if strings.TrimSpace(input.SMSAPIBase) == "" || strings.TrimSpace(input.SMSUsername) == "" || strings.TrimSpace(input.SMSPassword) == "" {
-			return fmt.Errorf("please complete the sms delivery configuration before enabling risk control")
-		}
-	case "aliyun":
-		if strings.TrimSpace(input.AliyunSMSAccessKeyID) == "" ||
-			strings.TrimSpace(input.AliyunSMSAccessKeySecret) == "" ||
-			strings.TrimSpace(input.AliyunSMSEndpoint) == "" ||
-			strings.TrimSpace(input.AliyunSMSRegionID) == "" ||
-			strings.TrimSpace(input.AliyunSMSSignName) == "" ||
-			strings.TrimSpace(input.AliyunSMSBindPhoneTemplateCode) == "" {
-			return fmt.Errorf("please complete the sms delivery configuration before enabling risk control")
-		}
-	}
-	if strings.TrimSpace(input.SMSBindPhoneTemplate) == "" {
-		return fmt.Errorf("please complete the sms template configuration before enabling risk control")
 	}
 	return nil
 }

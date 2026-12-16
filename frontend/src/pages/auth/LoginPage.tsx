@@ -286,7 +286,7 @@ export function LoginPage() {
         if (active && !settingsReady) {
           setPasswordLoginEnabled(true);
           setEmailOTPLoginEnabled(true);
-          setPasskeyLoginEnabled(true);
+          setPasskeyLoginEnabled(false);
           setRegistrationAllowed(true);
           setSettingsReady(true);
         }
@@ -749,6 +749,10 @@ export function LoginPage() {
   }
 
   async function submitPasskeyLogin() {
+    if (!passkeyLoginEnabled) {
+      messageApi.error(t("errors.passkeyLoginDisabled"));
+      return;
+    }
     if (!supportsPasskey) {
       messageApi.error(t("errors.passkeyBrowserUnsupported"));
       return;

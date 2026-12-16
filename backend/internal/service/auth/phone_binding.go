@@ -1,9 +1,7 @@
 package auth
 
 import (
-	"crypto/rand"
 	"fmt"
-	"math/big"
 	"strings"
 	"time"
 
@@ -13,65 +11,6 @@ import (
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 )
-
-const (
-	phoneBindingModeNone      = ""
-	phoneBindingModeImmediate = "immediate"
-	phoneBindingModeDelayed   = "delayed"
-)
-
-type phoneBindingRiskState struct {
-	Mode       string
-	Required   bool
-	LoginCount int
-}
-
-func (s *AuthService) getPhoneBindingRiskState(userID string) (phoneBindingRiskState, error) {
-	policy, err := s.getUserSecurityPolicy(userID)
-	if err != nil {
-		return phoneBindingRiskState{}, err
-	}
-	return phoneBindingRiskState{
-		Mode:       strings.TrimSpace(policy.PhoneBindingRiskMode),
-		Required:   policy.PhoneBindingRiskRequired,
-		LoginCount: max(policy.PhoneBindingRiskLoginCount, 0),
-	}, nil
-}
-
-func (s *AuthService) savePhoneBindingRiskState(userID string, state phoneBindingRiskState) error {
-	return s.deps.Store.UpdatePhoneBindingRiskState(userID, strings.TrimSpace(state.Mode), state.Required, max(state.LoginCount, 0))
-}
-
-func (s *AuthService) selectPhoneBindingRiskMode(country string) (string, error) {
-	if !s.settings.IsPhoneVerificationEnabled() {
-		return phoneBindingModeNone, nil
-	}
-	settings, err := s.settings.GetSystemSettings()
-	if err != nil {
-		return phoneBindingModeNone, err
-	}
-	if !settings.RiskPhoneBindingEnabled || strings.ToUpper(strings.TrimSpace(country)) != "CN" {
-		return phoneBindingModeNone, nil
-	}
-	if settings.RiskImmediateBindProbability <= 0 {
-		return phoneBindingModeDelayed, nil
-	}
-	if settings.RiskDelayedBindProbability <= 0 {
-		return phoneBindingModeImmediate, nil
-	}
-	roll, err := rand.Int(rand.Reader, big.NewInt(100))
-	if err != nil {
-		return phoneBindingModeNone, err
-	}
-	if int(roll.Int64()) < settings.RiskImmediateBindProbability {
-		return phoneBindingModeImmediate, nil
-	}
-	return phoneBindingModeDelayed, nil
-}
-
-func (s *AuthService) createPhoneBindingChallenge(user domain.User, reason, acr string) (domain.PhoneBindingChallenge, error) {
-	return s.createPhoneBindingChallengeWithRisk(user, reason, acr, "", riskservice.ClientInfo{})
-}
 
 func (s *AuthService) createPhoneBindingChallengeWithRisk(user domain.User, reason, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (domain.PhoneBindingChallenge, error) {
 	challenge := domain.PhoneBindingChallenge{
@@ -110,17 +49,6 @@ func (s *AuthService) loadPhoneBindingChallenge(challengeToken string) (domain.P
 }
 
 func (s *AuthService) enforcePendingPhoneBindingWithRisk(user domain.User, reason, acr, targetOrgID string, clientRisk riskservice.ClientInfo) (PasswordLoginResult, error) {
-	state, err := s.getPhoneBindingRiskState(user.ID)
-	if err != nil {
-		return PasswordLoginResult{}, err
-	}
-	state.Required = true
-	if state.Mode == phoneBindingModeNone {
-		state.Mode = phoneBindingModeDelayed
-	}
-	if err := s.savePhoneBindingRiskState(user.ID, state); err != nil {
-		return PasswordLoginResult{}, err
-	}
 	if user.Status != domain.UserPending {
 		user.Status = domain.UserPending
 		if err := s.deps.Store.UpdateUser(user); err != nil {
@@ -162,38 +90,11 @@ func (s *AuthService) maybeRequirePhoneBindingBeforeLogin(user domain.User, acr,
 		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, adminForcedPhoneBindingReason, acr, targetOrgID, clientRisk)
 		return result, true, resultErr
 	}
-	state, err := s.getPhoneBindingRiskState(user.ID)
-	if err != nil {
-		return PasswordLoginResult{}, false, err
-	}
 	if user.Status == domain.UserPending {
 		result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "pending_activation", acr, targetOrgID, clientRisk)
 		return result, true, resultErr
 	}
-	if user.Status != domain.UserActive || state.Mode != phoneBindingModeDelayed {
-		return PasswordLoginResult{}, false, nil
-	}
-
-	settings, err := s.settings.GetSystemSettings()
-	if err != nil {
-		return PasswordLoginResult{}, false, err
-	}
-	state.LoginCount++
-	if state.LoginCount < settings.RiskDelayedBindLoginCount {
-		if err := s.savePhoneBindingRiskState(user.ID, state); err != nil {
-			return PasswordLoginResult{}, false, err
-		}
-		return PasswordLoginResult{}, false, nil
-	}
-	result, resultErr := s.enforcePendingPhoneBindingWithRisk(user, "delayed_login_threshold", acr, targetOrgID, clientRisk)
-	return result, true, resultErr
-}
-
-func max(value, minValue int) int {
-	if value < minValue {
-		return minValue
-	}
-	return value
+	return PasswordLoginResult{}, false, nil
 }
 
 func (s *AuthService) SendPhoneBindingVerificationCode(challengeToken, phone string) (int, error) {
@@ -204,11 +105,11 @@ func (s *AuthService) SendPhoneBindingVerificationCode(challengeToken, phone str
 	if err != nil {
 		return 0, err
 	}
-	state, err := s.getPhoneBindingRiskState(user.ID)
+	policy, err := s.getUserSecurityPolicy(user.ID)
 	if err != nil {
 		return 0, err
 	}
-	if !state.Required || strings.TrimSpace(user.Phone) != "" {
+	if (!policy.ForcePhoneBindingNextLogin && user.Status != domain.UserPending) || strings.TrimSpace(user.Phone) != "" {
 		return 0, fmt.Errorf("phone binding is not required")
 	}
 	_ = challenge
@@ -228,11 +129,11 @@ func (s *AuthService) CompletePhoneBinding(challengeToken, phone, code, ip, devi
 	if phone == "" || code == "" {
 		return PasswordLoginResult{}, fmt.Errorf("phone and verification code are required")
 	}
-	state, err := s.getPhoneBindingRiskState(user.ID)
+	policy, err := s.getUserSecurityPolicy(user.ID)
 	if err != nil {
 		return PasswordLoginResult{}, err
 	}
-	if !state.Required || strings.TrimSpace(user.Phone) != "" {
+	if (!policy.ForcePhoneBindingNextLogin && user.Status != domain.UserPending) || strings.TrimSpace(user.Phone) != "" {
 		return PasswordLoginResult{}, fmt.Errorf("phone binding is not required")
 	}
 	if _, err := s.deps.Store.FindUserByPhone(phone); err == nil {
@@ -267,11 +168,6 @@ func (s *AuthService) CompletePhoneBinding(challengeToken, phone, code, ip, devi
 	user.Phone = phone
 	user.Status = domain.UserActive
 	if err := s.deps.Store.UpdateUser(user); err != nil {
-		return PasswordLoginResult{}, err
-	}
-	state.Required = false
-	state.LoginCount = 0
-	if err := s.savePhoneBindingRiskState(user.ID, state); err != nil {
 		return PasswordLoginResult{}, err
 	}
 	if err := s.clearUserSecurityPolicy(user.ID, true, false, false); err != nil {

@@ -361,9 +361,13 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 
 	previousPhone := user.Phone
 	user.Phone = phone
-	if policy.PhoneBindingRiskRequired {
+	if policy.ForcePhoneBindingNextLogin || user.Status == domain.UserPending {
 		user.Status = domain.UserActive
-		_ = s.deps.Store.UpdatePhoneBindingRiskState(user.ID, policy.PhoneBindingRiskMode, false, 0)
+		if policy.ForcePhoneBindingNextLogin {
+			policy.ForcePhoneBindingNextLogin = false
+			policy.UpdatedAt = time.Now().UTC()
+			_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+		}
 	}
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 		return domain.User{}, err

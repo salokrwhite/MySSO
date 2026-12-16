@@ -25,6 +25,7 @@ type UserSectionContentProps = {
   totpMFAEnabled?: boolean;
   passkeys: PasskeyItem[];
   passkeySupported: boolean;
+  passkeyLoginEnabled: boolean;
   avatarUrl: string;
   effectiveDisplayName: string;
   genderLabel: string;
@@ -67,6 +68,7 @@ export function UserSectionContent({
   totpMFAEnabled,
   passkeys,
   passkeySupported,
+  passkeyLoginEnabled,
   avatarUrl,
   effectiveDisplayName,
   genderLabel,
@@ -116,6 +118,7 @@ export function UserSectionContent({
         mfaUpdating={mfaUpdating}
         passkeys={passkeys}
         passkeySupported={passkeySupported}
+        passkeyLoginEnabled={passkeyLoginEnabled}
         onAddPasskey={onAddPasskey}
         onDeletePasskey={onDeletePasskey}
       />

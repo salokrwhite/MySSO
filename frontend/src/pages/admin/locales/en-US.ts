@@ -1152,7 +1152,7 @@ const enUS = {
   "admin.viewEvents": "View Events",
   "admin.whenDisabledEmailOtpLogin": "When disabled, email OTP login is hidden on the login page and rejected by the server.",
   "admin.whenDisabledHistoricalLogTables": "When disabled, historical log tables are kept intact while expired sessions, codes, and expired blacklist entries are still cleaned.",
-  "admin.whenDisabledPasskeyLoginIs": "When disabled, passkey login is hidden on the login page and rejected by the server.",
+  "admin.whenDisabledPasskeyLoginIs": "When disabled, passkey login is hidden across all login entry points, passkey management is marked unavailable in the user center, and the server rejects all passkey login and registration/management requests.",
   "admin.whenDisabledPasswordLoginIs": "When disabled, password login is hidden on the login page and rejected by the server.",
   "admin.whenDisabledTheLoginPage": "Master switch for all phone/SMS features. When enabled, SMS login, phone binding/changes, SMS MFA, SMS login step-up, account deletion SMS check, and risk-based phone binding are all active. When disabled, all SMS flows are turned off and existing SMS MFA users automatically fall back to email verification without lockout.",
   "admin.enablePhoneVerificationRequiresSms": "Configure and enable an SMS provider under SMS Settings before enabling Phone Verification.",

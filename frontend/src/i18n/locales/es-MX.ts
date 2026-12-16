@@ -638,6 +638,7 @@ securityP3:
       passkeyLastUsedIP: "Última IP usada",
       passkeyCreatedAt: "Creado",
       passkeyEmpty: "Sin claves de acceso vinculadas",
+    passkeyUnavailable: "Esta función no está disponible",
       passkeyManageVerify:
         "Para proteger su cuenta, verifique sus credenciales actuales antes de agregar o eliminar una clave de acceso.",
       currentMfaCode: "Código MFA actual",
@@ -1144,6 +1145,7 @@ securityP3:
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "passkeyDisabledByPlatform": "Las claves de acceso están desactivadas en toda la plataforma; este ajuste no tiene efecto actualmente.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       myOrgSuspendedHint: "Tu membresía en esta organización fue deshabilitada por un administrador. Por ahora no puedes acceder al espacio de trabajo ni a sus aplicaciones.",
     },

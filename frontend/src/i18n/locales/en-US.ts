@@ -662,6 +662,7 @@ const locale = {
       passkeyLastUsedIP: "Last used IP",
       passkeyCreatedAt: "Created at",
       passkeyEmpty: "No passkeys bound",
+    passkeyUnavailable: "This feature is unavailable",
       passkeyManageVerify:
         "To protect your account, verify your current credentials before adding or deleting a passkey.",
       currentMfaCode: "Current MFA Code",
@@ -1264,6 +1265,7 @@ const locale = {
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "passkeyDisabledByPlatform": "Passkey is disabled platform-wide; this setting currently has no effect.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       "dangerZoneTitle": "Danger Zone: Delete Organization",
       "deleteOrgDesc": "Deleting an organization requires a system check and a 7-day cooling-off period, after which all organization data is permanently deleted without affecting personal accounts.",

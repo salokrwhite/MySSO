@@ -622,6 +622,7 @@ securityP3:
       passkeyLastUsedIP: "IP ที่ใช้ล่าสุด",
       passkeyCreatedAt: "เวลาที่ผูก",
       passkeyEmpty: "ไม่มี Passkey ที่ผูกไว้",
+    passkeyUnavailable: "ฟีเจอร์นี้ไม่พร้อมใช้งาน",
       passkeyManageVerify:
         "เพื่อความปลอดภัยของบัญชี ต้องตรวจสอบข้อมูลประจำตัวปัจจุบันอีกครั้งก่อนผูกหรือลบ",
       currentMfaCode: "รหัสการตรวจสอบสองขั้นตอนปัจจุบัน",
@@ -1124,6 +1125,7 @@ securityP3:
       "enablePasswordLogin": "Allow password login",
       "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
+    "passkeyDisabledByPlatform": "ระบบปิดใช้งานพาสคีย์ทั้งแพลตฟอร์ม การตั้งค่านี้จึงยังไม่มีผลในขณะนี้",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       myOrgSuspendedHint: "สถานะสมาชิกของคุณในองค์กรนี้ถูกผู้ดูแลระบบปิดใช้งาน ชั่วคราวจึงไม่สามารถเข้าใช้งานพื้นที่ทำงานหรือแอปขององค์กรได้",
     },

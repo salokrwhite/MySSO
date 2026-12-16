@@ -146,6 +146,7 @@ export function UserPage() {
               totpMFAEnabled={controller.totpMFAEnabled}
               passkeys={controller.passkeys}
               passkeySupported={controller.passkeySupported}
+              passkeyLoginEnabled={controller.passkeyLoginEnabled}
               avatarUrl={controller.avatarUrl}
               effectiveDisplayName={controller.effectiveDisplayName}
               genderLabel={controller.genderLabel}
@@ -168,8 +169,16 @@ export function UserPage() {
                 controller.setRegeneratingRecoveryCodes(true)
               }
               mfaUpdating={controller.savingMFA}
-              onAddPasskey={() => controller.setCreatingPasskey(true)}
+              onAddPasskey={() => {
+                if (!controller.passkeyLoginEnabled) {
+                  return;
+                }
+                controller.setCreatingPasskey(true);
+              }}
               onDeletePasskey={(id) => {
+                if (!controller.passkeyLoginEnabled) {
+                  return;
+                }
                 const nextItem =
                   controller.passkeys.find((item) => item.id === id) || null;
                 controller.setDeletingPasskeyItem(nextItem);
