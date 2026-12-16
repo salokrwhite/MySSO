@@ -328,6 +328,9 @@ const locale = {
       help: "ヘルプセンター",
     },
     common: {
+      currentAccount: "現在のアカウント",
+      imageLoadFailed: "画像の読み込みに失敗しました",
+      imageConversionUnsupported: "このブラウザーは画像変換に対応していません",
       copy: "コピー",
       copyFailed: "コピーに失敗しました。手動で選択してコピーしてください。",
       refresh: "更新",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "組織からの退出に失敗しました",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "一度に解析できるレコードは最大 {{max}} 件です",
       enableMagicLinkLogin: "マジックリンクログインを許可",
       workspaceTitle: "組織ワークスペース",
       enterpriseEmailDomainsPlaceholder: "ルートドメインを入力して Enter（例：acme.com）",

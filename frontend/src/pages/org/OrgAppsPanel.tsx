@@ -127,25 +127,23 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
     const statusMap: Record<string, { color: string; label: string }> = {
       approved: {
         color: "green",
-        label: t("orgWorkspace.appStatusApproved", { defaultValue: "Approved" }),
+        label: t("orgWorkspace.appStatusApproved"),
       },
       pending_review: {
         color: "gold",
-        label: t("orgWorkspace.appStatusPendingReview", {
-          defaultValue: "Pending Review",
-        }),
+        label: t("orgWorkspace.appStatusPendingReview"),
       },
       draft: {
         color: "default",
-        label: t("orgWorkspace.appStatusDraft", { defaultValue: "Draft" }),
+        label: t("orgWorkspace.appStatusDraft"),
       },
       rejected: {
         color: "red",
-        label: t("orgWorkspace.appStatusRejected", { defaultValue: "Rejected" }),
+        label: t("orgWorkspace.appStatusRejected"),
       },
       disabled: {
         color: "red",
-        label: t("orgWorkspace.appStatusDisabled", { defaultValue: "Disabled" }),
+        label: t("orgWorkspace.appStatusDisabled"),
       },
     };
     const item = statusMap[v] || { color: "gold", label: v };
@@ -287,23 +285,23 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         }}
         statusOptions={[
           {
-            label: t("orgWorkspace.appStatusAll", { defaultValue: "全部状态" }),
+            label: t("orgWorkspace.appStatusAll"),
             value: "all",
           },
           {
-            label: t("orgWorkspace.appStatusPendingReview", { defaultValue: "待审核" }),
+            label: t("orgWorkspace.appStatusPendingReview"),
             value: "pending_review",
           },
           {
-            label: t("orgWorkspace.appStatusApproved", { defaultValue: "已通过" }),
+            label: t("orgWorkspace.appStatusApproved"),
             value: "approved",
           },
           {
-            label: t("orgWorkspace.appStatusRejected", { defaultValue: "已驳回" }),
+            label: t("orgWorkspace.appStatusRejected"),
             value: "rejected",
           },
           {
-            label: t("orgWorkspace.appStatusDisabled", { defaultValue: "已禁用" }),
+            label: t("orgWorkspace.appStatusDisabled"),
             value: "disabled",
           },
         ]}
@@ -312,9 +310,7 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           setSearchKeyword(value);
           setCurrentPage(1);
         }}
-        searchPlaceholder={t("orgWorkspace.appSearchPlaceholder", {
-          defaultValue: "按应用名称或 Client ID 搜索",
-        })}
+        searchPlaceholder={t("orgWorkspace.appSearchPlaceholder")}
         onCreate={canWrite ? openCreateDrawer : undefined}
         createLabel={canWrite ? t("orgWorkspace.createApp") : undefined}
         createIcon={<PlusOutlined />}
@@ -345,19 +341,12 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
         labels={{
           nameColumn: t("orgWorkspace.appName"),
           statusColumn: t("orgWorkspace.statusColumn"),
-          accessScopeColumn: t("orgWorkspace.accessScopeLabel", {
-            defaultValue: "访问范围",
-          }),
+          accessScopeColumn: t("orgWorkspace.accessScopeLabel"),
           actionsColumn: t("orgWorkspace.actionsColumn"),
-          accessScopeAllUsersShort: t("orgWorkspace.accessScopeAllUsersShort", {
-            defaultValue: "全平台公开",
-          }),
-          accessScopeOrgMembersShort: t("orgWorkspace.accessScopeOrgMembersShort", {
-            defaultValue: "仅本组织成员",
-          }),
+          accessScopeAllUsersShort: t("orgWorkspace.accessScopeAllUsersShort"),
+          accessScopeOrgMembersShort: t("orgWorkspace.accessScopeOrgMembersShort"),
           accessScopeRestrictedGroupsShort: t(
             "orgWorkspace.accessScopeRestrictedGroupsShort",
-            { defaultValue: "仅指定用户组" },
           ),
         }}
         renderStatusTag={renderStatusTag}
@@ -490,24 +479,14 @@ export function OrgAppsPanel({ orgId, canWrite }: OrgAppsPanelProps) {
           }
         }}
         labels={{
-          accessScopeLabel: t("orgWorkspace.accessScopeLabel", {
-            defaultValue: "访问范围",
-          }),
-          accessScopeOrgMembers: t("orgWorkspace.accessScopeOrgMembers", {
-            defaultValue: "仅本组织成员可登录（企业内部应用）",
-          }),
-          accessScopeAllUsers: t("orgWorkspace.accessScopeAllUsers", {
-            defaultValue: "全平台用户可登录（对外开放应用）",
-          }),
+          accessScopeLabel: t("orgWorkspace.accessScopeLabel"),
+          accessScopeOrgMembers: t("orgWorkspace.accessScopeOrgMembers"),
+          accessScopeAllUsers: t("orgWorkspace.accessScopeAllUsers"),
           accessScopeRestrictedGroups: t(
             "orgWorkspace.accessScopeRestrictedGroups",
-            { defaultValue: "仅指定访问控制组成员可登录" },
           ),
           accessGroupsLabel: t("orgWorkspace.accessGroups"),
-          emptyGroupsWarning: t("orgWorkspace.restrictedGroupsEmptyWarning", {
-            defaultValue:
-              "当前未选择任何用户组，保存后所有成员均将被禁止登录该应用。",
-          }),
+          emptyGroupsWarning: t("orgWorkspace.restrictedGroupsEmptyWarning"),
           retryLabel: t("orgWorkspace.refresh"),
         }}
       />

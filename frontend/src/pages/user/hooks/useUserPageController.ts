@@ -556,13 +556,13 @@ export function useUserPageController() {
         }
         return nextUser;
       });
-      messageApi.success(t("common.avatarCleared", { defaultValue: "头像已清除" }));
+      messageApi.success(t("common.avatarCleared"));
       void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : t("common.avatarClearFailed", { defaultValue: "清除头像失败" }),
+          : t("common.avatarClearFailed"),
       );
     } finally {
       setClearingAvatar(false);

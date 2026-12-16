@@ -423,12 +423,9 @@ export function NotificationBell() {
     if (app?.status === "pending") {
       list.push({
         id: `org-app-pending-${app.submitted_at}`,
-        title: t("notifications.orgAppPendingTitle", {
-          defaultValue: "组织创建权限审核中",
-        }),
+        title: t("notifications.orgAppPendingTitle"),
         description: t("notifications.orgAppPendingDesc", {
           orgName: app.org_name,
-          defaultValue: `您提交的「${app.org_name}」创建权限申请正在等待管理员审核。`,
         }),
         createdAt: app.submitted_at,
         status: "warning",
@@ -442,12 +439,9 @@ export function NotificationBell() {
       if (notif.type === "org_member_removed") {
         list.push({
           id: notif.id,
-          title: t("notifications.orgMemberRemovedTitle", {
-            defaultValue: "您已被移出组织",
-          }),
+          title: t("notifications.orgMemberRemovedTitle"),
           description: t("notifications.orgMemberRemovedDesc", {
             orgName,
-            defaultValue: `您已被管理员移出「${orgName}」，相关组织访问权限已同步回收。`,
           }),
           createdAt: notif.created_at,
           status: "error",
@@ -457,12 +451,9 @@ export function NotificationBell() {
       } else if (notif.type === "org_member_suspended") {
         list.push({
           id: notif.id,
-          title: t("notifications.orgMemberSuspendedTitle", {
-            defaultValue: "组织成员身份已被禁用",
-          }),
+          title: t("notifications.orgMemberSuspendedTitle"),
           description: t("notifications.orgMemberSuspendedDesc", {
             orgName,
-            defaultValue: `您在「${orgName}」的成员身份已被管理员禁用，暂时无法进入组织工作台或访问本组织应用。`,
           }),
           createdAt: notif.created_at,
           status: "warning",
@@ -472,12 +463,9 @@ export function NotificationBell() {
       } else if (notif.type === "org_member_enabled") {
         list.push({
           id: notif.id,
-          title: t("notifications.orgMemberEnabledTitle", {
-            defaultValue: "组织成员身份已恢复启用",
-          }),
+          title: t("notifications.orgMemberEnabledTitle"),
           description: t("notifications.orgMemberEnabledDesc", {
             orgName,
-            defaultValue: `您在「${orgName}」的成员身份已被管理员重新启用，相关组织与应用访问权限已恢复。`,
           }),
           createdAt: notif.created_at,
           status: "success",
@@ -487,14 +475,11 @@ export function NotificationBell() {
       } else if (notif.type === "org_creation_approved") {
         list.push({
           id: notif.id,
-          title: t("notifications.orgAppApprovedTitle", {
-            defaultValue: "组织创建权限已通过",
-          }),
+          title: t("notifications.orgAppApprovedTitle"),
           description:
             notif.body ||
             t("notifications.orgAppApprovedDesc", {
               orgName,
-              defaultValue: `您提交的「${orgName}」创建权限申请已审核通过，现在可以创建企业组织。`,
             }),
           createdAt: notif.created_at,
           status: "success",
@@ -504,14 +489,11 @@ export function NotificationBell() {
       } else if (notif.type === "org_creation_rejected") {
         list.push({
           id: notif.id,
-          title: t("notifications.orgAppRejectedTitle", {
-            defaultValue: "组织创建权限申请未通过",
-          }),
+          title: t("notifications.orgAppRejectedTitle"),
           description:
             notif.body ||
             t("notifications.orgAppRejectedDesc", {
               orgName,
-              defaultValue: `您提交的「${orgName}」创建权限申请未通过审核，可修改材料后重新提交。`,
             }),
           createdAt: notif.created_at,
           status: "error",
@@ -574,7 +556,7 @@ export function NotificationBell() {
         formatOrgApiError(
           t,
           err,
-          t("notifications.actionFailed", { defaultValue: "操作失败，请重试" }),
+          t("notifications.actionFailed"),
         ),
       );
     }
@@ -588,14 +570,14 @@ export function NotificationBell() {
       });
       await refresh(true, { force: true, broadcastToPeers: true });
       messageApi.success(
-        t("notifications.clearedRead", { defaultValue: "已清空已读消息" }),
+        t("notifications.clearedRead"),
       );
     } catch (err) {
       messageApi.error(
         formatOrgApiError(
           t,
           err,
-          t("notifications.actionFailed", { defaultValue: "操作失败，请重试" }),
+          t("notifications.actionFailed"),
         ),
       );
     }
@@ -658,13 +640,12 @@ export function NotificationBell() {
               {orgName}
             </Typography.Text>
             <Tag color="blue" style={{ marginInlineEnd: 0, flexShrink: 0 }}>
-              {t("notifications.invitationTag", { defaultValue: "企业邀请" })}
+              {t("notifications.invitationTag")}
             </Tag>
           </div>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {t("notifications.invitationDesc", {
               orgName,
-              defaultValue: `邀请您加入「${orgName}」企业工作台`,
             })}
           </Typography.Text>
           {inv.expires_at ? (
@@ -714,9 +695,7 @@ export function NotificationBell() {
             <Typography.Text strong>{item.title}</Typography.Text>
             {item.deletable ? (
               <Tooltip
-                title={t("notifications.deleteMessage", {
-                  defaultValue: "删除消息",
-                })}
+                title={t("notifications.deleteMessage")}
               >
                 <Button
                   type="text"
@@ -764,10 +743,10 @@ export function NotificationBell() {
     if (!hasItems) {
       const emptyText =
         tab === "invitations"
-          ? t("notifications.emptyInvitations", { defaultValue: "暂无企业邀请" })
+          ? t("notifications.emptyInvitations")
           : tab === "system"
-            ? t("notifications.emptySystem", { defaultValue: "暂无系统通知" })
-            : t("notifications.emptyAll", { defaultValue: "暂无新消息" });
+            ? t("notifications.emptySystem")
+            : t("notifications.emptyAll");
       return (
         <div className="notification-popover-empty">
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
@@ -793,13 +772,12 @@ export function NotificationBell() {
       <div className="notification-popover-header">
         <Space size={8}>
           <Typography.Text strong style={{ fontSize: isMobile ? 16 : 15 }}>
-            {t("notifications.title", { defaultValue: "消息通知" })}
+            {t("notifications.title")}
           </Typography.Text>
           {badgeCount > 0 ? (
             <Tag color="processing" style={{ marginInlineEnd: 0 }}>
               {t("notifications.pendingCount", {
                 count: badgeCount,
-                defaultValue: `${badgeCount} 条待处理`,
               })}
             </Tag>
           ) : null}
@@ -811,7 +789,7 @@ export function NotificationBell() {
               size="small"
               onClick={handleClearReadNotifications}
             >
-              {t("notifications.clearRead", { defaultValue: "清空已读" })}
+              {t("notifications.clearRead")}
             </Button>
           ) : null}
           <Button
@@ -819,7 +797,7 @@ export function NotificationBell() {
             size="small"
             icon={<ReloadOutlined spin={loading} />}
             onClick={() => void refresh(false)}
-            aria-label={t("notifications.refresh", { defaultValue: "刷新消息" })}
+            aria-label={t("notifications.refresh")}
           />
           {isMobile ? (
             <Button
@@ -827,7 +805,7 @@ export function NotificationBell() {
               size="small"
               icon={<CloseOutlined />}
               onClick={() => setOpen(false)}
-              aria-label={t("common.cancel", { defaultValue: "关闭" })}
+              aria-label={t("common.cancel")}
             />
           ) : null}
         </Space>
@@ -842,17 +820,17 @@ export function NotificationBell() {
         items={[
           {
             key: "all",
-            label: `${t("notifications.tabAll", { defaultValue: "全部" })}${totalAll > 0 ? ` (${totalAll})` : ""}`,
+            label: `${t("notifications.tabAll")}${totalAll > 0 ? ` (${totalAll})` : ""}`,
             children: renderList("all"),
           },
           {
             key: "invitations",
-            label: `${t("notifications.tabInvitations", { defaultValue: "企业邀请" })}${invitations.length > 0 ? ` (${invitations.length})` : ""}`,
+            label: `${t("notifications.tabInvitations")}${invitations.length > 0 ? ` (${invitations.length})` : ""}`,
             children: renderList("invitations"),
           },
           {
             key: "system",
-            label: `${t("notifications.tabSystem", { defaultValue: "系统通知" })}${systemMessages.length > 0 ? ` (${systemMessages.length})` : ""}`,
+            label: `${t("notifications.tabSystem")}${systemMessages.length > 0 ? ` (${systemMessages.length})` : ""}`,
             children: renderList("system"),
           },
         ]}
@@ -875,7 +853,7 @@ export function NotificationBell() {
               : undefined
           }
         >
-          {t("notifications.title", { defaultValue: "消息通知" })}
+          {t("notifications.title")}
         </Button>
       </Badge>
     </span>

@@ -68,7 +68,7 @@ export function ProfileSection({
               uploading={uploadingAvatar}
               clearing={clearingAvatar}
               uploadLabel={t("common.uploadAvatar")}
-              clearLabel={t("common.clearAvatar", { defaultValue: "清除头像" })}
+              clearLabel={t("common.clearAvatar")}
               invalidFileMessage={t("profile.cropInvalidFile")}
               onUpload={(file) => {
                 onUploadAvatar(file);

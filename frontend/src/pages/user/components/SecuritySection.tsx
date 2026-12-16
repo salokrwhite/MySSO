@@ -54,7 +54,7 @@ export function SecuritySection({
       : effectiveMFAMethod === "email"
         ? t("security.mfaMethodEmail")
         : effectiveMFAMethod === "totp"
-          ? t("security.mfaMethodTOTP", { defaultValue: "动态口令（TOTP 验证器）" })
+          ? t("security.mfaMethodTOTP")
           : t("common.unsetShort");
 
   return (
@@ -128,7 +128,6 @@ export function SecuritySection({
                         ·{" "}
                         {t("security.recoveryCodesRemaining", {
                           count: user?.mfa_recovery_codes_remaining ?? 0,
-                          defaultValue: "剩余应急恢复码：{{count}} 个",
                         })}
                       </Typography.Text>
                     ) : null}
@@ -139,12 +138,12 @@ export function SecuritySection({
             <Space size={8} wrap>
               {Boolean(user?.mfa_enabled) && user?.mfa_method === "totp" && onRegenerateRecoveryCodes ? (
                 <Button type="link" size="small" onClick={onRegenerateRecoveryCodes}>
-                  {t("security.regenerateRecoveryCodes", { defaultValue: "重置恢复码" })}
+                  {t("security.regenerateRecoveryCodes")}
                 </Button>
               ) : null}
               {Boolean(user?.mfa_enabled) && onChangeMFAMethod ? (
                 <Button type="link" size="small" onClick={onChangeMFAMethod}>
-                  {t("security.changeMfaMethod", { defaultValue: "切换方式" })}
+                  {t("security.changeMfaMethod")}
                 </Button>
               ) : null}
               <Switch checked={Boolean(user?.mfa_enabled)} loading={mfaUpdating} disabled={!canConfigureMFA} onChange={onToggleMFA} />
@@ -160,7 +159,7 @@ export function SecuritySection({
                 <Typography.Paragraph type="secondary">{t("security.passkeysDesc")}</Typography.Paragraph>
                 <Typography.Text type="secondary">
                   {!passkeyLoginEnabled
-                    ? t("security.passkeyUnavailable", { defaultValue: "此功能不可用" })
+                    ? t("security.passkeyUnavailable")
                     : passkeys.length > 0
                       ? `${passkeys.length}`
                       : t("security.passkeyEmpty")}

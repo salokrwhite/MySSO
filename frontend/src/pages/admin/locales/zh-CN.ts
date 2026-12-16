@@ -1328,6 +1328,10 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.managedAccountNo": "否",
   "admin.managedOrganization": "托管企业",
   "admin.organizationOwner": "组织拥有者",
+  "admin.defaultTestSmsContent": "这是一条来自 MySSO 的测试短信。",
+  "admin.testEmailSent": "测试邮件已发送",
+  "admin.testEmailSendFailed": "测试邮件发送失败",
+  "admin.loadFailed": "加载失败",
 };
 
 export default zhCN;

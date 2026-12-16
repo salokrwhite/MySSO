@@ -319,13 +319,8 @@ function RequireRoleRouteMatch() {
       >
         <Result
           status="warning"
-          title={t("auth.managedAccountUnavailableTitle", {
-            defaultValue: "企业托管账号当前不可访问",
-          })}
-          subTitle={t("auth.managedAccountUnavailableDesc", {
-            defaultValue:
-              "您在所属组织的成员身份已被禁用或暂停，请联系组织管理员处理。",
-          })}
+          title={t("auth.managedAccountUnavailableTitle")}
+          subTitle={t("auth.managedAccountUnavailableDesc")}
           extra={
             <Button
               type="primary"
@@ -334,7 +329,7 @@ function RequireRoleRouteMatch() {
                 void performFullLogout("/login");
               }}
             >
-              {t("common.logout", { defaultValue: "退出登录" })}
+              {t("common.logout")}
             </Button>
           }
         />

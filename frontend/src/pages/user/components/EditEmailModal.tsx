@@ -81,12 +81,8 @@ export function EditEmailModal({
           <Alert
             type="warning"
             showIcon
-            message={t("security.changeEmailOrgImpactTitle", {
-              defaultValue: "修改邮箱将同步影响您所属的所有组织",
-            })}
+            message={t("security.changeEmailOrgImpactTitle")}
             description={t("security.changeEmailOrgImpactDesc", {
-              defaultValue:
-                "您当前归属于 {{count}} 个组织（{{names}}）。修改平台账号邮箱后，您在这些组织中的账号邮箱与登录凭证也将同步更新为新邮箱。",
               count: orgs.length,
               names: orgNames,
             })}

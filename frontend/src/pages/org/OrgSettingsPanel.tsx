@@ -62,11 +62,8 @@ export function OrgSettingsPanel({
       },
       {
         key: "email",
-        label: t("orgWorkspace.settingsEmailTab", { defaultValue: "企业邮箱" }),
-        description: t("orgWorkspace.settingsEmailDesc", {
-          defaultValue:
-            "配置组织专属企业邮箱根域名及平台注册拦截策略，支持成员通过企业邮箱直登本组织。",
-        }),
+        label: t("orgWorkspace.settingsEmailTab"),
+        description: t("orgWorkspace.settingsEmailDesc"),
       },
       {
         key: "danger",
@@ -148,7 +145,7 @@ export function OrgSettingsPanel({
     try {
       await orgApi.uploadOrgAvatar(orgId, file);
       messageApi.success(
-        t("orgWorkspace.avatarUpdated", { defaultValue: "组织头像已更新" }),
+        t("orgWorkspace.avatarUpdated"),
       );
       await onUpdated();
       void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
@@ -166,7 +163,7 @@ export function OrgSettingsPanel({
     try {
       await orgApi.deleteOrgAvatar(orgId);
       messageApi.success(
-        t("orgWorkspace.avatarCleared", { defaultValue: "组织头像已清除" }),
+        t("orgWorkspace.avatarCleared"),
       );
       await onUpdated();
       void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
@@ -298,12 +295,10 @@ export function OrgSettingsPanel({
           >
             <div style={{ marginBottom: 24, maxWidth: 560 }}>
               <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
-                {t("orgWorkspace.orgAvatar", { defaultValue: "组织头像" })}
+                {t("orgWorkspace.orgAvatar")}
               </Typography.Text>
               <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-                {t("orgWorkspace.orgAvatarDesc", {
-                  defaultValue: "上传或清除后立即生效，无需点击保存，将展示在组织身份选择等页面。",
-                })}
+                {t("orgWorkspace.orgAvatarDesc")}
               </Typography.Paragraph>
               <AvatarUploader
                 avatarUrl={resolveSafeImageURL(organization.logo_url, backendOrigin)}
@@ -314,8 +309,8 @@ export function OrgSettingsPanel({
                 uploading={uploadingAvatar}
                 clearing={clearingAvatar}
                 disabled={!canWrite}
-                uploadLabel={t("orgWorkspace.uploadAvatar", { defaultValue: "上传头像" })}
-                clearLabel={t("orgWorkspace.clearAvatar", { defaultValue: "清除头像" })}
+                uploadLabel={t("orgWorkspace.uploadAvatar")}
+                clearLabel={t("orgWorkspace.clearAvatar")}
                 invalidFileMessage={t("profile.cropInvalidFile")}
                 onUpload={(file) => void handleUploadOrgAvatar(file)}
                 onClear={() => void handleClearOrgAvatar()}
@@ -400,10 +395,7 @@ export function OrgSettingsPanel({
                 valuePropName="checked"
                 extra={
                   !platformLoginSwitches.password
-                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
-                        defaultValue:
-                          "平台已关闭此登录方式，当前不可配置。",
-                      })
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform")
                     : undefined
                 }
               >
@@ -411,14 +403,11 @@ export function OrgSettingsPanel({
               </Form.Item>
               <Form.Item
                 name="enable_magic_link_login"
-                label={t("orgWorkspace.enableMagicLinkLogin", { defaultValue: "允许魔法链接登录" })}
+                label={t("orgWorkspace.enableMagicLinkLogin")}
                 valuePropName="checked"
                 extra={
                   !platformLoginSwitches.magicLink
-                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
-                        defaultValue:
-                          "平台已关闭此登录方式，当前不可配置。",
-                      })
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform")
                     : undefined
                 }
               >
@@ -430,10 +419,7 @@ export function OrgSettingsPanel({
                 valuePropName="checked"
                 extra={
                   !platformLoginSwitches.passkey
-                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
-                        defaultValue:
-                          "平台已关闭此登录方式，当前不可配置。",
-                      })
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform")
                     : undefined
                 }
               >
@@ -441,14 +427,11 @@ export function OrgSettingsPanel({
               </Form.Item>
               <Form.Item
                 name="enable_qr_login"
-                label={t("orgWorkspace.enableQRLogin", { defaultValue: "允许扫码登录" })}
+                label={t("orgWorkspace.enableQRLogin")}
                 valuePropName="checked"
                 extra={
                   !platformLoginSwitches.qrLogin
-                    ? t("orgWorkspace.loginMethodDisabledByPlatform", {
-                        defaultValue:
-                          "平台已关闭此登录方式，当前不可配置。",
-                      })
+                    ? t("orgWorkspace.loginMethodDisabledByPlatform")
                     : undefined
                 }
               >

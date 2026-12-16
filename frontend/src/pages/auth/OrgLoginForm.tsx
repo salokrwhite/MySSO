@@ -72,7 +72,7 @@ export function OrgLoginForm({
         }}
       >
         <Typography.Text strong style={{ fontSize: 15 }}>
-          {t("auth.orgLoginTitle", { defaultValue: "组织登录" })}
+          {t("auth.orgLoginTitle")}
         </Typography.Text>
         <Button
           type="link"
@@ -84,7 +84,7 @@ export function OrgLoginForm({
             onBack();
           }}
         >
-          {t("auth.backToPlatformLogin", { defaultValue: "返回平台登录" })}
+          {t("auth.backToPlatformLogin")}
         </Button>
       </div>
 
@@ -98,11 +98,11 @@ export function OrgLoginForm({
         options={[
           {
             value: "slug",
-            label: t("auth.orgLoginBySlug", { defaultValue: "组织代码登录" }),
+            label: t("auth.orgLoginBySlug"),
           },
           {
             value: "email_domain",
-            label: t("auth.orgLoginByEmail", { defaultValue: "企业邮箱登录" }),
+            label: t("auth.orgLoginByEmail"),
           },
         ]}
       />
@@ -123,7 +123,7 @@ export function OrgLoginForm({
             {t("auth.passwordLogin")}
           </Radio.Button>
           <Radio.Button value="magic" style={{ flex: 1, textAlign: "center" }}>
-            {t("auth.magicLinkLogin", { defaultValue: "魔法链接" })}
+            {t("auth.magicLinkLogin")}
           </Radio.Button>
         </Radio.Group>
       ) : null}
@@ -169,21 +169,17 @@ export function OrgLoginForm({
         >
           {mode === "slug" ? (
             <Form.Item
-              label={t("auth.orgSlugLabel", { defaultValue: "组织代码（Slug）" })}
+              label={t("auth.orgSlugLabel")}
               name="org_slug"
               rules={[
                 {
                   required: true,
-                  message: t("auth.orgSlugRequired", {
-                    defaultValue: "请输入组织代码",
-                  }),
+                  message: t("auth.orgSlugRequired"),
                 },
               ]}
             >
               <Input
-                placeholder={t("auth.orgSlugPlaceholder", {
-                  defaultValue: "例如 acme-corp",
-                })}
+                placeholder={t("auth.orgSlugPlaceholder")}
               />
             </Form.Item>
           ) : null}
@@ -191,7 +187,7 @@ export function OrgLoginForm({
           <Form.Item
             label={
               mode === "email_domain"
-                ? t("auth.enterpriseEmail", { defaultValue: "企业邮箱" })
+                ? t("auth.enterpriseEmail")
                 : t("auth.email")
             }
             name="email"
@@ -200,9 +196,7 @@ export function OrgLoginForm({
             <Input
               placeholder={
                 mode === "email_domain"
-                  ? t("auth.enterpriseEmailPlaceholder", {
-                      defaultValue: "name@company.com",
-                    })
+                  ? t("auth.enterpriseEmailPlaceholder")
                   : undefined
               }
             />
@@ -225,10 +219,7 @@ export function OrgLoginForm({
           ) : (
             <Space direction="vertical" size={12} style={{ width: "100%" }}>
               <Typography.Text type="secondary">
-                {t("auth.magicLinkLoginHint", {
-                  defaultValue:
-                    "无需输入密码。系统将向您的邮箱发送登录确认链接，您可在任意设备邮箱中点击批准，当前页面将自动完成登录。",
-                })}
+                {t("auth.magicLinkLoginHint")}
               </Typography.Text>
               <Button
                 type="primary"
@@ -238,8 +229,8 @@ export function OrgLoginForm({
                 disabled={magicRemainingSeconds > 0}
               >
                 {magicRemainingSeconds > 0
-                  ? `${t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })} (${magicRemainingSeconds}s)`
-                  : t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })}
+                  ? `${t("auth.sendMagicLink")} (${magicRemainingSeconds}s)`
+                  : t("auth.sendMagicLink")}
               </Button>
             </Space>
           )}

@@ -105,9 +105,7 @@ export function AccountDeleteWizardModal({
       setCheckError(
         err instanceof Error
           ? err.message
-          : t("privacy.deleteWizardCheckFailed", {
-              defaultValue: "前置条件检测失败，请重试",
-            }),
+          : t("privacy.deleteWizardCheckFailed"),
       );
     } finally {
       setChecking(false);
@@ -133,7 +131,7 @@ export function AccountDeleteWizardModal({
       messageApi.error(
         err instanceof Error
           ? err.message
-          : t("common.loadingFailed", { defaultValue: "操作失败" }),
+          : t("common.loadingFailed"),
       );
     }
   }
@@ -145,7 +143,7 @@ export function AccountDeleteWizardModal({
         method: "POST",
       });
       messageApi.success(
-        t("orgSection.leaveSuccess", { defaultValue: "已退出该组织" }),
+        t("orgSection.leaveSuccess"),
       );
       await fetchAndSyncIdentityContext();
       window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
@@ -154,7 +152,7 @@ export function AccountDeleteWizardModal({
       messageApi.error(
         err instanceof Error
           ? err.message
-          : t("orgSection.leaveFailed", { defaultValue: "退出组织失败" }),
+          : t("orgSection.leaveFailed"),
       );
     } finally {
       setLeavingOrgId(null);
@@ -175,9 +173,7 @@ export function AccountDeleteWizardModal({
               void runCheck();
             }}
           >
-            {t("privacy.deleteWizardNextCheck", {
-              defaultValue: "下一步：前置检查",
-            })}
+            {t("privacy.deleteWizardNextCheck")}
           </Button>
         </Space>
       );
@@ -186,14 +182,14 @@ export function AccountDeleteWizardModal({
       return (
         <Space>
           <Button onClick={() => setStep(0)}>
-            {t("privacy.deleteWizardPrev", { defaultValue: "上一步" })}
+            {t("privacy.deleteWizardPrev")}
           </Button>
           <Button
             icon={<ReloadOutlined />}
             loading={checking}
             onClick={() => void runCheck()}
           >
-            {t("privacy.deleteWizardRecheck", { defaultValue: "重新检测" })}
+            {t("privacy.deleteWizardRecheck")}
           </Button>
           <Button
             type="primary"
@@ -201,9 +197,7 @@ export function AccountDeleteWizardModal({
             disabled={checking || !checkResult?.can_delete}
             onClick={() => setStep(2)}
           >
-            {t("privacy.deleteWizardNextVerify", {
-              defaultValue: "下一步：安全验证",
-            })}
+            {t("privacy.deleteWizardNextVerify")}
           </Button>
         </Space>
       );
@@ -211,7 +205,7 @@ export function AccountDeleteWizardModal({
     return (
       <Space>
         <Button onClick={() => setStep(1)} disabled={deletingAccount}>
-          {t("privacy.deleteWizardPrev", { defaultValue: "上一步" })}
+          {t("privacy.deleteWizardPrev")}
         </Button>
         <Button
           type="primary"
@@ -233,7 +227,7 @@ export function AccountDeleteWizardModal({
       <Modal
         open={open}
         width={620}
-        title={t("privacy.deleteWizardTitle", { defaultValue: "注销账号向导" })}
+        title={t("privacy.deleteWizardTitle")}
         onCancel={onClose}
         footer={renderFooter()}
         destroyOnHidden
@@ -244,19 +238,13 @@ export function AccountDeleteWizardModal({
             current={step}
             items={[
               {
-                title: t("privacy.deleteWizardStep1Title", {
-                  defaultValue: "风险确认",
-                }),
+                title: t("privacy.deleteWizardStep1Title"),
               },
               {
-                title: t("privacy.deleteWizardStep2Title", {
-                  defaultValue: "前置条件检测",
-                }),
+                title: t("privacy.deleteWizardStep2Title"),
               },
               {
-                title: t("privacy.deleteWizardStep3Title", {
-                  defaultValue: "安全验证",
-                }),
+                title: t("privacy.deleteWizardStep3Title"),
               },
             ]}
           />
@@ -266,28 +254,17 @@ export function AccountDeleteWizardModal({
               <Alert
                 type="error"
                 showIcon
-                message={t("privacy.deleteWizardRiskTitle", {
-                  defaultValue: "注销账号为永久不可逆操作，请仔细阅读以下影响",
-                })}
+                message={t("privacy.deleteWizardRiskTitle")}
                 description={
                   <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                     <li>
-                      {t("privacy.deleteWizardRiskItem1", {
-                        defaultValue:
-                          "您的账号资料、登录会话、MFA、通行密钥与站内通知将被永久删除且无法恢复。",
-                      })}
+                      {t("privacy.deleteWizardRiskItem1")}
                     </li>
                     <li>
-                      {t("privacy.deleteWizardRiskItem2", {
-                        defaultValue:
-                          "您已授权的所有第三方应用将在注销后自动解绑，并清理对应授权记录与刷新令牌。",
-                      })}
+                      {t("privacy.deleteWizardRiskItem2")}
                     </li>
                     <li>
-                      {t("privacy.deleteWizardRiskItem3", {
-                        defaultValue:
-                          "若您仍拥有组织或加入了其他组织，需先完成组织注销或退出后方可继续。",
-                      })}
+                      {t("privacy.deleteWizardRiskItem3")}
                     </li>
                   </ul>
                 }
@@ -296,10 +273,7 @@ export function AccountDeleteWizardModal({
                 checked={acknowledged}
                 onChange={(e) => setAcknowledged(e.target.checked)}
               >
-                {t("privacy.deleteWizardAcknowledge", {
-                  defaultValue:
-                    "我已知晓上述风险，并同意在注销账号时自动解绑全部第三方应用授权",
-                })}
+                {t("privacy.deleteWizardAcknowledge")}
               </Checkbox>
             </Space>
           ) : null}
@@ -332,9 +306,7 @@ export function AccountDeleteWizardModal({
                         )}
                         <div style={{ flex: 1 }}>
                           <Typography.Text strong>
-                            {t("privacy.deleteWizardOwnedOrgsTitle", {
-                              defaultValue: "拥有的组织检测",
-                            })}
+                            {t("privacy.deleteWizardOwnedOrgsTitle")}
                           </Typography.Text>
                           <Typography.Paragraph
                             type={
@@ -345,12 +317,8 @@ export function AccountDeleteWizardModal({
                             style={{ margin: "4px 0 0", fontSize: 13 }}
                           >
                             {checkResult.owned_organizations.length === 0
-                              ? t("privacy.deleteWizardOwnedOrgsPass", {
-                                  defaultValue: "您当前未拥有任何组织，检测通过。",
-                                })
+                              ? t("privacy.deleteWizardOwnedOrgsPass")
                               : t("privacy.deleteWizardOwnedOrgsBlock", {
-                                  defaultValue:
-                                    "您仍是以下 {{count}} 个组织的所有者，请先前往对应组织设置注销组织后再继续：",
                                   count: checkResult.owned_organizations.length,
                                 })}
                           </Typography.Paragraph>
@@ -371,9 +339,7 @@ export function AccountDeleteWizardModal({
                                   danger
                                   onClick={() => void handleGoDeleteOrg(item.org_id)}
                                 >
-                                  {t("privacy.deleteWizardGoDeleteOrg", {
-                                    defaultValue: "前往注销组织",
-                                  })}
+                                  {t("privacy.deleteWizardGoDeleteOrg")}
                                 </Button>,
                               ]}
                             >
@@ -407,9 +373,7 @@ export function AccountDeleteWizardModal({
                         )}
                         <div style={{ flex: 1 }}>
                           <Typography.Text strong>
-                            {t("privacy.deleteWizardJoinedOrgsTitle", {
-                              defaultValue: "加入的组织检测",
-                            })}
+                            {t("privacy.deleteWizardJoinedOrgsTitle")}
                           </Typography.Text>
                           <Typography.Paragraph
                             type={
@@ -420,12 +384,8 @@ export function AccountDeleteWizardModal({
                             style={{ margin: "4px 0 0", fontSize: 13 }}
                           >
                             {checkResult.joined_organizations.length === 0
-                              ? t("privacy.deleteWizardJoinedOrgsPass", {
-                                  defaultValue: "您当前未加入其他组织，检测通过。",
-                                })
+                              ? t("privacy.deleteWizardJoinedOrgsPass")
                               : t("privacy.deleteWizardJoinedOrgsBlock", {
-                                  defaultValue:
-                                    "您仍加入了以下 {{count}} 个组织，请先退出全部组织后再继续：",
                                   count: checkResult.joined_organizations.length,
                                 })}
                           </Typography.Paragraph>
@@ -441,12 +401,8 @@ export function AccountDeleteWizardModal({
                               actions={[
                                 <Popconfirm
                                   key="leave"
-                                  title={t("orgSection.leaveConfirmTitle", {
-                                    defaultValue: "确认退出该组织？",
-                                  })}
-                                  okText={t("orgSection.leaveConfirmOk", {
-                                    defaultValue: "确认退出",
-                                  })}
+                                  title={t("orgSection.leaveConfirmTitle")}
+                                  okText={t("orgSection.leaveConfirmOk")}
                                   cancelText={t("common.cancel")}
                                   okButtonProps={{
                                     danger: true,
@@ -461,9 +417,7 @@ export function AccountDeleteWizardModal({
                                     icon={<LogoutOutlined />}
                                     loading={leavingOrgId === item.org_id}
                                   >
-                                    {t("orgSection.leaveAction", {
-                                      defaultValue: "退出组织",
-                                    })}
+                                    {t("orgSection.leaveAction")}
                                   </Button>
                                 </Popconfirm>,
                               ]}
@@ -492,9 +446,7 @@ export function AccountDeleteWizardModal({
                         />
                         <div style={{ flex: 1 }}>
                           <Typography.Text strong>
-                            {t("privacy.deleteWizardAppsTitle", {
-                              defaultValue: "第三方应用授权清理",
-                            })}
+                            {t("privacy.deleteWizardAppsTitle")}
                           </Typography.Text>
                           <Typography.Paragraph
                             type="secondary"
@@ -502,13 +454,9 @@ export function AccountDeleteWizardModal({
                           >
                             {checkResult.authorized_app_count > 0
                               ? t("privacy.deleteWizardAppsWillRevoke", {
-                                  defaultValue:
-                                    "检测到 {{count}} 个已授权第三方应用，注销账号时将自动解绑并删除全部关联授权与令牌数据。",
                                   count: checkResult.authorized_app_count,
                                 })
-                              : t("privacy.deleteWizardAppsNone", {
-                                  defaultValue: "当前无已授权第三方应用。",
-                                })}
+                              : t("privacy.deleteWizardAppsNone")}
                           </Typography.Paragraph>
                         </div>
                       </Space>
@@ -524,10 +472,7 @@ export function AccountDeleteWizardModal({
               <Typography.Paragraph type="secondary">
                 {checkResult?.require_phone_code && userPhone
                   ? t("privacy.passwordVerifyDesc")
-                  : t("privacy.passwordVerifyEmailOnlyDesc", {
-                      defaultValue:
-                        "请输入当前登录密码，并完成邮箱验证码校验以确认注销账号。",
-                    })}
+                  : t("privacy.passwordVerifyEmailOnlyDesc")}
               </Typography.Paragraph>
               <Form
                 form={deleteAccountForm}

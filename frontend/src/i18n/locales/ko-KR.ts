@@ -328,6 +328,9 @@ const locale = {
       help: "도움 센터",
     },
     common: {
+      currentAccount: "현재 계정",
+      imageLoadFailed: "이미지를 불러오지 못했습니다",
+      imageConversionUnsupported: "이 브라우저에서는 이미지 변환을 지원하지 않습니다",
       copy: "복사",
       copyFailed: "복사에 실패했습니다. 직접 선택하여 복사해 주세요.",
       refresh: "새로고침",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "조직 탈퇴에 실패했습니다",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "한 번에 최대 {{max}}개의 레코드만 분석할 수 있습니다",
       enableMagicLinkLogin: "매직 링크 로그인 허용",
       workspaceTitle: "조직 워크스페이스",
       enterpriseEmailDomainsPlaceholder: "루트 도메인 입력 후 Enter (예: acme.com)",

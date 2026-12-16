@@ -149,9 +149,7 @@ export function ForcedMFAEnrollmentPage() {
     }
     if (values.method === "totp" && !totpSetup?.setup_token) {
       messageApi.error(
-        t("security.totpGenerateQrFirst", {
-          defaultValue: "请先生成并扫描 TOTP 绑定二维码",
-        }),
+        t("security.totpGenerateQrFirst"),
       );
       return;
     }
@@ -221,9 +219,7 @@ export function ForcedMFAEnrollmentPage() {
                   ) : null}
                   {availableMethods.includes("totp") ? (
                     <Radio value="totp">
-                      {t("security.mfaMethodTOTP", {
-                        defaultValue: "动态口令（TOTP 验证器）",
-                      })}
+                      {t("security.mfaMethodTOTP")}
                     </Radio>
                   ) : null}
                 </Space>
@@ -239,25 +235,19 @@ export function ForcedMFAEnrollmentPage() {
                 />
                 <Form.Item
                   name="otp"
-                  label={t("security.totpCodeLabel", {
-                    defaultValue: "验证器 6 位动态口令",
-                  })}
+                  label={t("security.totpCodeLabel")}
                   style={{ marginBottom: 0 }}
                   rules={[
                     {
                       required: true,
-                      message: t("security.totpCodePlaceholder", {
-                        defaultValue: "请输入 6 位动态口令",
-                      }),
+                      message: t("security.totpCodePlaceholder"),
                     },
                   ]}
                 >
                   <Input
                     maxLength={6}
                     autoComplete="one-time-code"
-                    placeholder={t("security.totpCodePlaceholder", {
-                      defaultValue: "请输入 6 位动态口令",
-                    })}
+                    placeholder={t("security.totpCodePlaceholder")}
                   />
                 </Form.Item>
               </Space>

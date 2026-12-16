@@ -186,7 +186,7 @@ export function InstallPage() {
     return (
       <div className="center-page">
         <Card className="auth-card">
-          <Typography.Text type="secondary">正在检查系统安装状态...</Typography.Text>
+          <Typography.Text type="secondary">{t("page.checkingStatus")}</Typography.Text>
         </Card>
       </div>
     );

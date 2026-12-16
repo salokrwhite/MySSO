@@ -366,6 +366,9 @@ const locale = {
       help: "帮助中心",
     },
     common: {
+      currentAccount: "当前账号",
+      imageLoadFailed: "图片读取失败",
+      imageConversionUnsupported: "浏览器不支持图片转换",
       copy: "复制",
       copyFailed: "复制失败，请手动选中复制",
       refresh: "刷新",
@@ -1063,6 +1066,7 @@ const locale = {
       "leaveFailed": "退出组织失败"
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "单次最多支持解析 {{max}} 条记录",
       enableMagicLinkLogin: "允许魔法链接登录",
       "workspaceTitle": "组织工作台",
       "enterpriseEmailDomainsPlaceholder": "输入根域名后按回车，如 acme.com",

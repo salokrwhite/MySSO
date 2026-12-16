@@ -174,7 +174,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
             loading={loading}
             onClick={() => void load()}
           >
-            {t("orgWorkspace.refresh", { defaultValue: "刷新" })}
+            {t("orgWorkspace.refresh")}
           </Button>
           {canWrite ? (
             <>

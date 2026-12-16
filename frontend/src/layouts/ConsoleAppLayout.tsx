@@ -208,7 +208,7 @@ export function ConsoleAppLayout() {
         {
           key: `${base}/gateway-policies`,
           icon: <ApiOutlined />,
-          label: t("orgWorkspace.gatewayTitle", { defaultValue: "网关策略" }),
+          label: t("orgWorkspace.gatewayTitle"),
           visible: canOrg("org.gateway:read"),
         },
         {
@@ -413,7 +413,7 @@ export function ConsoleAppLayout() {
         ? developerTranslationsReady
           ? t("appLayout.role", { ns: "developer" })
           : developerFallback.appLayout.role
-        : "当前账号";
+        : t("common.currentAccount");
   const headerTitleText = isCompactHeader ? roleTitle : `${siteName} ${roleTitle}`;
 
   const siteLogoUrl = useMemo(

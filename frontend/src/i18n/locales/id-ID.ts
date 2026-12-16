@@ -328,6 +328,9 @@ const locale = {
       help: "Pusat Bantuan",
     },
     common: {
+      currentAccount: "Akun Saat Ini",
+      imageLoadFailed: "Gagal memuat gambar",
+      imageConversionUnsupported: "Browser ini tidak mendukung konversi gambar",
       copy: "Salin",
       copyFailed: "Gagal menyalin. Silakan pilih dan salin secara manual.",
       refresh: "Segarkan",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "Gagal keluar dari organisasi",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "Maksimal {{max}} data dapat diproses sekaligus",
       enableMagicLinkLogin: "Izinkan Masuk dengan Magic Link",
       workspaceTitle: "Ruang Kerja Organisasi",
       enterpriseEmailDomainsPlaceholder: "Ketik domain root lalu tekan Enter, mis. acme.com",

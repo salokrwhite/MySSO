@@ -7,6 +7,7 @@ export default {
     finishedReloadSubtitle: "Configuration has been written successfully. Restart the backend service first, then continue to the login page.",
     finishedLogin: "Go to Login",
     finishedHome: "Back to Home",
+    checkingStatus: "Checking system installation status...",
   },
   steps: {
     database: "Database",

@@ -328,6 +328,9 @@ const locale = {
       help: "Centro de ayuda",
     },
     common: {
+      currentAccount: "Cuenta actual",
+      imageLoadFailed: "No se pudo cargar la imagen",
+      imageConversionUnsupported: "Este navegador no admite la conversión de imágenes",
       copy: "Copiar",
       copyFailed: "Error al copiar. Selecciona y copia manualmente.",
       refresh: "Actualizar",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "No se pudo salir de la organización",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "Se pueden analizar como máximo {{max}} registros a la vez",
       enableMagicLinkLogin: "Permitir inicio de sesión con enlace mágico",
       workspaceTitle: "Espacio de organización",
       enterpriseEmailDomainsPlaceholder: "Escribe un dominio raíz y presiona Enter, p. ej. acme.com",

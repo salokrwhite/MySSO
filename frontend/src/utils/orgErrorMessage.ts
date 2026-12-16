@@ -126,14 +126,12 @@ export function formatOrgApiError(
   if (publicDomainMatch?.[1]) {
     return t("orgErrors.publicEmailDomainBlocked", {
       domain: publicDomainMatch[1].trim(),
-      defaultValue: raw,
     });
   }
   const invalidDomainMatch = raw.match(/^invalid email root domain:\s*(.+)$/i);
   if (invalidDomainMatch?.[1]) {
     return t("orgErrors.invalidEmailRootDomain", {
       domain: invalidDomainMatch[1].trim(),
-      defaultValue: raw,
     });
   }
   const boundDomainMatch = raw.match(
@@ -142,7 +140,6 @@ export function formatOrgApiError(
   if (boundDomainMatch?.[1]) {
     return t("orgErrors.emailDomainAlreadyBound", {
       domain: boundDomainMatch[1].trim(),
-      defaultValue: raw,
     });
   }
   const alreadyAddedMatch = raw.match(
@@ -151,14 +148,12 @@ export function formatOrgApiError(
   if (alreadyAddedMatch?.[1]) {
     return t("orgErrors.emailDomainAlreadyAdded", {
       domain: alreadyAddedMatch[1].trim(),
-      defaultValue: raw,
     });
   }
   const dnsLookupFailedMatch = raw.match(/^DNS TXT lookup failed for\s+([^:]+):/i);
   if (dnsLookupFailedMatch?.[1]) {
     return t("orgErrors.dnsTxtLookupFailed", {
       host: dnsLookupFailedMatch[1].trim(),
-      defaultValue: raw,
     });
   }
   const dnsMismatchMatch = raw.match(
@@ -168,7 +163,6 @@ export function formatOrgApiError(
     return t("orgErrors.dnsTxtRecordMismatch", {
       host: dnsMismatchMatch[1].trim(),
       expected: (dnsMismatchMatch[2] || "").trim(),
-      defaultValue: raw,
     });
   }
   return raw;

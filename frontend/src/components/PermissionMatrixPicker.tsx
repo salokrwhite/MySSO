@@ -130,10 +130,7 @@ export function PermissionMatrixPicker({
   return (
     <Space direction="vertical" size={12} style={{ width: "100%" }}>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-        {t("rbacPermissionUI.writeImpliesReadHint", {
-          defaultValue:
-            "勾选写入或审核权限时将自动联动勾选同模块只读权限；取消只读权限将同步取消对应写入权限。",
-        })}
+        {t("rbacPermissionUI.writeImpliesReadHint")}
       </Typography.Text>
       {grouped.map(({ group, items }) => {
         const hasRead = items.some(
@@ -173,7 +170,7 @@ export function PermissionMatrixPicker({
                     style={{ padding: "0 4px", height: 22 }}
                     onClick={() => applyGroupPreset(items, "read_only")}
                   >
-                    {t("rbacPermissionUI.readOnly", { defaultValue: "仅只读" })}
+                    {t("rbacPermissionUI.readOnly")}
                   </Button>
                 ) : null}
                 <Button
@@ -182,7 +179,7 @@ export function PermissionMatrixPicker({
                   style={{ padding: "0 4px", height: 22 }}
                   onClick={() => applyGroupPreset(items, "all")}
                 >
-                  {t("rbacPermissionUI.selectAll", { defaultValue: "全选" })}
+                  {t("rbacPermissionUI.selectAll")}
                 </Button>
                 <Button
                   type="link"
@@ -190,7 +187,7 @@ export function PermissionMatrixPicker({
                   style={{ padding: "0 4px", height: 22 }}
                   onClick={() => applyGroupPreset(items, "clear")}
                 >
-                  {t("rbacPermissionUI.clear", { defaultValue: "清空" })}
+                  {t("rbacPermissionUI.clear")}
                 </Button>
               </Space>
             </div>
@@ -207,15 +204,15 @@ export function PermissionMatrixPicker({
                 const actionTag =
                   action === "read" ? (
                     <Tag color="blue" style={{ marginInlineEnd: 0 }}>
-                      {t("rbacPermissionUI.tagRead", { defaultValue: "只读" })}
+                      {t("rbacPermissionUI.tagRead")}
                     </Tag>
                   ) : action === "review" ? (
                     <Tag color="purple" style={{ marginInlineEnd: 0 }}>
-                      {t("rbacPermissionUI.tagReview", { defaultValue: "审核" })}
+                      {t("rbacPermissionUI.tagReview")}
                     </Tag>
                   ) : (
                     <Tag color="orange" style={{ marginInlineEnd: 0 }}>
-                      {t("rbacPermissionUI.tagWrite", { defaultValue: "写入" })}
+                      {t("rbacPermissionUI.tagWrite")}
                     </Tag>
                   );
                 return (
@@ -254,9 +251,7 @@ export function PermissionMatrixPicker({
                         {actionTag}
                         {isHighRisk ? (
                           <Tag color="red" style={{ marginInlineEnd: 0 }}>
-                            {t("rbacPermissionUI.tagHighRisk", {
-                              defaultValue: "高危",
-                            })}
+                            {t("rbacPermissionUI.tagHighRisk")}
                           </Tag>
                         ) : null}
                       </div>

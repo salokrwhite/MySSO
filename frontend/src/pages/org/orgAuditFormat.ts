@@ -70,8 +70,8 @@ export function formatOrgAuditDetail(
       let valStr: string;
       if (typeof raw === "boolean") {
         valStr = raw
-          ? t("orgWorkspace.statusEnabled", { defaultValue: "Enabled" })
-          : t("orgWorkspace.statusOff", { defaultValue: "Off" });
+          ? t("orgWorkspace.statusEnabled")
+          : t("orgWorkspace.statusOff");
       } else if (Array.isArray(raw)) {
         valStr = raw.map((v) => String(v)).join(", ");
       } else {
@@ -79,17 +79,17 @@ export function formatOrgAuditDetail(
       }
       if (k === "status") {
         if (valStr === "active") {
-          valStr = t("orgWorkspace.statusActive", { defaultValue: "Active" });
+          valStr = t("orgWorkspace.statusActive");
         } else if (valStr === "suspended") {
-          valStr = t("orgWorkspace.statusSuspended", { defaultValue: "Suspended" });
+          valStr = t("orgWorkspace.statusSuspended");
         }
       } else if (k === "subject_type") {
         if (valStr === "user") {
-          valStr = t("orgWorkspace.subjectUser", { defaultValue: "User" });
+          valStr = t("orgWorkspace.subjectUser");
         } else if (valStr === "group") {
-          valStr = t("orgWorkspace.subjectGroup", { defaultValue: "Group" });
+          valStr = t("orgWorkspace.subjectGroup");
         } else if (valStr === "department") {
-          valStr = t("orgWorkspace.subjectDepartment", { defaultValue: "Department" });
+          valStr = t("orgWorkspace.subjectDepartment");
         }
       }
       rows.push({
@@ -100,7 +100,7 @@ export function formatOrgAuditDetail(
   }
   if (rows.length === 0 && targetId) {
     rows.push({
-      label: t("orgWorkspace.targetColumn", { defaultValue: "Target" }),
+      label: t("orgWorkspace.targetColumn"),
       value: targetId,
     });
   }

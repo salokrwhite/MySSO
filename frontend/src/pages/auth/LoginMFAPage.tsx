@@ -222,10 +222,7 @@ export function LoginMFAPage() {
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
               {isTotpMfa
-                ? t("auth.mfaVerifyTotpHint", {
-                    defaultValue:
-                      "请打开您的验证器应用输入 6 位动态口令；若无法访问设备，也可直接输入 8 位应急恢复码。",
-                  })
+                ? t("auth.mfaVerifyTotpHint")
                 : t(mfaMethod === "sms" ? "auth.mfaVerifyPhoneHint" : "auth.mfaVerifyEmailHint", { target: maskedTarget })}
             </Typography.Paragraph>
           </div>
@@ -233,7 +230,7 @@ export function LoginMFAPage() {
             <Form.Item
               label={
                 isTotpMfa
-                  ? t("security.totpCodeOrRecoveryLabel", { defaultValue: "动态口令 / 应急恢复码" })
+                  ? t("security.totpCodeOrRecoveryLabel")
                   : t(mfaMethod === "sms" ? "auth.phoneOtpCode" : "auth.otpCode")
               }
               required
@@ -245,17 +242,13 @@ export function LoginMFAPage() {
                   rules={[
                     {
                       required: true,
-                      message: t("security.totpCodeOrRecoveryPlaceholder", {
-                        defaultValue: "请输入 6 位动态口令或 8 位恢复码",
-                      }),
+                      message: t("security.totpCodeOrRecoveryPlaceholder"),
                     },
                   ]}
                 >
                   <Input
                     autoComplete="one-time-code"
-                    placeholder={t("security.totpCodeOrRecoveryPlaceholder", {
-                      defaultValue: "请输入 6 位动态口令或 8 位恢复码",
-                    })}
+                    placeholder={t("security.totpCodeOrRecoveryPlaceholder")}
                   />
                 </Form.Item>
               ) : (

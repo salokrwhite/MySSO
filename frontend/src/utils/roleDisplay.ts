@@ -189,20 +189,17 @@ export function formatMissingPermissionError(
     .filter(Boolean)
     .map((code) => `${formatPermissionLabel(t, code, code)} (${code})`);
   if (formatted.length === 0) {
-    return t("errors.missingPermissionGeneric", {
-      defaultValue: "无权限执行此操作",
-    });
+    return t("errors.missingPermissionGeneric");
   }
   return t("errors.missingPermissionDetail", {
     permissions: formatted.join(" / "),
-    defaultValue: `无权限执行此操作，缺少权限：${formatted.join(" / ")}`,
   });
 }
 
 export function formatOrgTypeLabel(t: TFunction, orgType?: string | null): string {
   const trimmed = (orgType || "").trim();
   if (!trimmed || trimmed === "enterprise") {
-    return t("orgMeta.typeEnterprise", { defaultValue: "Enterprise" });
+    return t("orgMeta.typeEnterprise");
   }
   return trimmed;
 }
@@ -210,10 +207,10 @@ export function formatOrgTypeLabel(t: TFunction, orgType?: string | null): strin
 export function formatOrgStatusLabel(t: TFunction, status?: string | null): string {
   const trimmed = (status || "").trim();
   if (trimmed === "active") {
-    return t("orgMeta.statusActive", { defaultValue: "Active" });
+    return t("orgMeta.statusActive");
   }
   if (trimmed === "disabled") {
-    return t("orgMeta.statusDisabled", { defaultValue: "Disabled" });
+    return t("orgMeta.statusDisabled");
   }
   return trimmed;
 }

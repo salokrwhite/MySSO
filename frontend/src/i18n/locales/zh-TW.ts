@@ -328,6 +328,9 @@ const locale = {
       help: "幫助中心",
     },
     common: {
+      currentAccount: "目前帳號",
+      imageLoadFailed: "圖片讀取失敗",
+      imageConversionUnsupported: "瀏覽器不支援圖片轉換",
       copy: "複製",
       copyFailed: "複製失敗，請手動選取複製",
       refresh: "刷新",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "退出組織失敗",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "單次最多支援解析 {{max}} 筆記錄",
       enableMagicLinkLogin: "允許魔法連結登入",
       workspaceTitle: "组织工作台",
       enterpriseEmailDomainsPlaceholder: "輸入根網域後按 Enter，例如 acme.com",

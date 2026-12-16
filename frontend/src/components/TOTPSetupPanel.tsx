@@ -60,11 +60,11 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
     try {
       await navigator.clipboard.writeText(setup.secret);
       messageApi.success(
-        t("security.totpSecretCopied", { defaultValue: "密钥已复制" }),
+        t("security.totpSecretCopied"),
       );
     } catch {
       messageApi.error(
-        t("common.copyFailed", { defaultValue: "复制失败，请手动选中复制" }),
+        t("common.copyFailed"),
       );
     }
   }
@@ -86,10 +86,7 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
       ) : setup ? (
         <Space direction="vertical" size={12} style={{ width: "100%" }}>
           <Typography.Text type="secondary">
-            {t("security.totpScanInstruction", {
-              defaultValue:
-                "请使用 Google Authenticator、Microsoft Authenticator 或 1Password 等验证器应用扫描下方二维码，或手动输入密钥：",
-            })}
+            {t("security.totpScanInstruction")}
           </Typography.Text>
           <div style={{ display: "flex", justifyContent: "center" }}>
             {qrDataUrl ? (
@@ -118,9 +115,7 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
               type="secondary"
               style={{ display: "block", fontSize: 12, marginBottom: 4 }}
             >
-              {t("security.totpManualSecretLabel", {
-                defaultValue: "手动绑定密钥（Base32）",
-              })}
+              {t("security.totpManualSecretLabel")}
             </Typography.Text>
             <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
               <Typography.Text style={{ wordBreak: "break-all", fontSize: 13 }}>
@@ -132,7 +127,7 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
                   icon={<CopyOutlined />}
                   onClick={() => void copySecret()}
                 >
-                  {t("common.copy", { defaultValue: "复制" })}
+                  {t("common.copy")}
                 </Button>
                 {onRefresh ? (
                   <Button
@@ -140,7 +135,7 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
                     icon={<ReloadOutlined />}
                     onClick={onRefresh}
                   >
-                    {t("security.totpRefreshQr", { defaultValue: "重新生成" })}
+                    {t("security.totpRefreshQr")}
                   </Button>
                 ) : null}
               </Space>

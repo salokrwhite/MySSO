@@ -216,7 +216,7 @@ export function OrgMembersPanel({
             loading={loading}
             onClick={() => void refreshAll()}
           >
-            {t("orgWorkspace.refresh", { defaultValue: "刷新" })}
+            {t("orgWorkspace.refresh")}
           </Button>
           {canWrite ? (
             <>
@@ -505,19 +505,15 @@ export function OrgMembersPanel({
                     <Typography.Text>
                       {t("orgWorkspace.selectedCount", {
                         count: selectedInvIds.length,
-                        defaultValue: `已选 ${selectedInvIds.length} 项`,
                       })}
                     </Typography.Text>
                     <Space size={8}>
                       <Button onClick={() => setSelectedInvIds([])}>
-                        {t("orgWorkspace.clearSelection", {
-                          defaultValue: "取消选择",
-                        })}
+                        {t("orgWorkspace.clearSelection")}
                       </Button>
                       <Popconfirm
                         title={t("orgWorkspace.batchDeleteInvitationsConfirm", {
                           count: selectedInvIds.length,
-                          defaultValue: `确认删除已选中的 ${selectedInvIds.length} 条邀请记录？`,
                         })}
                         onConfirm={async () => {
                           setBatchDeleting(true);
@@ -545,9 +541,7 @@ export function OrgMembersPanel({
                         }}
                       >
                         <Button danger loading={batchDeleting}>
-                          {t("orgWorkspace.batchDelete", {
-                            defaultValue: "批量删除",
-                          })}
+                          {t("orgWorkspace.batchDelete")}
                         </Button>
                       </Popconfirm>
                     </Space>
@@ -593,36 +587,28 @@ export function OrgMembersPanel({
                         if (v === "pending") {
                           return (
                             <Tag color="processing">
-                              {t("orgWorkspace.invitationStatusPending", {
-                                defaultValue: "待接受",
-                              })}
+                              {t("orgWorkspace.invitationStatusPending")}
                             </Tag>
                           );
                         }
                         if (v === "accepted") {
                           return (
                             <Tag color="green">
-                              {t("orgWorkspace.invitationStatusAccepted", {
-                                defaultValue: "已接受",
-                              })}
+                              {t("orgWorkspace.invitationStatusAccepted")}
                             </Tag>
                           );
                         }
                         if (v === "revoked") {
                           return (
                             <Tag>
-                              {t("orgWorkspace.invitationStatusRevoked", {
-                                defaultValue: "已撤销",
-                              })}
+                              {t("orgWorkspace.invitationStatusRevoked")}
                             </Tag>
                           );
                         }
                         if (v === "expired") {
                           return (
                             <Tag color="red">
-                              {t("orgWorkspace.invitationStatusExpired", {
-                                defaultValue: "已过期",
-                              })}
+                              {t("orgWorkspace.invitationStatusExpired")}
                             </Tag>
                           );
                         }
@@ -667,9 +653,7 @@ export function OrgMembersPanel({
                                   </Button>
                                 ) : null}
                                 <Popconfirm
-                                  title={t("orgWorkspace.deleteInvitationConfirm", {
-                                    defaultValue: "确认删除该邀请记录？",
-                                  })}
+                                  title={t("orgWorkspace.deleteInvitationConfirm")}
                                   onConfirm={() =>
                                     void orgApi
                                       .deleteInvitation(orgId, r.id)

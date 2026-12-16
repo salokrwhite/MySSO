@@ -328,6 +328,9 @@ const locale = {
       help: "Yardım Merkezi",
     },
     common: {
+      currentAccount: "Mevcut Hesap",
+      imageLoadFailed: "Görsel yüklenemedi",
+      imageConversionUnsupported: "Bu tarayıcı görsel dönüştürmeyi desteklemiyor",
       copy: "Kopyala",
       copyFailed: "Kopyalanamadı. Lütfen manuel olarak seçip kopyalayın.",
       refresh: "Yenile",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "Kuruluştan ayrılınamadı",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "Tek seferde en fazla {{max}} kayıt ayrıştırılabilir",
       enableMagicLinkLogin: "Sihirli Bağlantı ile Girişe İzin Ver",
       workspaceTitle: "Kuruluş Çalışma Alanı",
       enterpriseEmailDomainsPlaceholder: "Kök alan adını yazıp Enter'a basın, örn. acme.com",

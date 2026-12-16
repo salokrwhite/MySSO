@@ -134,7 +134,7 @@ export function UserPage() {
                 className="account-mobile-nav-button"
                 onClick={() => controller.setMobileNavOpen(true)}
               >
-                {controller.t("common.menu", { defaultValue: "菜单" })}
+                {controller.t("common.menu")}
               </Button>
             </div>
           ) : null}

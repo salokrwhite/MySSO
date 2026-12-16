@@ -328,6 +328,9 @@ const locale = {
       help: "Trung tâm trợ giúp",
     },
     common: {
+      currentAccount: "Tài khoản hiện tại",
+      imageLoadFailed: "Không thể tải hình ảnh",
+      imageConversionUnsupported: "Trình duyệt này không hỗ trợ chuyển đổi hình ảnh",
       copy: "Sao chép",
       copyFailed: "Sao chép thất bại. Vui lòng chọn và sao chép thủ công.",
       refresh: "Làm mới",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "Rời tổ chức thất bại",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "Chỉ có thể phân tích tối đa {{max}} bản ghi mỗi lần",
       enableMagicLinkLogin: "Cho phép đăng nhập bằng liên kết",
       workspaceTitle: "Không gian làm việc tổ chức",
       enterpriseEmailDomainsPlaceholder: "Nhập tên miền gốc rồi nhấn Enter, ví dụ: acme.com",

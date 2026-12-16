@@ -274,9 +274,7 @@ export function MagicLinkVerifyPage() {
         prev ? { ...prev, status: "approved" } : { status: "approved" },
       );
       messageApi.success(
-        t("auth.magicLinkApprovedToast", {
-          defaultValue: "已批准登录，原页面将自动完成登录。",
-        }),
+        t("auth.magicLinkApprovedToast"),
       );
     } catch (err) {
       const nextRaw =
@@ -307,9 +305,7 @@ export function MagicLinkVerifyPage() {
         prev ? { ...prev, status: "rejected" } : { status: "rejected" },
       );
       messageApi.info(
-        t("auth.magicLinkRejectedToast", {
-          defaultValue: "已拒绝本次登录请求。",
-        }),
+        t("auth.magicLinkRejectedToast"),
       );
     } catch (err) {
       const nextRaw =
@@ -375,17 +371,12 @@ export function MagicLinkVerifyPage() {
               <Space size={8}>
                 <SafetyCertificateOutlined style={{ color: "#1677ff" }} />
                 <span>
-                  {t("auth.magicLinkConfirmTitle", {
-                    defaultValue: "批准魔法链接登录",
-                  })}
+                  {t("auth.magicLinkConfirmTitle")}
                 </span>
               </Space>
             </Typography.Title>
             <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              {t("auth.magicLinkConfirmDesc", {
-                defaultValue:
-                  "请核对下方发起设备信息与 7 位核对码。确认是本人操作后点击批准，原浏览器页面将自动完成登录。",
-              })}
+              {t("auth.magicLinkConfirmDesc")}
             </Typography.Paragraph>
           </div>
 
@@ -395,9 +386,7 @@ export function MagicLinkVerifyPage() {
             <Alert
               type="error"
               showIcon
-              message={t("auth.magicLinkMissingToken", {
-                defaultValue: "未检测到有效的魔法链接参数，请返回原登录页重新获取。",
-              })}
+              message={t("auth.magicLinkMissingToken")}
             />
           ) : errorMessage || currentStatus === "expired" ? (
             <Space direction="vertical" size={12} style={{ width: "100%" }}>
@@ -406,9 +395,7 @@ export function MagicLinkVerifyPage() {
                 showIcon
                 message={
                   errorMessage ||
-                  t("auth.magicLinkInvalidOrExpired", {
-                    defaultValue: "魔法链接无效或已过期，请返回原登录页重新获取。",
-                  })
+                  t("auth.magicLinkInvalidOrExpired")
                 }
               />
               {canRetryInspect ? (
@@ -427,26 +414,16 @@ export function MagicLinkVerifyPage() {
               type="success"
               showIcon
               icon={<CheckCircleOutlined />}
-              message={t("auth.magicLinkApprovedDoneTitle", {
-                defaultValue: "已批准原页面登录",
-              })}
-              description={t("auth.magicLinkApprovedDoneDesc", {
-                defaultValue:
-                  "原浏览器页面将自动完成登录，您现在可以直接关闭此标签页。",
-              })}
+              message={t("auth.magicLinkApprovedDoneTitle")}
+              description={t("auth.magicLinkApprovedDoneDesc")}
             />
           ) : currentStatus === "rejected" ? (
             <Alert
               type="warning"
               showIcon
               icon={<CloseCircleOutlined />}
-              message={t("auth.magicLinkRejectedDoneTitle", {
-                defaultValue: "已拒绝本次登录请求",
-              })}
-              description={t("auth.magicLinkRejectedDoneDesc", {
-                defaultValue:
-                  "该登录请求已作废。如果这不是您的操作，建议检查账号安全。",
-              })}
+              message={t("auth.magicLinkRejectedDoneTitle")}
+              description={t("auth.magicLinkRejectedDoneDesc")}
             />
           ) : inspectData ? (
             <>
@@ -454,9 +431,7 @@ export function MagicLinkVerifyPage() {
                 {inspectData.verify_code ? (
                   <div className="magic-link-verify-code" style={{ marginBottom: 14 }}>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {t("auth.magicLinkVerifyCodeLabel", {
-                        defaultValue: "请与原登录页核对确认码",
-                      })}
+                      {t("auth.magicLinkVerifyCodeLabel")}
                     </Typography.Text>
                     <div className="magic-link-verify-code__digits">
                       {inspectData.verify_code}
@@ -479,7 +454,7 @@ export function MagicLinkVerifyPage() {
                     <div className="magic-link-inspect-row">
                       <Typography.Text type="secondary" style={{ flexShrink: 0 }}>
                         <TeamOutlined style={{ marginRight: 6 }} />
-                        {t("auth.magicLinkInspectOrg", { defaultValue: "登录组织" })}
+                        {t("auth.magicLinkInspectOrg")}
                       </Typography.Text>
                       <Typography.Text strong style={{ textAlign: "right" }}>
                         {inspectData.org_name}
@@ -490,7 +465,7 @@ export function MagicLinkVerifyPage() {
                     <div className="magic-link-inspect-row">
                       <Typography.Text type="secondary" style={{ flexShrink: 0 }}>
                         <GlobalOutlined style={{ marginRight: 6 }} />
-                        {t("auth.magicLinkInspectIP", { defaultValue: "发起 IP" })}
+                        {t("auth.magicLinkInspectIP")}
                       </Typography.Text>
                       <Typography.Text style={{ wordBreak: "break-all", textAlign: "right" }}>
                         {inspectData.request_ip}
@@ -501,7 +476,7 @@ export function MagicLinkVerifyPage() {
                     <div className="magic-link-inspect-row">
                       <Typography.Text type="secondary" style={{ flexShrink: 0 }}>
                         <DesktopOutlined style={{ marginRight: 6 }} />
-                        {t("auth.magicLinkInspectDevice", { defaultValue: "发起设备" })}
+                        {t("auth.magicLinkInspectDevice")}
                       </Typography.Text>
                       <Typography.Text style={{ textAlign: "right" }}>
                         {inspectData.request_device}
@@ -520,9 +495,7 @@ export function MagicLinkVerifyPage() {
                   disabled={submittingAction !== null}
                   onClick={() => void handleApprove()}
                 >
-                  {t("auth.magicLinkConfirmAction", {
-                    defaultValue: "批准原页面登录",
-                  })}
+                  {t("auth.magicLinkConfirmAction")}
                 </Button>
                 <Button
                   danger
@@ -532,9 +505,7 @@ export function MagicLinkVerifyPage() {
                   disabled={submittingAction !== null}
                   onClick={() => void handleReject()}
                 >
-                  {t("auth.magicLinkRejectAction", {
-                    defaultValue: "拒绝本次登录",
-                  })}
+                  {t("auth.magicLinkRejectAction")}
                 </Button>
               </Space>
             </>

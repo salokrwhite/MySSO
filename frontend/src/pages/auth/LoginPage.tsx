@@ -691,9 +691,7 @@ export function LoginPage() {
         orgSlug: orgOpts?.org_slug,
       });
       messageApi.success(
-        t("auth.magicLinkSentToast", {
-          defaultValue: "如该邮箱可用，登录确认链接已发送，请前往邮箱核对确认码并批准登录。",
-        }),
+        t("auth.magicLinkSentToast"),
       );
     } catch (err) {
       if (err instanceof ApiError) {
@@ -956,7 +954,7 @@ export function LoginPage() {
                   ? [
                       {
                         key: "magic",
-                        label: t("auth.magicLinkLogin", { defaultValue: "魔法链接" }),
+                        label: t("auth.magicLinkLogin"),
                         children:
                           magicPendingSession && !magicPendingSession.orgMode ? (
                             <MagicLinkWaitingPanel
@@ -982,10 +980,7 @@ export function LoginPage() {
                               </Form.Item>
                               <Space direction="vertical" size={12} style={{ width: "100%" }}>
                                 <Typography.Text type="secondary">
-                                  {t("auth.magicLinkLoginHint", {
-                                    defaultValue:
-                                      "无需输入密码。系统将向您的邮箱发送登录确认链接，您可在任意设备邮箱中点击批准，当前页面将自动完成登录。",
-                                  })}
+                                  {t("auth.magicLinkLoginHint")}
                                 </Typography.Text>
                                 <Button
                                   type="primary"
@@ -995,8 +990,8 @@ export function LoginPage() {
                                   disabled={magicRemainingSeconds > 0}
                                 >
                                   {magicRemainingSeconds > 0
-                                    ? `${t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })} (${magicRemainingSeconds}s)`
-                                    : t("auth.sendMagicLink", { defaultValue: "发送登录确认链接" })}
+                                    ? `${t("auth.sendMagicLink")} (${magicRemainingSeconds}s)`
+                                    : t("auth.sendMagicLink")}
                                 </Button>
                               </Space>
                             </Form>
@@ -1117,7 +1112,7 @@ export function LoginPage() {
                 );
               }}
             >
-              {t("auth.orgLoginButton", { defaultValue: "组织登录" })}
+              {t("auth.orgLoginButton")}
             </Button>
           ) : null}
           </div>

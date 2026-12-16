@@ -1326,6 +1326,10 @@ const enUS = {
   "admin.managedAccountNo": "No",
   "admin.managedOrganization": "Managed Organization",
   "admin.organizationOwner": "Organization Owner",
+  "admin.defaultTestSmsContent": "This is a test SMS from MySSO.",
+  "admin.testEmailSent": "Test email sent",
+  "admin.testEmailSendFailed": "Failed to send test email",
+  "admin.loadFailed": "Failed to load",
 } as const;
 
 export type AdminTranslationKey = keyof typeof enUS;

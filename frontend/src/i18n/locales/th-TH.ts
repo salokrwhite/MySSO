@@ -328,6 +328,9 @@ const locale = {
       help: "ศูนย์ช่วยเหลือ",
     },
     common: {
+      currentAccount: "บัญชีปัจจุบัน",
+      imageLoadFailed: "โหลดรูปภาพไม่สำเร็จ",
+      imageConversionUnsupported: "เบราว์เซอร์นี้ไม่รองรับการแปลงรูปภาพ",
       copy: "คัดลอก",
       copyFailed: "คัดลอกไม่สำเร็จ กรุณาเลือกข้อความและคัดลอกด้วยตนเอง",
       refresh: "รีเฟรช",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "ออกจากองค์กรไม่สำเร็จ",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "สามารถแยกวิเคราะห์ได้สูงสุด {{max}} รายการต่อครั้ง",
       enableMagicLinkLogin: "อนุญาตการเข้าสู่ระบบด้วยเมจิกลิงก์",
       workspaceTitle: "พื้นที่ทำงานองค์กร",
       enterpriseEmailDomainsPlaceholder: "พิมพ์โดเมนหลักแล้วกด Enter เช่น acme.com",

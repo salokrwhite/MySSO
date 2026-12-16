@@ -24,27 +24,24 @@ export function RecoveryCodesModal({
     try {
       await navigator.clipboard.writeText(codes.join("\n"));
       messageApi.success(
-        t("security.recoveryCodesCopied", { defaultValue: "恢复码已复制到剪贴板" }),
+        t("security.recoveryCodesCopied"),
       );
     } catch {
       messageApi.error(
-        t("common.copyFailed", { defaultValue: "复制失败，请手动选中复制" }),
+        t("common.copyFailed"),
       );
     }
   }
 
   function handleDownloadTxt() {
     const headerLines = [
-      `${siteName || "MySSO"} - ${t("security.recoveryCodesFileTitle", { defaultValue: "双重认证（2FA）应急恢复码" })}`,
+      `${siteName || "MySSO"} - ${t("security.recoveryCodesFileTitle")}`,
       accountEmail
-        ? `${t("auth.email", { defaultValue: "邮箱" })}: ${accountEmail}`
+        ? `${t("auth.email")}: ${accountEmail}`
         : "",
-      `${t("security.recoveryCodesGeneratedAt", { defaultValue: "生成时间" })}: ${new Date().toISOString()}`,
+      `${t("security.recoveryCodesGeneratedAt")}: ${new Date().toISOString()}`,
       "",
-      t("security.recoveryCodesWarning", {
-        defaultValue:
-          "每个恢复码仅可使用一次。当您无法访问验证器设备时，可使用恢复码替代 6 位动态口令完成登录或安全验证。请妥善离线保存。",
-      }),
+      t("security.recoveryCodesWarning"),
       "",
       ...codes.map((code, index) => `${index + 1}. ${code}`),
       "",
@@ -70,9 +67,7 @@ export function RecoveryCodesModal({
         <Space size={8}>
           <SafetyCertificateOutlined style={{ color: "#16a34a" }} />
           <span>
-            {t("security.recoveryCodesTitle", {
-              defaultValue: "请保存您的应急恢复码",
-            })}
+            {t("security.recoveryCodesTitle")}
           </span>
         </Space>
       }
@@ -83,16 +78,14 @@ export function RecoveryCodesModal({
         <Space style={{ width: "100%", justifyContent: "space-between", flexWrap: "wrap" }}>
           <Space wrap>
             <Button icon={<CopyOutlined />} onClick={() => void handleCopyAll()}>
-              {t("security.copyRecoveryCodes", { defaultValue: "复制全部" })}
+              {t("security.copyRecoveryCodes")}
             </Button>
             <Button icon={<DownloadOutlined />} onClick={handleDownloadTxt}>
-              {t("security.downloadRecoveryCodes", { defaultValue: "下载 .txt 备份" })}
+              {t("security.downloadRecoveryCodes")}
             </Button>
           </Space>
           <Button type="primary" onClick={onConfirmSaved}>
-            {t("security.confirmRecoveryCodesSaved", {
-              defaultValue: "我已妥善保存恢复码",
-            })}
+            {t("security.confirmRecoveryCodesSaved")}
           </Button>
         </Space>
       }
@@ -102,13 +95,8 @@ export function RecoveryCodesModal({
         <Alert
           type="warning"
           showIcon
-          message={t("security.recoveryCodesOnceNotice", {
-            defaultValue: "以下 8 个应急恢复码仅在本次明文展示一次",
-          })}
-          description={t("security.recoveryCodesWarning", {
-            defaultValue:
-              "每个恢复码仅可使用一次。当您更换手机或无法访问验证器应用时，可直接输入任一恢复码替代 6 位动态口令完成验证。",
-          })}
+          message={t("security.recoveryCodesOnceNotice")}
+          description={t("security.recoveryCodesWarning")}
         />
         <div
           style={{

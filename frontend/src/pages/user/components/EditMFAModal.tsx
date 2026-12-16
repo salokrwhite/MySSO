@@ -79,15 +79,13 @@ export function EditMFAModal({
     mode === "disable"
       ? t("security.mfaTitleDisable")
       : isSwitchingMethod
-        ? t("security.mfaTitleSwitch", { defaultValue: "切换双重认证方式" })
+        ? t("security.mfaTitleSwitch")
         : t("security.mfaTitleEnable");
   const modalHint =
     mode === "disable"
       ? t("security.mfaHintDisable")
       : isSwitchingMethod
-        ? t("security.mfaHintSwitch", {
-            defaultValue: "请选择新的登录二次验证方式，完成验证后将替换当前方式。",
-          })
+        ? t("security.mfaHintSwitch")
         : t("security.mfaHintEnable");
   const currentMFAHint =
     currentMethod === "sms"
@@ -95,10 +93,7 @@ export function EditMFAModal({
       : currentMethod === "email"
         ? t("security.currentMfaCodeHintEmail")
         : currentMethod === "totp"
-          ? t("security.currentMfaCodeHintTOTP", {
-              defaultValue:
-                "保存前需要输入当前验证器 6 位动态口令（或 8 位应急恢复码）。",
-            })
+          ? t("security.currentMfaCodeHintTOTP")
           : t("security.currentMfaCodeHintManual");
 
   useEffect(() => {
@@ -223,9 +218,7 @@ export function EditMFAModal({
                 <Input
                   placeholder={
                     currentMethod === "totp"
-                      ? t("security.totpCodeOrRecoveryPlaceholder", {
-                          defaultValue: "请输入 6 位动态口令或 8 位恢复码",
-                        })
+                      ? t("security.totpCodeOrRecoveryPlaceholder")
                       : t("security.currentMfaCodePlaceholder")
                   }
                 />
@@ -254,9 +247,7 @@ export function EditMFAModal({
                     ) : null}
                     {totpEnabled ? (
                       <Radio value="totp">
-                        {t("security.mfaMethodTOTP", {
-                          defaultValue: "动态口令（TOTP 验证器）",
-                        })}
+                        {t("security.mfaMethodTOTP")}
                       </Radio>
                     ) : null}
                   </Space>
@@ -271,9 +262,7 @@ export function EditMFAModal({
                       block
                       onClick={triggerPrepareTOTP}
                     >
-                      {t("security.totpGenerateQrButton", {
-                        defaultValue: "验证当前密码并生成绑定二维码",
-                      })}
+                      {t("security.totpGenerateQrButton")}
                     </Button>
                   ) : (
                     <TOTPSetupPanel
@@ -285,25 +274,19 @@ export function EditMFAModal({
                   {totpSetup ? (
                     <Form.Item
                       name="target_mfa_code"
-                      label={t("security.totpCodeLabel", {
-                        defaultValue: "验证器 6 位动态口令",
-                      })}
+                      label={t("security.totpCodeLabel")}
                       style={{ marginBottom: 0 }}
                       rules={[
                         {
                           required: true,
-                          message: t("security.totpCodePlaceholder", {
-                            defaultValue: "请输入 6 位动态口令",
-                          }),
+                          message: t("security.totpCodePlaceholder"),
                         },
                       ]}
                     >
                       <Input
                         maxLength={6}
                         autoComplete="one-time-code"
-                        placeholder={t("security.totpCodePlaceholder", {
-                          defaultValue: "请输入 6 位动态口令",
-                        })}
+                        placeholder={t("security.totpCodePlaceholder")}
                       />
                     </Form.Item>
                   ) : null}

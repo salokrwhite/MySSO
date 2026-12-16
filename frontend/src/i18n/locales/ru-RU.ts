@@ -328,6 +328,9 @@ const locale = {
       help: "Центр помощи",
     },
     common: {
+      currentAccount: "Текущий аккаунт",
+      imageLoadFailed: "Не удалось загрузить изображение",
+      imageConversionUnsupported: "Этот браузер не поддерживает преобразование изображений",
       copy: "Копировать",
       copyFailed: "Не удалось скопировать. Выделите и скопируйте вручную.",
       refresh: "Обновить",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "Не удалось выйти из организации",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "За один раз можно обработать не более {{max}} записей",
       enableMagicLinkLogin: "Разрешить вход по волшебной ссылке",
       workspaceTitle: "Рабочее пространство организации",
       enterpriseEmailDomainsPlaceholder: "Введите корневой домен и нажмите Enter, например acme.com",

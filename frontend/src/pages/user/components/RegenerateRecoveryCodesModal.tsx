@@ -32,15 +32,11 @@ export function RegenerateRecoveryCodesModal({
   return (
     <Modal
       open={open}
-      title={t("security.regenerateRecoveryCodesTitle", {
-        defaultValue: "重新生成应急恢复码",
-      })}
+      title={t("security.regenerateRecoveryCodesTitle")}
       okText={
         saving
           ? t("common.saving")
-          : t("security.regenerateRecoveryCodesConfirm", {
-              defaultValue: "重新生成",
-            })
+          : t("security.regenerateRecoveryCodesConfirm")
       }
       cancelText={t("common.cancel")}
       confirmLoading={saving}
@@ -53,10 +49,7 @@ export function RegenerateRecoveryCodesModal({
         <Alert
           type="warning"
           showIcon
-          message={t("security.regenerateRecoveryCodesDesc", {
-            defaultValue:
-              "重新生成后，原先尚未使用的旧恢复码将立即全部作废，并为您生成 8 个新的单次恢复码。",
-          })}
+          message={t("security.regenerateRecoveryCodesDesc")}
         />
         <Form form={form} layout="vertical">
           <Form.Item
@@ -76,22 +69,16 @@ export function RegenerateRecoveryCodesModal({
           </Form.Item>
           <Form.Item
             name="current_mfa_code"
-            label={t("security.totpCodeOrRecoveryLabel", {
-              defaultValue: "验证器动态码（或旧恢复码）",
-            })}
+            label={t("security.totpCodeOrRecoveryLabel")}
             rules={[
               {
                 required: true,
-                message: t("security.totpCodePlaceholder", {
-                  defaultValue: "请输入 6 位动态口令",
-                }),
+                message: t("security.totpCodePlaceholder"),
               },
             ]}
           >
             <Input
-              placeholder={t("security.totpCodeOrRecoveryPlaceholder", {
-                defaultValue: "请输入 6 位动态口令或 8 位恢复码",
-              })}
+              placeholder={t("security.totpCodeOrRecoveryPlaceholder")}
             />
           </Form.Item>
         </Form>

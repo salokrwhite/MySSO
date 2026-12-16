@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { api } from "../../../api/client";
 
 export async function convertImageToWebp(file: File): Promise<string> {
@@ -6,7 +7,7 @@ export async function convertImageToWebp(file: File): Promise<string> {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image();
       element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error("图片读取失败"));
+      element.onerror = () => reject(new Error(i18n.t("common.imageLoadFailed")));
       element.src = imageUrl;
     });
 
@@ -18,7 +19,7 @@ export async function convertImageToWebp(file: File): Promise<string> {
 
     const context = canvas.getContext("2d");
     if (!context) {
-      throw new Error("浏览器不支持图片转换");
+      throw new Error(i18n.t("common.imageConversionUnsupported"));
     }
 
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -34,7 +35,7 @@ export async function convertImageToSquareWebp(file: File, size: number): Promis
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
       const element = new Image();
       element.onload = () => resolve(element);
-      element.onerror = () => reject(new Error("图片读取失败"));
+      element.onerror = () => reject(new Error(i18n.t("common.imageLoadFailed")));
       element.src = imageUrl;
     });
 
@@ -47,7 +48,7 @@ export async function convertImageToSquareWebp(file: File, size: number): Promis
 
     const context = canvas.getContext("2d");
     if (!context) {
-      throw new Error("浏览器不支持图片转换");
+      throw new Error(i18n.t("common.imageConversionUnsupported"));
     }
 
     context.drawImage(image, offsetX, offsetY, shortestEdge, shortestEdge, 0, 0, size, size);

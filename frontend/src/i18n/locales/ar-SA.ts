@@ -328,6 +328,9 @@ const locale = {
       help: "مركز المساعدة",
     },
     common: {
+      currentAccount: "الحساب الحالي",
+      imageLoadFailed: "فشل تحميل الصورة",
+      imageConversionUnsupported: "لا يدعم هذا المتصفح تحويل الصور",
       copy: "نسخ",
       copyFailed: "فشل النسخ. يرجى التحديد والنسخ يدويًا.",
       refresh: "تحديث",
@@ -1005,6 +1008,7 @@ const locale = {
       leaveFailed: "فشلت مغادرة المؤسسة",
     },
     orgWorkspace: {
+      groupCsvTooManyRows: "يمكن تحليل {{max}} سجل كحد أقصى في المرة الواحدة",
       enableMagicLinkLogin: "السماح بتسجيل الدخول بالرابط السحري",
       workspaceTitle: "مساحة عمل المؤسسة",
       enterpriseEmailDomainsPlaceholder: "أدخل النطاق الجذري ثم اضغط Enter، مثل acme.com",

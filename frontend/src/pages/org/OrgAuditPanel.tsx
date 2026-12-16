@@ -142,7 +142,6 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
           showTotal: (count) =>
             t("orgAudit.totalCount", {
               count,
-              defaultValue: `Total ${count}`,
             }),
           onChange: (nextPage, nextSize) => {
             setPage(nextSize !== pageSize ? 1 : nextPage);
@@ -197,7 +196,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
             },
           },
           {
-            title: t("orgAudit.detailColumn", { defaultValue: "Details" }),
+            title: t("orgAudit.detailColumn"),
             render: (_, record) => {
               const rows = formatOrgAuditDetail(
                 t,

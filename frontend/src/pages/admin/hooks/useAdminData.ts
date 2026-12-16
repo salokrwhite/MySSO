@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useAdminI18n } from "../i18n";
 import {
   fetchAdminApps,
   fetchAdminAuditLogs,
@@ -76,6 +77,7 @@ export function useAdminData(
   },
 ) {
   const [loading, setLoading] = useState(false);
+  const { t } = useAdminI18n();
   const [users, setUsers] = useState<User[]>([]);
   const [usersTotal, setUsersTotal] = useState(0);
   const [dashboardSummary, setDashboardSummary] = useState<AdminDashboardSummary>({
@@ -219,11 +221,11 @@ export function useAdminData(
         setSettings(nextSettings);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "加载失败");
+      setError(err instanceof Error ? err.message : t("admin.loadFailed"));
     } finally {
       setLoading(false);
     }
-  }, [appsQuery, auditLogsQuery, developerAccessLogsQuery, pageType, riskLogsQuery, sendLogsQuery, sessionToken, usersQuery]);
+  }, [appsQuery, auditLogsQuery, developerAccessLogsQuery, pageType, riskLogsQuery, sendLogsQuery, sessionToken, t, usersQuery]);
 
   return {
     users,

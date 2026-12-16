@@ -7,6 +7,7 @@ export default {
     finishedReloadSubtitle: "安装已写入配置，请先重启后端服务，然后再进入登录页。",
     finishedLogin: "前往登录页",
     finishedHome: "返回首页",
+    checkingStatus: "正在检查系统安装状态...",
   },
   steps: {
     database: "数据库",

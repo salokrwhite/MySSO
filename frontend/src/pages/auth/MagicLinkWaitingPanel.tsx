@@ -41,16 +41,12 @@ export function MagicLinkWaitingPanel({
             <div className="magic-link-waiting-box__header">
               <Spin size="small" />
               <Typography.Text strong>
-                {t("auth.magicLinkWaitingTitle", {
-                  defaultValue: "等待在邮箱中批准登录",
-                })}
+                {t("auth.magicLinkWaitingTitle")}
               </Typography.Text>
             </div>
             <div className="magic-link-verify-code">
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {t("auth.magicLinkVerifyCodeLabel", {
-                  defaultValue: "本次登录核对码",
-                })}
+                {t("auth.magicLinkVerifyCodeLabel")}
               </Typography.Text>
               <div className="magic-link-verify-code__digits">{session.verifyCode}</div>
             </div>
@@ -58,8 +54,6 @@ export function MagicLinkWaitingPanel({
               {t("auth.magicLinkWaitingDesc", {
                 email: session.email,
                 minutes: ttlMinutes,
-                defaultValue:
-                  "如该邮箱符合登录条件，登录确认链接已发送至 {{email}}（{{minutes}} 分钟内有效）。请使用任意浏览器或手机打开邮件，核对上方确认码后点击「批准原页面登录」，当前页面将自动完成登录。",
               })}
             </Typography.Paragraph>
           </Space>
@@ -69,24 +63,16 @@ export function MagicLinkWaitingPanel({
           type="error"
           showIcon
           icon={<CloseCircleOutlined />}
-          message={t("auth.magicLinkRejectedTitle", {
-            defaultValue: "登录请求已被拒绝",
-          })}
-          description={t("auth.magicLinkRejectedDesc", {
-            defaultValue: "您在邮件确认页拒绝了本次登录请求。如需登录，请重新发送魔法链接。",
-          })}
+          message={t("auth.magicLinkRejectedTitle")}
+          description={t("auth.magicLinkRejectedDesc")}
         />
       ) : (
         <Alert
           type="warning"
           showIcon
           icon={<ClockCircleOutlined />}
-          message={t("auth.magicLinkExpiredTitle", {
-            defaultValue: "魔法链接已过期",
-          })}
-          description={t("auth.magicLinkExpiredDesc", {
-            defaultValue: "本次魔法链接已超时失效，请重新发送新的登录确认链接。",
-          })}
+          message={t("auth.magicLinkExpiredTitle")}
+          description={t("auth.magicLinkExpiredDesc")}
         />
       )}
 
@@ -101,11 +87,11 @@ export function MagicLinkWaitingPanel({
           onClick={onResend}
         >
           {remainingSeconds > 0
-            ? `${t("auth.magicLinkResend", { defaultValue: "重新发送确认链接" })} (${remainingSeconds}s)`
-            : t("auth.magicLinkResend", { defaultValue: "重新发送确认链接" })}
+            ? `${t("auth.magicLinkResend")} (${remainingSeconds}s)`
+            : t("auth.magicLinkResend")}
         </Button>
         <Button size="large" block onClick={onReset}>
-          {t("auth.magicLinkChangeEmail", { defaultValue: "更换邮箱或返回" })}
+          {t("auth.magicLinkChangeEmail")}
         </Button>
       </Space>
     </Space>

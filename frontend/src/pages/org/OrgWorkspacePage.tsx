@@ -157,9 +157,7 @@ export function OrgWorkspacePage() {
         <Card variant="borderless" style={{ borderRadius: 16 }}>
           <Result
             status="403"
-            title={t("orgErrors.missingOrgPermission", {
-              defaultValue: "您没有该组织功能的访问权限",
-            })}
+            title={t("orgErrors.missingOrgPermission")}
             extra={
               <Button
                 type="primary"

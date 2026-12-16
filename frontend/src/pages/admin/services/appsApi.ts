@@ -1,3 +1,4 @@
+import i18n from "i18next";
 import { api } from "../../../api/client";
 import type { AdminAppAccessControl, AppItem, AppListResponse, AuditLog } from "../types";
 
@@ -103,7 +104,15 @@ export async function reviewApp(
       method: "POST",
       body: JSON.stringify({
         approved,
-        comment: comment?.trim() || (approved ? "审核通过" : "请补充信息"),
+        comment:
+          comment?.trim() ||
+          (i18n.language?.toLowerCase().startsWith("zh")
+            ? approved
+              ? "审核通过"
+              : "请补充信息"
+            : approved
+              ? "Approved"
+              : "Please provide more information"),
       }),
     },
     sessionToken,

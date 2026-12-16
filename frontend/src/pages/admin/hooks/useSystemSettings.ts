@@ -33,7 +33,7 @@ export function useSystemSettings(
   const [testEmail, setTestEmail] = useState("");
   const [testSMSProvider, setTestSMSProvider] = useState(settings.sms_provider || "disabled");
   const [testSMSPhone, setTestSMSPhone] = useState("");
-  const [testSMSContent, setTestSMSContent] = useState("这是一条来自 MySSO 的测试短信。");
+  const [testSMSContent, setTestSMSContent] = useState(() => t("admin.defaultTestSmsContent"));
   const [siteForm] = Form.useForm<SystemSettings>();
   const [smtpForm] = Form.useForm<SystemSettings>();
   const [verificationForm] = Form.useForm<SystemSettings>();
@@ -447,13 +447,13 @@ export function useSystemSettings(
     setError(undefined);
     try {
       await sendTestEmailRequest(sessionToken, testEmail);
-      messageApi.success("测试邮件已发送");
+      messageApi.success(t("admin.testEmailSent"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "测试邮件发送失败");
+      setError(err instanceof Error ? err.message : t("admin.testEmailSendFailed"));
     } finally {
       setTestingEmail(false);
     }
-  }, [messageApi, sessionToken, setError, testEmail]);
+  }, [messageApi, sessionToken, setError, t, testEmail]);
 
   const sendTestSMS = useCallback(async () => {
     setTestingSMS(true);

@@ -228,31 +228,23 @@ export function OrgAppDrawers({
 
           <Form.Item
             name="access_scope"
-            label={t("orgWorkspace.accessScopeLabel", { defaultValue: "访问范围" })}
-            extra={t("orgWorkspace.accessScopeHint", {
-              defaultValue: "对外开放应用选「全平台公开」；企业内部应用选「仅本组织成员」或「仅指定用户组」。",
-            })}
+            label={t("orgWorkspace.accessScopeLabel")}
+            extra={t("orgWorkspace.accessScopeHint")}
             rules={[{ required: true }]}
           >
             <Select
               options={[
                 {
                   value: "org_members",
-                  label: t("orgWorkspace.accessScopeOrgMembers", {
-                    defaultValue: "仅本组织成员可登录（企业内部应用）",
-                  }),
+                  label: t("orgWorkspace.accessScopeOrgMembers"),
                 },
                 {
                   value: "all_users",
-                  label: t("orgWorkspace.accessScopeAllUsers", {
-                    defaultValue: "全平台用户可登录（对外开放应用）",
-                  }),
+                  label: t("orgWorkspace.accessScopeAllUsers"),
                 },
                 {
                   value: "restricted_groups",
-                  label: t("orgWorkspace.accessScopeRestrictedGroups", {
-                    defaultValue: "仅指定访问控制组成员可登录",
-                  }),
+                  label: t("orgWorkspace.accessScopeRestrictedGroups"),
                 },
               ]}
             />

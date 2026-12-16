@@ -130,7 +130,7 @@ export function OrganizationsSection() {
         method: "POST",
       });
       messageApi.success(
-        t("orgSection.leaveSuccess", { defaultValue: "已退出该组织" }),
+        t("orgSection.leaveSuccess"),
       );
       await reload();
     } catch (err) {
@@ -138,7 +138,7 @@ export function OrganizationsSection() {
         formatOrgApiError(
           t,
           err,
-          t("orgSection.leaveFailed", { defaultValue: "退出组织失败" }),
+          t("orgSection.leaveFailed"),
         ),
       );
     } finally {
@@ -402,16 +402,9 @@ export function OrganizationsSection() {
                     {!item.roles?.includes("owner") ? (
                       <div onClick={(e) => e.stopPropagation()}>
                         <Popconfirm
-                          title={t("orgSection.leaveConfirmTitle", {
-                            defaultValue: "确认退出该组织？",
-                          })}
-                          description={t("orgSection.leaveConfirmDesc", {
-                            defaultValue:
-                              "退出后您将失去该组织及其关联应用的访问权限。",
-                          })}
-                          okText={t("orgSection.leaveConfirmOk", {
-                            defaultValue: "确认退出",
-                          })}
+                          title={t("orgSection.leaveConfirmTitle")}
+                          description={t("orgSection.leaveConfirmDesc")}
+                          okText={t("orgSection.leaveConfirmOk")}
                           cancelText={t("common.cancel")}
                           okButtonProps={{
                             danger: true,
@@ -426,9 +419,7 @@ export function OrganizationsSection() {
                             icon={<LogoutOutlined />}
                             loading={leavingOrgId === item.org_id}
                           >
-                            {t("orgSection.leaveAction", {
-                              defaultValue: "退出组织",
-                            })}
+                            {t("orgSection.leaveAction")}
                           </Button>
                         </Popconfirm>
                       </div>
