@@ -30,6 +30,7 @@ import {
 import { SharedAppToolbar } from "../../components/apps/SharedAppToolbar";
 import { SharedAppTable } from "../../components/apps/SharedAppTable";
 import { SharedAppAccessControlModal } from "../../components/apps/SharedAppAccessControlModal";
+import { SharedAppPermissionCenterDrawer } from "../../components/apps/SharedAppPermissionCenterDrawer";
 import { ResourceDelegatesModal } from "./components/ResourceDelegatesModal";
 
 type OrgAppsPanelProps = {
@@ -70,6 +71,7 @@ export function OrgAppsPanel({
   const [delegateTargetApp, setDelegateTargetApp] = useState<OrgAppItem | null>(
     null,
   );
+  const [permCenterApp, setPermCenterApp] = useState<OrgAppItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -379,11 +381,17 @@ export function OrgAppsPanel({
         renderStatusTag={renderStatusTag}
         renderActions={(r) => {
           const canManageApp = canWrite || delegatedApps[r.id] === "manage";
+          const canReadPermCenter = canWrite || Boolean(delegatedApps[r.id]);
           return (
           <Space size={8} wrap>
             <Button size={isMobile ? "small" : undefined} onClick={() => setDetailApp(r)}>
               {t("orgWorkspace.appDetails")}
             </Button>
+            {canReadPermCenter ? (
+              <Button size={isMobile ? "small" : undefined} onClick={() => setPermCenterApp(r)}>
+                {t("appPermCenter.entryButton")}
+              </Button>
+            ) : null}
             {canManageApp ? (
               <>
                 <Button size={isMobile ? "small" : undefined} onClick={() => openEditDrawer(r)}>
@@ -549,6 +557,22 @@ export function OrgAppsPanel({
         resourceId={delegateTargetApp?.id || ""}
         resourceName={delegateTargetApp?.name || ""}
         onClose={() => setDelegateTargetApp(null)}
+      />
+
+      <SharedAppPermissionCenterDrawer
+        open={Boolean(permCenterApp)}
+        appName={permCenterApp?.name || ""}
+        apiBase={
+          permCenterApp
+            ? `/orgs/${encodeURIComponent(orgId)}/apps/${encodeURIComponent(permCenterApp.id)}`
+            : ""
+        }
+        orgId={orgId}
+        canWrite={
+          canWrite ||
+          (permCenterApp ? delegatedApps[permCenterApp.id] === "manage" : false)
+        }
+        onClose={() => setPermCenterApp(null)}
       />
     </Card>
   );

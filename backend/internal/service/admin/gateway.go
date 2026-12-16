@@ -422,20 +422,22 @@ func normalizeGatewayPolicy(input domain.GatewayPolicy) (domain.GatewayPolicy, e
 	if len(requiredAudience) > 255 {
 		return domain.GatewayPolicy{}, fmt.Errorf("required_audience is too long")
 	}
+	reqAppPerms := normalizeClaimRules(input.RequiredAppPermissions)
 
 	return domain.GatewayPolicy{
-		ID:                id,
-		OrgID:             strings.TrimSpace(input.OrgID),
-		Name:              name,
-		Path:              rawPath,
-		Method:            method,
-		Scopes:            scopes,
-		Claims:            claims,
-		RequiredAudience:  requiredAudience,
-		AllowedTokenTypes: allowedTokenTypes,
-		Enabled:           input.Enabled,
-		Description:       strings.TrimSpace(input.Description),
-		UpdatedAt:         time.Now().UTC(),
+		ID:                     id,
+		OrgID:                  strings.TrimSpace(input.OrgID),
+		Name:                   name,
+		Path:                   rawPath,
+		Method:                 method,
+		Scopes:                 scopes,
+		Claims:                 claims,
+		RequiredAudience:       requiredAudience,
+		AllowedTokenTypes:      allowedTokenTypes,
+		RequiredAppPermissions: reqAppPerms,
+		Enabled:                input.Enabled,
+		Description:            strings.TrimSpace(input.Description),
+		UpdatedAt:              time.Now().UTC(),
 	}, nil
 }
 
@@ -766,12 +768,58 @@ func (s *AdminService) EvaluateGatewayRequestForOrg(orgID, method, rawPath strin
 		}
 	}
 
+	if len(policy.RequiredAppPermissions) > 0 {
+		permSet := extractStringSliceSet(claims["app_permissions"])
+		for _, reqPerm := range policy.RequiredAppPermissions {
+			trimmed := strings.TrimSpace(reqPerm)
+			if trimmed == "" {
+				continue
+			}
+			if _, ok := permSet[trimmed]; !ok {
+				return GatewayDecision{
+					Allowed:    false,
+					Matched:    true,
+					PolicyID:   policy.ID,
+					PolicyName: policy.Name,
+					Reason:     fmt.Sprintf("missing required app permission: %s", trimmed),
+				}
+			}
+		}
+	}
+
 	return GatewayDecision{
 		Allowed:    true,
 		Matched:    true,
 		PolicyID:   policy.ID,
 		PolicyName: policy.Name,
 	}
+}
+
+func extractStringSliceSet(raw any) map[string]struct{} {
+	set := map[string]struct{}{}
+	switch v := raw.(type) {
+	case []string:
+		for _, item := range v {
+			if t := strings.TrimSpace(item); t != "" {
+				set[t] = struct{}{}
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				if t := strings.TrimSpace(s); t != "" {
+					set[t] = struct{}{}
+				}
+			}
+		}
+	case string:
+		for _, item := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' }) {
+			if t := strings.TrimSpace(item); t != "" {
+				set[t] = struct{}{}
+			}
+		}
+	}
+	return set
 }
 
 func extractTokenScopeSet(claims map[string]any) map[string]struct{} {

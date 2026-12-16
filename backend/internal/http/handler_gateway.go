@@ -97,12 +97,11 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	sub := gatewayClaimString(claims["sub"])
 	clientID := firstNonEmpty(gatewayClaimString(claims["azp"]), gatewayClaimString(claims["client_id"]))
 
-	evalClaims := claims
+	evalClaims := make(map[string]any, len(claims)+4)
+	for k, v := range claims {
+		evalClaims[k] = v
+	}
 	if orgID != "" {
-		evalClaims = make(map[string]any, len(claims)+2)
-		for k, v := range claims {
-			evalClaims[k] = v
-		}
 		liveRoles := validation.OrgRoleCodes
 		if liveRoles == nil {
 			liveRoles = []string{}
@@ -110,6 +109,27 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		evalClaims["org_roles"] = liveRoles
 		evalClaims["org_id"] = orgID
 	}
+	tokenUse := "user"
+	if rawTU, ok := evalClaims["token_use"].(string); ok && strings.EqualFold(strings.TrimSpace(rawTU), "client_credentials") {
+		tokenUse = "client_credentials"
+	} else if rawGty, ok := evalClaims["gty"].(string); ok && strings.EqualFold(strings.TrimSpace(rawGty), "client_credentials") {
+		tokenUse = "client_credentials"
+	}
+	appRoleCodes := []string{}
+	appPermCodes := []string{}
+	if tokenUse != "client_credentials" && clientID != "" && sub != "" && s.services.AppAuthz != nil {
+		resolved, rErr := s.services.AppAuthz.ResolveUserAppPermissionsByClientID(clientID, sub)
+		if rErr != nil {
+			c.JSON(http.StatusForbidden, gin.H{"allowed": false, "error": "app permission evaluation denied"})
+			return
+		}
+		for _, ar := range resolved.Roles {
+			appRoleCodes = append(appRoleCodes, ar.Code)
+		}
+		appPermCodes = resolved.Permissions
+	}
+	evalClaims["app_roles"] = appRoleCodes
+	evalClaims["app_permissions"] = appPermCodes
 
 	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgID, reqMethod, reqPath, evalClaims)
 	if !decision.Allowed {
@@ -144,6 +164,8 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	c.Header("X-MySSO-Scopes", "")
 	c.Header("X-MySSO-Policy-Id", "")
 	c.Header("X-MySSO-Token-Use", "")
+	c.Header("X-MySSO-App-Roles", "")
+	c.Header("X-MySSO-App-Permissions", "")
 
 	if sub != "" {
 		c.Header("X-MySSO-User-Id", sub)
@@ -175,26 +197,39 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	if decision.PolicyID != "" {
 		c.Header("X-MySSO-Policy-Id", decision.PolicyID)
 	}
-	tokenUse := "user"
-	if rawTU, ok := evalClaims["token_use"].(string); ok && strings.EqualFold(strings.TrimSpace(rawTU), "client_credentials") {
-		tokenUse = "client_credentials"
-	} else if rawGty, ok := evalClaims["gty"].(string); ok && strings.EqualFold(strings.TrimSpace(rawGty), "client_credentials") {
-		tokenUse = "client_credentials"
-	}
 	c.Header("X-MySSO-Token-Use", tokenUse)
+	c.Header("X-MySSO-App-Permissions-Truncated", "")
+	if len(appRoleCodes) > 0 {
+		joinedRoles := strings.Join(appRoleCodes, ",")
+		if len(joinedRoles) <= 2048 {
+			c.Header("X-MySSO-App-Roles", joinedRoles)
+		} else {
+			c.Header("X-MySSO-App-Permissions-Truncated", "true")
+		}
+	}
+	if len(appPermCodes) > 0 {
+		joinedPerms := strings.Join(appPermCodes, ",")
+		if len(joinedPerms) <= 2048 {
+			c.Header("X-MySSO-App-Permissions", joinedPerms)
+		} else {
+			c.Header("X-MySSO-App-Permissions-Truncated", "true")
+		}
+	}
 
 	resp := gin.H{
-		"allowed":     true,
-		"matched":     decision.Matched,
-		"policy_id":   decision.PolicyID,
-		"policy_name": decision.PolicyName,
-		"subject":     sub,
-		"email":       email,
-		"role":        platformRole,
-		"org_id":      resolvedOrgID,
-		"client_id":   clientID,
-		"token_use":   tokenUse,
-		"scopes":      strings.Fields(scopeStr),
+		"allowed":         true,
+		"matched":         decision.Matched,
+		"policy_id":       decision.PolicyID,
+		"policy_name":     decision.PolicyName,
+		"subject":         sub,
+		"email":           email,
+		"role":            platformRole,
+		"org_id":          resolvedOrgID,
+		"client_id":       clientID,
+		"token_use":       tokenUse,
+		"scopes":          strings.Fields(scopeStr),
+		"app_roles":       appRoleCodes,
+		"app_permissions": appPermCodes,
 	}
 	if orgID != "" {
 		resp["org_roles"] = orgRoles
@@ -217,10 +252,11 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 		Method            string   `json:"method"`
 		Scopes            []string `json:"scopes"`
 		Claims            []string `json:"claims"`
-		RequiredAudience  string   `json:"required_audience"`
-		AllowedTokenTypes string   `json:"allowed_token_types"`
-		Enabled           bool     `json:"enabled"`
-		Description       string   `json:"description"`
+		RequiredAudience       string   `json:"required_audience"`
+		AllowedTokenTypes      string   `json:"allowed_token_types"`
+		RequiredAppPermissions []string `json:"required_app_permissions"`
+		Enabled                bool     `json:"enabled"`
+		Description            string   `json:"description"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -230,17 +266,18 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 		req.ID = paramID
 	}
 	policy, err := s.services.Admin.UpsertGatewayPolicyForOrg(orgItem.ID, actor.ID, domain.GatewayPolicy{
-		ID:                req.ID,
-		OrgID:             orgItem.ID,
-		Name:              req.Name,
-		Path:              req.Path,
-		Method:            req.Method,
-		Scopes:            req.Scopes,
-		Claims:            req.Claims,
-		RequiredAudience:  req.RequiredAudience,
-		AllowedTokenTypes: req.AllowedTokenTypes,
-		Enabled:           req.Enabled,
-		Description:       req.Description,
+		ID:                     req.ID,
+		OrgID:                  orgItem.ID,
+		Name:                   req.Name,
+		Path:                   req.Path,
+		Method:                 req.Method,
+		Scopes:                 req.Scopes,
+		Claims:                 req.Claims,
+		RequiredAudience:       req.RequiredAudience,
+		AllowedTokenTypes:      req.AllowedTokenTypes,
+		RequiredAppPermissions: req.RequiredAppPermissions,
+		Enabled:                req.Enabled,
+		Description:            req.Description,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -351,10 +388,11 @@ func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {
 		Method            string   `json:"method"`
 		Scopes            []string `json:"scopes"`
 		Claims            []string `json:"claims"`
-		RequiredAudience  string   `json:"required_audience"`
-		AllowedTokenTypes string   `json:"allowed_token_types"`
-		Enabled           bool     `json:"enabled"`
-		Description       string   `json:"description"`
+		RequiredAudience       string   `json:"required_audience"`
+		AllowedTokenTypes      string   `json:"allowed_token_types"`
+		RequiredAppPermissions []string `json:"required_app_permissions"`
+		Enabled                bool     `json:"enabled"`
+		Description            string   `json:"description"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -364,16 +402,17 @@ func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {
 		req.ID = paramID
 	}
 	policy, err := s.services.Admin.UpsertGatewayPolicy(admin.ID, domain.GatewayPolicy{
-		ID:                req.ID,
-		Name:              req.Name,
-		Path:              req.Path,
-		Method:            req.Method,
-		Scopes:            req.Scopes,
-		Claims:            req.Claims,
-		RequiredAudience:  req.RequiredAudience,
-		AllowedTokenTypes: req.AllowedTokenTypes,
-		Enabled:           req.Enabled,
-		Description:       req.Description,
+		ID:                     req.ID,
+		Name:                   req.Name,
+		Path:                   req.Path,
+		Method:                 req.Method,
+		Scopes:                 req.Scopes,
+		Claims:                 req.Claims,
+		RequiredAudience:       req.RequiredAudience,
+		AllowedTokenTypes:      req.AllowedTokenTypes,
+		RequiredAppPermissions: req.RequiredAppPermissions,
+		Enabled:                req.Enabled,
+		Description:            req.Description,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

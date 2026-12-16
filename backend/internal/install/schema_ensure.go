@@ -982,3 +982,80 @@ func ensureOpenAPIM2MAndDelegationSchema(db *sql.DB) error {
 	}
 	return nil
 }
+
+func ensureAppPermissionCenterSchema(db *sql.DB) error {
+	if err := ensureColumn(db, "gateway_policies", "required_app_permissions_json", `ALTER TABLE gateway_policies ADD COLUMN required_app_permissions_json TEXT NULL AFTER allowed_token_types`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS app_resources (
+			id VARCHAR(64) NOT NULL,
+			app_id VARCHAR(64) NOT NULL,
+			parent_id VARCHAR(64) NOT NULL DEFAULT '',
+			code VARCHAR(128) NOT NULL,
+			name VARCHAR(128) NOT NULL,
+			type VARCHAR(24) NOT NULL DEFAULT 'menu',
+			http_method VARCHAR(16) NOT NULL DEFAULT '',
+			path VARCHAR(255) NOT NULL DEFAULT '',
+			sort_order INT NOT NULL DEFAULT 0,
+			enabled TINYINT(1) NOT NULL DEFAULT 1,
+			description VARCHAR(500) NOT NULL DEFAULT '',
+			meta_json TEXT NULL,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uq_app_resources_app_code (app_id, code),
+			KEY idx_app_resources_app_parent (app_id, parent_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS app_roles (
+			id VARCHAR(64) NOT NULL,
+			app_id VARCHAR(64) NOT NULL,
+			code VARCHAR(128) NOT NULL,
+			name VARCHAR(128) NOT NULL,
+			description VARCHAR(500) NOT NULL DEFAULT '',
+			enabled TINYINT(1) NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uq_app_roles_app_code (app_id, code),
+			KEY idx_app_roles_app_id (app_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS app_role_resources (
+			role_id VARCHAR(64) NOT NULL,
+			resource_id VARCHAR(64) NOT NULL,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (role_id, resource_id),
+			KEY idx_app_role_resources_res (resource_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE IF NOT EXISTS app_role_bindings (
+			id VARCHAR(64) NOT NULL,
+			app_id VARCHAR(64) NOT NULL,
+			role_id VARCHAR(64) NOT NULL,
+			subject_type VARCHAR(24) NOT NULL,
+			subject_id VARCHAR(64) NOT NULL,
+			include_sub_departments TINYINT(1) NOT NULL DEFAULT 1,
+			created_by VARCHAR(64) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY uq_app_role_binding (app_id, role_id, subject_type, subject_id),
+			KEY idx_app_role_bindings_app_subject (app_id, subject_type, subject_id),
+			KEY idx_app_role_bindings_role (role_id),
+			KEY idx_app_role_bindings_subject (subject_type, subject_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+	`); err != nil {
+		return err
+	}
+	return nil
+}

@@ -234,6 +234,7 @@ CREATE TABLE `gateway_policies` (
   `claims` text NOT NULL,
   `required_audience` varchar(255) NOT NULL DEFAULT '',
   `allowed_token_types` varchar(32) NOT NULL DEFAULT 'any',
+  `required_app_permissions_json` text,
   `enabled` tinyint(1) NOT NULL DEFAULT '1',
   `description` text,
   `updated_at` datetime NOT NULL,
@@ -270,6 +271,64 @@ CREATE TABLE `org_resource_delegations` (
   UNIQUE KEY `uq_org_res_delegation` (`org_id`,`resource_type`,`resource_id`,`user_id`),
   KEY `idx_org_res_delegation_user` (`org_id`,`user_id`,`resource_type`),
   KEY `idx_org_res_delegation_res` (`org_id`,`resource_type`,`resource_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `app_resources` (
+  `id` varchar(64) NOT NULL,
+  `app_id` varchar(64) NOT NULL,
+  `parent_id` varchar(64) NOT NULL DEFAULT '',
+  `code` varchar(128) NOT NULL,
+  `name` varchar(128) NOT NULL,
+  `type` varchar(24) NOT NULL DEFAULT 'menu',
+  `http_method` varchar(16) NOT NULL DEFAULT '',
+  `path` varchar(255) NOT NULL DEFAULT '',
+  `sort_order` int(11) NOT NULL DEFAULT '0',
+  `enabled` tinyint(1) NOT NULL DEFAULT '1',
+  `description` varchar(500) NOT NULL DEFAULT '',
+  `meta_json` text,
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_app_resources_app_code` (`app_id`,`code`),
+  KEY `idx_app_resources_app_parent` (`app_id`,`parent_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `app_roles` (
+  `id` varchar(64) NOT NULL,
+  `app_id` varchar(64) NOT NULL,
+  `code` varchar(128) NOT NULL,
+  `name` varchar(128) NOT NULL,
+  `description` varchar(500) NOT NULL DEFAULT '',
+  `enabled` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` datetime NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_app_roles_app_code` (`app_id`,`code`),
+  KEY `idx_app_roles_app_id` (`app_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `app_role_resources` (
+  `role_id` varchar(64) NOT NULL,
+  `resource_id` varchar(64) NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`role_id`,`resource_id`),
+  KEY `idx_app_role_resources_res` (`resource_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE `app_role_bindings` (
+  `id` varchar(64) NOT NULL,
+  `app_id` varchar(64) NOT NULL,
+  `role_id` varchar(64) NOT NULL,
+  `subject_type` varchar(24) NOT NULL,
+  `subject_id` varchar(64) NOT NULL,
+  `include_sub_departments` tinyint(1) NOT NULL DEFAULT '1',
+  `created_by` varchar(64) NOT NULL DEFAULT '',
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_app_role_binding` (`app_id`,`role_id`,`subject_type`,`subject_id`),
+  KEY `idx_app_role_bindings_app_subject` (`app_id`,`subject_type`,`subject_id`),
+  KEY `idx_app_role_bindings_role` (`role_id`),
+  KEY `idx_app_role_bindings_subject` (`subject_type`,`subject_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `passkeys` (

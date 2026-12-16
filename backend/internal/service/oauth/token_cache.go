@@ -268,6 +268,43 @@ func collectUniqueOrgs(candidates ...string) []string {
 	return out
 }
 
+// ValidateSelfAppM2MToken validates a client_credentials bearer token when an application
+// queries its own downstream endpoints (such as /api/app/users/:userId/permissions).
+// Unlike ValidateAccessTokenForGateway("", ...) which restricts org apps to platform-scoped
+// API resources, this allows both platform and org-scoped apps to authenticate for themselves.
+func (s *OAuthService) ValidateSelfAppM2MToken(accessToken string) (string, error) {
+	claims, err := s.deps.JWT.Parse(strings.TrimSpace(accessToken))
+	if err != nil {
+		return "", fmt.Errorf("invalid token")
+	}
+	if !strings.EqualFold(claimString(claims["token_use"]), "client_credentials") &&
+		!strings.EqualFold(claimString(claims["gty"]), "client_credentials") {
+		return "", fmt.Errorf("client_credentials token is required")
+	}
+	clientID := strings.TrimSpace(claimString(claims["azp"]))
+	if clientID == "" {
+		clientID = strings.TrimSpace(claimString(claims["client_id"]))
+	}
+	appEpoch := claimInt(claims["app_epoch"])
+	if clientID == "" || appEpoch <= 0 {
+		return "", fmt.Errorf("invalid token")
+	}
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil || app.Status != domain.AppApproved {
+		return "", fmt.Errorf("invalid token")
+	}
+	if app.AccessEpoch > 0 && app.AccessEpoch != appEpoch {
+		return "", fmt.Errorf("invalid token")
+	}
+	if appOrgID := strings.TrimSpace(app.OrgID); appOrgID != "" {
+		org, oErr := s.deps.Store.GetOrganization(appOrgID)
+		if oErr != nil || org.Status != domain.OrgStatusActive {
+			return "", fmt.Errorf("invalid token")
+		}
+	}
+	return app.ClientID, nil
+}
+
 // ValidateAccessTokenForGateway validates an access token and optional target organization authorization
 // using a 64-shard O(1) LRU + per-shard SingleFlight 10s snapshot cache.
 func (s *OAuthService) ValidateAccessTokenForGateway(accessToken, targetOrgID string) (GatewayTokenValidation, error) {

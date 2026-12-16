@@ -686,6 +686,15 @@ func (s *Service) RemoveMemberForActor(actor rbac.ActorContext, orgID, userID st
 	}
 	_ = s.store.DeleteOrgResourceDelegationsByUser(orgID, userID)
 	_ = s.store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, userID, nil)
+	for _, app := range s.store.ListAppsByOrg(orgID) {
+		if bindings, bErr := s.store.ListAppRoleBindings(app.ID); bErr == nil {
+			for _, b := range bindings {
+				if b.SubjectType == domain.AppRoleSubjectUser && b.SubjectID == userID {
+					_ = s.store.DeleteAppRoleBinding(app.ID, b.ID)
+				}
+			}
+		}
+	}
 	if strings.TrimSpace(member.Email) != "" {
 		_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, member.Email)
 	}
@@ -734,6 +743,15 @@ func (s *Service) LeaveOrganization(orgID, userID string) error {
 	}
 	_ = s.store.DeleteOrgResourceDelegationsByUser(orgID, userID)
 	_ = s.store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, userID, nil)
+	for _, app := range s.store.ListAppsByOrg(orgID) {
+		if bindings, bErr := s.store.ListAppRoleBindings(app.ID); bErr == nil {
+			for _, b := range bindings {
+				if b.SubjectType == domain.AppRoleSubjectUser && b.SubjectID == userID {
+					_ = s.store.DeleteAppRoleBinding(app.ID, b.ID)
+				}
+			}
+		}
+	}
 	now := time.Now().UTC()
 	s.revokeOrgAppAccessForUser(orgID, userID, now)
 	s.rbac.InvalidateUserCache(userID)

@@ -1438,6 +1438,9 @@ const enUS = {
   "admin.apiResourceSaved": "API resource saved",
   "admin.apiResourceDeleted": "API resource deleted",
   "admin.deleteApiResourceConfirm": "Delete this API resource? M2M token requests targeting this audience will be rejected.",
+  "admin.appPermissionCenter": "Permissions",
+  "admin.gatewayRequiredAppPermissions": "Required App Permissions",
+  "admin.gatewayRequiredAppPermissionsHint": "Optional. When set, the gateway requires the user to hold all listed app permission codes (e.g. order:list, order:approve).",
 } as const;
 
 export type AdminTranslationKey = keyof typeof enUS;

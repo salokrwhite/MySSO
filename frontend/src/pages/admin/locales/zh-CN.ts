@@ -1440,6 +1440,9 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.apiResourceSaved": "API 资源已保存",
   "admin.apiResourceDeleted": "API 资源已删除",
   "admin.deleteApiResourceConfirm": "确定删除此 API 资源？删除后依赖该 Audience 的 M2M 换票将被拒绝。",
+  "admin.appPermissionCenter": "权限中心",
+  "admin.gatewayRequiredAppPermissions": "所需应用权限码",
+  "admin.gatewayRequiredAppPermissionsHint": "可选。配置后，网关将校验用户在该应用下是否拥有全部指定权限码（如 order:list、order:approve）。",
 };
 
 export default zhCN;

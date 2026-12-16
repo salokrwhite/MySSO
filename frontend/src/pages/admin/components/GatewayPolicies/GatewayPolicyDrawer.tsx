@@ -10,6 +10,7 @@ export type GatewayPolicyFormValues = {
   path: string;
   scopes: string[];
   claims: string[];
+  required_app_permissions?: string[];
   required_audience?: string;
   allowed_token_types?: "any" | "user" | "client_credentials";
   enabled: boolean;
@@ -163,6 +164,17 @@ export function GatewayPolicyDrawer({
               { value: "role=admin", label: "role=admin" },
               { value: "org_id", label: "org_id" },
             ]}
+          />
+        </Form.Item>
+        <Form.Item
+          name="required_app_permissions"
+          label={t("admin.gatewayRequiredAppPermissions")}
+          extra={t("admin.gatewayRequiredAppPermissionsHint")}
+        >
+          <Select
+            mode="tags"
+            allowClear
+            placeholder="order:list, order:approve"
           />
         </Form.Item>
         <Form.Item

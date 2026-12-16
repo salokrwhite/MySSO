@@ -587,6 +587,18 @@ func (s *MySQLStore) DeleteUser(id string) error {
 	}
 
 	for _, appID := range appIDs {
+		if _, err := tx.Exec(`DELETE FROM app_role_bindings WHERE app_id = ?`, appID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE rr FROM app_role_resources rr INNER JOIN app_roles r ON r.id = rr.role_id WHERE r.app_id = ?`, appID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM app_roles WHERE app_id = ?`, appID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM app_resources WHERE app_id = ?`, appID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM app_group_bindings WHERE app_id = ?`, appID); err != nil {
 			return err
 		}
@@ -619,6 +631,7 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM magic_link_challenges WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM passkeys WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE user_id = ?`, args: []any{id}},
+		{query: `DELETE FROM app_role_bindings WHERE subject_type = 'user' AND subject_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM consents WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM verification_codes WHERE channel = 'email' AND target = ?`, args: []any{email}},

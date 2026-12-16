@@ -89,6 +89,63 @@ curl -X POST "{MyssoBase}/oauth2/token" \
 | `groups` | `org_id`、`org_groups`（需处于组织身份上下文） |
 | `roles` | `org_id`、`org_roles`（需处于组织身份上下文） |
 
+## 下游应用统一权限中心 API
+
+在组织工作台或管理后台的「应用权限中心」中配置好应用的 **资源树（菜单 / 按钮 / API）**、**应用角色** 与 **角色分配（用户 / 用户组 / 部门）** 后，业务系统可通过以下接口获取用户的实时权限集与资源树：
+
+1. **用户态查询当前用户权限**（使用用户的 OAuth2 `access_token`）：
+
+```bash
+curl -H "Authorization: Bearer <USER_ACCESS_TOKEN>" \
+  https://<your-mysso-domain>/api/app/permissions
+```
+
+2. **服务端按用户 ID 查询**（使用 `client_credentials` M2M Token 或 `client_id:client_secret` Basic Auth）：
+
+```bash
+curl -u "<CLIENT_ID>:<CLIENT_SECRET>" \
+  https://<your-mysso-domain>/api/app/users/<USER_ID>/permissions
+```
+
+返回结构示例：
+
+```json
+{
+  "app_id": "app_01J...",
+  "client_id": "your-client-id",
+  "user_id": "usr_01J...",
+  "roles": [
+    { "id": "arole_01J...", "code": "order_manager", "name": "Order Manager" }
+  ],
+  "permissions": ["order:menu", "order:list", "order:approve"],
+  "resource_tree": [
+    {
+      "id": "ares_01J...",
+      "code": "order:menu",
+      "name": "Orders",
+      "type": "menu",
+      "path": "/orders",
+      "sort_order": 1,
+      "enabled": true,
+      "children": [
+        {
+          "id": "ares_01K...",
+          "code": "order:approve",
+          "name": "Approve Order",
+          "type": "button",
+          "sort_order": 1,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+此外，在网关策略中配置 `required_app_permissions` 即可在反向代理层拦截无权请求，并在放行时向下游透传 `X-MySSO-App-Roles` 与 `X-MySSO-App-Permissions` 请求头；当两者任一超过 2048 字节时，网关会返回 `X-MySSO-App-Permissions-Truncated: true`，提示下游服务改调 `/api/app/permissions` 拉取完整权限集。
+
+> 访问控制优先级说明：用户级 ACL 遵循 **Deny（拒绝） > Allow（允许例外） > 应用访问范围 / 用户组规则**。
+
 ## 示例列表
 
 - `node-express/` Node.js + Express

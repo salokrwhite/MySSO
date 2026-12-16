@@ -58,6 +58,8 @@ const zhCN = {
     apiLogoutEndpoint: "API 会话退出",
     platformGatewayVerifyEndpoint: "平台级网关鉴权",
     orgGatewayVerifyEndpoint: "组织级网关鉴权",
+    appPermissionsEndpoint: "应用权限查询（用户态）",
+    appM2MPermissionsEndpoint: "应用权限查询（服务端 / M2M）",
     logoutAlertTitle: "退出模型说明",
     logoutAlertDesc:
       "浏览器单点退出请使用 /oauth2/logout；只需要让当前站点的前端会话结束时，可以调用 /api/auth/logout。两者都会使当前会话对应的认证状态失效，但只有 /oauth2/logout 会继续处理 front-channel logout 和退出后跳转。注意：POST /oauth2/logout 受同源保护，第三方跨站应用应使用 GET /oauth2/logout（优先携带 id_token_hint）。",
@@ -303,6 +305,7 @@ const zhCN = {
         "4": "4. 你可以在组织工作台的「用户分组与访问控制」页面里维护用户组、批量设置用户所属组，并给应用绑定允许访问的用户组。",
         "5": "5. 应用级封禁是单应用维度的，不会阻止用户登录 MySSO 本身，也不会影响该用户访问其他应用。",
         "6": "6. 用户中心会保留授权记录，但如果该应用被限制访问或封禁，详情页会展示对应状态、原因和过期时间。",
+        "7": "7. 用户级访问控制（ACL）支持对单用户配置精确 Allow（白名单例外）或 Deny（精确封禁），生效优先级为：Deny（拒绝） > Allow（允许例外） > 应用访问范围/用户组规则。",
       },
     },
     accessRestrictions: {
@@ -425,7 +428,7 @@ const zhCN = {
       title: "反向代理与网关策略鉴权",
       desc: "MySSO 提供标准化的反向代理外部鉴权接口，可与 Nginx（auth_request）、Traefik（ForwardAuth）、Caddy（forward_auth）或 Apache 配合，在网关层统一完成 Bearer Token 校验、Scope 校验与 Claims/角色策略匹配。",
       endpointsTitle: "鉴权接口",
-      endpointsDesc: "平台级网关使用 GET/POST /api/gateway/verify；组织工作台内配置的网关策略使用 GET/POST /api/orgs/{orgId}/gateway/verify（会额外校验应用归属该组织及用户的活跃组织成员身份，并实时注入组织 RBAC 角色 org_roles）。详细接入配置模板可在「网关安全配置」页面一键复制。",
+      endpointsDesc: "平台级网关使用 GET/POST /api/gateway/verify；组织工作台内配置的网关策略使用 GET/POST /api/orgs/{orgId}/gateway/verify（会额外校验应用归属该组织及用户的活跃组织成员身份，并实时注入组织 RBAC 角色 org_roles）。策略支持配置 allowed_token_types（any / user / client_credentials）、required_audience（API 资源标识）以及 required_app_permissions（应用权限码全匹配）。详细接入配置模板可在「网关安全配置」页面一键复制。",
       requestHeadersTitle: "必需请求头",
       responseHeadersTitle: "放行后注入上游的响应头（200 OK）",
       columns: {
@@ -449,8 +452,18 @@ const zhCN = {
         scopes: "空格分隔的已授权 scope 列表。",
         policyId: "命中的网关策略 ID（未命中策略且非默认拒绝模式时为空）。",
         tokenUse: "Token 类型：user（用户授权令牌）或 client_credentials（M2M 机器令牌）。",
+        appRoles: "用户在当前应用下被授予的应用角色编码（逗号分隔，超过 2048 字节时省略）。",
+        appPermissions: "用户在当前应用下被授予的权限码列表（逗号分隔，超过 2048 字节时省略，建议配合 /api/app/permissions 获取完整权限树）。",
+        appPermissionsTruncated: "当 X-MySSO-App-Roles 或 X-MySSO-App-Permissions 超过 2048 字节被省略时返回 true，下游应改调 /api/app/permissions 拉取完整权限集。",
       },
       curlTitle: "网关鉴权调试示例",
+    },
+    appPermissions: {
+      title: "下游应用统一权限中心 API",
+      desc: "在组织工作台或平台管理后台为应用配置「资源树（菜单/按钮/API）+ 应用角色 + 角色分配（用户/用户组/部门）」后，下游业务系统可通过以下两个标准接口拉取实时权限集与菜单树，也可在网关策略中通过 required_app_permissions 实现零代码 API 鉴权。",
+      userApiTitle: "1. 用户态查询当前用户权限（携带用户 Access Token）",
+      m2mApiTitle: "2. 服务端查询指定用户权限（M2M client_credentials 或 Client Secret Basic）",
+      responseTitle: "3. 标准响应 JSON 示例",
     },
     troubleshooting: {
       title: "审计与排障建议",
@@ -583,6 +596,21 @@ const zhCN = {
           code: "invalid max_age / acr_values_not_satisfied",
           reason: "max_age 参数非法，或请求的认证上下文级别与当前登录态不匹配。",
           action: "检查 max_age 是否为非负整数，并确认业务端请求的 acr_values 是否与平台实际登录能力一致。",
+        },
+        "13": {
+          code: "unauthorized_client (client_credentials)",
+          reason: "应用未开启 client_credentials 授权模式，但调用了 M2M 换票接口。",
+          action: "前往组织工作台「应用接入」编辑应用，在授权模式中勾选 client_credentials 后重试。",
+        },
+        "14": {
+          code: "invalid_target (audience)",
+          reason: "M2M 请求携带的 audience 未在应用「允许访问的 API 资源」中授权，或对应 API 资源已被禁用。",
+          action: "检查「网关安全配置 → API 资源」状态，并在应用配置中勾选该 API 资源标识。",
+        },
+        "15": {
+          code: "missing required app permission (403)",
+          reason: "网关策略配置了 required_app_permissions，但当前用户在「应用权限中心」下未持有全部指定权限码。",
+          action: "在应用「权限中心 → 有效权限预览」核对该用户的实际角色与权限码，确认角色分配及资源状态均为启用。",
         },
       },
     },

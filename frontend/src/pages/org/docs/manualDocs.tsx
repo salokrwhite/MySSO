@@ -69,6 +69,39 @@ export function buildOrgManualDocs(
   const revocationURL = `${issuer}/oauth2/revoke`;
   const platformGatewayVerifyURL = `${issuer}/api/gateway/verify`;
   const orgGatewayVerifyURL = `${issuer}/api/orgs/{orgId}/gateway/verify`;
+  const appPermissionsURL = `${issuer}/api/app/permissions`;
+  const appM2MPermissionsURL = `${issuer}/api/app/users/{userId}/permissions`;
+
+  const appPermissionsResponseExample = `{
+  "app_id": "app_01J...",
+  "client_id": "your-client-id",
+  "user_id": "usr_01J...",
+  "roles": [
+    { "id": "arole_01J...", "code": "order_manager", "name": "Order Manager" }
+  ],
+  "permissions": ["order:menu", "order:list", "order:approve"],
+  "resource_tree": [
+    {
+      "id": "ares_01J...",
+      "code": "order:menu",
+      "name": "Orders",
+      "type": "menu",
+      "path": "/orders",
+      "sort_order": 1,
+      "enabled": true,
+      "children": [
+        {
+          "id": "ares_01K...",
+          "code": "order:approve",
+          "name": "Approve Order",
+          "type": "button",
+          "sort_order": 1,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}`;
 
   const authorizeExample = `${authorizeURL}?client_id=your-client-id&redirect_uri=${encodeURIComponent(
     "https://client.example.com/callback",
@@ -212,7 +245,7 @@ Authorization: Bearer access-token
   const mappingGuidance = (["1", "2", "3"] as const).map((item) =>
     t(`docsManual.mapping.items.${item}`),
   );
-  const accessControlBasics = (["1", "2", "3", "4", "5", "6"] as const).map(
+  const accessControlBasics = (["1", "2", "3", "4", "5", "6", "7"] as const).map(
     (item) => t(`docsManual.accessControl.items.${item}`),
   );
   const accessRestrictionBehavior = (["1", "2", "3", "4", "5"] as const).map(
@@ -402,6 +435,18 @@ Authorization: Bearer access-token
       header: "X-MySSO-Token-Use",
       scope: t("docsManual.gatewayAuth.responseHeaders.tokenUse"),
     },
+    {
+      header: "X-MySSO-App-Roles",
+      scope: t("docsManual.gatewayAuth.responseHeaders.appRoles"),
+    },
+    {
+      header: "X-MySSO-App-Permissions",
+      scope: t("docsManual.gatewayAuth.responseHeaders.appPermissions"),
+    },
+    {
+      header: "X-MySSO-App-Permissions-Truncated",
+      scope: t("docsManual.gatewayAuth.responseHeaders.appPermissionsTruncated"),
+    },
   ];
 
   const idTokenClaims = [
@@ -448,6 +493,9 @@ Authorization: Bearer access-token
       "10b",
       "11",
       "12",
+      "13",
+      "14",
+      "15",
     ] as const
   ).map((item) => ({
     code: t(`docsManual.errors.items.${item}.code`),
@@ -468,6 +516,8 @@ Authorization: Bearer access-token
     [t("docsManual.apiLogoutEndpoint"), apiLogoutURL],
     [t("docsManual.platformGatewayVerifyEndpoint"), platformGatewayVerifyURL],
     [t("docsManual.orgGatewayVerifyEndpoint"), orgGatewayVerifyURL],
+    [t("docsManual.appPermissionsEndpoint"), appPermissionsURL],
+    [t("docsManual.appM2MPermissionsEndpoint"), appM2MPermissionsURL],
   ];
 
   const discoveryRows: Array<[string, string]> = [
@@ -483,7 +533,7 @@ Authorization: Bearer access-token
       "sub iss aud exp iat auth_time nonce acr name gender picture locale email email_verified phone country role",
     ],
     ["response_types_supported", "code"],
-    ["grant_types_supported", "authorization_code refresh_token"],
+    ["grant_types_supported", "authorization_code refresh_token client_credentials"],
     ["subject_types_supported", "public"],
     [
       "token_endpoint_auth_methods_supported",
@@ -1323,6 +1373,41 @@ Authorization: Bearer access-token
               gatewayResponseHeaders.map((item) => [`\`${item.header}\``, item.scope]),
             )}`,
             `### ${t("docsManual.gatewayAuth.curlTitle")}\n\n${mdCode("bash", gatewayVerifyCurlExample)}`,
+          ].join("\n\n"),
+        },
+        {
+          id: "app-permissions",
+          heading: t("docsManual.appPermissions.title"),
+          content: (
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <Typography.Paragraph style={{ marginBottom: 0 }}>
+                {t("docsManual.appPermissions.desc")}
+              </Typography.Paragraph>
+              <Typography.Text strong>
+                {t("docsManual.appPermissions.userApiTitle")}
+              </Typography.Text>
+              <CodePanel
+                language="bash"
+                code={`curl -H "Authorization: Bearer <USER_ACCESS_TOKEN>" \\\n  ${issuer}/api/app/permissions`}
+              />
+              <Typography.Text strong>
+                {t("docsManual.appPermissions.m2mApiTitle")}
+              </Typography.Text>
+              <CodePanel
+                language="bash"
+                code={`curl -u "<CLIENT_ID>:<CLIENT_SECRET>" \\\n  ${issuer}/api/app/users/<USER_ID>/permissions`}
+              />
+              <Typography.Text strong>
+                {t("docsManual.appPermissions.responseTitle")}
+              </Typography.Text>
+              <CodePanel language="json" code={appPermissionsResponseExample} />
+            </Space>
+          ),
+          markdown: [
+            t("docsManual.appPermissions.desc"),
+            `### ${t("docsManual.appPermissions.userApiTitle")}\n\n${mdCode("bash", `curl -H "Authorization: Bearer <USER_ACCESS_TOKEN>" \\\n  ${issuer}/api/app/permissions`)}`,
+            `### ${t("docsManual.appPermissions.m2mApiTitle")}\n\n${mdCode("bash", `curl -u "<CLIENT_ID>:<CLIENT_SECRET>" \\\n  ${issuer}/api/app/users/<USER_ID>/permissions`)}`,
+            `### ${t("docsManual.appPermissions.responseTitle")}\n\n${mdCode("json", appPermissionsResponseExample)}`,
           ].join("\n\n"),
         },
         {

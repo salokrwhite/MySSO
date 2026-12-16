@@ -9,6 +9,10 @@ import (
 	"mysso/backend/internal/service/common/authutil"
 )
 
+func (s *OAuthService) AuthenticateConfidentialClientWithIP(clientID, clientSecret, ip string) (domain.ClientApp, error) {
+	return s.authenticateConfidentialClientWithIP(clientID, clientSecret, ip)
+}
+
 func (s *OAuthService) ExchangeClientCredentialsWithContext(clientID, clientSecret, rawScope, audience, ip string) (map[string]any, error) {
 	app, err := s.authenticateConfidentialClientWithIP(clientID, clientSecret, ip)
 	if err != nil {

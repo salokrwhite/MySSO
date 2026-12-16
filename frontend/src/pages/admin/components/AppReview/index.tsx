@@ -8,6 +8,7 @@ import { useAdminI18n } from "../../i18n";
 import { BatchActions } from "./BatchActions";
 import { AppTable } from "./AppTable";
 import { AppAccessControlModal } from "./AppAccessControlModal";
+import { SharedAppPermissionCenterDrawer } from "../../../../components/apps/SharedAppPermissionCenterDrawer";
 import { SharedAppToolbar } from "../../../../components/apps/SharedAppToolbar";
 import { API_BASE } from "../../../../api/client";
 import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
@@ -113,6 +114,7 @@ export function AppReview({
   const [detailApp, setDetailApp] = useState<AppItem>();
   const [editingApp, setEditingApp] = useState<AppItem>();
   const [accessControlApp, setAccessControlApp] = useState<AppItem>();
+  const [permCenterApp, setPermCenterApp] = useState<AppItem>();
   const [revealedSecret, setRevealedSecret] = useState<{
     title: string;
     clientId: string;
@@ -144,6 +146,13 @@ export function AppReview({
         "admin.app.approve",
         "admin.app.reject",
         "admin.app.access_control.update",
+        "admin.app.resource.upsert",
+        "admin.app.resource.delete",
+        "admin.app.role.upsert",
+        "admin.app.role.resources.update",
+        "admin.app.role.delete",
+        "admin.app.role_binding.create",
+        "admin.app.role_binding.delete",
       ]),
     [],
   );
@@ -569,6 +578,7 @@ export function AppReview({
             setEditingApp(app);
           }}
           onAccessControl={(app) => setAccessControlApp(app)}
+          onPermissionCenter={(app) => setPermCenterApp(app)}
           onHistory={(app) => void openHistory(app)}
           onResetSecret={(app) => void handleResetSecret(app)}
           onSetDisabled={(app, disabled) => {
@@ -611,6 +621,19 @@ export function AppReview({
         app={accessControlApp}
         onClose={() => setAccessControlApp(undefined)}
         onSaved={onRefresh}
+      />
+
+      <SharedAppPermissionCenterDrawer
+        open={Boolean(permCenterApp)}
+        appName={permCenterApp?.name || ""}
+        apiBase={
+          permCenterApp
+            ? `/admin/apps/${encodeURIComponent(permCenterApp.id)}`
+            : ""
+        }
+        orgId={permCenterApp?.org_id || undefined}
+        canWrite
+        onClose={() => setPermCenterApp(undefined)}
       />
 
       <Modal

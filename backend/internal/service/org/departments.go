@@ -250,6 +250,7 @@ func (s *Service) DeleteDepartmentForActor(actor rbac.ActorContext, orgID, deptI
 	if err := s.store.DeleteOrgDepartment(orgID, deptID); err != nil {
 		return err
 	}
+	_ = s.store.DeleteAppRoleBindingsBySubject(domain.AppRoleSubjectDepartment, deptID)
 	s.invalidateOrgDepartmentCache(orgID)
 	return nil
 }

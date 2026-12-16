@@ -338,6 +338,10 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		{`DELETE b FROM app_group_bindings b INNER JOIN org_groups g ON g.id = b.group_id WHERE g.org_id = ?`, []any{id}},
 		{`DELETE FROM org_groups WHERE org_id = ?`, []any{id}},
 		// Residual app-linked data (safety net if admin force-deletes an org with apps)
+		{`DELETE arb FROM app_role_bindings arb INNER JOIN client_apps a ON a.id = arb.app_id WHERE a.org_id = ?`, []any{id}},
+		{`DELETE rr FROM app_role_resources rr INNER JOIN app_roles r ON r.id = rr.role_id INNER JOIN client_apps a ON a.id = r.app_id WHERE a.org_id = ?`, []any{id}},
+		{`DELETE r FROM app_roles r INNER JOIN client_apps a ON a.id = r.app_id WHERE a.org_id = ?`, []any{id}},
+		{`DELETE res FROM app_resources res INNER JOIN client_apps a ON a.id = res.app_id WHERE a.org_id = ?`, []any{id}},
 		{`DELETE b FROM app_group_bindings b INNER JOIN client_apps a ON a.id = b.app_id WHERE a.org_id = ?`, []any{id}},
 		{`DELETE st FROM app_user_access_states st INNER JOIN client_apps a ON a.id = st.app_id WHERE a.org_id = ?`, []any{id}},
 		{`DELETE c FROM consents c INNER JOIN client_apps a ON a.client_id = c.client_id WHERE a.org_id = ?`, []any{id}},

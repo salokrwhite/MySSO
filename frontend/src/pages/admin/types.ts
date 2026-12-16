@@ -386,6 +386,7 @@ export type Policy = {
   path: string;
   scopes: string[];
   claims?: string[];
+  required_app_permissions?: string[];
   required_audience?: string;
   allowed_token_types?: "any" | "user" | "client_credentials";
   enabled?: boolean;

@@ -670,8 +670,9 @@ type GatewayPolicy struct {
 	Method            string    `json:"method"`
 	Scopes            []string  `json:"scopes"`
 	Claims            []string  `json:"claims"`
-	RequiredAudience  string    `json:"required_audience,omitempty"`
-	AllowedTokenTypes string    `json:"allowed_token_types,omitempty"`
+	RequiredAudience       string    `json:"required_audience,omitempty"`
+	AllowedTokenTypes      string    `json:"allowed_token_types,omitempty"`
+	RequiredAppPermissions []string  `json:"required_app_permissions,omitempty"`
 	Enabled           bool      `json:"enabled"`
 	UpdatedAt         time.Time `json:"updated_at"`
 	Description       string    `json:"description"`

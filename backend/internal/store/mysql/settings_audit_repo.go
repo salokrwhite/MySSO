@@ -366,7 +366,7 @@ func (s *MySQLStore) ListPolicies() []domain.GatewayPolicy {
 
 func (s *MySQLStore) ListPoliciesByOrg(orgID string) []domain.GatewayPolicy {
 	rows, err := s.db.Query(`
-		SELECT id, org_id, name, path, method, scopes, claims, COALESCE(required_audience, ''), COALESCE(allowed_token_types, 'any'), enabled, description, updated_at
+		SELECT id, org_id, name, path, method, scopes, claims, COALESCE(required_audience, ''), COALESCE(allowed_token_types, 'any'), COALESCE(required_app_permissions_json, '[]'), enabled, description, updated_at
 		FROM gateway_policies
 		WHERE org_id = ?
 		ORDER BY updated_at DESC
@@ -381,9 +381,11 @@ func (s *MySQLStore) ListPoliciesByOrg(orgID string) []domain.GatewayPolicy {
 		var item domain.GatewayPolicy
 		var scopes string
 		var claims string
-		if err := rows.Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.RequiredAudience, &item.AllowedTokenTypes, &item.Enabled, &item.Description, &item.UpdatedAt); err == nil {
+		var reqAppPerms string
+		if err := rows.Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.RequiredAudience, &item.AllowedTokenTypes, &reqAppPerms, &item.Enabled, &item.Description, &item.UpdatedAt); err == nil {
 			item.Scopes = parseStringSlice(scopes)
 			item.Claims = parseStringSlice(claims)
+			item.RequiredAppPermissions = parseStringSlice(reqAppPerms)
 			if strings.TrimSpace(item.AllowedTokenTypes) == "" {
 				item.AllowedTokenTypes = "any"
 			}
@@ -405,10 +407,11 @@ func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 	var item domain.GatewayPolicy
 	var scopes string
 	var claims string
+	var reqAppPerms string
 	err := s.db.QueryRow(`
-		SELECT id, org_id, name, path, method, scopes, claims, COALESCE(required_audience, ''), COALESCE(allowed_token_types, 'any'), enabled, description, updated_at
+		SELECT id, org_id, name, path, method, scopes, claims, COALESCE(required_audience, ''), COALESCE(allowed_token_types, 'any'), COALESCE(required_app_permissions_json, '[]'), enabled, description, updated_at
 		FROM gateway_policies WHERE id = ?
-	`, id).Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.RequiredAudience, &item.AllowedTokenTypes, &item.Enabled, &item.Description, &item.UpdatedAt)
+	`, id).Scan(&item.ID, &item.OrgID, &item.Name, &item.Path, &item.Method, &scopes, &claims, &item.RequiredAudience, &item.AllowedTokenTypes, &reqAppPerms, &item.Enabled, &item.Description, &item.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return domain.GatewayPolicy{}, ErrNotFound
@@ -417,6 +420,7 @@ func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 	}
 	item.Scopes = parseStringSlice(scopes)
 	item.Claims = parseStringSlice(claims)
+	item.RequiredAppPermissions = parseStringSlice(reqAppPerms)
 	if strings.TrimSpace(item.AllowedTokenTypes) == "" {
 		item.AllowedTokenTypes = "any"
 	}
@@ -426,6 +430,7 @@ func (s *MySQLStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	scopesJSON := marshalStringSliceJSON(policy.Scopes)
 	claimsJSON := marshalStringSliceJSON(policy.Claims)
+	reqAppPermsJSON := marshalStringSliceJSON(policy.RequiredAppPermissions)
 	allowedTokenTypes := strings.TrimSpace(policy.AllowedTokenTypes)
 	if allowedTokenTypes == "" {
 		allowedTokenTypes = "any"
@@ -444,9 +449,9 @@ func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 		}
 		if _, err := tx.Exec(`
 			UPDATE gateway_policies
-			SET name = ?, path = ?, method = ?, scopes = ?, claims = ?, required_audience = ?, allowed_token_types = ?, enabled = ?, description = ?, updated_at = ?
+			SET name = ?, path = ?, method = ?, scopes = ?, claims = ?, required_audience = ?, allowed_token_types = ?, required_app_permissions_json = ?, enabled = ?, description = ?, updated_at = ?
 			WHERE id = ? AND org_id = ?
-		`, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, strings.TrimSpace(policy.RequiredAudience), allowedTokenTypes, policy.Enabled, policy.Description, policy.UpdatedAt, policy.ID, policy.OrgID); err != nil {
+		`, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, strings.TrimSpace(policy.RequiredAudience), allowedTokenTypes, reqAppPermsJSON, policy.Enabled, policy.Description, policy.UpdatedAt, policy.ID, policy.OrgID); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -455,9 +460,9 @@ func (s *MySQLStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	}
 
 	if _, err := tx.Exec(`
-		INSERT INTO gateway_policies (id, org_id, name, path, method, scopes, claims, required_audience, allowed_token_types, enabled, description, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, policy.ID, policy.OrgID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, strings.TrimSpace(policy.RequiredAudience), allowedTokenTypes, policy.Enabled, policy.Description, policy.UpdatedAt); err != nil {
+		INSERT INTO gateway_policies (id, org_id, name, path, method, scopes, claims, required_audience, allowed_token_types, required_app_permissions_json, enabled, description, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, policy.ID, policy.OrgID, policy.Name, policy.Path, policy.Method, scopesJSON, claimsJSON, strings.TrimSpace(policy.RequiredAudience), allowedTokenTypes, reqAppPermsJSON, policy.Enabled, policy.Description, policy.UpdatedAt); err != nil {
 		return err
 	}
 	return tx.Commit()

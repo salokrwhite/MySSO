@@ -18,6 +18,7 @@ type AppTableProps = {
   onDetail: (app: AppItem) => void;
   onEdit: (app: AppItem) => void;
   onAccessControl: (app: AppItem) => void;
+  onPermissionCenter: (app: AppItem) => void;
   onHistory: (app: AppItem) => void;
   onResetSecret: (app: AppItem) => void;
   onSetDisabled: (app: AppItem, disabled: boolean) => void;
@@ -65,6 +66,7 @@ export function AppTable({
   onDetail,
   onEdit,
   onAccessControl,
+  onPermissionCenter,
   onHistory,
   onResetSecret,
   onSetDisabled,
@@ -113,6 +115,7 @@ export function AppTable({
           onDetail={() => onDetail(record)}
           onEdit={() => onEdit(record)}
           onAccessControl={() => onAccessControl(record)}
+          onPermissionCenter={() => onPermissionCenter(record)}
           onHistory={() => onHistory(record)}
           onResetSecret={() => onResetSecret(record)}
           onSetDisabled={(disabled) => onSetDisabled(record, disabled)}

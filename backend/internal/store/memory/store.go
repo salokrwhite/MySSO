@@ -74,6 +74,10 @@ type MemoryStore struct {
 	roleBindings          map[string]domain.RoleBinding
 	apiResources          map[string]domain.APIResource
 	orgDelegations        map[string]domain.OrgResourceDelegation
+	appResources          map[string]domain.AppResource
+	appRoles              map[string]domain.AppRole
+	appRoleResources      map[string]map[string]struct{}
+	appRoleBindings       map[string]domain.AppRoleBinding
 }
 
 var _ store.Store = (*MemoryStore)(nil)
@@ -254,8 +258,12 @@ func NewStore() *MemoryStore {
 				CreatedAt:   now,
 			},
 		},
-		apiResources:   map[string]domain.APIResource{},
-		orgDelegations: map[string]domain.OrgResourceDelegation{},
+		apiResources:     map[string]domain.APIResource{},
+		orgDelegations:   map[string]domain.OrgResourceDelegation{},
+		appResources:     map[string]domain.AppResource{},
+		appRoles:         map[string]domain.AppRole{},
+		appRoleResources: map[string]map[string]struct{}{},
+		appRoleBindings:  map[string]domain.AppRoleBinding{},
 	}
 }
 

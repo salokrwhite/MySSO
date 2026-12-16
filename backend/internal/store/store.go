@@ -396,6 +396,29 @@ type OrgDelegationStore interface {
 	DeleteOrgResourceDelegationsByUser(orgID, userID string) error
 }
 
+type AppAuthzStore interface {
+	ListAppResources(appID string) ([]domain.AppResource, error)
+	GetAppResource(id string) (domain.AppResource, error)
+	CreateAppResource(res domain.AppResource) error
+	UpdateAppResource(res domain.AppResource) error
+	DeleteAppResource(appID, id string) error
+
+	ListAppRoles(appID string) ([]domain.AppRole, error)
+	GetAppRole(id string) (domain.AppRole, error)
+	CreateAppRole(role domain.AppRole) error
+	UpdateAppRole(role domain.AppRole) error
+	DeleteAppRole(appID, id string) error
+
+	ListAppRoleResourceIDs(roleID string) ([]string, error)
+	ListAppRoleResourceMapByApp(appID string) (map[string][]string, error)
+	ReplaceAppRoleResources(roleID string, resourceIDs []string, now time.Time) error
+
+	ListAppRoleBindings(appID string) ([]domain.AppRoleBinding, error)
+	CreateAppRoleBinding(binding domain.AppRoleBinding) error
+	DeleteAppRoleBinding(appID, bindingID string) error
+	DeleteAppRoleBindingsBySubject(subjectType domain.AppRoleSubjectType, subjectID string) error
+}
+
 type Store interface {
 	UserStore
 	VerificationStore
@@ -416,4 +439,5 @@ type Store interface {
 	RBACStore
 	APIResourceStore
 	OrgDelegationStore
+	AppAuthzStore
 }

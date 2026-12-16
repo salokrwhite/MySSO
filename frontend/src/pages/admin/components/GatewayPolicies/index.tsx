@@ -241,6 +241,7 @@ export function GatewayPoliciesManagement({
           path: values.path,
           scopes: values.scopes || [],
           claims: values.claims || [],
+          required_app_permissions: values.required_app_permissions || [],
           required_audience: values.required_audience || "",
           allowed_token_types: values.allowed_token_types || "any",
           enabled: values.enabled,
@@ -557,6 +558,7 @@ export function GatewayPoliciesManagement({
                     path: "/api/",
                     scopes: [],
                     claims: [],
+                    required_app_permissions: [],
                     required_audience: undefined,
                     allowed_token_types: "any",
                     enabled: true,
@@ -649,6 +651,18 @@ export function GatewayPoliciesManagement({
                         ))}
                       </Space>
                     ) : null}
+                    {(record.required_app_permissions || []).length > 0 ? (
+                      <Space wrap size={[4, 4]}>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {t("admin.gatewayRequiredAppPermissions")}:
+                        </Typography.Text>
+                        {(record.required_app_permissions || []).map((p) => (
+                          <Tag key={p} color="purple" style={{ marginInlineEnd: 0 }}>
+                            {p}
+                          </Tag>
+                        ))}
+                      </Space>
+                    ) : null}
                     {canWrite ? (
                       <div
                         style={{
@@ -671,6 +685,7 @@ export function GatewayPoliciesManagement({
                               path: record.path,
                               scopes: record.scopes || [],
                               claims: record.claims || [],
+                              required_app_permissions: record.required_app_permissions || [],
                               required_audience: record.required_audience || undefined,
                               allowed_token_types: record.allowed_token_types || "any",
                               enabled: record.enabled !== false,
@@ -800,6 +815,15 @@ export function GatewayPoliciesManagement({
                         aud: {record.required_audience}
                       </Typography.Text>
                     ) : null}
+                    {(record.required_app_permissions || []).length > 0 ? (
+                      <Space wrap size={4}>
+                        {(record.required_app_permissions || []).map((p) => (
+                          <Tag key={p} color="purple" style={{ marginInlineEnd: 0 }}>
+                            {p}
+                          </Tag>
+                        ))}
+                      </Space>
+                    ) : null}
                   </Space>
                 ),
               },
@@ -836,6 +860,7 @@ export function GatewayPoliciesManagement({
                                 path: record.path,
                                 scopes: record.scopes || [],
                                 claims: record.claims || [],
+                                required_app_permissions: record.required_app_permissions || [],
                                 required_audience: record.required_audience || undefined,
                                 allowed_token_types: record.allowed_token_types || "any",
                                 enabled: record.enabled !== false,

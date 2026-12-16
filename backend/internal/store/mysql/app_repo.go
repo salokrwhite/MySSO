@@ -228,6 +228,10 @@ func (s *MySQLStore) DeleteApp(id string) error {
 	}{
 		{query: `DELETE FROM app_group_bindings WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_user_access_states WHERE app_id = ?`, args: []any{id}},
+		{query: `DELETE FROM app_role_bindings WHERE app_id = ?`, args: []any{id}},
+		{query: `DELETE FROM app_role_resources WHERE role_id IN (SELECT id FROM app_roles WHERE app_id = ?)`, args: []any{id}},
+		{query: `DELETE FROM app_roles WHERE app_id = ?`, args: []any{id}},
+		{query: `DELETE FROM app_resources WHERE app_id = ?`, args: []any{id}},
 		{query: `DELETE FROM authorization_codes WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM refresh_tokens WHERE client_id = ?`, args: []any{clientID}},
 		{query: `DELETE FROM consents WHERE client_id = ?`, args: []any{clientID}},

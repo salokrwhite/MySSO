@@ -16,6 +16,7 @@ import (
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/service/accesscontrol"
 	"mysso/backend/internal/service/admin"
+	"mysso/backend/internal/service/appauthz"
 	"mysso/backend/internal/service/apps"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/auth"
@@ -38,6 +39,7 @@ type Services struct {
 	Settings      *settings.Service
 	OAuth         *oauth.Service
 	Apps          *apps.Service
+	AppAuthz      *appauthz.Service
 	AccessControl *accesscontrol.Service
 	Admin         *admin.Service
 	Consent       *consent.Service
@@ -93,6 +95,7 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 	services.OAuth.SetRiskService(services.Risk)
 	services.OAuth.SetRBACService(services.RBAC)
 	services.Apps = apps.New(dependencies, services.Audit)
+	services.AppAuthz = appauthz.New(dataStore, services.AccessControl, services.RBAC)
 	services.Admin = admin.New(dependencies, services.Audit)
 	services.Consent = consent.New(dependencies, services.Audit, services.AccessControl)
 	_ = services.RBAC.EnsureBuiltinPlatformRoles()

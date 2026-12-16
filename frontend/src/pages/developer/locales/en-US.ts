@@ -59,6 +59,8 @@ const enUS = {
     apiLogoutEndpoint: "API Session Logout",
     platformGatewayVerifyEndpoint: "Platform Gateway Verify",
     orgGatewayVerifyEndpoint: "Org Gateway Verify",
+    appPermissionsEndpoint: "App Permissions (User Token)",
+    appM2MPermissionsEndpoint: "App Permissions (Server / M2M)",
     logoutAlertTitle: "Logout Model",
     logoutAlertDesc:
       "Use /oauth2/logout for browser-based single logout. Use /api/auth/logout only when your frontend needs a JSON API to end the current local session. Both invalidate the current session's auth state, but only /oauth2/logout continues with front-channel logout and post-logout redirect handling. Note: POST /oauth2/logout is protected by same-origin checks; cross-site third-party relying parties should use GET /oauth2/logout (preferably with id_token_hint).",
@@ -307,6 +309,7 @@ const enUS = {
         "4": "4. Use the 'User Groups & Access Control' page in the Organization Workspace to manage groups, batch-update memberships, and bind allowed groups to each app.",
         "5": "5. App-level bans are scoped to a single app. They do not prevent the user from signing in to MySSO itself or from using other apps.",
         "6": "6. The account center keeps historical authorization records, but if access becomes restricted or banned, the authorization detail page will display the current status, reason, and expiry time.",
+        "7": "7. User-level App ACLs support per-user Allow (exception) and Deny (explicit block) rules with strict precedence: Deny > Allow > App Access Scope / Group rules.",
       },
     },
     accessRestrictions: {
@@ -429,7 +432,7 @@ const enUS = {
       title: "Reverse Proxy & Gateway Policy Verification",
       desc: "MySSO provides standardized external auth endpoints for reverse proxies such as Nginx (auth_request), Traefik (ForwardAuth), Caddy (forward_auth), and Apache to enforce Bearer token validation, scope checks, and claim/role policies at the gateway layer.",
       endpointsTitle: "Verification Endpoints",
-      endpointsDesc: "Use GET/POST /api/gateway/verify for platform-level gateways, or GET/POST /api/orgs/{orgId}/gateway/verify for organization-scoped policies (which additionally enforce app ownership, active org membership, and live org_roles injection). Ready-to-copy reverse proxy snippets are available in the 'Gateway Security Config' page.",
+      endpointsDesc: "Use GET/POST /api/gateway/verify for platform-level gateways, or GET/POST /api/orgs/{orgId}/gateway/verify for organization-scoped policies (which additionally enforce app ownership, active org membership, and live org_roles injection). Policies support allowed_token_types (any / user / client_credentials), required_audience (API resource identifier), and required_app_permissions (all listed app permission codes must match). Ready-to-copy reverse proxy snippets are available in the 'Gateway Security Config' page.",
       requestHeadersTitle: "Required Request Headers",
       responseHeadersTitle: "Upstream Response Headers on Allow (200 OK)",
       columns: {
@@ -453,8 +456,18 @@ const enUS = {
         scopes: "Space-delimited granted scopes.",
         policyId: "Matched gateway policy ID (empty if unmatched under allow-by-default mode).",
         tokenUse: "Token type: user (end-user token) or client_credentials (M2M token).",
+        appRoles: "Comma-separated application role codes granted to the user for this client app (omitted if exceeding 2048 bytes).",
+        appPermissions: "Comma-separated application permission codes granted to the user (omitted if exceeding 2048 bytes; call /api/app/permissions for full trees).",
+        appPermissionsTruncated: "Set to true when X-MySSO-App-Roles or X-MySSO-App-Permissions exceeded 2048 bytes and was omitted; downstream services should fall back to /api/app/permissions.",
       },
       curlTitle: "Gateway Verify Debug Example",
+    },
+    appPermissions: {
+      title: "Downstream App Permission Center API",
+      desc: "After defining Resource Trees (menu/button/API), App Roles, and Role Bindings (user/group/department) in the Organization Workspace or Admin Console, downstream apps can fetch effective permissions via the two APIs below, or enforce required_app_permissions directly in Gateway Policies.",
+      userApiTitle: "1. Fetch Current User Permissions (User Bearer Access Token)",
+      m2mApiTitle: "2. Server-to-Server Lookup by User ID (M2M client_credentials or Client Secret Basic)",
+      responseTitle: "3. Sample JSON Response",
     },
     troubleshooting: {
       title: "Audit and Troubleshooting Guidance",
@@ -615,6 +628,27 @@ const enUS = {
             "The max_age parameter is invalid, or the requested authentication context does not match the current session.",
           action:
             "Make sure max_age is a non-negative integer and that requested acr_values align with the platform's actual authentication context.",
+        },
+        "13": {
+          code: "unauthorized_client (client_credentials)",
+          reason:
+            "The application attempted a client_credentials M2M token request without enabling that grant type.",
+          action:
+            "Edit the app under 'App Integration' in the Organization Workspace and enable client_credentials in Grant Types.",
+        },
+        "14": {
+          code: "invalid_target (audience)",
+          reason:
+            "The requested M2M audience is not bound to the app's allowed API resources, or the API resource is disabled.",
+          action:
+            "Verify the API resource status under 'Gateway Security Config -> API Resources' and bind it in the app settings.",
+        },
+        "15": {
+          code: "missing required app permission (403)",
+          reason:
+            "The matched gateway policy enforces required_app_permissions, but the user lacks one or more required permission codes in the App Permission Center.",
+          action:
+            "Inspect the user's effective roles and permissions in 'Permissions -> Effective Preview' and verify role bindings and enabled resource status.",
         },
       },
     },

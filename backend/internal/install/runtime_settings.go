@@ -119,6 +119,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensurePasswordLifecycleSchema,
 		ensureSessionManagementAndAppACLSchema,
 		ensureOpenAPIM2MAndDelegationSchema,
+		ensureAppPermissionCenterSchema,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

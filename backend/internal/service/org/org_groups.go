@@ -196,6 +196,7 @@ func (s *Service) DeleteOrgGroupForActor(actor rbac.ActorContext, orgID, groupID
 		return err
 	}
 	_ = s.store.DeleteOrgResourceDelegationsByResource(orgID, domain.OrgResourceTypeGroup, groupID)
+	_ = s.store.DeleteAppRoleBindingsBySubject(domain.AppRoleSubjectGroup, groupID)
 	s.bumpAppsEpochAndInvalidate(orgID, appIDs)
 	s.invalidateOrgGroupCaches(orgID)
 	return nil
