@@ -82,7 +82,7 @@ func (s *UserService) BeginTOTPSetup(userID, currentPassword, ip, deviceID strin
 func (s *UserService) completeUserTOTPEnablement(
 	user domain.User,
 	wasMFAEnabled bool,
-	previousMFAMethod, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID string,
+	previousMFAMethod, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID, keepSessionToken string,
 ) (domain.User, []string, error) {
 	totpSetupToken = strings.TrimSpace(totpSetupToken)
 	if totpSetupToken == "" {
@@ -145,7 +145,7 @@ func (s *UserService) completeUserTOTPEnablement(
 	user.MFARecoveryCodesRemaining = len(codeHashes)
 	user.TOTPLastStep = matchedStep
 
-	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
+	if err := s.RevokeOtherSessionsForSecurityEvent(&user, keepSessionToken); err != nil {
 		return domain.User{}, nil, err
 	}
 	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{

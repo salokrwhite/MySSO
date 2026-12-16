@@ -836,9 +836,11 @@ export function useUserPageController() {
       updateUserOverviewCache(result.user, sessionToken);
       setEditingPhone(false);
       messageApi.success(t("common.profileUpdated"));
-      window.setTimeout(() => {
-        void redirectToLogin();
-      }, 800);
+      if (result.relogin_required) {
+        window.setTimeout(() => {
+          void redirectToLogin();
+        }, 800);
+      }
     } catch (err) {
       setError(
         translateAccountError(
@@ -1024,12 +1026,14 @@ export function useUserPageController() {
       messageApi.success(t("common.profileUpdated"));
       if (result.recovery_codes && result.recovery_codes.length > 0) {
         setPendingRecoveryCodes(result.recovery_codes);
-        setRedirectAfterRecoveryCodesClose(true);
+        setRedirectAfterRecoveryCodesClose(Boolean(result.relogin_required));
         return;
       }
-      window.setTimeout(() => {
-        void redirectToLogin();
-      }, 800);
+      if (result.relogin_required) {
+        window.setTimeout(() => {
+          void redirectToLogin();
+        }, 800);
+      }
     } catch (err) {
       messageApi.error(
         translateAccountError(

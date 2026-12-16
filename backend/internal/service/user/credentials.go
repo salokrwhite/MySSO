@@ -24,7 +24,11 @@ func (s *UserService) UpdateUserMFA(userID string, enabled bool, method, current
 	return updated, err
 }
 
-func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method, currentPassword, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID string) (domain.User, []string, error) {
+func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method, currentPassword, currentMFACode, targetMFACode, totpSetupToken, ip, deviceID string, keepSessionToken ...string) (domain.User, []string, error) {
+	keepToken := ""
+	if len(keepSessionToken) > 0 {
+		keepToken = strings.TrimSpace(keepSessionToken[0])
+	}
 	method = strings.ToLower(strings.TrimSpace(method))
 	resolvedTargetCode := strings.TrimSpace(targetMFACode)
 	user, err := s.deps.Store.GetUser(userID)
@@ -75,7 +79,7 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 	}
 
 	if method == "totp" {
-		return s.completeUserTOTPEnablement(user, wasMFAEnabled, previousMFAMethod, currentMFACode, resolvedTargetCode, totpSetupToken, ip, deviceID)
+		return s.completeUserTOTPEnablement(user, wasMFAEnabled, previousMFAMethod, currentMFACode, resolvedTargetCode, totpSetupToken, ip, deviceID, keepToken)
 	}
 
 	if method == "email" {
@@ -114,7 +118,7 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 	user.MFARecoveryCodeHashes = nil
 	user.MFARecoveryCodesRemaining = 0
 	user.TOTPLastStep = 0
-	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
+	if err := s.RevokeOtherSessionsForSecurityEvent(&user, keepToken); err != nil {
 		return domain.User{}, nil, err
 	}
 	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
@@ -272,6 +276,14 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 }
 
 func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID string, currentMFACode ...string) (domain.User, error) {
+	mfaCode := ""
+	if len(currentMFACode) > 0 {
+		mfaCode = currentMFACode[0]
+	}
+	return s.UpdateUserPhoneWithSession(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID, mfaCode, "")
+}
+
+func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPhoneCode, currentPassword, ip, deviceID, currentMFACode, keepSessionToken string) (domain.User, error) {
 	if !s.settings.IsPhoneVerificationEnabled() {
 		return domain.User{}, fmt.Errorf("phone verification is disabled")
 	}
@@ -297,11 +309,7 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 		return domain.User{}, err
 	}
 	if authutil.EffectiveUserMFAEnabled(user) && authutil.EffectiveUserMFAMethod(user) != "sms" {
-		mfaCode := ""
-		if len(currentMFACode) > 0 {
-			mfaCode = currentMFACode[0]
-		}
-		if err := s.VerifyCurrentMFA(user, mfaCode, ip, deviceID); err != nil {
+		if err := s.VerifyCurrentMFA(user, currentMFACode, ip, deviceID); err != nil {
 			return domain.User{}, err
 		}
 		if refreshed, rErr := s.deps.Store.GetUser(user.ID); rErr == nil {
@@ -369,8 +377,16 @@ func (s *UserService) UpdateUserPhone(userID, phone, code, currentPhoneCode, cur
 			_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
 		}
 	}
-	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
-		return domain.User{}, err
+	if strings.TrimSpace(previousPhone) == "" {
+		// First-time phone binding: revoke other device sessions while keeping the current browser logged in.
+		if err := s.RevokeOtherSessionsForSecurityEvent(&user, keepSessionToken); err != nil {
+			return domain.User{}, err
+		}
+	} else {
+		// Changing an already-bound phone number: invalidate all sessions globally.
+		if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
+			return domain.User{}, err
+		}
 	}
 	s.audit.Record(user.ID, user.Role, "user.profile.update_phone", user.ID, map[string]any{
 		"previous_phone": previousPhone,

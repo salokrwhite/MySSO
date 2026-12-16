@@ -70,3 +70,17 @@ func (s *MySQLStore) DeleteSession(token string) error {
 	}
 	return nil
 }
+
+func (s *MySQLStore) DeleteOtherSessions(userID, keepToken string) error {
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return nil
+	}
+	keep := strings.TrimSpace(keepToken)
+	if keep == "" {
+		_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, uid)
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token <> ?`, uid, keep)
+	return err
+}

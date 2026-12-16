@@ -163,6 +163,24 @@ func (s *UserService) InvalidateAuthForSecurityEvent(user *domain.User) error {
 	return nil
 }
 
+// RevokeOtherSessionsForSecurityEvent persists user security updates and revokes
+// sessions on other devices while preserving the caller's active browser session.
+func (s *UserService) RevokeOtherSessionsForSecurityEvent(user *domain.User, keepSessionToken string) error {
+	if user == nil {
+		return fmt.Errorf("user is required")
+	}
+	if err := s.deps.Store.UpdateUser(*user); err != nil {
+		return err
+	}
+	if keep := strings.TrimSpace(keepSessionToken); keep != "" {
+		if err := s.deps.Store.DeleteOtherSessions(user.ID, keep); err != nil {
+			return err
+		}
+	}
+	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
+	return nil
+}
+
 func (s *UserService) enforceSecurityOperationRisk(user domain.User, ip, deviceID, operation string) error {
 	if s.risk == nil || user.Role == domain.RoleAdmin {
 		return nil

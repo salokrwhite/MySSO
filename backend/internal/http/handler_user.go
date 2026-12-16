@@ -235,6 +235,12 @@ func (s *Server) handleDeletePasskey(c *gin.Context) {
 func (s *Server) handleUpdateProfile(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
+	sessionToken := ""
+	if sessVal, ok := c.Get("session"); ok {
+		if sess, ok := sessVal.(domain.Session); ok {
+			sessionToken = strings.TrimSpace(sess.Token)
+		}
+	}
 	var req updateProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -269,7 +275,8 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 		authInvalidated = true
 	}
 	if strings.TrimSpace(req.Phone) != "" {
-		updatedUser, err = s.services.User.UpdateUserPhone(updatedUser.ID, req.Phone, req.Code, req.CurrentPhoneCode, req.CurrentPassword, c.ClientIP(), deviceID, req.CurrentMFACode)
+		hadPhone := strings.TrimSpace(updatedUser.Phone) != ""
+		updatedUser, err = s.services.User.UpdateUserPhoneWithSession(updatedUser.ID, req.Phone, req.Code, req.CurrentPhoneCode, req.CurrentPassword, c.ClientIP(), deviceID, req.CurrentMFACode, sessionToken)
 		if err != nil {
 			if writeSecurityFlowError(c, err) {
 				return
@@ -277,7 +284,9 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		authInvalidated = true
+		if hadPhone {
+			authInvalidated = true
+		}
 	}
 	if req.PreferredLocale != nil {
 		updatedUser, err = s.services.User.UpdateUserPreferredLocale(updatedUser.ID, *req.PreferredLocale)
@@ -298,12 +307,21 @@ func (s *Server) handleUpdateProfile(c *gin.Context) {
 	if authInvalidated {
 		s.clearSessionCookie(c)
 	}
-	c.JSON(http.StatusOK, gin.H{"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent))})
+	c.JSON(http.StatusOK, gin.H{
+		"user":             buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent)),
+		"relogin_required": authInvalidated,
+	})
 }
 
 func (s *Server) handleUpdateMFA(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	deviceID := s.ensureDeviceIDCookie(c)
+	sessionToken := ""
+	if sessVal, ok := c.Get("session"); ok {
+		if sess, ok := sessVal.(domain.Session); ok {
+			sessionToken = strings.TrimSpace(sess.Token)
+		}
+	}
 	var req updateMFARequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -319,6 +337,7 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		req.TOTPSetupToken,
 		c.ClientIP(),
 		deviceID,
+		sessionToken,
 	)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
@@ -327,9 +346,13 @@ func (s *Server) handleUpdateMFA(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	s.clearSessionCookie(c)
+	reloginRequired := !req.Enabled
+	if reloginRequired {
+		s.clearSessionCookie(c)
+	}
 	resp := gin.H{
-		"user": buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent)),
+		"user":             buildUserResponse(updatedUser, strings.TrimSpace(updatedUser.AvatarURL), updatedUser.AnnouncementEnabled, strings.TrimSpace(updatedUser.AnnouncementContent)),
+		"relogin_required": reloginRequired,
 	}
 	if len(recoveryCodes) > 0 {
 		resp["recovery_codes"] = recoveryCodes

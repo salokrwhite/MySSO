@@ -143,6 +143,7 @@ type SessionStore interface {
 	ClearSessionsActiveOrgByUser(userID, orgID string) error
 	ClearSessionsActiveOrgByOrg(orgID string) error
 	DeleteSession(token string) error
+	DeleteOtherSessions(userID, keepToken string) error
 }
 
 type QRLoginStore interface {

@@ -247,7 +247,11 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 		user.CanCreateOrg = *input.CanCreateOrg
 	}
 
-	requiresAuthInvalidation := passwordUpdated || before.Role != user.Role || (user.Status != domain.UserActive && before.Status != user.Status)
+	requiresAuthInvalidation := passwordUpdated ||
+		before.Role != user.Role ||
+		!strings.EqualFold(strings.TrimSpace(before.Email), strings.TrimSpace(user.Email)) ||
+		strings.TrimSpace(before.Phone) != strings.TrimSpace(user.Phone) ||
+		(user.Status != domain.UserActive && before.Status != user.Status)
 	if requiresAuthInvalidation {
 		user.AuthVersion++
 		err = s.deps.Store.UpdateUserAndInvalidateAuth(user)

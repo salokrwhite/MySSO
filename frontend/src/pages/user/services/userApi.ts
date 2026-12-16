@@ -237,7 +237,7 @@ export async function updateUserPhone(
   sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<{ user: CurrentUser }>(
+  return api<{ user: CurrentUser; relogin_required?: boolean }>(
     "/me/profile",
     {
       method: "PUT",
@@ -265,7 +265,7 @@ export async function updateUserMFA(
   sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<{ user: CurrentUser; recovery_codes?: string[] }>(
+  return api<{ user: CurrentUser; recovery_codes?: string[]; relogin_required?: boolean }>(
     "/me/mfa",
     {
       method: "PUT",
