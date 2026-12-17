@@ -166,7 +166,7 @@ func TestManagedAccountActiveOrgRegisterBlockAndOffboardReclaim(t *testing.T) {
 	cfg := config.Default()
 	d := &deps.Deps{Store: st, Cfg: &cfg}
 	settingsSvc := settings.New(d)
-	authSvc := auth.New(d, audit.New(d), settingsSvc, nil)
+	authSvc := auth.New(d, audit.New(d), settingsSvc)
 
 	now := time.Now().UTC()
 	seedCode := func(id, code string) {

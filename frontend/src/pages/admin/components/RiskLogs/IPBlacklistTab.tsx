@@ -6,14 +6,13 @@ import { useAdminI18n } from "../../i18n";
 import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 
 type IPBlacklistTabProps = {
-  active: boolean;
   refreshKey?: number;
   onLoad: () => Promise<RiskIPBlacklistEntry[]>;
   onAdd: (ipAddress: string, reason: string, expiresAt?: string) => Promise<void>;
   onRemove: (ipAddress: string) => Promise<void>;
 };
 
-export function IPBlacklistTab({ active, refreshKey = 0, onLoad, onAdd, onRemove }: IPBlacklistTabProps) {
+export function IPBlacklistTab({ refreshKey = 0, onLoad, onAdd, onRemove }: IPBlacklistTabProps) {
   const { t, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
@@ -33,10 +32,8 @@ export function IPBlacklistTab({ active, refreshKey = 0, onLoad, onAdd, onRemove
   }, [onLoad]);
 
   useEffect(() => {
-    if (active) {
-      void refresh();
-    }
-  }, [active, refresh, refreshKey]);
+    void refresh();
+  }, [refresh, refreshKey]);
 
   function confirmUnblock(record: RiskIPBlacklistEntry) {
     Modal.confirm({

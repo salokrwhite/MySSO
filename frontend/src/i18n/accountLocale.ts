@@ -48,10 +48,7 @@ export function applyDocumentLocaleAttributes(locale: AccountLocale) {
   }
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const isTwoLocaleConsole =
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
-    pathname === "/developer" ||
-    pathname.startsWith("/developer/");
+    pathname === "/admin" || pathname.startsWith("/admin/");
   const direction = isTwoLocaleConsole ? "ltr" : getLocaleDirection(locale);
   document.documentElement.lang = locale;
   document.documentElement.dir = direction;

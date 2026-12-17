@@ -66,7 +66,7 @@ function clearStoredBrowserSessionMeta() {
   clearBrowserSessionStorageOnly();
 }
 
-export function ensureSessionConsistency() {
+function ensureSessionConsistency() {
   if (sessionStorage.getItem(SESSION_RUNTIME_MARKER_KEY) === "1") {
     return;
   }
@@ -135,12 +135,12 @@ export function readTabSessionMeta() {
   return safeParse(sessionStorage.getItem(TAB_SESSION_META_KEY));
 }
 
-export function persistBrowserSessionMeta(meta: StoredSessionMeta) {
+function persistBrowserSessionMeta(meta: StoredSessionMeta) {
   persistSessionAuth(meta.role, meta.authenticatedAt);
   localStorage.setItem(BROWSER_SESSION_META_KEY, JSON.stringify(meta));
 }
 
-export function persistTabSessionMeta(meta: StoredSessionMeta) {
+function persistTabSessionMeta(meta: StoredSessionMeta) {
   sessionStorage.setItem(SESSION_RUNTIME_MARKER_KEY, "1");
   sessionStorage.setItem(TAB_SESSION_META_KEY, JSON.stringify(meta));
 }
@@ -157,10 +157,6 @@ export function syncTabSessionFromBrowser() {
   }
   persistTabSessionMeta(browser);
   return browser;
-}
-
-export function clearBrowserSessionMeta() {
-  clearBrowserSessionStorageOnly();
 }
 
 export function clearTabSessionMeta() {

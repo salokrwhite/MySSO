@@ -157,18 +157,6 @@ export function getStoredBrowserTitle(locale?: string | null) {
   );
 }
 
-export function hasStoredSiteBranding() {
-  if (typeof window === "undefined") {
-    return false;
-  }
-  return Boolean(
-    trimValue(window.localStorage.getItem(SITE_NAME_STORAGE_KEY)) ||
-      trimValue(window.localStorage.getItem(SITE_NAME_EN_STORAGE_KEY)) ||
-      trimValue(window.localStorage.getItem(SITE_BROWSER_TITLE_STORAGE_KEY)) ||
-      trimValue(window.localStorage.getItem(SITE_BROWSER_TITLE_EN_STORAGE_KEY)),
-  );
-}
-
 export async function prefetchSiteBranding(timeoutMs = 1500) {
   if (typeof window === "undefined") {
     return;

@@ -164,6 +164,19 @@ func (d *Deps) GetSMSConfig() config.SMSConfig {
 	return config.SMSConfig{}
 }
 
+func (d *Deps) GetSMTPConfig() config.SMTPConfig {
+	if snap := d.smtpCfgSnap.Load(); snap != nil {
+		return *snap
+	}
+	if d.Cfg != nil {
+		d.runtimeMu.RLock()
+		cp := d.Cfg.SMTP
+		d.runtimeMu.RUnlock()
+		return cp
+	}
+	return config.SMTPConfig{}
+}
+
 func (d *Deps) GetRedisConfig() config.RedisConfig {
 	if snap := d.redisCfgSnap.Load(); snap != nil {
 		return *snap

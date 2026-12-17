@@ -759,11 +759,7 @@ func (s *Server) requireSession() gin.HandlerFunc {
 		if !s.requireDeviceSessionSignature(c, session) {
 			return
 		}
-		if strings.TrimSpace(session.DevicePublicKey) == "" {
-			if s.rejectCrossSiteUnsafeRequest(c) {
-				return
-			}
-		}
+		// Cross-site request checks for unsafe methods are enforced by the /api group middleware guardUnsafeAPIRequests.
 		c.Set("user", user)
 		c.Set("session", session)
 		c.Next()

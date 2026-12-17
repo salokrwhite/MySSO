@@ -68,17 +68,6 @@ func (s *AuthService) getUserSecurityPolicy(userID string) (domain.UserSecurityP
 	return policy, nil
 }
 
-func (s *AuthService) saveUserSecurityPolicy(policy domain.UserSecurityPolicy) error {
-	if policy.LoginStepUpMode == "" {
-		policy.LoginStepUpMode = domain.LoginStepUpModeNone
-	}
-	if policy.CreatedAt.IsZero() {
-		policy.CreatedAt = time.Now().UTC()
-	}
-	policy.UpdatedAt = time.Now().UTC()
-	return s.deps.Store.UpsertUserSecurityPolicy(policy)
-}
-
 func (s *AuthService) clearUserSecurityPolicy(userID string, clearPhone, clearStepUp, clearMFA bool) error {
 	return authutil.ClearUserSecurityPolicyFlags(s.deps.Store, userID, clearPhone, clearStepUp, clearMFA, false)
 }
@@ -193,12 +182,11 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 				assessment.Message = "Strong verification is required"
 			}
 		}
-		if assessment.Action == riskservice.ActionCaptcha && opts.RiskCaptchaSatisfied {
-			assessment.Action = riskservice.ActionAllow
-			assessment.Message = ""
-		}
-		if assessment.Action == riskservice.ActionCaptcha && !opts.RiskCaptchaSatisfied {
-			if !opts.RiskCaptchaAllowed || s.settings == nil || !s.settings.GetCaptchaSettings().Enabled {
+		if assessment.Action == riskservice.ActionCaptcha {
+			if opts.RiskCaptchaSatisfied {
+				assessment.Action = riskservice.ActionAllow
+				assessment.Message = ""
+			} else if !opts.RiskCaptchaAllowed || s.settings == nil || !s.settings.GetCaptchaSettings().Enabled {
 				assessment.Action = riskservice.ActionStepUp
 				assessment.Message = "Additional verification is required"
 			} else {
@@ -516,11 +504,10 @@ func (s *AuthService) SendLoginStepUpCode(challengeToken, channel string) (int, 
 }
 
 func (s *AuthService) SendLoginMFAEnrollmentCode(challengeToken, method string) (int, string, error) {
-	challenge, user, err := s.loadLoginMFAEnrollmentChallenge(challengeToken)
+	_, user, err := s.loadLoginMFAEnrollmentChallenge(challengeToken)
 	if err != nil {
 		return 0, "", err
 	}
-	_ = challenge
 	method = strings.TrimSpace(method)
 	switch method {
 	case "email":

@@ -46,7 +46,7 @@ const overviewCache = createSessionScopedCache<UserAccountOverview>();
 const consentsCache = createSessionScopedCache<Consent[]>();
 const passkeysCache = createSessionScopedCache<PasskeyItem[]>();
 
-export function clearUserSessionCaches() {
+function clearUserSessionCaches() {
   resetSessionScopedCache(overviewCache);
   resetSessionScopedCache(consentsCache);
   resetSessionScopedCache(passkeysCache);

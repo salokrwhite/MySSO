@@ -281,9 +281,6 @@ const locale = {
         "The identity session has been cleared and connected applications are being signed out.",
       loginFailed: "Sign in failed",
       oidcCallbackFailed: "OIDC Callback Failed",
-      appRejected: "Application Rejected",
-      appRejectedWithReason: "Application Rejected: {{reason}}",
-      appNotFound: "Application Not Found",
       accessDenied: "Access Denied",
       tokenExchangeFailed: "Token exchange failed",
       callbackContextExpiredTitle: "Sign-in session expired or unavailable",
@@ -666,7 +663,6 @@ const locale = {
       confirmPasswordPlaceholder: "Enter the new password again",
       changePasswordHint:
         "Use the new password the next time you sign in, and avoid reusing the old one.",
-      passwordMinLength: "Password must be at least 8 characters",
       passwordMismatch: "The two new passwords do not match",
       passwordUpdateFailed: "Failed to update password",
       mfa: "Two-Factor Authentication",
@@ -1127,16 +1123,6 @@ const locale = {
       "org_developer": "Application Developer",
       "org_member": "Organization Member"
     },
-    builtinRoleDescriptions: {
-      "platform_super_admin": "Full access to all platform governance, security, RBAC, and organization features.",
-      "platform_security_admin": "Manage risk control, IP blacklist, audit logs, and send logs.",
-      "platform_app_reviewer": "Review, approve, reject, or disable OIDC client applications.",
-      "platform_user_operator": "Inspect users, freeze/unfreeze accounts, and manage user security policies.",
-      "org_owner": "Full administrative control over the organization, members, roles, apps, and settings.",
-      "org_admin": "Manage members, departments, custom groups, roles, apps, and settings.",
-      "org_developer": "Manage OIDC applications, access control groups, and view analytics/audit logs.",
-      "org_member": "Standard organization member with overview access."
-    },
     identity: {
       "selectTitle": "Choose Your Identity",
       "selectDesc": "Your account has multiple identities. Select the personal account or enterprise workspace to continue.",
@@ -1393,11 +1379,9 @@ const locale = {
       "targetColumn": "Target",
       "requireMFA": "Require MFA for organization members",
       "enablePasswordLogin": "Allow password login",
-      "enableEmailOTPLogin": "Allow email OTP login",
       "enablePasskeyLogin": "Allow Passkey login",
     "enableQRLogin": "Allow QR Code Login",
     "loginMethodDisabledByPlatform": "This login method is disabled platform-wide and cannot be configured.",
-    "passkeyDisabledByPlatform": "Passkey is disabled platform-wide; this setting currently has no effect.",
       "restrictAppLoginToOrg": "Restrict organization apps to members only",
       "dangerZoneTitle": "Danger Zone: Delete Organization",
       "deleteOrgDesc": "Deleting an organization requires a system check and a 7-day cooling-off period, after which all organization data is permanently deleted without affecting personal accounts.",

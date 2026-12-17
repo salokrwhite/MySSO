@@ -55,7 +55,7 @@ type OrgAppDrawersProps = {
   renderStatusTag: (status: string) => React.ReactNode;
 };
 
-export function resolveOrgAppIconUrl(iconUrl?: string) {
+function resolveOrgAppIconUrl(iconUrl?: string) {
   if (!iconUrl) return undefined;
   return resolveSafeImageURL(iconUrl, getPreferredBackendOrigin()) || undefined;
 }

@@ -1,5 +1,5 @@
 import { Button, Card, Result, Spin, message } from "antd";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
@@ -76,20 +76,28 @@ export function OrgWorkspacePage() {
   const isDocsRoute = location.pathname.startsWith(`/org/${orgId}/docs`);
   const [messageApi, contextHolder] = message.useMessage();
   const [overview, setOverview] = useState<OrgOverviewResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isDocsRoute);
+  const overviewReqSeqRef = useRef(0);
+  const loadedOverviewOrgIdRef = useRef<string | null>(null);
 
   const loadOverview = useCallback(async () => {
     if (!orgId) return;
+    const seq = ++overviewReqSeqRef.current;
+    loadedOverviewOrgIdRef.current = orgId;
     setLoading(true);
     try {
       const res = await orgApi.getOverview(orgId);
+      if (seq !== overviewReqSeqRef.current) return;
       setOverview(res);
     } catch (err) {
+      if (seq !== overviewReqSeqRef.current) return;
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
       );
     } finally {
-      setLoading(false);
+      if (seq === overviewReqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [messageApi, orgId, t]);
 
@@ -109,8 +117,24 @@ export function OrgWorkspacePage() {
     if (!orgId) return;
     ensureWorkspaceActiveOrgSynced();
     setOverview((prev) => (prev?.organization.id === orgId ? prev : null));
+  }, [ensureWorkspaceActiveOrgSynced, orgId]);
+
+  useEffect(() => {
+    if (!orgId) return;
+    if (isDocsRoute) {
+      if (
+        overview?.organization.id !== orgId &&
+        loadedOverviewOrgIdRef.current === orgId
+      ) {
+        loadedOverviewOrgIdRef.current = null;
+      }
+      return;
+    }
+    if (loadedOverviewOrgIdRef.current === orgId) {
+      return;
+    }
     void loadOverview();
-  }, [ensureWorkspaceActiveOrgSynced, loadOverview, orgId]);
+  }, [isDocsRoute, loadOverview, orgId, overview?.organization.id]);
 
   useEffect(() => {
     if (!orgId || typeof window === "undefined") return;
@@ -144,7 +168,9 @@ export function OrgWorkspacePage() {
     );
   }
 
-  if (loading && !overview) {
+  const currentOverview = overview?.organization.id === orgId ? overview : null;
+
+  if (!currentOverview && (loading || loadedOverviewOrgIdRef.current !== orgId)) {
     return (
       <div style={{ textAlign: "center", padding: 64 }}>
         <Spin />
@@ -152,9 +178,9 @@ export function OrgWorkspacePage() {
     );
   }
 
-  const perms = overview?.permissions || [];
-  const delegatedApps = overview?.delegated_apps || {};
-  const delegatedGroups = overview?.delegated_groups || {};
+  const perms = currentOverview?.permissions || [];
+  const delegatedApps = currentOverview?.delegated_apps || {};
+  const delegatedGroups = currentOverview?.delegated_groups || {};
   const hasDelegatedApps = Object.keys(delegatedApps).length > 0;
   const hasDelegatedGroups = Object.keys(delegatedGroups).length > 0;
   const requiredReadPerm = SECTION_READ_PERMISSIONS[section];
@@ -163,7 +189,7 @@ export function OrgWorkspacePage() {
     (section === "groups" && hasDelegatedGroups) ||
     (section === "audit" && hasDelegatedApps);
   if (
-    overview &&
+    currentOverview &&
     requiredReadPerm &&
     !hasOrgPermission(perms, requiredReadPerm) &&
     !hasDelegatedSectionAccess
@@ -215,7 +241,7 @@ export function OrgWorkspacePage() {
         ) : section === "members" ? (
           <OrgMembersPanel
             orgId={orgId}
-            ownerUserId={overview?.organization.owner_user_id || ""}
+            ownerUserId={currentOverview?.organization.owner_user_id || ""}
             canWrite={hasOrgPermission(perms, "org.members:write")}
           />
         ) : section === "sessions" ? (
@@ -244,12 +270,12 @@ export function OrgWorkspacePage() {
         ) : section === "settings" ? (
           <OrgSettingsPanel
             orgId={orgId}
-            organization={overview?.organization || null}
+            organization={currentOverview?.organization || null}
             canWrite={hasOrgPermission(perms, "org.settings:write")}
             onUpdated={loadOverview}
           />
         ) : (
-          <OrgOverviewPanel orgId={orgId} overview={overview} />
+          <OrgOverviewPanel orgId={orgId} overview={currentOverview} />
         )}
       </Suspense>
     </>

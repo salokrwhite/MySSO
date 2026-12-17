@@ -102,7 +102,7 @@ func (s *AuthService) SendPhoneBindingVerificationCode(challengeToken, phone str
 	if !s.settings.IsPhoneVerificationEnabled() {
 		return 0, fmt.Errorf("phone verification is disabled")
 	}
-	challenge, user, err := s.loadPhoneBindingChallenge(challengeToken)
+	_, user, err := s.loadPhoneBindingChallenge(challengeToken)
 	if err != nil {
 		return 0, err
 	}
@@ -113,7 +113,6 @@ func (s *AuthService) SendPhoneBindingVerificationCode(challengeToken, phone str
 	if (!policy.ForcePhoneBindingNextLogin && user.Status != domain.UserPending) || strings.TrimSpace(user.Phone) != "" {
 		return 0, fmt.Errorf("phone binding is not required")
 	}
-	_ = challenge
 	return s.SendSMSVerificationCode(phone, "risk_phone_binding")
 }
 

@@ -27,31 +27,29 @@ func (s *Server) requirePlatformPermission(required ...string) gin.HandlerFunc {
 			})
 			return
 		}
-		c.Set("platform_permissions", perms)
 		c.Set("platform_actor", s.services.RBAC.BuildPlatformActor(user))
 		c.Next()
 	}
 }
 
-func (s *Server) prepareOrgActor(c *gin.Context) (domain.Organization, domain.OrgMember, rbac.ActorContext, bool) {
+func (s *Server) prepareOrgActor(c *gin.Context) (domain.Organization, rbac.ActorContext, bool) {
 	if !s.requireInstalled(c) {
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	orgID := strings.TrimSpace(c.Param("orgId"))
 	if orgID == "" {
 		c.AbortWithStatusJSON(nethttp.StatusBadRequest, gin.H{"error": "organization id is required"})
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	orgItem, err := s.services.Org.GetOrganization(orgID)
 	if err != nil || orgItem.Status != domain.OrgStatusActive {
 		c.AbortWithStatusJSON(nethttp.StatusNotFound, gin.H{"error": "organization not found or disabled"})
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	user := c.MustGet("user").(domain.User)
-	member, err := s.services.Org.GetActiveMember(orgID, user.ID)
-	if err != nil {
+	if _, err := s.services.Org.GetActiveMember(orgID, user.ID); err != nil {
 		c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "not an active member of this organization"})
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	sessionACR := ""
 	if sessVal, ok := c.Get("session"); ok {
@@ -65,7 +63,7 @@ func (s *Server) prepareOrgActor(c *gin.Context) (domain.Organization, domain.Or
 				"error": "organization requires multi-factor authentication (MFA) to be enabled",
 				"code":  "org_mfa_required",
 			})
-			return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+			return domain.Organization{}, rbac.ActorContext{}, false
 		}
 	}
 	if ok, reason := authutil.SessionSatisfiesOrgLoginPolicy(orgItem.Settings, sessionACR); !ok {
@@ -73,17 +71,17 @@ func (s *Server) prepareOrgActor(c *gin.Context) (domain.Organization, domain.Or
 			"error": reason,
 			"code":  "org_login_method_not_allowed",
 		})
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	if lpErr := auth.CheckOrgAccessLoginPolicy(orgItem, user, c.ClientIP(), time.Now().UTC()); lpErr != nil {
 		c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{
 			"error": lpErr.Error(),
 			"code":  "org_login_policy_blocked",
 		})
-		return domain.Organization{}, domain.OrgMember{}, rbac.ActorContext{}, false
+		return domain.Organization{}, rbac.ActorContext{}, false
 	}
 	actor := s.services.RBAC.BuildOrgActor(orgItem, user.ID)
-	return orgItem, member, actor, true
+	return orgItem, actor, true
 }
 
 func actorSatisfiesOrgPermissions(actor rbac.ActorContext, required []string) (hasPerm bool, scopeOK bool) {
@@ -116,17 +114,15 @@ func actorSatisfiesOrgPermissions(actor rbac.ActorContext, required []string) (h
 	return true, true
 }
 
-func setOrgActorContext(c *gin.Context, orgItem domain.Organization, member domain.OrgMember, actor rbac.ActorContext) {
+func setOrgActorContext(c *gin.Context, orgItem domain.Organization, actor rbac.ActorContext) {
 	c.Set("org", orgItem)
-	c.Set("org_member", member)
 	c.Set("org_permissions", actor.Perms)
-	c.Set("org_permission_scopes", actor.ScopeMap)
 	c.Set("org_actor", actor)
 }
 
 func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		orgItem, member, actor, ok := s.prepareOrgActor(c)
+		orgItem, actor, ok := s.prepareOrgActor(c)
 		if !ok {
 			return
 		}
@@ -143,20 +139,20 @@ func (s *Server) requireOrgPermission(required ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(nethttp.StatusForbidden, gin.H{"error": "forbidden: full organization data scope required"})
 			return
 		}
-		setOrgActorContext(c, orgItem, member, actor)
+		setOrgActorContext(c, orgItem, actor)
 		c.Next()
 	}
 }
 
 func (s *Server) requireOrgPermissionOrDelegation(resourceType domain.OrgResourceType, resourceIDParam string, minLevel domain.OrgDelegationLevel, required ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		orgItem, member, actor, ok := s.prepareOrgActor(c)
+		orgItem, actor, ok := s.prepareOrgActor(c)
 		if !ok {
 			return
 		}
 		hasPerm, scopeOK := actorSatisfiesOrgPermissions(actor, required)
 		if hasPerm && scopeOK {
-			setOrgActorContext(c, orgItem, member, actor)
+			setOrgActorContext(c, orgItem, actor)
 			c.Next()
 			return
 		}
@@ -173,7 +169,7 @@ func (s *Server) requireOrgPermissionOrDelegation(resourceType domain.OrgResourc
 			delegated = actor.HasDelegatedResource(resourceType, resourceID, minLevel)
 		}
 		if delegated {
-			setOrgActorContext(c, orgItem, member, actor)
+			setOrgActorContext(c, orgItem, actor)
 			c.Next()
 			return
 		}

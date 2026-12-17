@@ -84,7 +84,7 @@ export async function convertImageToSquareWebp(
   });
 }
 
-export function buildFormDataFromDataUrl(
+function buildFormDataFromDataUrl(
   dataUrl: string,
   filename: string,
   fieldName = "file",

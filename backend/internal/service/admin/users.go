@@ -398,7 +398,7 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 		if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 			return fmt.Errorf("forbidden: only super administrators can delete administrator accounts")
 		}
-		if user.Role == domain.RoleAdmin || s.isProtectedPlatformAdminAccount(user) {
+		if s.isProtectedPlatformAdminAccount(user) {
 			if adminID == user.ID {
 				return fmt.Errorf("cannot delete your own administrator account")
 			}
@@ -421,10 +421,6 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 		s.audit.Record(adminID, domain.RoleAdmin, "admin.user.delete", userID, map[string]any{"email": user.Email})
 	}
 	return nil
-}
-
-func (s *AdminService) ListUsers() []domain.User {
-	return s.deps.Store.ListUsers()
 }
 
 func (s *AdminService) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) (UserListResult, error) {
@@ -528,7 +524,6 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 				IconURL:   c.IconURL,
 				Scopes:    c.Scopes,
 				CreatedAt: c.CreatedAt,
-				RevokedAt: c.RevokedAt,
 			})
 		}
 		var policy domain.UserSecurityPolicy

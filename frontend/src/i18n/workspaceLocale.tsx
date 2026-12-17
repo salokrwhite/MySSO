@@ -9,12 +9,7 @@ import rootI18n, {
 export type TwoLocaleWorkspaceLanguage = "zh-CN" | "en-US";
 
 export function isTwoLocaleWorkspacePath(pathname: string): boolean {
-  return (
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
-    pathname === "/developer" ||
-    pathname.startsWith("/developer/")
-  );
+  return pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
 export function resolveTwoLocaleWorkspaceLanguage(

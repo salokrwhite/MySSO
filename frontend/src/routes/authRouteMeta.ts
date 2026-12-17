@@ -14,8 +14,6 @@ const PUBLIC_OR_CHALLENGE_EXACT_ROUTES = new Set<string>([
   "/authorize",
   "/callback",
   "/logout-complete",
-  "/logout/confirm",
-  "/logout/complete",
   "/account-session-conflict",
 ]);
 
@@ -23,7 +21,6 @@ const PUBLIC_OR_CHALLENGE_ROUTE_PREFIXES = [
   "/install/",
   "/legal/",
   "/login/",
-  "/logout/",
 ];
 
 const BROWSER_INITIAL_LOCALE_AUTH_ROUTES = new Set<string>([
@@ -57,8 +54,6 @@ const AUTH_REDIRECT_LOOP_ROUTES = new Set<string>([
   "/authorize",
   "/callback",
   "/logout-complete",
-  "/logout/confirm",
-  "/logout/complete",
   "/account-session-conflict",
 ]);
 

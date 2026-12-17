@@ -33,7 +33,6 @@ import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from
 
 import {
   buildPromptValueForReauth,
-  buildSilentAuthorizationPrompt,
   getFallbackAppDisplayName,
   getFaviconURL,
   getRequestedPermissions,
@@ -604,7 +603,7 @@ export function AuthorizePage() {
     setError("");
     try {
       const redirectURL = await requestAuthorization(
-        buildSilentAuthorizationPrompt(),
+        "none",
         false,
         activeOrgOverride !== undefined ? activeOrgOverride : expectedActiveOrgId,
       );

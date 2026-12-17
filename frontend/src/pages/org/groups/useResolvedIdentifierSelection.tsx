@@ -80,7 +80,6 @@ export function useResolvedIdentifierSelection(
 
   return {
     resolving,
-    matched,
     notFound,
     selectedIds,
     setSelectedIds,

@@ -29,22 +29,21 @@ import (
 const passkeyChallengeTTL = 5 * time.Minute
 
 type PasskeyService struct {
-	deps     *deps.Deps
-	audit    *audit.Service
-	settings *settings.Service
-	user     *user.Service
-	risk     *riskservice.Service
-	auth     *auth.Service
+	deps  *deps.Deps
+	audit *audit.Service
+	user  *user.Service
+	risk  *riskservice.Service
+	auth  *auth.Service
 }
 
 type Service = PasskeyService
 
-func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, userService *user.Service, riskService ...*riskservice.Service) *Service {
+func New(dependencies *deps.Deps, auditService *audit.Service, userService *user.Service, riskService ...*riskservice.Service) *Service {
 	var riskSvc *riskservice.Service
 	if len(riskService) > 0 {
 		riskSvc = riskService[0]
 	}
-	return &PasskeyService{deps: dependencies, audit: auditService, settings: settingsService, user: userService, risk: riskSvc}
+	return &PasskeyService{deps: dependencies, audit: auditService, user: userService, risk: riskSvc}
 }
 
 func (s *PasskeyService) SetAuthService(authService *auth.Service) {

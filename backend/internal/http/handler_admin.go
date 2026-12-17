@@ -44,7 +44,6 @@ func (s *Server) handleUsers(c *gin.Context) {
 				"icon_url":   consent.IconURL,
 				"scopes":     consent.Scopes,
 				"created_at": consent.CreatedAt,
-				"revoked_at": consent.RevokedAt,
 			})
 		}
 		items = append(items, gin.H{

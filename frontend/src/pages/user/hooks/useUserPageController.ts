@@ -36,7 +36,6 @@ import type {
   UserSectionKey,
 } from "../types";
 import { translateAccountError } from "../utils/accountErrors";
-import { clearBrowserSession } from "../utils/session";
 import {
   beginUserTOTPSetup,
   deletePasskeyRequest,
@@ -331,7 +330,6 @@ export function useUserPageController() {
 
   async function redirectToLogin() {
     clearAllSessionMeta();
-    clearBrowserSession();
     navigate(
       {
         pathname: "/login",

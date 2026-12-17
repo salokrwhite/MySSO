@@ -858,7 +858,6 @@ export function RiskLogsPanel({
             </>
           ) : (
             <IPBlacklistTab
-              active={activeTab === "blacklist"}
               refreshKey={blacklistRefreshKey}
               onLoad={onLoadIPBlacklist}
               onAdd={onBlockIP}

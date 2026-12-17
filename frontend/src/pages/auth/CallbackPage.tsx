@@ -1,5 +1,5 @@
 import { Alert, Button, Card, Space, Typography } from "antd";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { accountLocaleLabel } from "../../i18n/accountLocale";
@@ -109,7 +109,6 @@ export function CallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const [errorState, setErrorState] = useState<CallbackErrorState | null>(null);
   const [retrying, setRetrying] = useState(false);
   const handledExchangeKeyRef = useRef<string | null>(null);

@@ -23,7 +23,7 @@ func newTestAuthService(t *testing.T) (*memory.MemoryStore, *auth.Service) {
 	d := &deps.Deps{Store: st, Cfg: cfg}
 	auditSvc := audit.New(d)
 	settingsSvc := settings.New(d)
-	authSvc := auth.New(d, auditSvc, settingsSvc, nil)
+	authSvc := auth.New(d, auditSvc, settingsSvc)
 	return st, authSvc
 }
 

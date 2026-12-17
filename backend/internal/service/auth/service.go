@@ -18,7 +18,6 @@ type AuthService struct {
 	deps         *deps.Deps
 	audit        *audit.Service
 	settings     *settings.Service
-	user         interface{ CleanupExpiredDeletionRequests() error }
 	risk         *riskservice.Service
 	sessionCache *sessionAuthCache
 }
@@ -40,7 +39,7 @@ func (e *CaptchaRequiredError) Unwrap() error {
 	return ErrCaptchaRequired
 }
 
-func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, userService interface{ CleanupExpiredDeletionRequests() error }, riskService ...*riskservice.Service) *Service {
+func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, riskService ...*riskservice.Service) *Service {
 	var riskSvc *riskservice.Service
 	if len(riskService) > 0 {
 		riskSvc = riskService[0]
@@ -49,7 +48,6 @@ func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *
 		deps:         dependencies,
 		audit:        auditService,
 		settings:     settingsService,
-		user:         userService,
 		risk:         riskSvc,
 		sessionCache: newSessionAuthCache(),
 	}

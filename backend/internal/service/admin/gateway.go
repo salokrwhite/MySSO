@@ -81,7 +81,6 @@ type compiledGatewayPolicy struct {
 
 type gatewayCacheEntry struct {
 	loadedAt         time.Time
-	policies         []domain.GatewayPolicy
 	compiledExact    map[string][]compiledGatewayPolicy
 	compiledWildcard []compiledGatewayPolicy
 	defaultDeny      bool
@@ -212,7 +211,6 @@ func (s *AdminService) loadGatewayEntry(orgID string) gatewayCacheEntry {
 		compiledExact, compiledWildcard := compileGatewayPolicies(policies)
 		loaded := gatewayCacheEntry{
 			loadedAt:         loadTime,
-			policies:         policies,
 			compiledExact:    compiledExact,
 			compiledWildcard: compiledWildcard,
 			defaultDeny:      defaultDeny,
@@ -229,11 +227,6 @@ func (s *AdminService) loadGatewayEntry(orgID string) gatewayCacheEntry {
 		return loaded, nil
 	})
 	return entry
-}
-
-func (s *AdminService) loadGatewaySnapshot(orgID string) ([]domain.GatewayPolicy, bool, string) {
-	entry := s.loadGatewayEntry(orgID)
-	return entry.policies, entry.defaultDeny, entry.sharedSecret
 }
 
 func (s *AdminService) IsGatewayOrgActive(orgID string) bool {
@@ -303,9 +296,6 @@ func (s *AdminService) UpdateGatewayConfigWithMode(orgID, actorID string, defaul
 			return GatewayConfig{}, modeErr
 		}
 	}
-	if resolvedMode == "" {
-		resolvedMode = GatewayProxyModeNginx
-	}
 	trimmedSecret := strings.TrimSpace(sharedSecret)
 	if trimmedSecret != "" && len(trimmedSecret) < minGatewaySharedSecretLen {
 		return GatewayConfig{}, fmt.Errorf("gateway shared secret must be at least %d characters", minGatewaySharedSecretLen)
@@ -325,20 +315,18 @@ func (s *AdminService) UpdateGatewayConfigWithMode(orgID, actorID string, defaul
 	}
 	s.InvalidateGatewayCache(key)
 	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
-	if s.audit != nil {
-		action := "admin.gateway_config.update"
-		target := "gateway_config"
-		if key != "" {
-			action = "org.gateway_config.update"
-			target = key
-		}
-		s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
-			"org_id":               key,
-			"default_deny":         defaultDeny,
-			"proxy_mode":           resolvedMode,
-			"shared_secret_update": trimmedSecret != "",
-		})
+	action := "admin.gateway_config.update"
+	target := "gateway_config"
+	if key != "" {
+		action = "org.gateway_config.update"
+		target = key
 	}
+	s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
+		"org_id":               key,
+		"default_deny":         defaultDeny,
+		"proxy_mode":           resolvedMode,
+		"shared_secret_update": trimmedSecret != "",
+	})
 	return s.GetGatewayConfigForOrg(key), nil
 }
 
@@ -354,9 +342,6 @@ func (s *AdminService) RotateGatewaySecretForOrg(orgID, actorID string) (Gateway
 	_, secretKey, proxyModeKey := gatewaySettingKeys(key)
 	existing := s.loadGatewayEntry(key)
 	resolvedMode := existing.proxyMode
-	if resolvedMode == "" {
-		resolvedMode = GatewayProxyModeNginx
-	}
 	updates := map[string]string{
 		secretKey:    hashGatewaySharedSecret(rawSecret),
 		proxyModeKey: resolvedMode,
@@ -366,19 +351,17 @@ func (s *AdminService) RotateGatewaySecretForOrg(orgID, actorID string) (Gateway
 	}
 	s.InvalidateGatewayCache(key)
 	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
-	if s.audit != nil {
-		action := "admin.gateway_config.rotate_secret"
-		target := "gateway_config"
-		if key != "" {
-			action = "org.gateway_config.rotate_secret"
-			target = key
-		}
-		s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
-			"org_id":     key,
-			"proxy_mode": resolvedMode,
-			"rotated":    true,
-		})
+	action := "admin.gateway_config.rotate_secret"
+	target := "gateway_config"
+	if key != "" {
+		action = "org.gateway_config.rotate_secret"
+		target = key
 	}
+	s.audit.Record(actorID, domain.RoleAdmin, action, target, map[string]any{
+		"org_id":     key,
+		"proxy_mode": resolvedMode,
+		"rotated":    true,
+	})
 	return s.GetGatewayConfigForOrg(key), rawSecret, nil
 }
 
@@ -479,21 +462,19 @@ func (s *AdminService) UpsertGatewayPolicyForOrg(orgID, actorID string, input do
 	}
 	s.InvalidateGatewayCache(key)
 	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
-	if s.audit != nil {
-		action := "admin.gateway_policy.upsert"
-		if key != "" {
-			action = "org.gateway_policy.upsert"
-		}
-		s.audit.Record(actorID, domain.RoleAdmin, action, policy.ID, map[string]any{
-			"org_id":  key,
-			"name":    policy.Name,
-			"method":  policy.Method,
-			"path":    policy.Path,
-			"scopes":  policy.Scopes,
-			"claims":  policy.Claims,
-			"enabled": policy.Enabled,
-		})
+	action := "admin.gateway_policy.upsert"
+	if key != "" {
+		action = "org.gateway_policy.upsert"
 	}
+	s.audit.Record(actorID, domain.RoleAdmin, action, policy.ID, map[string]any{
+		"org_id":  key,
+		"name":    policy.Name,
+		"method":  policy.Method,
+		"path":    policy.Path,
+		"scopes":  policy.Scopes,
+		"claims":  policy.Claims,
+		"enabled": policy.Enabled,
+	})
 	return policy, nil
 }
 
@@ -512,13 +493,11 @@ func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) erro
 	}
 	s.InvalidateGatewayCache(key)
 	runtimekv.Default().PublishInvalidation("gateway_cfg", key)
-	if s.audit != nil {
-		action := "admin.gateway_policy.delete"
-		if key != "" {
-			action = "org.gateway_policy.delete"
-		}
-		s.audit.Record(actorID, domain.RoleAdmin, action, trimmedID, map[string]any{"org_id": key})
+	action := "admin.gateway_policy.delete"
+	if key != "" {
+		action = "org.gateway_policy.delete"
 	}
+	s.audit.Record(actorID, domain.RoleAdmin, action, trimmedID, map[string]any{"org_id": key})
 	return nil
 }
 
@@ -526,7 +505,7 @@ func (s *AdminService) DeleteGatewayPolicyForOrg(orgID, actorID, id string) erro
 // Fail-closed: when no shared secret is configured, returns (false, false).
 // Compares SHA-256 digests in constant time to prevent secret length side-channel leaks.
 func (s *AdminService) VerifyGatewaySecretWithStatusForOrg(orgID, provided string) (bool, bool) {
-	_, _, expected := s.loadGatewaySnapshot(orgID)
+	expected := s.loadGatewayEntry(orgID).sharedSecret
 	if expected == "" {
 		return false, false
 	}

@@ -75,7 +75,6 @@ export type AuthorizedApp = {
   icon_url?: string;
   scopes?: string[];
   created_at?: string;
-  revoked_at?: string;
 };
 
 export type UserOperationLog = {

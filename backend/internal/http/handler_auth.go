@@ -294,9 +294,6 @@ func (s *Server) handleLogout(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	if s.rejectCrossSiteUnsafeRequest(c) {
-		return
-	}
 	sessionToken := s.extractSessionToken(c)
 	if sessionToken != "" {
 		_ = s.services.Auth.Logout(sessionToken)

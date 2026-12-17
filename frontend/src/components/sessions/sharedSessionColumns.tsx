@@ -31,7 +31,7 @@ export function useAutoRefreshWhenVisible(
   }, [enabled, intervalMs, onTick]);
 }
 
-export function renderSessionDeviceCell(
+function renderSessionDeviceCell(
   row: SessionViewItem,
   currentSessionLabel?: string,
   maxWidth = 260,

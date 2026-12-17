@@ -19,7 +19,8 @@ export const AUTHORIZED_QUERY_KEYS = [
   "acr_values",
   "org",
   "logout_tx",
-  "confirm_tx"
+  "confirm_tx",
+  "back_to"
 ] as const;
 
 type AuthorizedQueryKey = (typeof AUTHORIZED_QUERY_KEYS)[number];

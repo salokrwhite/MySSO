@@ -309,7 +309,7 @@ function buildCountryLabel(locale: string, code: string) {
   return code;
 }
 
-export function normalizeAllowedCountryCodes(codes?: readonly string[] | null): string[] {
+function normalizeAllowedCountryCodes(codes?: readonly string[] | null): string[] {
   if (!codes || codes.length === 0) {
     return [...ALL_COUNTRY_CODES];
   }

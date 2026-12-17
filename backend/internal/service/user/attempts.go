@@ -34,7 +34,3 @@ func (s *UserService) resetUserAttempt(ctx userAttemptAuditContext) {
 func (s *UserService) failUserAttempt(ctx userAttemptAuditContext, reason string) error {
 	return s.attemptGuard().Fail(ctx, reason)
 }
-
-func (s *UserService) auditUserAttempt(ctx userAttemptAuditContext, outcome, reason string) {
-	s.attemptGuard().RecordAudit(ctx, outcome, reason)
-}

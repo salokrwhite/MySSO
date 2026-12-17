@@ -147,10 +147,6 @@ func (s *Server) ensureRiskTargetUser(c *gin.Context, userID string) bool {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return false
 		}
-		if strings.Contains(err.Error(), "administrator") {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return false
-		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return false
 	}
@@ -178,14 +174,10 @@ func (s *Server) handleAdminAddIPBlacklist(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "ip address is required"})
 		return
 	}
-	var expiresAt *time.Time
-	if raw := strings.TrimSpace(req.ExpiresAt); raw != "" {
-		parsed, err := time.Parse(time.RFC3339, raw)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "expires_at must be RFC3339"})
-			return
-		}
-		expiresAt = &parsed
+	expiresAt, err := parseOptionalRFC3339(req.ExpiresAt)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "expires_at must be RFC3339"})
+		return
 	}
 	if err := s.services.Risk.AddIPBlacklist(domain.IPBlacklistEntry{
 		ID:        uuid.NewString(),

@@ -82,7 +82,7 @@ func TestPasswordlessEmailAndSMSOTPLoginAlwaysEnforcesSecondStageMFA(t *testing.
 		SMS:   smsSender,
 	}
 	settingsSvc := settings.New(d)
-	authSvc := auth.New(d, audit.New(d), settingsSvc, nil)
+	authSvc := auth.New(d, audit.New(d), settingsSvc)
 
 	hashed, _ := security.HashPassword("StrongPass123!")
 	now := time.Now().UTC()
@@ -265,7 +265,7 @@ func TestUnifiedPhoneVerificationMasterSwitchAndEmailFallback(t *testing.T) {
 	auditSvc := audit.New(d)
 	settingsSvc := settings.New(d)
 	userSvc := userservice.New(d, auditSvc, settingsSvc)
-	authSvc := auth.New(d, auditSvc, settingsSvc, userSvc)
+	authSvc := auth.New(d, auditSvc, settingsSvc)
 
 	// 1. Enabling phone verification when sms_provider is disabled must be rejected.
 	sys, err := settingsSvc.GetSystemSettings()

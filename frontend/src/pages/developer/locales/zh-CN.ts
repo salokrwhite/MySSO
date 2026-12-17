@@ -10,15 +10,6 @@ const zhCN = {
     docsTroubleshooting: "错误码与上线检查",
     docsExamples: "语言示例",
   },
-  appLayout: {
-    role: "开发者",
-    languageModalTitle: "切换开发者后台语言",
-    languageModalDesc: "这里只切换开发者后台可用的语言。",
-    languages: {
-      zhCN: "简体中文",
-      enUS: "English",
-    },
-  },
   pageMeta: {
     docsExamples: {
       title: "语言示例",

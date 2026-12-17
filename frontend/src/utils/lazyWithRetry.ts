@@ -3,7 +3,7 @@ import { lazy, type ComponentType } from "react";
 const CHUNK_RELOAD_STORAGE_KEY = "mysso:chunk-reload-ts";
 const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
 
-export function isChunkLoadError(err: unknown): boolean {
+function isChunkLoadError(err: unknown): boolean {
   const msg =
     err instanceof Error
       ? err.message
@@ -20,7 +20,7 @@ export function isChunkLoadError(err: unknown): boolean {
   );
 }
 
-export function triggerChunkReloadOnce(): boolean {
+function triggerChunkReloadOnce(): boolean {
   if (typeof window === "undefined") {
     return false;
   }

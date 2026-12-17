@@ -76,10 +76,6 @@ export function buildPromptValueForReauth(rawPrompt: string) {
   return Array.from(new Set(tokens)).join(" ");
 }
 
-export function buildSilentAuthorizationPrompt() {
-  return "none";
-}
-
 export function getUserInitial(currentUser?: CurrentUser) {
   const source = currentUser?.displayName || currentUser?.email || "";
   return source.trim().slice(0, 1).toUpperCase() || "U";

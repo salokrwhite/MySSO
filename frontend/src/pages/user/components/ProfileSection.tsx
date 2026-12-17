@@ -1,4 +1,4 @@
-import { CalendarOutlined, CameraOutlined, EditOutlined, EnvironmentOutlined, GlobalOutlined, IdcardOutlined, MailOutlined, SmileOutlined } from "@ant-design/icons";
+import { CalendarOutlined, CameraOutlined, EditOutlined, EnvironmentOutlined, GlobalOutlined, IdcardOutlined, SmileOutlined } from "@ant-design/icons";
 import { Button, Select, Space, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { AvatarUploader } from "../../../components/AvatarUploader";
@@ -16,8 +16,6 @@ type ProfileSectionProps = {
   uploadingAvatar: boolean;
   clearingAvatar?: boolean;
   savingPreferredLocale: boolean;
-  showEmail?: boolean;
-  hideLanguagePreference?: boolean;
   onUploadAvatar: (file: File) => boolean;
   onClearAvatar?: () => void;
   onEditDisplayName: () => void;
@@ -35,8 +33,6 @@ export function ProfileSection({
   uploadingAvatar,
   clearingAvatar = false,
   savingPreferredLocale,
-  showEmail = false,
-  hideLanguagePreference = false,
   onUploadAvatar,
   onClearAvatar,
   onEditDisplayName,
@@ -110,53 +106,38 @@ export function ProfileSection({
               </Button>
             </Space>
           </div>
-          {!hideLanguagePreference ? (
-            <div className="account-info-row">
-              <div className="account-info-main">
-                <span className="account-info-icon icon-blue">
-                  <GlobalOutlined />
-                </span>
-                <div>
-                  <Typography.Text strong>{t("profile.languagePreference")}</Typography.Text>
-                  <Typography.Paragraph type="secondary">{t("profile.languagePreferenceDesc")}</Typography.Paragraph>
-                </div>
+          <div className="account-info-row">
+            <div className="account-info-main">
+              <span className="account-info-icon icon-blue">
+                <GlobalOutlined />
+              </span>
+              <div>
+                <Typography.Text strong>{t("profile.languagePreference")}</Typography.Text>
+                <Typography.Paragraph type="secondary">{t("profile.languagePreferenceDesc")}</Typography.Paragraph>
               </div>
-              <Space size={12} wrap>
-                <Select
-                  value={preferredLocale}
-                  style={{ width: 260, maxWidth: "100%" }}
-                  showSearch
-                  optionFilterProp="label"
-                  options={accountLocaleOptions.map((item) => ({
-                    value: item.value,
-                    label: `${item.label} / ${item.englishLabel}`
-                  }))}
-                  filterOption={(input, option) =>
-                    String(option?.label || "")
-                      .toLowerCase()
-                      .includes(input.trim().toLowerCase())
-                  }
-                  onChange={(value) => onPreferredLocaleChange(normalizeAccountLocale(value))}
-                />
-                <Button type="primary" loading={savingPreferredLocale} onClick={onSavePreferredLocale}>
-                  {t("common.save")}
-                </Button>
-              </Space>
             </div>
-          ) : null}
-          {showEmail ? (
-            <div className="account-info-row">
-              <div className="account-info-main">
-                <span className="account-info-icon icon-blue">
-                  <MailOutlined />
-                </span>
-                <div>
-                  <Typography.Text strong>{t("profile.email")}</Typography.Text>
-                </div>
-              </div>
-              <Typography.Text copyable={Boolean(user?.email)}>{user?.email || "-"}</Typography.Text>
-            </div>
-          ) : null}
+            <Space size={12} wrap>
+              <Select
+                value={preferredLocale}
+                style={{ width: 260, maxWidth: "100%" }}
+                showSearch
+                optionFilterProp="label"
+                options={accountLocaleOptions.map((item) => ({
+                  value: item.value,
+                  label: `${item.label} / ${item.englishLabel}`
+                }))}
+                filterOption={(input, option) =>
+                  String(option?.label || "")
+                    .toLowerCase()
+                    .includes(input.trim().toLowerCase())
+                }
+                onChange={(value) => onPreferredLocaleChange(normalizeAccountLocale(value))}
+              />
+              <Button type="primary" loading={savingPreferredLocale} onClick={onSavePreferredLocale}>
+                {t("common.save")}
+              </Button>
+            </Space>
+          </div>
           <div className="account-info-row">
             <div className="account-info-main">
               <span className="account-info-icon icon-mint">

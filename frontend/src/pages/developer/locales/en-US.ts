@@ -10,15 +10,6 @@ const enUS = {
     docsTroubleshooting: "Errors & Checklist",
     docsExamples: "Language Examples",
   },
-  appLayout: {
-    role: "Developer",
-    languageModalTitle: "Switch Developer Portal Language",
-    languageModalDesc: "Only developer portal languages are shown here.",
-    languages: {
-      zhCN: "Simplified Chinese",
-      enUS: "English",
-    },
-  },
   pageMeta: {
     docsExamples: {
       title: "Language Examples",

@@ -22,9 +22,6 @@ type DeveloperMessages = {
     docsTroubleshooting: string;
     docsExamples: string;
   };
-  appLayout: {
-    role: string;
-  };
 };
 
 type LocaleModule = {
@@ -71,9 +68,6 @@ const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
       docsTroubleshooting: "错误码与上线检查",
       docsExamples: "语言示例",
     },
-    appLayout: {
-      role: "开发者",
-    },
   },
   "en-US": {
     menu: {
@@ -86,9 +80,6 @@ const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
       docsAccessControl: "Access Control",
       docsTroubleshooting: "Errors & Checklist",
       docsExamples: "Language Examples",
-    },
-    appLayout: {
-      role: "Developer",
     },
   },
 };

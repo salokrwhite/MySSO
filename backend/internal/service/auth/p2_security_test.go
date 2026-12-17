@@ -21,7 +21,7 @@ func TestQRLoginRequiresScanSameUserAndBindsDesktopDeviceKey(t *testing.T) {
 	auditSvc := audit.New(d)
 	settingsSvc := settings.New(d)
 	riskSvc := risk.New(d)
-	authSvc := auth.New(d, auditSvc, settingsSvc, nil, riskSvc)
+	authSvc := auth.New(d, auditSvc, settingsSvc, riskSvc)
 
 	_ = st.UpsertSettings(map[string]string{
 		"enable_qr_login": "true",

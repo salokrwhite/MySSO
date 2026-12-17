@@ -97,7 +97,6 @@ type AdminAuthorizedApp struct {
 	IconURL   string
 	Scopes    []string
 	CreatedAt time.Time
-	RevokedAt time.Time
 }
 
 type UserOperationLogListResult struct {

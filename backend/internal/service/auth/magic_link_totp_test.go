@@ -69,7 +69,7 @@ func TestMagicLinkAndTOTPEndToEnd(t *testing.T) {
 	auditSvc := audit.New(d)
 	settingsSvc := settings.New(d)
 	userSvc := userservice.New(d, auditSvc, settingsSvc)
-	authSvc := auth.New(d, auditSvc, settingsSvc, userSvc)
+	authSvc := auth.New(d, auditSvc, settingsSvc)
 
 	// 1. Anti-enumeration: non-existent email returns synthetic poll_token & verify_code without sending mail,
 	// and polling it remains indistinguishable "pending".

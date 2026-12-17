@@ -35,8 +35,6 @@ import {
   type AdminOrgCreationApplicationItem,
 } from "../../services/adminOrgsApi";
 
-export type { AdminOrgCreationApplicationItem };
-
 type OrgCreationApplicationsTabProps = {
   onPendingCountChange?: (count: number) => void;
 };

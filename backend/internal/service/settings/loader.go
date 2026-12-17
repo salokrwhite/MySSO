@@ -337,8 +337,9 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 	smsVerificationCodeDailyLimit := normalizeRateLimitSetting(values["sms_verification_code_daily_limit"], appdefaults.DefaultSMSVerificationCodeDailyLimit, appdefaults.MaxVerificationCodeDailyLimit)
 
 	baseRedisCfg := s.deps.GetRedisConfig()
+	smtpCfg := s.deps.GetSMTPConfig()
 	oidcFirstPartyClientSecret := strings.TrimSpace(authutil.FallbackSetting(values["oidc_first_party_client_secret"], s.deps.Cfg.OIDC.FirstPartyClientSecret))
-	smtpPassword := authutil.FallbackSetting(values["smtp_password"], s.deps.Cfg.SMTP.Password)
+	smtpPassword := authutil.FallbackSetting(values["smtp_password"], smtpCfg.Password)
 	smsPassword := values["sms_password"]
 	aliyunSMSAccessKeySecret := values["aliyun_sms_access_key_secret"]
 	redisPassword := authutil.FallbackSetting(values["redis_password"], baseRedisCfg.Password)
@@ -401,13 +402,13 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		OIDCAutoApproveClientIDs:             strings.TrimSpace(values["oidc_auto_approve_client_ids"]),
 		OIDCAutoApproveRedirectHosts:         strings.TrimSpace(values["oidc_auto_approve_redirect_hosts"]),
 		AllowedCountries:                     parseAllowedCountriesSetting(values["allowed_countries"]),
-		SMTPHost:                             authutil.FallbackSetting(values["smtp_host"], s.deps.Cfg.SMTP.Host),
-		SMTPPort:                             authutil.FallbackSetting(values["smtp_port"], s.deps.Cfg.SMTP.Port),
-		SMTPUsername:                         authutil.FallbackSetting(values["smtp_username"], s.deps.Cfg.SMTP.Username),
+		SMTPHost:                             authutil.FallbackSetting(values["smtp_host"], smtpCfg.Host),
+		SMTPPort:                             authutil.FallbackSetting(values["smtp_port"], smtpCfg.Port),
+		SMTPUsername:                         authutil.FallbackSetting(values["smtp_username"], smtpCfg.Username),
 		SMTPPassword:                         "",
 		SMTPPasswordConfigured:               strings.TrimSpace(smtpPassword) != "",
-		SMTPFrom:                             authutil.FallbackSetting(values["smtp_from"], s.deps.Cfg.SMTP.From),
-		SMTPForceSSL:                         authutil.FallbackBoolSetting(values["smtp_force_ssl"], s.deps.Cfg.SMTP.ForceSSL),
+		SMTPFrom:                             authutil.FallbackSetting(values["smtp_from"], smtpCfg.From),
+		SMTPForceSSL:                         authutil.FallbackBoolSetting(values["smtp_force_ssl"], smtpCfg.ForceSSL),
 		SMTPVerificationCodeTTLMinute:        ttlMinutes,
 		SMTPVerificationCodeCooldownSecond:   cooldownSeconds,
 		EmailVerificationCodeDailyLimit:      emailVerificationCodeDailyLimit,
