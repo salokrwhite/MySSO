@@ -12,23 +12,22 @@ import (
 type AdminAppUserACLItem = apps.UserACLItem
 
 func (s *AdminService) isPlatformSuperAdminUser(user domain.User) bool {
-	if user.Role == domain.RoleAdmin {
-		return true
-	}
 	superRole, err := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin)
-	if err != nil {
-		return false
-	}
-	bindings, err := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{user.ID})
-	if err != nil {
-		return false
-	}
-	for _, b := range bindings {
-		if b.RoleID == superRole.ID {
-			return true
+	if err == nil {
+		bindings, bErr := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{user.ID})
+		if bErr == nil {
+			for _, b := range bindings {
+				if b.RoleID == superRole.ID {
+					return true
+				}
+			}
 		}
 	}
-	return false
+	if user.Role != domain.RoleAdmin {
+		return false
+	}
+	allBindings, allErr := s.deps.Store.ListRoleBindings(domain.RoleScopePlatform, "")
+	return allErr == nil && len(allBindings) == 0
 }
 
 func (s *AdminService) ListAppUserACLs(appID string) ([]AdminAppUserACLItem, error) {

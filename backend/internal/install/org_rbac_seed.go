@@ -83,8 +83,11 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 		}
 	}
 
-	// Ensure every legacy/initial active platform admin (users.role = 'admin') who has no platform RBAC role binding
-	// yet is bound to role_platform_super_admin, preventing super-admin lockout when delegating roles.
+	// Converge legacy users.role RBAC state with explicit platform role bindings:
+	// 1) Legacy admins without any platform binding are backfilled with the super-admin binding.
+	// 2) Users holding an explicit super-admin binding are normalized to users.role='admin'.
+	// 3) Stale legacy admins that only hold non-super platform bindings are normalized to users.role='user'.
+	// All statements are idempotent and run on every startup.
 	var superRoleID string
 	if err := db.QueryRow(
 		`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
@@ -95,12 +98,43 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 			SELECT CONCAT('rb_boot_', u.id), 'platform', '', 'user', u.id, ?, ?
 			FROM users u
 			WHERE u.role = 'admin'
-			  AND u.status = 'active'
 			  AND NOT EXISTS (
 				SELECT 1 FROM role_bindings rb
 				WHERE rb.scope = 'platform' AND rb.org_id = '' AND rb.subject_type = 'user' AND rb.subject_id = u.id
 			  )
 		`, superRoleID, now); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`
+			UPDATE users
+			SET role = 'admin',
+				auth_version = COALESCE(auth_version, 1) + 1,
+				updated_at = ?
+			WHERE role <> 'admin'
+			  AND EXISTS (
+				SELECT 1 FROM role_bindings rb
+				INNER JOIN roles r ON r.id = rb.role_id
+				WHERE rb.scope = 'platform' AND rb.org_id = ''
+				  AND rb.subject_type = 'user' AND rb.subject_id = users.id
+				  AND r.code = ?
+			  )
+		`, now, domain.RoleCodePlatformSuperAdmin); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`
+			UPDATE users
+			SET role = 'user',
+				auth_version = COALESCE(auth_version, 1) + 1,
+				updated_at = ?
+			WHERE role = 'admin'
+			  AND NOT EXISTS (
+				SELECT 1 FROM role_bindings rb
+				INNER JOIN roles r ON r.id = rb.role_id
+				WHERE rb.scope = 'platform' AND rb.org_id = ''
+				  AND rb.subject_type = 'user' AND rb.subject_id = users.id
+				  AND r.code = ?
+			  )
+		`, now, domain.RoleCodePlatformSuperAdmin); err != nil {
 			return err
 		}
 	}

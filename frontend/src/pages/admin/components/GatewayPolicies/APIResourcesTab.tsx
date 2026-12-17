@@ -16,7 +16,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useAdminI18n } from "../../i18n";
 import {
   deleteGatewayAPIResource,
@@ -29,6 +29,8 @@ type APIResourcesTabProps = {
   apiPrefix: string;
   scopes: ScopeDefinition[];
   canWrite: boolean;
+  items: APIResource[];
+  loading?: boolean;
   onResourcesChange?: (items: APIResource[]) => void;
 };
 
@@ -44,38 +46,33 @@ export function APIResourcesTab({
   apiPrefix,
   scopes,
   canWrite,
+  items,
+  loading = false,
   onResourcesChange,
 }: APIResourcesTabProps) {
   const { t } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
-  const [items, setItems] = useState<APIResource[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<APIResource | null>(null);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<APIResourceFormValues>();
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
     try {
       const res = await fetchGatewayAPIResources(apiPrefix);
-      const next = res.items || [];
-      setItems(next);
-      onResourcesChange?.(next);
+      onResourcesChange?.(res.items || []);
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
       );
     } finally {
-      setLoading(false);
+      setRefreshing(false);
     }
   }, [apiPrefix, messageApi, onResourcesChange, t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   async function handleSubmit(values: APIResourceFormValues) {
     setSaving(true);
@@ -96,7 +93,7 @@ export function APIResourcesTab({
       setDrawerOpen(false);
       setEditing(null);
       form.resetFields();
-      await load();
+      await refresh();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
@@ -110,7 +107,7 @@ export function APIResourcesTab({
     try {
       await deleteGatewayAPIResource(id, apiPrefix);
       messageApi.success(t("admin.apiResourceDeleted"));
-      await load();
+      await refresh();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
@@ -130,8 +127,8 @@ export function APIResourcesTab({
           <Space wrap size={8}>
             <Button
               icon={<ReloadOutlined />}
-              loading={loading}
-              onClick={() => void load()}
+              loading={loading || refreshing}
+              onClick={() => void refresh()}
             >
               {t("admin.refresh")}
             </Button>
@@ -160,12 +157,12 @@ export function APIResourcesTab({
         <Typography.Paragraph type="secondary" style={{ marginBottom: 16 }}>
           {t("admin.apiResourcesDesc")}
         </Typography.Paragraph>
-        {items.length === 0 && !loading ? (
+        {items.length === 0 && !loading && !refreshing ? (
           <Empty description={t("admin.noApiResources")} />
         ) : (
           <Table
             rowKey="id"
-            loading={loading}
+            loading={loading || refreshing}
             dataSource={items}
             scroll={{ x: "max-content" }}
             pagination={false}

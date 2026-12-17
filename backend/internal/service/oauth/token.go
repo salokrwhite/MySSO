@@ -93,27 +93,17 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 	idTokenClaims := map[string]any{
 		"nonce":     code.Nonce,
 		"auth_time": code.AuthTime.Unix(),
-		"acr":       code.ACR,
 	}
-	if authutil.Contains(code.Scopes, "email") {
-		idTokenClaims["email"] = user.Email
-		idTokenClaims["email_verified"] = user.EmailVerified
-	}
-	if authutil.Contains(code.Scopes, "phone") {
-		idTokenClaims["phone"] = user.Phone
-	}
-	if authutil.Contains(code.Scopes, "country") {
-		idTokenClaims["country"] = user.Country
-	}
-	s.attachProfileClaims(idTokenClaims, code.Scopes, user)
-	if authutil.Contains(code.Scopes, "role") {
-		idTokenClaims["role"] = string(user.Role)
+	if acr := strings.TrimSpace(code.ACR); acr != "" {
+		idTokenClaims["acr"] = acr
 	}
 	effectiveOrgID := strings.TrimSpace(code.OrgID)
 	if effectiveOrgID == "" {
 		effectiveOrgID = strings.TrimSpace(app.OrgID)
 	}
 	s.attachOrgClaims(idTokenClaims, code.Scopes, user.ID, effectiveOrgID)
+	s.attachProfileClaims(idTokenClaims, code.Scopes, user)
+	s.attachStandardScopeClaims(idTokenClaims, code.Scopes, user)
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(code.Scopes, " "),
 		"ver":     effectiveAuthVersion(user.AuthVersion),
@@ -121,19 +111,7 @@ func (s *OAuthService) exchangeAuthorizationCode(clientID, clientSecret, codeVal
 		"app_ver": appAccessVersion,
 	}
 	s.attachOrgClaims(accessTokenClaims, code.Scopes, user.ID, effectiveOrgID)
-	if authutil.Contains(code.Scopes, "email") {
-		accessTokenClaims["email"] = user.Email
-		accessTokenClaims["email_verified"] = user.EmailVerified
-	}
-	if authutil.Contains(code.Scopes, "phone") {
-		accessTokenClaims["phone"] = user.Phone
-	}
-	if authutil.Contains(code.Scopes, "country") {
-		accessTokenClaims["country"] = user.Country
-	}
-	if authutil.Contains(code.Scopes, "role") {
-		accessTokenClaims["role"] = string(user.Role)
-	}
+	s.attachStandardScopeClaims(accessTokenClaims, code.Scopes, user)
 	accessToken, err := s.deps.JWT.Sign(user.ID, s.deps.Cfg.OIDC.DefaultAudience, s.deps.Cfg.OIDC.AccessTokenTTL, accessTokenClaims)
 	if err != nil {
 		return nil, err
@@ -301,26 +279,15 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	nextRefreshToken.ACR = token.ACR
 	nextRefreshToken.RotatedFrom = token.Token
 	appAccessVersion := s.accessControl.GetCurrentLoadedAppAccessVersion(app, user.ID)
+	effectiveOrgID := policyOrgID
 	accessTokenClaims := map[string]any{
 		"scope":   strings.Join(token.Scopes, " "),
 		"ver":     effectiveAuthVersion(user.AuthVersion),
 		"azp":     clientID,
 		"app_ver": appAccessVersion,
 	}
-	s.attachOrgClaims(accessTokenClaims, token.Scopes, user.ID, tokenOrgID)
-	if authutil.Contains(token.Scopes, "email") {
-		accessTokenClaims["email"] = user.Email
-		accessTokenClaims["email_verified"] = user.EmailVerified
-	}
-	if authutil.Contains(token.Scopes, "phone") {
-		accessTokenClaims["phone"] = user.Phone
-	}
-	if authutil.Contains(token.Scopes, "country") {
-		accessTokenClaims["country"] = user.Country
-	}
-	if authutil.Contains(token.Scopes, "role") {
-		accessTokenClaims["role"] = string(user.Role)
-	}
+	s.attachOrgClaims(accessTokenClaims, token.Scopes, user.ID, effectiveOrgID)
+	s.attachStandardScopeClaims(accessTokenClaims, token.Scopes, user)
 	accessToken, err := s.deps.JWT.Sign(user.ID, s.deps.Cfg.OIDC.DefaultAudience, s.deps.Cfg.OIDC.AccessTokenTTL, accessTokenClaims)
 	if err != nil {
 		return nil, err
@@ -332,24 +299,12 @@ func (s *OAuthService) ExchangeRefreshTokenWithContext(clientID, clientSecret, r
 	idTokenClaims := map[string]any{
 		"auth_time": authTime.Unix(),
 	}
-	if strings.TrimSpace(token.ACR) != "" {
-		idTokenClaims["acr"] = strings.TrimSpace(token.ACR)
+	if acr := strings.TrimSpace(token.ACR); acr != "" {
+		idTokenClaims["acr"] = acr
 	}
-	if authutil.Contains(token.Scopes, "email") {
-		idTokenClaims["email"] = user.Email
-		idTokenClaims["email_verified"] = user.EmailVerified
-	}
-	if authutil.Contains(token.Scopes, "phone") {
-		idTokenClaims["phone"] = user.Phone
-	}
-	if authutil.Contains(token.Scopes, "country") {
-		idTokenClaims["country"] = user.Country
-	}
+	s.attachOrgClaims(idTokenClaims, token.Scopes, user.ID, effectiveOrgID)
 	s.attachProfileClaims(idTokenClaims, token.Scopes, user)
-	if authutil.Contains(token.Scopes, "role") {
-		idTokenClaims["role"] = string(user.Role)
-	}
-	s.attachOrgClaims(idTokenClaims, token.Scopes, user.ID, tokenOrgID)
+	s.attachStandardScopeClaims(idTokenClaims, token.Scopes, user)
 	idToken, err := s.deps.JWT.Sign(user.ID, clientID, s.deps.Cfg.OIDC.AccessTokenTTL, idTokenClaims)
 	if err != nil {
 		return nil, err
@@ -413,20 +368,8 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	result := map[string]any{
 		"sub": user.ID,
 	}
-	if authutil.Contains(scopes, "email") {
-		result["email"] = user.Email
-		result["email_verified"] = user.EmailVerified
-	}
-	if authutil.Contains(scopes, "phone") {
-		result["phone"] = user.Phone
-	}
-	if authutil.Contains(scopes, "country") {
-		result["country"] = user.Country
-	}
 	s.attachProfileClaims(result, scopes, user)
-	if authutil.Contains(scopes, "role") {
-		result["role"] = user.Role
-	}
+	s.attachStandardScopeClaims(result, scopes, user)
 	effectiveOrgID := claimString(claims["org_id"])
 	if effectiveOrgID == "" {
 		if azp := claimString(claims["azp"]); azp != "" {
@@ -437,6 +380,22 @@ func (s *OAuthService) UserInfo(accessToken string) (map[string]any, error) {
 	}
 	s.attachOrgClaims(result, scopes, user.ID, effectiveOrgID)
 	return result, nil
+}
+
+func (s *OAuthService) attachStandardScopeClaims(target map[string]any, scopes []string, user domain.User) {
+	if authutil.Contains(scopes, "email") {
+		target["email"] = user.Email
+		target["email_verified"] = user.EmailVerified
+	}
+	if authutil.Contains(scopes, "phone") {
+		target["phone"] = user.Phone
+	}
+	if authutil.Contains(scopes, "country") {
+		target["country"] = user.Country
+	}
+	if authutil.Contains(scopes, "role") {
+		target["role"] = string(user.Role)
+	}
 }
 
 func (s *OAuthService) resolvePublicPictureURL(raw string) string {

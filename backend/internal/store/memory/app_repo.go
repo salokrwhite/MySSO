@@ -90,6 +90,7 @@ func (s *MemoryStore) CreateApp(app domain.ClientApp) (domain.ClientApp, error) 
 	if app.AccessEpoch < 1 {
 		app.AccessEpoch = 1
 	}
+	app.AccessScope = domain.NormalizeAppAccessScope(string(app.AccessScope))
 	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
 	s.apps[app.ID] = app
@@ -115,8 +116,12 @@ func (s *MemoryStore) UpdateApp(app domain.ClientApp) error {
 			app.AccessEpoch = 1
 		}
 	}
+	app.AccessScope = domain.NormalizeAppAccessScope(string(app.AccessScope))
 	app.ClientSecret = normalizedSecret
 	app.HasClientSecret = strings.TrimSpace(app.ClientSecret) != ""
+	if existing.ClientID != app.ClientID {
+		delete(s.appsByClientID, existing.ClientID)
+	}
 	s.apps[app.ID] = app
 	s.appsByClientID[app.ClientID] = app.ID
 	return nil
@@ -249,15 +254,6 @@ func (s *MemoryStore) DeleteApp(id string) error {
 		return ErrNotFound
 	}
 	s.deleteAppCascadeLocked(id, app.ClientID)
-
-	filteredAuditLogs := s.auditLogs[:0]
-	for _, log := range s.auditLogs {
-		if log.TargetID == id {
-			continue
-		}
-		filteredAuditLogs = append(filteredAuditLogs, log)
-	}
-	s.auditLogs = filteredAuditLogs
 
 	return nil
 }

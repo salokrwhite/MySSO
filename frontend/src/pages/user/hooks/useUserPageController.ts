@@ -864,7 +864,6 @@ export function useUserPageController() {
         t,
       );
       setError(translated);
-      messageApi.error(translated);
     } finally {
       setSavingEmail(false);
     }

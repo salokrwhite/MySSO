@@ -5,6 +5,7 @@ import (
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/apps"
 	"mysso/backend/internal/service/common/appurl"
 	"slices"
@@ -212,32 +213,37 @@ func (s *AdminService) UpdateApp(
 	return app, nil
 }
 
-func (s *AdminService) ResetAdminOwnedAppSecret(adminID, appID string) (domain.ClientApp, error) {
+func (s *AdminService) ResetAdminOwnedAppSecret(adminID, appID string) (domain.ClientApp, string, error) {
 	app, err := s.deps.Store.GetApp(appID)
 	if err != nil {
-		return domain.ClientApp{}, err
+		return domain.ClientApp{}, "", err
 	}
 	if app.OwnerUserID != adminID || apps.IsProtectedFirstPartyApp(s.deps, app) {
-		return domain.ClientApp{}, appurl.ErrForbidden
+		return domain.ClientApp{}, "", appurl.ErrForbidden
 	}
 	if app.Status != domain.AppApproved {
-		return domain.ClientApp{}, appurl.ErrAppSecretRequiresApproval
+		return domain.ClientApp{}, "", appurl.ErrAppSecretRequiresApproval
 	}
 	action := "admin.app.reset_secret"
 	if !app.HasClientSecret {
 		action = "admin.app.create_secret"
 	}
-	app.ClientSecret = "sec_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	rawSecret := "sec_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	hashedSecret, err := security.HashPassword(rawSecret)
+	if err != nil {
+		return domain.ClientApp{}, "", err
+	}
+	app.ClientSecret = hashedSecret
 	app.HasClientSecret = true
 	now := time.Now().UTC()
 	app.UpdatedAt = now
 	if err := s.deps.Store.UpdateApp(app); err != nil {
-		return domain.ClientApp{}, err
+		return domain.ClientApp{}, "", err
 	}
 	_ = s.deps.Store.BumpAppsAccessEpoch([]string{app.ID}, now)
 	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 	s.audit.Record(adminID, domain.RoleAdmin, action, app.ID, nil)
-	return app, nil
+	return app, rawSecret, nil
 }
 
 func (s *AdminService) SetAdminOwnedAppDisabled(adminID, appID string, disabled bool) (domain.ClientApp, error) {
@@ -300,11 +306,11 @@ func (s *AdminService) ListAppsPaginated(page, pageSize int, statusFilter, nameK
 }
 
 type AdminAppAccessControlView struct {
-	AppID           string                  `json:"app_id"`
-	OrgID           string                  `json:"org_id"`
-	AccessScope     domain.AppAccessScope   `json:"access_scope"`
-	BoundGroupIDs   []string                `json:"bound_group_ids"`
-	AvailableGroups []domain.OrgGroup `json:"available_groups"`
+	AppID           string                `json:"app_id"`
+	OrgID           string                `json:"org_id"`
+	AccessScope     domain.AppAccessScope `json:"access_scope"`
+	BoundGroupIDs   []string              `json:"bound_group_ids"`
+	AvailableGroups []domain.OrgGroup     `json:"available_groups"`
 }
 
 func (s *AdminService) ResolveOrgNames(orgIDs []string) map[string]string {

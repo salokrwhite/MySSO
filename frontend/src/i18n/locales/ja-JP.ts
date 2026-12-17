@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "組織ログイン IP 許可リスト",
+      "loginIPAllowlistDesc": "1 行に 1 つの IP または CIDR（空欄で制限なし）。組織メンバーの組織ワークスペースへのアクセスと管理アカウントのログインのみに適用されます。ロックアウト防止のため組織オーナーは除外されます。",
+      "loginTimeWindowEnabled": "組織ログインの時間帯制限を有効にする",
+      "loginTimeWindowEnabledDesc": "有効にすると、設定された曜日と時間帯のみこの組織へのログイン・アクセスが許可されます（組織オーナーは除外）。",
+      "loginTimeWindowStart": "開始時刻 (HH:MM)",
+      "loginTimeWindowEnd": "終了時刻 (HH:MM)",
+      "loginTimeWindowDays": "許可する曜日 (1-7)",
+      "loginTimeWindowTimezone": "タイムゾーン",
       sessionsTitle: "組織オンラインセッション",
       sessionsAutoRefresh: "自動更新 (10秒)",
       sessionsLoadFailed: "組織セッションの読み込みに失敗しました",

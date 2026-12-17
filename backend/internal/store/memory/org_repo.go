@@ -266,12 +266,23 @@ func (s *MemoryStore) ListAllOrganizationsByUser(userID string) ([]domain.Organi
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	items := []domain.Organization{}
+	seen := map[string]struct{}{}
+	for _, org := range s.organizations {
+		if org.OwnerUserID == userID {
+			items = append(items, org)
+			seen[org.ID] = struct{}{}
+		}
+	}
 	for _, m := range s.orgMembers {
 		if m.UserID != userID {
 			continue
 		}
+		if _, ok := seen[m.OrgID]; ok {
+			continue
+		}
 		if org, ok := s.organizations[m.OrgID]; ok {
 			items = append(items, org)
+			seen[org.ID] = struct{}{}
 		}
 	}
 	sort.Slice(items, func(i, j int) bool {
@@ -849,6 +860,9 @@ func (s *MemoryStore) ListOrgInvitationsByOrgScopedPaged(orgID string, allowedDe
 	if pageSize < 1 {
 		pageSize = 20
 	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
 	start := (page - 1) * pageSize
 	if start >= total {
 		return []domain.OrgInvitation{}, total, nil
@@ -1014,6 +1028,12 @@ func (s *MemoryStore) DeleteOrgDepartment(orgID, id string) error {
 	for bk, b := range s.roleBindings {
 		if b.Scope == domain.RoleScopeOrg && b.OrgID == orgID && b.SubjectType == domain.RoleSubjectDepartment && b.SubjectID == id {
 			delete(s.roleBindings, bk)
+		}
+	}
+	for invKey, inv := range s.orgInvitations {
+		if inv.OrgID == orgID && inv.DepartmentID == id && inv.Status == domain.OrgInvitationPending {
+			inv.DepartmentID = ""
+			s.orgInvitations[invKey] = inv
 		}
 	}
 	return nil

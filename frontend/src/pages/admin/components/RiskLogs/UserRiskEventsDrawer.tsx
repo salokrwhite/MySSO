@@ -1,6 +1,6 @@
 import { Button, Card, Drawer, Empty, Grid, List, Modal, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RiskAccountSummary, RiskEvent, RiskEventListResponse } from "../../types";
 import { useAdminI18n } from "../../i18n";
 import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
@@ -34,34 +34,53 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
   const [pageSize, setPageSize] = useState(10);
   const [eventType, setEventType] = useState("all");
   const [loading, setLoading] = useState(false);
+  const onFetchEventsRef = useRef(onFetchEvents);
+  const pageSizeRef = useRef(pageSize);
+  const reqSeqRef = useRef(0);
+
+  useEffect(() => {
+    onFetchEventsRef.current = onFetchEvents;
+  }, [onFetchEvents]);
+
+  useEffect(() => {
+    pageSizeRef.current = pageSize;
+  }, [pageSize]);
 
   const load = useCallback(
     async (userID: string, nextPage: number, nextPageSize: number, nextEventType: string) => {
+      const seq = ++reqSeqRef.current;
       setLoading(true);
       try {
-        const res = await onFetchEvents({
+        const res = await onFetchEventsRef.current({
           userID,
           page: nextPage,
           pageSize: nextPageSize,
           eventType: nextEventType,
         });
+        if (seq !== reqSeqRef.current) {
+          return;
+        }
         setItems(res.items || []);
         setTotal(res.total || 0);
       } finally {
-        setLoading(false);
+        if (seq === reqSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
-    [onFetchEvents],
+    [],
   );
 
+  const targetUserId = target?.user_id ?? "";
+
   useEffect(() => {
-    if (!target) {
+    if (!targetUserId) {
       return;
     }
     setPage(1);
     setEventType("all");
-    void load(target.user_id, 1, pageSize, "all");
-  }, [target, load, pageSize]);
+    void load(targetUserId, 1, pageSizeRef.current, "all");
+  }, [targetUserId, load]);
 
   const confirmBlockIP = useCallback(
     (record: RiskEvent) => {

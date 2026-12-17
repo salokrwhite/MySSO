@@ -9,6 +9,7 @@ import (
 
 var (
 	ErrNotFound                         = errors.New("not found")
+	ErrPasskeyCredentialExists          = errors.New("passkey credential already exists")
 	ErrAuthorizationCodeUnavailable     = errors.New("authorization code unavailable")
 	ErrAuthorizationCodeRequestMismatch = errors.New("authorization code request mismatch")
 	ErrAuthorizationCodePKCEMismatch    = errors.New("authorization code pkce mismatch")

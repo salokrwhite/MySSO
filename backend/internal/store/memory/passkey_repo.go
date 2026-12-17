@@ -59,7 +59,7 @@ func (s *MemoryStore) CreatePasskey(passkey domain.Passkey) error {
 
 	for _, existing := range s.passkeys {
 		if existing.CredentialID == passkey.CredentialID {
-			return ErrAuthorizationCodeRequestMismatch
+			return ErrPasskeyCredentialExists
 		}
 	}
 	s.passkeys[passkey.ID] = passkey

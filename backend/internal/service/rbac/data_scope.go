@@ -86,6 +86,31 @@ func SystemActor() ActorContext {
 	}
 }
 
+func (s *Service) IsOrgOwner(orgID, userID string) bool {
+	orgID = strings.TrimSpace(orgID)
+	userID = strings.TrimSpace(userID)
+	if s == nil || s.store == nil || orgID == "" || userID == "" {
+		return false
+	}
+	if orgItem, err := s.store.GetOrganization(orgID); err == nil && strings.TrimSpace(orgItem.OwnerUserID) == userID {
+		return true
+	}
+	ownerRole, err := s.store.FindRoleByCode(domain.RoleScopeOrg, orgID, domain.RoleCodeOrgOwner)
+	if err != nil {
+		return false
+	}
+	bindings, err := s.store.ListRoleBindingsByRole(ownerRole.ID)
+	if err != nil {
+		return false
+	}
+	for _, b := range bindings {
+		if b.SubjectType == domain.RoleSubjectUser && strings.TrimSpace(b.SubjectID) == userID {
+			return true
+		}
+	}
+	return false
+}
+
 func DataScopeRank(scope domain.RoleDataScope) int {
 	switch scope {
 	case domain.RoleDataScopeSelf:

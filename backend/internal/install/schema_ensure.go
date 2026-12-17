@@ -3,6 +3,8 @@ package install
 import (
 	"database/sql"
 	"time"
+
+	"mysso/backend/internal/appdefaults"
 )
 
 func ensureUserGenderColumn(db *sql.DB) error {
@@ -640,22 +642,22 @@ func ensureRiskControlTables(db *sql.DB) error {
 	}
 	now := time.Now().UTC()
 	defaults := map[string]string{
-		"risk_medium_threshold":     "30",
-		"risk_high_threshold":       "60",
-		"risk_critical_threshold":   "80",
-		"risk_auto_block_threshold": "90",
-		"risk_max_failed_logins":    "5",
-		"risk_lockout_minutes":      "15",
-		"risk_enable_geo_check":     "true",
-		"risk_enable_device_check":  "true",
+		"risk_medium_threshold":      "30",
+		"risk_high_threshold":        "60",
+		"risk_critical_threshold":    "80",
+		"risk_auto_block_threshold":  "90",
+		"risk_max_failed_logins":     "5",
+		"risk_lockout_minutes":       "15",
+		"risk_enable_geo_check":      "true",
+		"risk_enable_device_check":   "true",
 		"risk_enable_behavior_check": "true",
-		"risk_enable_ip_blacklist":  "true",
-		"risk_enable_mitigation":    "true",
-		"risk_allow_block_step_up":  "true",
-		"risk_trusted_device_days":  "30",
-		"risk_mitigation_hours":     "72",
-		"risk_trusted_ips":          "[]",
-		"risk_high_risk_countries":  "[]",
+		"risk_enable_ip_blacklist":   "true",
+		"risk_enable_mitigation":     "true",
+		"risk_allow_block_step_up":   "true",
+		"risk_trusted_device_days":   "30",
+		"risk_mitigation_hours":      "72",
+		"risk_trusted_ips":           "[]",
+		"risk_high_risk_countries":   "[]",
 	}
 	for key, value := range defaults {
 		if _, err := db.Exec(`
@@ -871,6 +873,49 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 	`); err != nil {
 		return err
+	}
+	return nil
+}
+
+func normalizeLegacyMagicLinkTemplates(db *sql.DB) error {
+	hasTable, err := tableExists(db, "system_settings")
+	if err != nil || !hasTable {
+		return err
+	}
+	legacy := []struct {
+		key      string
+		oldValue string
+		newValue string
+	}{
+		{
+			key:      "magic_link_subject_template",
+			oldValue: "[{{site_name}}] 魔法链接登录确认",
+			newValue: appdefaults.DefaultMagicLinkSubjectTemplate,
+		},
+		{
+			key:      "magic_link_body_template",
+			oldValue: "你好，\n\n你正在申请通过魔法链接登录 {{site_name}}。请点击下方链接完成登录（{{minutes}} 分钟内单次有效）：\n\n{{magic_link}}\n\n登录账号：{{email}}\n\n如果这不是你的本人操作，请直接忽略此邮件，你的账号依然安全。",
+			newValue: appdefaults.DefaultMagicLinkBodyTemplate,
+		},
+		{
+			key:      "magic_link_subject_template_en",
+			oldValue: "[{{site_name}}] Sign in with Magic Link",
+			newValue: appdefaults.DefaultMagicLinkSubjectTemplateEN,
+		},
+		{
+			key:      "magic_link_body_template_en",
+			oldValue: "Hello,\n\nYou requested to sign in to {{site_name}} using a magic link. Click the link below to complete sign-in (valid once for {{minutes}} minutes):\n\n{{magic_link}}\n\nAccount email: {{email}}\n\nIf you did not request this, you can safely ignore this email.",
+			newValue: appdefaults.DefaultMagicLinkBodyTemplateEN,
+		},
+	}
+	now := time.Now().UTC()
+	for _, item := range legacy {
+		if _, err := db.Exec(
+			`UPDATE system_settings SET setting_value = ?, updated_at = ? WHERE setting_key = ? AND setting_value = ?`,
+			item.newValue, now, item.key, item.oldValue,
+		); err != nil {
+			return err
+		}
 	}
 	return nil
 }

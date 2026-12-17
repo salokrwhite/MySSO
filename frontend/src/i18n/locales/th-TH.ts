@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "รายการ IP ที่อนุญาตสำหรับเข้าสู่องค์กร",
+      "loginIPAllowlistDesc": "หนึ่ง IP หรือ CIDR ต่อบรรทัด (เว้นว่างหากไม่จำกัด) ใช้จำกัดเฉพาะสมาชิกองค์กรเมื่อเข้าถึงพื้นที่ทำงานองค์กรและเข้าสู่ระบบบัญชีที่จัดการไว้ เจ้าขององค์กรได้รับการยกเว้นเพื่อป้องกันการล็อก",
+      "loginTimeWindowEnabled": "เปิดใช้ช่วงเวลาการเข้าสู่ระบบองค์กร",
+      "loginTimeWindowEnabledDesc": "เมื่อเปิดใช้ จะอนุญาตให้เข้าสู่ระบบและเข้าถึงองค์กรนี้เฉพาะวันและเวลาที่กำหนด (เจ้าขององค์กรได้รับการยกเว้น)",
+      "loginTimeWindowStart": "เวลาเริ่ม (HH:MM)",
+      "loginTimeWindowEnd": "เวลาสิ้นสุด (HH:MM)",
+      "loginTimeWindowDays": "วันทำงาน (1-7)",
+      "loginTimeWindowTimezone": "เขตเวลา",
       sessionsTitle: "เซสชันที่ใช้งานอยู่ขององค์กร",
       sessionsAutoRefresh: "รีเฟรชอัตโนมัติ (10วิ)",
       sessionsLoadFailed: "โหลดเซสชันขององค์กรไม่สำเร็จ",

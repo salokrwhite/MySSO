@@ -1110,6 +1110,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "组织登录 IP 白名单",
+      "loginIPAllowlistDesc": "每行一个 IP 或 CIDR（留空则不限制）。仅约束本组织成员访问组织工作台与托管账号登录，组织拥有者默认豁免。",
+      "loginTimeWindowEnabled": "启用组织登录时间窗限制",
+      "loginTimeWindowEnabledDesc": "开启后仅允许在指定工作日与时段内登录/访问本组织（组织拥有者豁免）。",
+      "loginTimeWindowStart": "开始时间 (HH:MM)",
+      "loginTimeWindowEnd": "结束时间 (HH:MM)",
+      "loginTimeWindowDays": "允许工作日 (1-7)",
+      "loginTimeWindowTimezone": "时区",
       sessionsTitle: "组织在线会话",
       sessionsAutoRefresh: "自动刷新 (10s)",
       sessionsLoadFailed: "加载组织会话失败",

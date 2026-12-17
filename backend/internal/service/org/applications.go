@@ -12,11 +12,18 @@ func (s *Service) CanUserCreateOrganization(user domain.User) bool {
 	if user.AccountType == domain.AccountTypeManaged {
 		return false
 	}
-	if user.CanCreateOrg || user.Role == domain.RoleAdmin {
+	if user.CanCreateOrg {
 		return true
 	}
+	if s.rbac == nil {
+		return false
+	}
 	_, platformPerms := s.rbac.ResolvePlatformRolesAndPermissions(user)
-	for _, perm := range platformPerms {
+	return hasPlatformOrgWritePermission(platformPerms)
+}
+
+func hasPlatformOrgWritePermission(perms []string) bool {
+	for _, perm := range perms {
 		if perm == domain.PermPlatformWildcard || perm == domain.PermPlatformOrgsWrite {
 			return true
 		}
@@ -29,13 +36,13 @@ func (s *Service) CanUsersCreateOrganization(users []domain.User) map[string]boo
 	if len(users) == 0 {
 		return out
 	}
-	needRBAC := make([]string, 0)
+	needRBAC := make([]string, 0, len(users))
 	for _, u := range users {
 		if u.AccountType == domain.AccountTypeManaged {
 			out[u.ID] = false
 			continue
 		}
-		if u.CanCreateOrg || u.Role == domain.RoleAdmin {
+		if u.CanCreateOrg {
 			out[u.ID] = true
 			continue
 		}
@@ -46,21 +53,29 @@ func (s *Service) CanUsersCreateOrganization(users []domain.User) map[string]boo
 	}
 	roles, rErr := s.store.ListRoles(domain.RoleScopePlatform, "")
 	bindings, bErr := s.store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, needRBAC)
-	if rErr != nil || bErr != nil || len(bindings) == 0 {
+	if rErr != nil || bErr != nil {
 		return out
 	}
 	grantingRoleIDs := make(map[string]struct{})
 	for _, r := range roles {
-		for _, p := range r.Permissions {
-			if p == domain.PermPlatformWildcard || p == domain.PermPlatformOrgsWrite {
-				grantingRoleIDs[r.ID] = struct{}{}
-				break
-			}
+		if hasPlatformOrgWritePermission(r.Permissions) {
+			grantingRoleIDs[r.ID] = struct{}{}
 		}
 	}
 	for _, b := range bindings {
 		if _, ok := grantingRoleIDs[b.RoleID]; ok {
 			out[b.SubjectID] = true
+		}
+	}
+	allBindings, allErr := s.store.ListRoleBindings(domain.RoleScopePlatform, "")
+	if allErr == nil && len(allBindings) == 0 {
+		for _, u := range users {
+			if u.AccountType == domain.AccountTypeManaged || out[u.ID] {
+				continue
+			}
+			if u.Role == domain.RoleAdmin {
+				out[u.ID] = true
+			}
 		}
 	}
 	return out

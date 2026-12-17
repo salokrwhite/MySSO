@@ -313,6 +313,15 @@ export function useSystemSettings(
       "org_blocked_email_domains",
       "allowed_countries",
       "enable_qr_login",
+      "session_absolute_ttl_hours",
+      "session_idle_timeout_minutes",
+      "session_max_concurrent_per_user",
+      "login_ip_allowlist",
+      "login_time_window_enabled",
+      "login_time_window_start",
+      "login_time_window_end",
+      "login_time_window_days",
+      "login_time_window_timezone",
     ]);
     if (
       !values.enable_password_login &&

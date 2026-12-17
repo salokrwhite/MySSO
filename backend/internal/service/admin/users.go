@@ -19,14 +19,14 @@ func (s *AdminService) hasAnotherActiveSuperAdmin(excludeUserID string) bool {
 	return err == nil && ok
 }
 
-func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSuperAdmin bool) {
+func (s *AdminService) syncPlatformSuperAdminBinding(adminID, userID string, shouldHoldSuperAdmin bool) error {
 	superRole, err := s.deps.Store.FindRoleByCode(domain.RoleScopePlatform, "", domain.RoleCodePlatformSuperAdmin)
 	if err != nil {
-		return
+		return err
 	}
 	bindings, err := s.deps.Store.ListRoleBindingsBySubjects(domain.RoleScopePlatform, "", domain.RoleSubjectUser, []string{userID})
 	if err != nil {
-		return
+		return err
 	}
 	var existingSuperBindingID string
 	for _, b := range bindings {
@@ -36,7 +36,7 @@ func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSu
 		}
 	}
 	if shouldHoldSuperAdmin && existingSuperBindingID == "" {
-		_ = s.deps.Store.CreateRoleBinding(domain.RoleBinding{
+		binding := domain.RoleBinding{
 			ID:          "rb_" + uuid.NewString(),
 			Scope:       domain.RoleScopePlatform,
 			OrgID:       "",
@@ -46,12 +46,26 @@ func (s *AdminService) syncPlatformSuperAdminBinding(userID string, shouldHoldSu
 			RoleCode:    superRole.Code,
 			RoleName:    superRole.Name,
 			CreatedAt:   time.Now().UTC(),
+		}
+		if err := s.deps.Store.CreateRoleBinding(binding); err != nil {
+			return err
+		}
+		runtimekv.Default().PublishInvalidation("rbac_platform", "")
+		s.audit.Record(adminID, domain.RoleAdmin, "admin.role_binding.create", binding.ID, map[string]any{
+			"user_id": userID,
+			"role_id": superRole.ID,
 		})
-		runtimekv.Default().PublishInvalidation("rbac_platform", "")
 	} else if !shouldHoldSuperAdmin && existingSuperBindingID != "" {
-		_ = s.deps.Store.DeleteRoleBindingProtected(existingSuperBindingID, true)
+		if err := s.deps.Store.DeleteRoleBindingProtected(existingSuperBindingID, true); err != nil {
+			return err
+		}
 		runtimekv.Default().PublishInvalidation("rbac_platform", "")
+		s.audit.Record(adminID, domain.RoleAdmin, "admin.role_binding.delete", existingSuperBindingID, map[string]any{
+			"user_id": userID,
+			"role_id": superRole.ID,
+		})
 	}
+	return nil
 }
 func (s *AdminService) isProtectedPlatformAdminAccount(target domain.User) bool {
 	if target.Role == domain.RoleAdmin {
@@ -147,14 +161,19 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	if err := s.deps.Store.CreateUser(user); err != nil {
 		return domain.User{}, err
 	}
+	if user.Role == domain.RoleAdmin {
+		if err := s.syncPlatformSuperAdminBinding(adminID, user.ID, true); err != nil {
+			if rollbackErr := s.deps.Store.DeleteUser(user.ID); rollbackErr != nil {
+				return domain.User{}, fmt.Errorf("%w; rollback failed: %v", err, rollbackErr)
+			}
+			return domain.User{}, err
+		}
+	}
 	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
 	if input.ForcePasswordChange {
 		policy := auth.DefaultUserSecurityPolicy(user.ID)
 		policy.ForcePasswordChangeNextLogin = true
 		_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
-	}
-	if user.Role == domain.RoleAdmin {
-		s.syncPlatformSuperAdminBinding(user.ID, true)
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.create", user.ID, map[string]any{
 		"email":         user.Email,
@@ -222,12 +241,16 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 			return domain.User{}, fmt.Errorf("forbidden: only super administrators can assign admin role")
 		}
 	}
-	if user.Role == domain.RoleAdmin {
-		if adminID == user.ID && (input.Role != domain.RoleAdmin || input.Status != domain.UserActive) {
-			return domain.User{}, fmt.Errorf("cannot demote or freeze your own administrator account")
-		}
-		if (input.Role != domain.RoleAdmin || input.Status != domain.UserActive) && !s.hasAnotherActiveSuperAdmin(user.ID) {
-			return domain.User{}, fmt.Errorf("cannot demote or freeze the last active super administrator")
+	if s.isPlatformSuperAdminUser(user) {
+		removingAdminRole := user.Role == domain.RoleAdmin && input.Role != domain.RoleAdmin
+		losingSuperAdmin := removingAdminRole || input.Status != domain.UserActive
+		if losingSuperAdmin {
+			if adminID == user.ID {
+				return domain.User{}, fmt.Errorf("cannot demote or freeze your own administrator account")
+			}
+			if !s.hasAnotherActiveSuperAdmin(user.ID) {
+				return domain.User{}, fmt.Errorf("cannot demote or freeze the last active super administrator")
+			}
 		}
 	}
 
@@ -276,6 +299,24 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	if err != nil {
 		return domain.User{}, err
 	}
+	if before.Role != user.Role && (before.Role == domain.RoleAdmin || user.Role == domain.RoleAdmin) {
+		if syncErr := s.syncPlatformSuperAdminBinding(adminID, user.ID, user.Role == domain.RoleAdmin); syncErr != nil {
+			restore := before
+			if requiresAuthInvalidation {
+				restore.AuthVersion = user.AuthVersion
+			}
+			var rollbackErr error
+			if requiresAuthInvalidation {
+				rollbackErr = s.deps.Store.UpdateUserAndInvalidateAuth(restore)
+			} else {
+				rollbackErr = s.deps.Store.UpdateUser(restore)
+			}
+			if rollbackErr != nil {
+				return domain.User{}, fmt.Errorf("%w; rollback failed: %v", syncErr, rollbackErr)
+			}
+			return domain.User{}, syncErr
+		}
+	}
 	if passwordUpdated {
 		passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, user.Password, pwdPolicy.HistoryCount)
 		if input.ForcePasswordChange {
@@ -288,22 +329,19 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 			_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
 		}
 	}
-	if before.Role != user.Role {
-		s.syncPlatformSuperAdminBinding(user.ID, user.Role == domain.RoleAdmin)
-	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
 	if requiresAuthInvalidation {
 		runtimekv.Default().PublishUserEvent(user.ID, "auth_invalidated", nil)
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.update", user.ID, map[string]any{
 		"changes": map[string]any{
-			"email":         [2]string{before.Email, user.Email},
-			"display_name":  [2]string{before.DisplayName, user.DisplayName},
-			"phone":         [2]string{before.Phone, user.Phone},
-			"role":          [2]domain.Role{before.Role, user.Role},
-			"status":        [2]domain.UserStatus{before.Status, user.Status},
-			"freeze_reason": [2]string{before.FreezeReason, user.FreezeReason},
-			"country":       [2]string{before.Country, user.Country},
+			"email":          [2]string{before.Email, user.Email},
+			"display_name":   [2]string{before.DisplayName, user.DisplayName},
+			"phone":          [2]string{before.Phone, user.Phone},
+			"role":           [2]domain.Role{before.Role, user.Role},
+			"status":         [2]domain.UserStatus{before.Status, user.Status},
+			"freeze_reason":  [2]string{before.FreezeReason, user.FreezeReason},
+			"country":        [2]string{before.Country, user.Country},
 			"gender":         [2]string{before.Gender, user.Gender},
 			"can_create_org": [2]bool{before.CanCreateOrg, user.CanCreateOrg},
 			"password":       passwordUpdated,
@@ -320,7 +358,7 @@ func (s *AdminService) FreezeUserWithActor(adminID string, actorIsSuperAdmin boo
 	if !actorIsSuperAdmin && s.isProtectedPlatformAdminAccount(user) {
 		return domain.User{}, fmt.Errorf("forbidden: only super administrators can modify administrator accounts")
 	}
-	if user.Role == domain.RoleAdmin {
+	if s.isPlatformSuperAdminUser(user) {
 		if adminID == user.ID {
 			return domain.User{}, fmt.Errorf("cannot freeze your own administrator account")
 		}
@@ -402,7 +440,7 @@ func (s *AdminService) DeleteUsersWithActor(adminID string, actorIsSuperAdmin bo
 			if adminID == user.ID {
 				return fmt.Errorf("cannot delete your own administrator account")
 			}
-			if user.Role == domain.RoleAdmin && !s.hasAnotherActiveSuperAdmin(user.ID) {
+			if s.isPlatformSuperAdminUser(user) && !s.hasAnotherActiveSuperAdmin(user.ID) {
 				return fmt.Errorf("cannot delete the last active super administrator")
 			}
 		}

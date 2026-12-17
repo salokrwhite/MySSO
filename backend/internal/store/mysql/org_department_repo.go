@@ -88,11 +88,21 @@ func (s *MySQLStore) ListOrgDepartments(orgID string) ([]domain.OrgDepartment, e
 }
 
 func (s *MySQLStore) UpdateOrgDepartment(dept domain.OrgDepartment) error {
-	_, err := s.db.Exec(`
+	result, err := s.db.Exec(`
 		UPDATE org_departments SET parent_id = ?, path = ?, name = ?, sort_order = ?, updated_at = ?
 		WHERE id = ? AND org_id = ?
 	`, dept.ParentID, dept.Path, strings.TrimSpace(dept.Name), dept.SortOrder, dept.UpdatedAt, dept.ID, dept.OrgID)
-	return err
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM org_departments WHERE id = ? AND org_id = ?`, dept.ID, dept.OrgID).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) MoveOrgDepartmentAtomic(dept domain.OrgDepartment, _, _ string) error {

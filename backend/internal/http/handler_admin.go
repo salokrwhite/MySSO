@@ -498,7 +498,7 @@ func (s *Server) handleUpdateAdminApp(c *gin.Context) {
 
 func (s *Server) handleResetAdminAppSecret(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	app, err := s.services.Admin.ResetAdminOwnedAppSecret(admin.ID, c.Param("id"))
+	app, rawSecret, err := s.services.Admin.ResetAdminOwnedAppSecret(admin.ID, c.Param("id"))
 	if err != nil {
 		if err == service.ErrForbidden {
 			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
@@ -507,7 +507,9 @@ func (s *Server) handleResetAdminAppSecret(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, s.adminAppResponse(app, admin.ID, true))
+	response := s.adminAppResponse(app, admin.ID, false)
+	response["client_secret"] = rawSecret
+	c.JSON(http.StatusOK, response)
 }
 
 func (s *Server) handleSetAdminAppDisabled(c *gin.Context) {

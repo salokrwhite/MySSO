@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "Lista permitida de IP para inicio de sesión de la organización",
+      "loginIPAllowlistDesc": "Una IP o CIDR por línea (déjelo vacío para no restringir). Solo restringe a los miembros de la organización al acceder al espacio de trabajo y al inicio de sesión de cuentas administradas. Los propietarios de la organización están exentos para evitar bloqueos.",
+      "loginTimeWindowEnabled": "Activar ventana horaria de inicio de sesión de la organización",
+      "loginTimeWindowEnabledDesc": "Cuando está activado, solo se permite iniciar sesión y acceder a esta organización en los días y horas configurados (los propietarios de la organización están exentos).",
+      "loginTimeWindowStart": "Inicio (HH:MM)",
+      "loginTimeWindowEnd": "Fin (HH:MM)",
+      "loginTimeWindowDays": "Días de la semana (1-7)",
+      "loginTimeWindowTimezone": "Zona horaria",
       sessionsTitle: "Sesiones activas de la organización",
       sessionsAutoRefresh: "Auto-actualizar (10s)",
       sessionsLoadFailed: "Error al cargar las sesiones de la organización",

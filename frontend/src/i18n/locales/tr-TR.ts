@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "Kuruluş Girişi IP İzin Listesi",
+      "loginIPAllowlistDesc": "Her satırda bir IP veya CIDR (kısıtlama olmaması için boş bırakın). Yalnızca kuruluş üyelerinin kuruluş çalışma alanına erişimini ve yönetilen hesap girişini kısıtlar. Kilitlenmeyi önlemek için kuruluş sahipleri hariçtir.",
+      "loginTimeWindowEnabled": "Kuruluş Girişi Zaman Penceresini Etkinleştir",
+      "loginTimeWindowEnabledDesc": "Etkinleştirildiğinde bu kuruluşa giriş ve erişim yalnızca yapılandırılan hafta günleri ve saatlerinde izin verilir (kuruluş sahipleri hariç).",
+      "loginTimeWindowStart": "Başlangıç (HH:MM)",
+      "loginTimeWindowEnd": "Bitiş (HH:MM)",
+      "loginTimeWindowDays": "Hafta günleri (1-7)",
+      "loginTimeWindowTimezone": "Saat dilimi",
       sessionsTitle: "Kuruluş Aktif Oturumları",
       sessionsAutoRefresh: "Otomatik yenile (10sn)",
       sessionsLoadFailed: "Kuruluş oturumları yüklenemedi",

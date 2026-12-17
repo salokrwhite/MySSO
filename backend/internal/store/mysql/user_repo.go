@@ -312,8 +312,18 @@ func (s *MySQLStore) ConsumeUserMFARecoveryCode(userID, codeHash string) (int, e
 }
 
 func (s *MySQLStore) UpdateUserAvatar(userID, avatarURL string) error {
-	_, err := s.db.Exec(`UPDATE users SET avatar_url = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, strings.TrimSpace(avatarURL), strings.TrimSpace(userID))
-	return err
+	result, err := s.db.Exec(`UPDATE users SET avatar_url = ?, updated_at = UTC_TIMESTAMP() WHERE id = ?`, strings.TrimSpace(avatarURL), strings.TrimSpace(userID))
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM users WHERE id = ?`, strings.TrimSpace(userID)).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) UpdateUserLastLogin(userID, ip string, loginAt time.Time) error {

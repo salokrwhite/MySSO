@@ -1199,6 +1199,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "Org Login IP Allowlist",
+      "loginIPAllowlistDesc": "One IP or CIDR per line (leave empty for no restriction). Only restricts organization members accessing the organization workspace and managed account sign-in. Organization owners are exempt to prevent lockout.",
+      "loginTimeWindowEnabled": "Enable Org Login Time Window",
+      "loginTimeWindowEnabledDesc": "When enabled, sign-in and access to this organization are allowed only on the configured weekdays and hours (organization owners are exempt).",
+      "loginTimeWindowStart": "Start (HH:MM)",
+      "loginTimeWindowEnd": "End (HH:MM)",
+      "loginTimeWindowDays": "Weekdays (1-7)",
+      "loginTimeWindowTimezone": "Timezone",
       sessionsTitle: "Organization Online Sessions",
       sessionsAutoRefresh: "Auto-refresh (10s)",
       sessionsLoadFailed: "Failed to load organization sessions",

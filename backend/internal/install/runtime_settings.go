@@ -139,6 +139,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOrgEmailDomainsTable,
 		ensureHighScaleIndexesAndTables,
 		ensureTOTPAndMagicLinkSchema,
+		normalizeLegacyMagicLinkTemplates,
 		ensurePasswordLifecycleSchema,
 		ensureSessionManagementAndAppACLSchema,
 		ensureOpenAPIM2MAndDelegationSchema,

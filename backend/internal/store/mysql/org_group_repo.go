@@ -72,12 +72,22 @@ func (s *MySQLStore) CreateOrgGroup(group domain.OrgGroup) error {
 }
 
 func (s *MySQLStore) UpdateOrgGroup(group domain.OrgGroup) error {
-	_, err := s.db.Exec(`
+	result, err := s.db.Exec(`
 		UPDATE org_groups
 		SET name = ?, description = ?, updated_at = ?
 		WHERE id = ?
 	`, group.Name, group.Description, group.UpdatedAt, group.ID)
-	return err
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM org_groups WHERE id = ?`, group.ID).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeleteOrgGroup(id string) error {

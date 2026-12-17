@@ -119,7 +119,20 @@ func (s *MemoryStore) ListOrgCreationApplications(statusFilter string) ([]domain
 		}
 		items = append(items, s.hydrateUserLocked(user))
 	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return orgCreationApplicationTime(items[i]).After(orgCreationApplicationTime(items[j]))
+	})
 	return items, nil
+}
+
+func orgCreationApplicationTime(user domain.User) time.Time {
+	if user.OrgCreationApplication == nil {
+		return time.Time{}
+	}
+	if user.OrgCreationApplication.ReviewedAt != nil && !user.OrgCreationApplication.ReviewedAt.IsZero() {
+		return *user.OrgCreationApplication.ReviewedAt
+	}
+	return user.OrgCreationApplication.SubmittedAt
 }
 
 func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statusFilter, userID, accountTypeFilter string) ([]domain.User, int, error) {
@@ -718,10 +731,16 @@ func (s *MemoryStore) ListUsersPendingDeletionLimited(before time.Time, limit in
 	for _, user := range s.users {
 		if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(before) {
 			items = append(items, s.hydrateUserLocked(user))
-			if limit > 0 && len(items) >= limit {
-				break
-			}
 		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].DeletionScheduledAt == nil || items[j].DeletionScheduledAt == nil {
+			return items[i].DeletionScheduledAt != nil
+		}
+		return items[i].DeletionScheduledAt.Before(*items[j].DeletionScheduledAt)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
 	}
 	return items, nil
 }

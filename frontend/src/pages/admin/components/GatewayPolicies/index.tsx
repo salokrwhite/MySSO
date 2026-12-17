@@ -27,7 +27,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { useAdminI18n } from "../../i18n";
 import {
@@ -111,8 +111,10 @@ export function GatewayPoliciesManagement({
     proxy_mode: GatewayProxyMode;
     shared_secret?: string;
   }>();
+  const scopesPropRef = useRef(scopes);
 
   useEffect(() => {
+    scopesPropRef.current = scopes;
     if (scopes.length > 0) {
       setLoadedScopes(scopes);
     }
@@ -124,7 +126,7 @@ export function GatewayPoliciesManagement({
       const [pRes, cRes, sRes, rRes] = await Promise.all([
         fetchGatewayPolicies(apiPrefix),
         fetchGatewayConfig(apiPrefix),
-        scopes.length === 0 && apiPrefix !== "/admin"
+        scopesPropRef.current.length === 0 && apiPrefix !== "/admin"
           ? fetchGatewayScopes(apiPrefix).catch(() => null)
           : Promise.resolve(null),
         fetchGatewayAPIResources(apiPrefix).catch(() => ({ items: [] })),
@@ -162,7 +164,7 @@ export function GatewayPoliciesManagement({
       setLoading(false);
       setConfigLoaded(true);
     }
-  }, [apiPrefix, configForm, messageApi, scopes.length, t]);
+  }, [apiPrefix, configForm, messageApi, t]);
 
   useEffect(() => {
     setConfigLoaded(false);
@@ -876,6 +878,8 @@ export function GatewayPoliciesManagement({
                 apiPrefix={apiPrefix}
                 scopes={loadedScopes}
                 canWrite={canWrite}
+                items={apiResources}
+                loading={loading}
                 onResourcesChange={setApiResources}
               />
             ),

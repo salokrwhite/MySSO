@@ -218,10 +218,14 @@ func allowedGetSessionLogoutSource(app domain.ClientApp, refererOrigin string) b
 
 func urlOrigin(rawURL string) string {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+	if err != nil || !parsed.IsAbs() || parsed.Host == "" || parsed.User != nil {
 		return ""
 	}
-	return strings.ToLower(parsed.Scheme + "://" + parsed.Host)
+	scheme := strings.ToLower(strings.TrimSpace(parsed.Scheme))
+	if scheme != "https" && scheme != "http" {
+		return ""
+	}
+	return scheme + "://" + strings.ToLower(parsed.Host)
 }
 
 func (s *OAuthService) resolveLogoutClientAndSubject(clientID, idTokenHint string) (string, string, error) {

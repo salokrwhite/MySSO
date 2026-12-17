@@ -406,6 +406,7 @@ export function OrganizationsManagement() {
           },
           {
             key: "applications",
+            forceRender: true,
             label: (
               <Space size={6}>
                 <span>{t("orgApplication.adminTabTitle")}</span>

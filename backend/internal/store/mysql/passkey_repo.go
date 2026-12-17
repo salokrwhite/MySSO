@@ -3,8 +3,11 @@ package mysql
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
+
+	gomysql "github.com/go-sql-driver/mysql"
 
 	"mysso/backend/internal/domain"
 )
@@ -108,16 +111,33 @@ func (s *MySQLStore) CreatePasskey(passkey domain.Passkey) error {
 		INSERT INTO passkeys (id, user_id, name, credential_id, credential_json, sign_count, aaguid, transports_json, last_used_at, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`, passkey.ID, passkey.UserID, passkey.Name, passkey.CredentialID, passkey.CredentialJSON, passkey.SignCount, passkey.AAGUID, string(transportsJSON), nullableTime(passkey.LastUsedAt), passkey.CreatedAt, passkey.UpdatedAt)
-	return err
+	if err != nil {
+		var mysqlErr *gomysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return ErrPasskeyCredentialExists
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *MySQLStore) UpdatePasskeyUsage(passkeyID string, signCount uint32, lastUsedAt time.Time, credentialJSON string) error {
-	_, err := s.db.Exec(`
+	res, err := s.db.Exec(`
 		UPDATE passkeys
 		SET sign_count = ?, last_used_at = ?, credential_json = ?, updated_at = UTC_TIMESTAMP()
 		WHERE id = ?
 	`, signCount, lastUsedAt, credentialJSON, passkeyID)
-	return err
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM passkeys WHERE id = ?`, passkeyID).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeletePasskey(userID, passkeyID string) error {

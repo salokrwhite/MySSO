@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "組織登入 IP 白名單",
+      "loginIPAllowlistDesc": "每行一個 IP 或 CIDR（留空則不限制）。僅約束本組織成員存取組織工作台與託管帳號登入，組織擁有者預設豁免。",
+      "loginTimeWindowEnabled": "啟用組織登入時間窗限制",
+      "loginTimeWindowEnabledDesc": "開啟後僅允許在指定工作日與時段內登入/存取本組織（組織擁有者豁免）。",
+      "loginTimeWindowStart": "開始時間 (HH:MM)",
+      "loginTimeWindowEnd": "結束時間 (HH:MM)",
+      "loginTimeWindowDays": "允許工作日 (1-7)",
+      "loginTimeWindowTimezone": "時區",
       sessionsTitle: "組織線上工作階段",
       sessionsAutoRefresh: "自動重新整理 (10s)",
       sessionsLoadFailed: "載入組織工作階段失敗",

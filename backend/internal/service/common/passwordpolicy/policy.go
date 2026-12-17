@@ -72,9 +72,18 @@ func LoadFromStore(st store.Store) Policy {
 	parseBool := func(raw string) bool {
 		return strings.EqualFold(strings.TrimSpace(raw), "true") || strings.TrimSpace(raw) == "1"
 	}
+	clamp := func(value, minValue, maxValue int) int {
+		if value < minValue {
+			return minValue
+		}
+		if value > maxValue {
+			return maxValue
+		}
+		return value
+	}
 	return Normalize(Policy{
-		MinLength:            parseInt(vals["password_min_length"], DefaultMinLength),
-		MaxLength:            parseInt(vals["password_max_length"], DefaultMaxLength),
+		MinLength:            clamp(parseInt(vals["password_min_length"], DefaultMinLength), MinAllowedMinLength, MaxAllowedMinLength),
+		MaxLength:            clamp(parseInt(vals["password_max_length"], DefaultMaxLength), MinAllowedMaxLength, MaxAllowedMaxLength),
 		RequireUppercase:     parseBool(vals["password_require_uppercase"]),
 		RequireLowercase:     parseBool(vals["password_require_lowercase"]),
 		RequireDigit:         parseBool(vals["password_require_digit"]),

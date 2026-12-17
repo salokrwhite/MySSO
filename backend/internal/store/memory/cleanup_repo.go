@@ -17,7 +17,7 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 	}
 
 	for code, item := range s.authCodes {
-		if item.Used || item.ExpiresAt.Before(plan.ExpiredBefore) {
+		if item.ExpiresAt.Before(plan.ExpiredBefore) || (item.Used && item.ExpiresAt.Before(plan.ExpiredBefore.Add(24*time.Hour))) {
 			delete(s.authCodes, code)
 		}
 	}

@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "IP-Allowlist für Organisationsanmeldung",
+      "loginIPAllowlistDesc": "Eine IP oder ein CIDR pro Zeile (leer lassen für keine Einschränkung). Gilt nur für Organisationsmitglieder bei Zugriff auf den Organisationsbereich und Anmeldung mit verwalteten Konten. Organisationsinhaber sind ausgenommen, um Aussperrung zu verhindern.",
+      "loginTimeWindowEnabled": "Zeitfenster für Organisationsanmeldung aktivieren",
+      "loginTimeWindowEnabledDesc": "Wenn aktiviert, sind Anmeldung und Zugriff auf diese Organisation nur an den konfigurierten Wochentagen und Uhrzeiten erlaubt (Organisationsinhaber sind ausgenommen).",
+      "loginTimeWindowStart": "Start (HH:MM)",
+      "loginTimeWindowEnd": "Ende (HH:MM)",
+      "loginTimeWindowDays": "Wochentage (1-7)",
+      "loginTimeWindowTimezone": "Zeitzone",
       sessionsTitle: "Aktive Organisationssitzungen",
       sessionsAutoRefresh: "Auto-Aktualisierung (10s)",
       sessionsLoadFailed: "Organisationssitzungen konnten nicht geladen werden",

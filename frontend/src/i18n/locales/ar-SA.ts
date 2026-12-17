@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "قائمة عناوين IP المسموح بها لتسجيل دخول المؤسسة",
+      "loginIPAllowlistDesc": "عنوان IP أو CIDR واحد في كل سطر (اتركه فارغًا لعدم التقييد). يقتصر التقييد على أعضاء المؤسسة عند الوصول إلى مساحة عمل المؤسسة وتسجيل دخول الحسابات المدارة. مالك المؤسسة معفى منعًا للإغلاق.",
+      "loginTimeWindowEnabled": "تفعيل نافذة وقت تسجيل دخول المؤسسة",
+      "loginTimeWindowEnabledDesc": "عند التفعيل، يُسمح بتسجيل الدخول والوصول إلى هذه المؤسسة فقط في أيام العمل والساعات المحددة (مالك المؤسسة معفى).",
+      "loginTimeWindowStart": "وقت البدء (HH:MM)",
+      "loginTimeWindowEnd": "وقت الانتهاء (HH:MM)",
+      "loginTimeWindowDays": "أيام العمل (1-7)",
+      "loginTimeWindowTimezone": "المنطقة الزمنية",
       sessionsTitle: "الجلسات النشطة للمؤسسة",
       sessionsAutoRefresh: "تحديث تلقائي (10ث)",
       sessionsLoadFailed: "فشل تحميل جلسات المؤسسة",

@@ -119,7 +119,6 @@ func (s *Service) CancelOrganizationDeletion(orgID, actorUserID string) (domain.
 	if err := s.store.UpdateOrganization(orgItem); err != nil {
 		return domain.Organization{}, err
 	}
-	_ = s.store.RevokePendingOrgInvitationsByOrg(orgID)
 	return orgItem, nil
 }
 

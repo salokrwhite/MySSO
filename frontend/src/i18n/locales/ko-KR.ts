@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "조직 로그인 IP 허용 목록",
+      "loginIPAllowlistDesc": "한 줄에 IP 또는 CIDR 하나(비워 두면 제한 없음). 조직 구성원의 조직 워크스페이스 접근과 관리 계정 로그인에만 적용됩니다. 잠김 방지를 위해 조직 소유자는 제외됩니다.",
+      "loginTimeWindowEnabled": "조직 로그인 시간 창 제한 사용",
+      "loginTimeWindowEnabledDesc": "사용 시 설정된 요일과 시간에만 이 조직 로그인 및 접근이 허용됩니다(조직 소유자 제외).",
+      "loginTimeWindowStart": "시작 시간 (HH:MM)",
+      "loginTimeWindowEnd": "종료 시간 (HH:MM)",
+      "loginTimeWindowDays": "허용 요일 (1-7)",
+      "loginTimeWindowTimezone": "시간대",
       sessionsTitle: "조직 활성 세션",
       sessionsAutoRefresh: "자동 새로고침 (10초)",
       sessionsLoadFailed: "조직 세션을 불러오지 못했습니다",

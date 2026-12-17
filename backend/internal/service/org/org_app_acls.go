@@ -45,10 +45,8 @@ func (s *Service) UpsertOrgAppUserACL(orgID, appID, actorUserID, identifier stri
 		return AppUserACLItem{}, err
 	}
 	if effect == domain.AppUserACLEffectDeny {
-		if orgItem, orgErr := s.store.GetOrganization(strings.TrimSpace(orgID)); orgErr == nil {
-			if targetUser.ID == orgItem.OwnerUserID || (s.rbac != nil && s.rbac.BuildOrgActor(orgItem, targetUser.ID).IsOwnerOrSuper) {
-				return AppUserACLItem{}, fmt.Errorf("forbidden: cannot deny application access for an organization owner")
-			}
+		if s.isOrgOwner(orgID, targetUser.ID) {
+			return AppUserACLItem{}, fmt.Errorf("forbidden: cannot deny application access for an organization owner")
 		}
 	}
 	item, err := apps.ApplyUserACLUpsert(s.store, app, targetUser, actorUserID, effect, normalizedReason, expiresAt, now)

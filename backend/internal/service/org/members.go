@@ -427,6 +427,9 @@ func (s *Service) createManagedMemberWithPasswordHash(actor rbac.ActorContext, o
 }
 
 func (s *Service) isOrgOwner(orgID, userID string) bool {
+	if s.rbac != nil {
+		return s.rbac.IsOrgOwner(orgID, userID)
+	}
 	if orgItem, err := s.store.GetOrganization(orgID); err == nil && orgItem.OwnerUserID == userID {
 		return true
 	}

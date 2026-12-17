@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "Danh sách IP cho phép đăng nhập tổ chức",
+      "loginIPAllowlistDesc": "Mỗi dòng một IP hoặc CIDR (để trống nếu không giới hạn). Chỉ giới hạn thành viên tổ chức khi truy cập không gian làm việc và đăng nhập tài khoản được quản lý. Chủ sở hữu tổ chức được miễn trừ để tránh bị khóa.",
+      "loginTimeWindowEnabled": "Bật khung giờ đăng nhập tổ chức",
+      "loginTimeWindowEnabledDesc": "Khi bật, chỉ cho phép đăng nhập và truy cập tổ chức này vào các ngày và giờ đã cấu hình (chủ sở hữu tổ chức được miễn trừ).",
+      "loginTimeWindowStart": "Bắt đầu (HH:MM)",
+      "loginTimeWindowEnd": "Kết thúc (HH:MM)",
+      "loginTimeWindowDays": "Ngày làm việc (1-7)",
+      "loginTimeWindowTimezone": "Múi giờ",
       sessionsTitle: "Phiên đang hoạt động của tổ chức",
       sessionsAutoRefresh: "Tự động làm mới (10s)",
       sessionsLoadFailed: "Tải phiên của tổ chức thất bại",

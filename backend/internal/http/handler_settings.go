@@ -50,7 +50,7 @@ func (s *Server) handlePublicSettings(c *gin.Context) {
 	appForceUpdate := false
 	allowedCountries := []string{}
 	allowUserRegistration := appdefaults.DefaultAllowUserRegistration
-	enablePhoneVerification := true
+	enablePhoneVerification := false
 	includeCountries := containsCSVToken(c.Query("include"), "countries")
 	if s.services != nil {
 		settings, err := s.services.Settings.GetSystemSettingsReadOnly()

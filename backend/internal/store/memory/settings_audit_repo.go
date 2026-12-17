@@ -34,7 +34,11 @@ func (s *MemoryStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog,
 	if end > total {
 		end = total
 	}
-	return slices.Clone(s.auditLogs[start:end]), total, nil
+	items := slices.Clone(s.auditLogs)
+	sort.SliceStable(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	return items[start:end], total, nil
 }
 
 func (s *MemoryStore) CountAuditLogs() (int, error) {
@@ -66,6 +70,9 @@ func (s *MemoryStore) ListAuditByTargetPaginated(targetID string, page, pageSize
 	}
 	if pageSize <= 0 {
 		pageSize = 20
+	}
+	if pageSize > 200 {
+		pageSize = 200
 	}
 	start := (page - 1) * pageSize
 	if start >= total {
@@ -142,6 +149,9 @@ func (s *MemoryStore) ListUserOperationLogs(userID string, page, pageSize int) (
 			filtered = append(filtered, log)
 		}
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+	})
 
 	total := len(filtered)
 	if page <= 0 {
@@ -201,6 +211,9 @@ func (s *MemoryStore) ListEmailSendLogsPaginated(page, pageSize int, keyword str
 	if pageSize <= 0 {
 		pageSize = 20
 	}
+	if pageSize > 200 {
+		pageSize = 20
+	}
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	filtered := make([]domain.EmailSendLog, 0, len(s.emailSendLogs))
 	for _, item := range s.emailSendLogs {
@@ -209,6 +222,9 @@ func (s *MemoryStore) ListEmailSendLogsPaginated(page, pageSize int, keyword str
 		}
 		filtered = append(filtered, item)
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+	})
 	total := len(filtered)
 	start := (page - 1) * pageSize
 	if start >= total {
@@ -259,6 +275,9 @@ func (s *MemoryStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword str
 	if pageSize <= 0 {
 		pageSize = 20
 	}
+	if pageSize > 200 {
+		pageSize = 20
+	}
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	filtered := make([]domain.PhoneSendLog, 0, len(s.phoneSendLogs))
 	for _, item := range s.phoneSendLogs {
@@ -267,6 +286,9 @@ func (s *MemoryStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword str
 		}
 		filtered = append(filtered, item)
 	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
+	})
 	total := len(filtered)
 	start := (page - 1) * pageSize
 	if start >= total {
@@ -312,9 +334,15 @@ func (s *MemoryStore) ListPoliciesByOrg(orgID string) []domain.GatewayPolicy {
 	policies := make([]domain.GatewayPolicy, 0, len(s.policies))
 	for _, policy := range s.policies {
 		if policy.OrgID == orgID {
+			if strings.TrimSpace(policy.AllowedTokenTypes) == "" {
+				policy.AllowedTokenTypes = "any"
+			}
 			policies = append(policies, policy)
 		}
 	}
+	sort.SliceStable(policies, func(i, j int) bool {
+		return policies[i].UpdatedAt.After(policies[j].UpdatedAt)
+	})
 	return policies
 }
 
@@ -337,6 +365,9 @@ func (s *MemoryStore) GetPolicy(id string) (domain.GatewayPolicy, error) {
 	if !ok {
 		return domain.GatewayPolicy{}, ErrNotFound
 	}
+	if strings.TrimSpace(p.AllowedTokenTypes) == "" {
+		p.AllowedTokenTypes = "any"
+	}
 	return p, nil
 }
 
@@ -348,6 +379,11 @@ func (s *MemoryStore) UpsertPolicy(policy domain.GatewayPolicy) error {
 	}
 	if existing, ok := s.policies[policy.ID]; ok && existing.OrgID != policy.OrgID {
 		return fmt.Errorf("gateway policy belongs to another organization")
+	}
+	policy.RequiredAudience = strings.TrimSpace(policy.RequiredAudience)
+	policy.AllowedTokenTypes = strings.TrimSpace(policy.AllowedTokenTypes)
+	if policy.AllowedTokenTypes == "" {
+		policy.AllowedTokenTypes = "any"
 	}
 	s.policies[policy.ID] = policy
 	return nil

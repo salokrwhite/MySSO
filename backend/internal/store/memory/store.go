@@ -18,6 +18,7 @@ type CleanupPlan = store.CleanupPlan
 
 var (
 	ErrNotFound                         = store.ErrNotFound
+	ErrPasskeyCredentialExists          = store.ErrPasskeyCredentialExists
 	ErrAuthorizationCodeUnavailable     = store.ErrAuthorizationCodeUnavailable
 	ErrAuthorizationCodeRequestMismatch = store.ErrAuthorizationCodeRequestMismatch
 	ErrAuthorizationCodePKCEMismatch    = store.ErrAuthorizationCodePKCEMismatch

@@ -1,6 +1,10 @@
 package memory
 
-import "mysso/backend/internal/domain"
+import (
+	"sort"
+
+	"mysso/backend/internal/domain"
+)
 
 func (s *MemoryStore) ListScopes() []domain.ScopeDefinition {
 	s.mu.RLock()
@@ -10,6 +14,12 @@ func (s *MemoryStore) ListScopes() []domain.ScopeDefinition {
 	for _, item := range s.scopes {
 		items = append(items, item)
 	}
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].System != items[j].System {
+			return items[i].System
+		}
+		return items[i].Key < items[j].Key
+	})
 	return items
 }
 

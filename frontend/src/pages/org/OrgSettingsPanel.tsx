@@ -29,8 +29,7 @@ export function OrgSettingsPanel({
   canWrite,
   onUpdated,
 }: OrgSettingsPanelProps) {
-  const { t, i18n } = useTranslation();
-  const isZh = (i18n.language || "").toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [searchParams, setSearchParams] = useSearchParams();
@@ -500,23 +499,15 @@ export function OrgSettingsPanel({
               </Form.Item>
               <Form.Item
                 name="login_ip_allowlist"
-                label={isZh ? "组织登录 IP 白名单" : "Org Login IP Allowlist"}
-                extra={
-                  isZh
-                    ? "每行一个 IP 或 CIDR（留空则不限制）。仅约束本组织成员访问组织工作台与托管账号登录，组织拥有者默认豁免。"
-                    : "One IP or CIDR per line (leave empty for no restriction). Organization owner is exempt to prevent lockout."
-                }
+                label={t("orgWorkspace.loginIPAllowlist")}
+                extra={t("orgWorkspace.loginIPAllowlistDesc")}
               >
                 <Input.TextArea rows={3} placeholder="10.0.0.0/8&#10;192.168.1.100" />
               </Form.Item>
               <Form.Item
                 name="login_time_window_enabled"
-                label={isZh ? "启用组织登录时间窗限制" : "Enable Org Login Time Window"}
-                extra={
-                  isZh
-                    ? "开启后仅允许在指定工作日与时段内登录/访问本组织（组织拥有者豁免）。"
-                    : "Restrict login/access to configured weekdays and hours (org owner exempt)."
-                }
+                label={t("orgWorkspace.loginTimeWindowEnabled")}
+                extra={t("orgWorkspace.loginTimeWindowEnabledDesc")}
                 valuePropName="checked"
               >
                 <Switch />
@@ -525,7 +516,7 @@ export function OrgSettingsPanel({
                 <Col xs={24} sm={12} md={6}>
                   <Form.Item
                     name="login_time_window_start"
-                    label={isZh ? "开始时间 (HH:MM)" : "Start (HH:MM)"}
+                    label={t("orgWorkspace.loginTimeWindowStart")}
                     style={{ marginBottom: 0 }}
                   >
                     <Input placeholder="09:00" />
@@ -534,7 +525,7 @@ export function OrgSettingsPanel({
                 <Col xs={24} sm={12} md={6}>
                   <Form.Item
                     name="login_time_window_end"
-                    label={isZh ? "结束时间 (HH:MM)" : "End (HH:MM)"}
+                    label={t("orgWorkspace.loginTimeWindowEnd")}
                     style={{ marginBottom: 0 }}
                   >
                     <Input placeholder="18:00" />
@@ -543,7 +534,7 @@ export function OrgSettingsPanel({
                 <Col xs={24} sm={12} md={6}>
                   <Form.Item
                     name="login_time_window_days"
-                    label={isZh ? "允许工作日 (1-7)" : "Weekdays (1-7)"}
+                    label={t("orgWorkspace.loginTimeWindowDays")}
                     style={{ marginBottom: 0 }}
                   >
                     <Input placeholder="1,2,3,4,5" />
@@ -552,7 +543,7 @@ export function OrgSettingsPanel({
                 <Col xs={24} sm={12} md={6}>
                   <Form.Item
                     name="login_time_window_timezone"
-                    label={isZh ? "时区" : "Timezone"}
+                    label={t("orgWorkspace.loginTimeWindowTimezone")}
                     style={{ marginBottom: 0 }}
                   >
                     <Select

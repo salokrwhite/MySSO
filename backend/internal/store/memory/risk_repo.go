@@ -33,6 +33,9 @@ func (s *MemoryStore) ListRiskEvents(page, pageSize int, userID, eventType, leve
 	if pageSize < 1 {
 		pageSize = 20
 	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
 	filtered := make([]domain.RiskEvent, 0, len(s.riskEvents))
 	for _, event := range s.riskEvents {
 		if user, ok := s.users[event.UserID]; ok {
@@ -404,6 +407,9 @@ func (s *MemoryStore) ListRecentSuccessfulLogins(userID string, since time.Time,
 	defer s.mu.RUnlock()
 	if limit <= 0 {
 		limit = 50
+	}
+	if limit > 200 {
+		limit = 200
 	}
 	items := make([]domain.LoginHistory, 0)
 	for _, history := range s.loginHistory {

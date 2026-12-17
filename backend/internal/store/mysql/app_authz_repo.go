@@ -48,13 +48,23 @@ func (s *MySQLStore) CreateAppResource(res domain.AppResource) error {
 }
 
 func (s *MySQLStore) UpdateAppResource(res domain.AppResource) error {
-	_, err := s.db.Exec(`
+	result, err := s.db.Exec(`
 		UPDATE app_resources
 		SET parent_id = ?, code = ?, name = ?, type = ?, http_method = ?, path = ?, sort_order = ?, enabled = ?, description = ?, meta_json = ?, updated_at = ?
 		WHERE id = ? AND app_id = ?
 	`, res.ParentID, res.Code, res.Name, string(res.Type), res.HTTPMethod, res.Path,
 		res.SortOrder, res.Enabled, res.Description, res.MetaJSON, res.UpdatedAt, res.ID, res.AppID)
-	return err
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected == 0 {
+		var count int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM app_resources WHERE id = ? AND app_id = ?`, res.ID, res.AppID).Scan(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeleteAppResource(appID, id string) error {

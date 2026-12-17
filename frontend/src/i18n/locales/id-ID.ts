@@ -1054,6 +1054,14 @@ const locale = {
     },
 
     orgWorkspace: {
+      "loginIPAllowlist": "Daftar IP yang Diizinkan untuk Login Organisasi",
+      "loginIPAllowlistDesc": "Satu IP atau CIDR per baris (kosongkan untuk tanpa pembatasan). Hanya membatasi anggota organisasi saat mengakses ruang kerja organisasi dan login akun terkelola. Pemilik organisasi dikecualikan untuk mencegah terkunci.",
+      "loginTimeWindowEnabled": "Aktifkan Jendela Waktu Login Organisasi",
+      "loginTimeWindowEnabledDesc": "Jika diaktifkan, login dan akses ke organisasi ini hanya diizinkan pada hari dan jam yang dikonfigurasi (pemilik organisasi dikecualikan).",
+      "loginTimeWindowStart": "Mulai (HH:MM)",
+      "loginTimeWindowEnd": "Selesai (HH:MM)",
+      "loginTimeWindowDays": "Hari kerja (1-7)",
+      "loginTimeWindowTimezone": "Zona waktu",
       sessionsTitle: "Sesi Aktif Organisasi",
       sessionsAutoRefresh: "Muat ulang otomatis (10d)",
       sessionsLoadFailed: "Gagal memuat sesi organisasi",
