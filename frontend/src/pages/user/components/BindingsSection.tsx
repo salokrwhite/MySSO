@@ -3,6 +3,8 @@ import { GlobalOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getPreferredBackendOrigin } from "../../../api/client";
+import { DefaultSiteLogoIcon } from "../../../components/DefaultSiteLogoIcon";
+import { useSiteBrandingState } from "../../../hooks/useSiteBrandingState";
 import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import type { Consent } from "../types";
 import { formatDateTime } from "../../../utils/dateTime";
@@ -27,23 +29,40 @@ export function BindingsSection({
   onRevokeConsent,
   onOpenBatchRevoke
 }: BindingsSectionProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [detailConsent, setDetailConsent] = useState<Consent | null>(null);
-  const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [firstPartyClientID, setFirstPartyClientID] = useState("");
+  const { siteName, siteLogoDataUrl } = useSiteBrandingState(i18n.language);
   const backendOrigin = getPreferredBackendOrigin();
+
+  function isFirstPartyConsent(consent: Consent | null | undefined) {
+    return Boolean(
+      consent &&
+        firstPartyClientID &&
+        consent.client_id === firstPartyClientID,
+    );
+  }
+
+  function getConsentDisplayName(consent: Consent) {
+    if (isFirstPartyConsent(consent)) {
+      return siteName.trim() || consent.app_name || consent.client_id;
+    }
+    return consent.app_name || consent.client_id;
+  }
 
   function getConsentIconURL(consent: Consent | null) {
     if (!consent) {
       return "";
     }
+    if (isFirstPartyConsent(consent)) {
+      return siteLogoDataUrl.trim()
+        ? resolveSafeImageURL(siteLogoDataUrl, backendOrigin)
+        : "";
+    }
     if (consent.icon_url?.trim()) {
       return resolveSafeImageURL(consent.icon_url, backendOrigin);
-    }
-    if (firstPartyClientID && consent.client_id === firstPartyClientID && siteLogoDataUrl.trim()) {
-      return resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
     }
     return "";
   }
@@ -138,12 +157,9 @@ export function BindingsSection({
         if (!active) {
           return;
         }
-        const nextLogo = result.site_logo_data_url?.trim() || "";
-        const nextFirstPartyClientID =
-          result.oidc_first_party_client_id?.trim() || "";
-        setSiteLogoDataUrl(nextLogo);
-        setFirstPartyClientID(nextFirstPartyClientID);
-        localStorage.setItem("site_logo_data_url", nextLogo);
+        setFirstPartyClientID(
+          result.oidc_first_party_client_id?.trim() || "",
+        );
       })
       .catch(() => undefined);
     return () => {
@@ -187,7 +203,13 @@ export function BindingsSection({
             }}
             locale={{ emptyText: t("common.noAuthorizedApps") }}
             columns={[
-              { title: t("bindings.appId"), dataIndex: "app_name", width: isMobile ? 140 : undefined },
+              {
+                title: t("bindings.appId"),
+                dataIndex: "app_name",
+                width: isMobile ? 140 : undefined,
+                render: (_: string, record: Consent) =>
+                  getConsentDisplayName(record),
+              },
               { title: t("bindings.scopes"), dataIndex: "scopes", render: (value: string[]) => value.join(", ") || "-" },
               {
                 title: t("bindings.createdAt"),
@@ -234,19 +256,28 @@ export function BindingsSection({
                 shape="square"
                 size={64}
                 src={getConsentIconURL(detailConsent) || undefined}
-                icon={!getConsentIconURL(detailConsent) ? <GlobalOutlined /> : undefined}
+                icon={
+                  getConsentIconURL(detailConsent) ? undefined : isFirstPartyConsent(detailConsent) ? (
+                    <DefaultSiteLogoIcon
+                      className="site-brand-default-svg"
+                      style={{ width: 44, height: 44 }}
+                    />
+                  ) : (
+                    <GlobalOutlined />
+                  )
+                }
                 style={{
                   borderRadius: 16,
-                  background: "#fff7ef",
-                  color: "#ff7a00",
-                  border: "1px solid rgba(255, 122, 0, 0.18)"
+                  background: "transparent",
+                  color: "rgba(0, 0, 0, 0.45)",
+                  border: "none"
                 }}
               />
               <div>
                 <Typography.Text type="secondary">{t("bindings.siteName")}</Typography.Text>
                 <div>
                   <Typography.Title level={4} style={{ margin: "4px 0 0" }}>
-                    {detailConsent.app_name || detailConsent.client_id}
+                    {getConsentDisplayName(detailConsent)}
                   </Typography.Title>
                 </div>
               </div>

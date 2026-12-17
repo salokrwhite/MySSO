@@ -253,8 +253,7 @@ func (s *Service) DecorateConsents(userID string, items []domain.Consent) []doma
 	for _, item := range items {
 		app, err := s.deps.Store.FindAppByClientID(item.ClientID)
 		if err != nil {
-			item.AccessStatus = ConsentAccessStatusRestricted
-			result = append(result, item)
+			// Skip orphan consents left behind after the client application was deleted.
 			continue
 		}
 		status, reason, restrictedAt, expiresAt, err := s.EvaluateUserAppAccess(app, userID, now)

@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/loginpolicy"
 	"mysso/backend/internal/service/common/templateutil"
+	"mysso/backend/internal/store"
 )
 
 func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings, actorIsSuperAdmin bool) error {
@@ -532,7 +534,7 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	}
 
 	if actorIsSuperAdmin {
-		if err := s.syncFirstPartyClient(input); err != nil {
+		if err := s.syncFirstPartyClient(currentSettings, input); err != nil {
 			return err
 		}
 	}
@@ -554,7 +556,7 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	return nil
 }
 
-func (s *SettingsService) syncFirstPartyClient(settings SystemSettings) error {
+func (s *SettingsService) syncFirstPartyClient(previous, settings SystemSettings) error {
 	redirectBase := strings.TrimSpace(settings.FrontendBaseURL)
 	if redirectBase == "" {
 		redirectBase = s.deps.Cfg.HTTP.PublicBase
@@ -562,8 +564,10 @@ func (s *SettingsService) syncFirstPartyClient(settings SystemSettings) error {
 	redirectURI := strings.TrimRight(redirectBase, "/") + "/callback"
 	scopes := authutil.ParseScope(settings.OIDCFirstPartyScope)
 	now := time.Now().UTC()
+	newClientID := strings.TrimSpace(settings.OIDCFirstPartyClientID)
+	oldClientID := strings.TrimSpace(previous.OIDCFirstPartyClientID)
 
-	app, err := s.deps.Store.FindAppByClientID(settings.OIDCFirstPartyClientID)
+	app, err := s.deps.Store.FindAppByClientID(newClientID)
 	if err == nil {
 		app.Name = appdefaults.FirstPartyWebPortalName
 		app.OwnerUserID = appdefaults.FirstPartyClientOwnerID
@@ -574,29 +578,75 @@ func (s *SettingsService) syncFirstPartyClient(settings SystemSettings) error {
 		app.Status = domain.AppApproved
 		app.Description = appdefaults.FirstPartyWebPortalDescription
 		app.UpdatedAt = now
-		return s.deps.Store.UpdateApp(app)
-	}
-	hashedSecret, err := security.HashPassword(settings.OIDCFirstPartyClientSecret)
-	if err != nil {
+		if err := s.deps.Store.UpdateApp(app); err != nil {
+			return err
+		}
+	} else if errors.Is(err, store.ErrNotFound) {
+		hashedSecret, hashErr := security.HashPassword(settings.OIDCFirstPartyClientSecret)
+		if hashErr != nil {
+			return hashErr
+		}
+		if _, err := s.deps.Store.CreateApp(domain.ClientApp{
+			ID:              uuid.NewString(),
+			Name:            appdefaults.FirstPartyWebPortalName,
+			OwnerUserID:     appdefaults.FirstPartyClientOwnerID,
+			ClientID:        newClientID,
+			ClientSecret:    hashedSecret,
+			HasClientSecret: true,
+			RedirectURIs:    []string{redirectURI},
+			Scopes:          scopes,
+			Status:          domain.AppApproved,
+			AccessEpoch:     1,
+			Description:     appdefaults.FirstPartyWebPortalDescription,
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		}); err != nil {
+			return err
+		}
+	} else {
 		return err
 	}
 
-	_, err = s.deps.Store.CreateApp(domain.ClientApp{
-		ID:              uuid.NewString(),
-		Name:            appdefaults.FirstPartyWebPortalName,
-		OwnerUserID:     appdefaults.FirstPartyClientOwnerID,
-		ClientID:        settings.OIDCFirstPartyClientID,
-		ClientSecret:    hashedSecret,
-		HasClientSecret: true,
-		RedirectURIs:    []string{redirectURI},
-		Scopes:          scopes,
-		Status:          domain.AppApproved,
-		AccessEpoch:     1,
-		Description:     appdefaults.FirstPartyWebPortalDescription,
-		CreatedAt:       now,
-		UpdatedAt:       now,
-	})
-	return err
+	if oldClientID != "" && oldClientID != newClientID {
+		return s.cleanupReplacedFirstPartyClient(oldClientID, newClientID)
+	}
+	return nil
+}
+
+func (s *SettingsService) cleanupReplacedFirstPartyClient(oldClientID, newClientID string) error {
+	oldClientID = strings.TrimSpace(oldClientID)
+	newClientID = strings.TrimSpace(newClientID)
+	if oldClientID == "" || oldClientID == newClientID {
+		return nil
+	}
+	oldApp, err := s.deps.Store.FindAppByClientID(oldClientID)
+	if err == nil {
+		if strings.TrimSpace(oldApp.OwnerUserID) != appdefaults.FirstPartyClientOwnerID {
+			return nil
+		}
+		if newApp, newErr := s.deps.Store.FindAppByClientID(newClientID); newErr == nil && newApp.ID == oldApp.ID {
+			return nil
+		}
+		if delErr := s.deps.Store.DeleteApp(oldApp.ID); delErr != nil && !errors.Is(delErr, store.ErrNotFound) {
+			return delErr
+		}
+		runtimekv.Default().PublishInvalidation("gateway_app", oldClientID)
+		return nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	// Old first-party app is already gone; revoke any remaining active orphan consents.
+	consents, err := s.deps.Store.ListConsentsByClientID(oldClientID, false)
+	if err != nil {
+		return err
+	}
+	for _, consent := range consents {
+		if revokeErr := s.deps.Store.RevokeConsent(consent.ID); revokeErr != nil {
+			return revokeErr
+		}
+	}
+	return nil
 }
 
 func validateRiskControlPrerequisites(input SystemSettings) error {
