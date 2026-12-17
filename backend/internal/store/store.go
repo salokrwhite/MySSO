@@ -146,12 +146,21 @@ type PasswordHistoryStore interface {
 	PruneUserPasswordHistories(userID string, keep int) error
 }
 
+type SessionListOptions struct {
+	IdleCutoff           *time.Time
+	RestrictToUsers      bool
+	AllowedUserIDs       []string
+	RestrictToDepts      bool
+	AllowedDepartmentIDs []string
+	IncludeSelfUserID    string
+}
+
 type SessionStore interface {
 	CreateSession(session domain.Session) error
 	GetSession(token string) (domain.Session, error)
 	GetSessionByID(sessionID string) (domain.Session, error)
 	ListSessionsByUser(userID string) ([]domain.Session, error)
-	ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time) ([]domain.Session, int, error)
+	ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time, opts ...SessionListOptions) ([]domain.Session, int, error)
 	UpdateSessionLastSeen(token string, lastSeenAt time.Time) error
 	UpdateSessionActiveOrg(token, activeOrgID string) error
 	UpdateSessionACR(token, acr string) error

@@ -10,6 +10,10 @@ import (
 	"mysso/backend/internal/domain"
 )
 
+func normalizeOrgEmailDomainKey(domainName string) string {
+	return strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+}
+
 func scanOrgEmailDomain(scanner interface{ Scan(dest ...any) error }) (domain.OrgEmailDomain, error) {
 	var item domain.OrgEmailDomain
 	var verifiedAt sql.NullTime
@@ -72,7 +76,7 @@ func (s *MySQLStore) ListAllOrgEmailDomains() ([]domain.OrgEmailDomain, error) {
 }
 
 func (s *MySQLStore) GetOrgEmailDomain(domainName string) (domain.OrgEmailDomain, error) {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+	normalized := normalizeOrgEmailDomainKey(domainName)
 	return scanOrgEmailDomain(s.db.QueryRow(`
 		SELECT domain, org_id, verification_token, status, verified_at, created_at, updated_at
 		FROM org_email_domains
@@ -83,7 +87,7 @@ func (s *MySQLStore) GetOrgEmailDomain(domainName string) (domain.OrgEmailDomain
 }
 
 func (s *MySQLStore) GetOrgEmailDomainByOrg(orgID, domainName string) (domain.OrgEmailDomain, error) {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+	normalized := normalizeOrgEmailDomainKey(domainName)
 	return scanOrgEmailDomain(s.db.QueryRow(`
 		SELECT domain, org_id, verification_token, status, verified_at, created_at, updated_at
 		FROM org_email_domains
@@ -92,7 +96,7 @@ func (s *MySQLStore) GetOrgEmailDomainByOrg(orgID, domainName string) (domain.Or
 }
 
 func (s *MySQLStore) CreateOrgEmailDomain(item domain.OrgEmailDomain) error {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(item.Domain), "@")))
+	normalized := normalizeOrgEmailDomainKey(item.Domain)
 	if normalized == "" {
 		return fmt.Errorf("domain is required")
 	}
@@ -159,7 +163,7 @@ func (s *MySQLStore) CreateOrgEmailDomain(item domain.OrgEmailDomain) error {
 }
 
 func (s *MySQLStore) MarkOrgEmailDomainVerified(orgID, domainName string, verifiedAt time.Time) error {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+	normalized := normalizeOrgEmailDomainKey(domainName)
 	orgID = strings.TrimSpace(orgID)
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -191,7 +195,7 @@ func (s *MySQLStore) MarkOrgEmailDomainVerified(orgID, domainName string, verifi
 }
 
 func (s *MySQLStore) DeleteOrgEmailDomain(orgID, domainName string) error {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+	normalized := normalizeOrgEmailDomainKey(domainName)
 	res, err := s.db.Exec(`
 		DELETE FROM org_email_domains WHERE org_id = ? AND domain = ?
 	`, strings.TrimSpace(orgID), normalized)
@@ -215,7 +219,7 @@ func (s *MySQLStore) ReplaceOrgVerifiedEmailDomains(orgID string, domains []stri
 	normalized := make([]string, 0, len(domains))
 	seen := map[string]struct{}{}
 	for _, raw := range domains {
-		d := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "@")))
+		d := normalizeOrgEmailDomainKey(raw)
 		if d == "" {
 			continue
 		}
@@ -253,7 +257,7 @@ func (s *MySQLStore) ReplaceOrgVerifiedEmailDomains(orgID string, domains []stri
 }
 
 func (s *MySQLStore) FindActiveOrgByVerifiedEmailDomain(domainName string) (domain.Organization, error) {
-	normalized := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(domainName), "@")))
+	normalized := normalizeOrgEmailDomainKey(domainName)
 	if normalized == "" {
 		return domain.Organization{}, ErrNotFound
 	}

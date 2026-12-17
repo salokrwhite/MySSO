@@ -1,7 +1,6 @@
 package http
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -28,13 +27,8 @@ func (s *Server) handleUploadOrgAppIcon(c *gin.Context) {
 		}
 	}
 	prefix := "app-icon-" + appurl.UploadOwnerScopeToken(scopeID) + "__"
-	url, err := s.storeUploadedImage(c, "file", "app-icons", prefix)
-	if err != nil {
-		if errors.Is(err, http.ErrMissingFile) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	url, ok := s.storeUploadedImageOrRespond(c, "file", "app-icons", prefix, "missing icon file")
+	if !ok {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: url}})

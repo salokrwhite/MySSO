@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MemoryStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
@@ -293,26 +294,13 @@ func (s *MemoryStore) IncrementSMSVerificationCodeAttempt(phone, purpose string,
 }
 
 func (s *MemoryStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) error {
-	payload, err := authChallengePayload(struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
+	encoded, err := store.EncodeMFALoginChallenge(challenge)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.saveAuthChallengeLocked(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeMFA,
-		UserID:        challenge.UserID,
-		Channel:       challenge.Method,
-		Target:        challenge.Target,
-		ACR:           challenge.PrimaryACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	s.saveAuthChallengeLocked(encoded)
 	return nil
 }
 
@@ -323,24 +311,7 @@ func (s *MemoryStore) GetMFALoginChallenge(token string) (domain.MFALoginChallen
 	if err != nil {
 		return domain.MFALoginChallenge{}, ErrNotFound
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.MFALoginChallenge{}, err
-	}
-	return domain.MFALoginChallenge{
-		Token:          item.Token,
-		UserID:         item.UserID,
-		PrimaryACR:     item.ACR,
-		Method:         item.Channel,
-		Target:         item.Target,
-		RiskClientJSON: payload.RiskClientJSON,
-		TargetOrgID:    payload.TargetOrgID,
-		ExpiresAt:      item.ExpiresAt,
-		CreatedAt:      item.CreatedAt,
-	}, nil
+	return store.DecodeMFALoginChallenge(item)
 }
 
 func (s *MemoryStore) DeleteMFALoginChallenge(token string) error {
@@ -356,25 +327,13 @@ func (s *MemoryStore) ConsumeMFALoginChallenge(token string, consumedAt time.Tim
 }
 
 func (s *MemoryStore) SaveDeletionLoginChallenge(challenge domain.DeletionLoginChallenge) error {
-	payload, err := authChallengePayload(struct {
-		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
-		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-		TargetOrgID         string    `json:"target_org_id,omitempty"`
-	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
+	encoded, err := store.EncodeDeletionLoginChallenge(challenge)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.saveAuthChallengeLocked(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeDeletionLogin,
-		UserID:        challenge.UserID,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	s.saveAuthChallengeLocked(encoded)
 	return nil
 }
 
@@ -385,24 +344,7 @@ func (s *MemoryStore) GetDeletionLoginChallenge(token string) (domain.DeletionLo
 	if err != nil {
 		return domain.DeletionLoginChallenge{}, ErrNotFound
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
-		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-		TargetOrgID         string    `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.DeletionLoginChallenge{}, err
-	}
-	return domain.DeletionLoginChallenge{
-		Token:               item.Token,
-		UserID:              item.UserID,
-		ACR:                 item.ACR,
-		RiskClientJSON:      payload.RiskClientJSON,
-		TargetOrgID:         payload.TargetOrgID,
-		DeletionScheduledAt: payload.DeletionScheduledAt,
-		ExpiresAt:           item.ExpiresAt,
-		CreatedAt:           item.CreatedAt,
-	}, nil
+	return store.DecodeDeletionLoginChallenge(item)
 }
 
 func (s *MemoryStore) DeleteDeletionLoginChallenge(token string) error {

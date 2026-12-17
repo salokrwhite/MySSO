@@ -10,9 +10,10 @@ import (
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/store"
 )
 
-func (s *MySQLStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
+func (s *MySQLStore) saveVerificationCodeUnbounded(channel, target, country, purpose, verificationCode, id string, expiresAt time.Time, consumed bool, createdAt time.Time) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -23,25 +24,86 @@ func (s *MySQLStore) SaveEmailVerificationCode(code domain.EmailVerificationCode
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE verification_codes
 		SET consumed = 1
-		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0
-	`, code.Email, code.Purpose); err != nil {
+		WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0
+	`, channel, target, purpose); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
-		VALUES (?, 'email', ?, ?, ?, ?, ?, ?, ?)
-	`, code.ID, code.Email, code.Country, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, id, channel, target, country, purpose, verificationCode, expiresAt, consumed, createdAt); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
+func (s *MySQLStore) getVerificationCodeByChannel(channel, target, purpose, code string, requireActive bool) (id, outTarget, country, outPurpose, outCode string, expiresAt time.Time, consumed bool, createdAt time.Time, err error) {
+	query := `
+		SELECT id, target, country, purpose, code, expires_at, consumed, created_at
+		FROM verification_codes
+		WHERE channel = ? AND target = ? AND purpose = ?`
+	args := []any{channel, target, purpose}
+	if requireActive {
+		query += ` AND code = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()`
+		args = append(args, code)
+	}
+	query += ` ORDER BY created_at DESC LIMIT 1`
+	// #nosec G202 -- query uses only fixed internal SQL predicates.
+	err = s.db.QueryRow(query, args...).Scan(&id, &outTarget, &country, &outPurpose, &outCode, &expiresAt, &consumed, &createdAt)
+	if err == sql.ErrNoRows {
+		err = ErrNotFound
+	}
+	return
+}
+
+func (s *MySQLStore) consumeVerificationCodeByChannel(channel, id string) error {
+	res, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE id = ? AND channel = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, id, channel)
+	if err != nil {
+		return err
+	}
+	if affected, _ := res.RowsAffected(); affected != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *MySQLStore) invalidateVerificationCodesByChannel(channel, target, purpose string) error {
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = 1
+		WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0
+	`, channel, target, strings.TrimSpace(purpose))
+	return err
+}
+
+func (s *MySQLStore) incrementVerificationCodeAttemptByChannel(channel, target, purpose string, maxAttempts int) error {
+	if maxAttempts <= 0 {
+		maxAttempts = 5
+	}
+	// Note: MySQL evaluates single-table UPDATE SET assignments left-to-right, so consumed MUST be evaluated before incrementing failed_attempts.
+	_, err := s.db.Exec(`
+		UPDATE verification_codes
+		SET consumed = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE consumed END,
+		    failed_attempts = failed_attempts + 1
+		WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
+	`, maxAttempts, channel, target, strings.ToLower(strings.TrimSpace(purpose)))
+	return err
+}
+
+func (s *MySQLStore) SaveEmailVerificationCode(code domain.EmailVerificationCode) error {
+	return s.saveVerificationCodeUnbounded("email", strings.ToLower(strings.TrimSpace(code.Email)), code.Country, strings.ToLower(strings.TrimSpace(code.Purpose)), code.Code, code.ID, code.ExpiresAt, code.Consumed, code.CreatedAt)
+}
+
 func (s *MySQLStore) SaveEmailVerificationCodeWithinDailyLimit(code domain.EmailVerificationCode, startAt, endAt time.Time, limit int) (bool, error) {
 	return s.saveVerificationCodeWithinDailyLimit(
 		"email",
-		code.Email,
+		strings.ToLower(strings.TrimSpace(code.Email)),
 		code.Country,
-		code.Purpose,
+		strings.ToLower(strings.TrimSpace(code.Purpose)),
 		code.Code,
 		code.ID,
 		code.ExpiresAt,
@@ -64,100 +126,53 @@ func (s *MySQLStore) CountEmailVerificationCodes(email string, startAt, endAt ti
 }
 
 func (s *MySQLStore) GetEmailVerificationCode(email, purpose, code string) (domain.EmailVerificationCode, error) {
-	row := s.db.QueryRow(`
-		SELECT id, target, country, purpose, code, expires_at, consumed, created_at
-		FROM verification_codes
-		WHERE channel = 'email' AND target = ? AND purpose = ? AND code = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, email, purpose, code)
-	var item domain.EmailVerificationCode
-	if err := row.Scan(&item.ID, &item.Email, &item.Country, &item.Purpose, &item.Code, &item.ExpiresAt, &item.Consumed, &item.CreatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return domain.EmailVerificationCode{}, ErrNotFound
-		}
+	id, outTarget, country, outPurpose, outCode, expiresAt, consumed, createdAt, err := s.getVerificationCodeByChannel("email", strings.ToLower(strings.TrimSpace(email)), strings.ToLower(strings.TrimSpace(purpose)), code, true)
+	if err != nil {
 		return domain.EmailVerificationCode{}, err
 	}
-	return item, nil
+	return domain.EmailVerificationCode{
+		ID:        id,
+		Email:     outTarget,
+		Country:   country,
+		Purpose:   outPurpose,
+		Code:      outCode,
+		ExpiresAt: expiresAt,
+		Consumed:  consumed,
+		CreatedAt: createdAt,
+	}, nil
 }
 
 func (s *MySQLStore) GetLatestEmailVerificationCode(email, purpose string) (domain.EmailVerificationCode, error) {
-	row := s.db.QueryRow(`
-		SELECT id, target, country, purpose, code, expires_at, consumed, created_at
-		FROM verification_codes
-		WHERE channel = 'email' AND target = ? AND purpose = ?
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, email, purpose)
-	var item domain.EmailVerificationCode
-	if err := row.Scan(&item.ID, &item.Email, &item.Country, &item.Purpose, &item.Code, &item.ExpiresAt, &item.Consumed, &item.CreatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return domain.EmailVerificationCode{}, ErrNotFound
-		}
+	id, outTarget, country, outPurpose, outCode, expiresAt, consumed, createdAt, err := s.getVerificationCodeByChannel("email", strings.ToLower(strings.TrimSpace(email)), strings.ToLower(strings.TrimSpace(purpose)), "", false)
+	if err != nil {
 		return domain.EmailVerificationCode{}, err
 	}
-	return item, nil
+	return domain.EmailVerificationCode{
+		ID:        id,
+		Email:     outTarget,
+		Country:   country,
+		Purpose:   outPurpose,
+		Code:      outCode,
+		ExpiresAt: expiresAt,
+		Consumed:  consumed,
+		CreatedAt: createdAt,
+	}, nil
 }
 
 func (s *MySQLStore) ConsumeEmailVerificationCode(id string) error {
-	res, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET consumed = 1
-		WHERE id = ? AND channel = 'email' AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-	`, id)
-	if err != nil {
-		return err
-	}
-	if affected, _ := res.RowsAffected(); affected != 1 {
-		return ErrNotFound
-	}
-	return nil
+	return s.consumeVerificationCodeByChannel("email", id)
 }
 
 func (s *MySQLStore) InvalidateEmailVerificationCodes(email, purpose string) error {
-	_, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET consumed = 1
-		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0
-	`, strings.ToLower(strings.TrimSpace(email)), strings.TrimSpace(purpose))
-	return err
+	return s.invalidateVerificationCodesByChannel("email", strings.ToLower(strings.TrimSpace(email)), purpose)
 }
 
 func (s *MySQLStore) IncrementEmailVerificationCodeAttempt(email, purpose string, maxAttempts int) error {
-	if maxAttempts <= 0 {
-		maxAttempts = 5
-	}
-	_, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET failed_attempts = failed_attempts + 1,
-		    consumed = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE consumed END
-		WHERE channel = 'email' AND target = ? AND purpose = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-	`, maxAttempts, strings.ToLower(strings.TrimSpace(email)), strings.TrimSpace(purpose))
-	return err
+	return s.incrementVerificationCodeAttemptByChannel("email", strings.ToLower(strings.TrimSpace(email)), purpose, maxAttempts)
 }
 
 func (s *MySQLStore) SaveSMSVerificationCode(code domain.SMSVerificationCode) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE verification_codes
-		SET consumed = 1
-		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0
-	`, code.Phone, code.Purpose); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
-		VALUES (?, 'sms', ?, '', ?, ?, ?, ?, ?)
-	`, code.ID, code.Phone, code.Purpose, code.Code, code.ExpiresAt, code.Consumed, code.CreatedAt); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return s.saveVerificationCodeUnbounded("sms", code.Phone, "", code.Purpose, code.Code, code.ID, code.ExpiresAt, code.Consumed, code.CreatedAt)
 }
 
 func (s *MySQLStore) SaveSMSVerificationCodeWithinDailyLimit(code domain.SMSVerificationCode, startAt, endAt time.Time, limit int) (bool, error) {
@@ -188,27 +203,7 @@ func quotaTargetKey(target string) string {
 
 func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, country, purpose, verificationCode, id string, expiresAt time.Time, consumed bool, createdAt, startAt, endAt time.Time, limit int) (bool, error) {
 	if limit <= 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		tx, err := s.db.BeginTx(ctx, nil)
-		if err != nil {
-			return false, err
-		}
-		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE verification_codes
-			SET consumed = 1
-			WHERE channel = ? AND target = ? AND purpose = ? AND consumed = 0
-		`, channel, target, purpose); err != nil {
-			return false, err
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO verification_codes (id, channel, target, country, purpose, code, expires_at, consumed, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`, id, channel, target, country, purpose, verificationCode, expiresAt, consumed, createdAt); err != nil {
-			return false, err
-		}
-		if err := tx.Commit(); err != nil {
+		if err := s.saveVerificationCodeUnbounded(channel, target, country, purpose, verificationCode, id, expiresAt, consumed, createdAt); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -238,27 +233,7 @@ func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, count
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if channel == "email" {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
-			SELECT ?, ?, ?, (
-				(SELECT COUNT(*) FROM verification_codes WHERE channel = 'email' AND target = ? AND created_at >= ? AND created_at < ?) +
-				(SELECT COUNT(*) FROM magic_link_challenges WHERE email = ? AND created_at >= ? AND created_at < ?)
-			), ?
-		`, channel, targetKey, dayDate, target, startAt, endAt, target, startAt, endAt, createdAt); err != nil {
-			return false, err
-		}
-	} else {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
-			SELECT ?, ?, ?, COUNT(*), ?
-			FROM verification_codes
-			WHERE channel = ? AND target = ? AND created_at >= ? AND created_at < ?
-		`, channel, targetKey, dayDate, createdAt, channel, target, startAt, endAt); err != nil {
-			return false, err
-		}
-	}
-
+	// Fast path: increment existing daily quota row without running COUNT(*) subqueries.
 	res, err := tx.ExecContext(ctx, `
 		UPDATE verification_daily_quotas
 		SET send_count = send_count + 1, updated_at = ?
@@ -268,7 +243,37 @@ func (s *MySQLStore) saveVerificationCodeWithinDailyLimit(channel, target, count
 		return false, err
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
-		return false, nil
+		if channel == "email" {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
+				SELECT ?, ?, ?, (
+					(SELECT COUNT(*) FROM verification_codes WHERE channel = 'email' AND target = ? AND created_at >= ? AND created_at < ?) +
+					(SELECT COUNT(*) FROM magic_link_challenges WHERE email = ? AND created_at >= ? AND created_at < ?)
+				), ?
+			`, channel, targetKey, dayDate, target, startAt, endAt, target, startAt, endAt, createdAt); err != nil {
+				return false, err
+			}
+		} else {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT IGNORE INTO verification_daily_quotas (channel, target, day_date, send_count, updated_at)
+				SELECT ?, ?, ?, COUNT(*), ?
+				FROM verification_codes
+				WHERE channel = ? AND target = ? AND created_at >= ? AND created_at < ?
+			`, channel, targetKey, dayDate, createdAt, channel, target, startAt, endAt); err != nil {
+				return false, err
+			}
+		}
+		retryRes, retryErr := tx.ExecContext(ctx, `
+			UPDATE verification_daily_quotas
+			SET send_count = send_count + 1, updated_at = ?
+			WHERE channel = ? AND target = ? AND day_date = ? AND send_count < ?
+		`, createdAt, channel, targetKey, dayDate, limit)
+		if retryErr != nil {
+			return false, retryErr
+		}
+		if retryAffected, _ := retryRes.RowsAffected(); retryAffected == 0 {
+			return false, nil
+		}
 	}
 
 	if _, err := tx.ExecContext(ctx, `
@@ -302,97 +307,55 @@ func (s *MySQLStore) CountSMSVerificationCodes(phone string, startAt, endAt time
 }
 
 func (s *MySQLStore) GetSMSVerificationCode(phone, purpose, code string) (domain.SMSVerificationCode, error) {
-	row := s.db.QueryRow(`
-		SELECT id, target, purpose, code, expires_at, consumed, created_at
-		FROM verification_codes
-		WHERE channel = 'sms' AND target = ? AND purpose = ? AND code = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, phone, purpose, code)
-	var item domain.SMSVerificationCode
-	if err := row.Scan(&item.ID, &item.Phone, &item.Purpose, &item.Code, &item.ExpiresAt, &item.Consumed, &item.CreatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return domain.SMSVerificationCode{}, ErrNotFound
-		}
+	id, outTarget, _, outPurpose, outCode, expiresAt, consumed, createdAt, err := s.getVerificationCodeByChannel("sms", phone, purpose, code, true)
+	if err != nil {
 		return domain.SMSVerificationCode{}, err
 	}
-	return item, nil
+	return domain.SMSVerificationCode{
+		ID:        id,
+		Phone:     outTarget,
+		Purpose:   outPurpose,
+		Code:      outCode,
+		ExpiresAt: expiresAt,
+		Consumed:  consumed,
+		CreatedAt: createdAt,
+	}, nil
 }
 
 func (s *MySQLStore) GetLatestSMSVerificationCode(phone, purpose string) (domain.SMSVerificationCode, error) {
-	row := s.db.QueryRow(`
-		SELECT id, target, purpose, code, expires_at, consumed, created_at
-		FROM verification_codes
-		WHERE channel = 'sms' AND target = ? AND purpose = ?
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, phone, purpose)
-	var item domain.SMSVerificationCode
-	if err := row.Scan(&item.ID, &item.Phone, &item.Purpose, &item.Code, &item.ExpiresAt, &item.Consumed, &item.CreatedAt); err != nil {
-		if err == sql.ErrNoRows {
-			return domain.SMSVerificationCode{}, ErrNotFound
-		}
+	id, outTarget, _, outPurpose, outCode, expiresAt, consumed, createdAt, err := s.getVerificationCodeByChannel("sms", phone, purpose, "", false)
+	if err != nil {
 		return domain.SMSVerificationCode{}, err
 	}
-	return item, nil
+	return domain.SMSVerificationCode{
+		ID:        id,
+		Phone:     outTarget,
+		Purpose:   outPurpose,
+		Code:      outCode,
+		ExpiresAt: expiresAt,
+		Consumed:  consumed,
+		CreatedAt: createdAt,
+	}, nil
 }
 
 func (s *MySQLStore) ConsumeSMSVerificationCode(id string) error {
-	res, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET consumed = 1
-		WHERE id = ? AND channel = 'sms' AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-	`, id)
-	if err != nil {
-		return err
-	}
-	if affected, _ := res.RowsAffected(); affected != 1 {
-		return ErrNotFound
-	}
-	return nil
+	return s.consumeVerificationCodeByChannel("sms", id)
 }
 
 func (s *MySQLStore) InvalidateSMSVerificationCodes(phone, purpose string) error {
-	_, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET consumed = 1
-		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0
-	`, strings.TrimSpace(phone), strings.TrimSpace(purpose))
-	return err
+	return s.invalidateVerificationCodesByChannel("sms", strings.TrimSpace(phone), purpose)
 }
 
 func (s *MySQLStore) IncrementSMSVerificationCodeAttempt(phone, purpose string, maxAttempts int) error {
-	if maxAttempts <= 0 {
-		maxAttempts = 5
-	}
-	_, err := s.db.Exec(`
-		UPDATE verification_codes
-		SET failed_attempts = failed_attempts + 1,
-		    consumed = CASE WHEN failed_attempts + 1 >= ? THEN 1 ELSE consumed END
-		WHERE channel = 'sms' AND target = ? AND purpose = ? AND consumed = 0 AND expires_at >= UTC_TIMESTAMP()
-	`, maxAttempts, strings.TrimSpace(phone), strings.TrimSpace(purpose))
-	return err
+	return s.incrementVerificationCodeAttemptByChannel("sms", strings.TrimSpace(phone), purpose, maxAttempts)
 }
 
 func (s *MySQLStore) SaveMFALoginChallenge(challenge domain.MFALoginChallenge) error {
-	payload, err := authChallengePayload(struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
+	encoded, err := store.EncodeMFALoginChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeMFA,
-		UserID:        challenge.UserID,
-		Channel:       challenge.Method,
-		Target:        challenge.Target,
-		ACR:           challenge.PrimaryACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetMFALoginChallenge(token string) (domain.MFALoginChallenge, error) {
@@ -400,24 +363,7 @@ func (s *MySQLStore) GetMFALoginChallenge(token string) (domain.MFALoginChalleng
 	if err != nil {
 		return domain.MFALoginChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.MFALoginChallenge{}, err
-	}
-	return domain.MFALoginChallenge{
-		Token:          item.Token,
-		UserID:         item.UserID,
-		TargetOrgID:    payload.TargetOrgID,
-		PrimaryACR:     item.ACR,
-		Method:         item.Channel,
-		Target:         item.Target,
-		RiskClientJSON: payload.RiskClientJSON,
-		ExpiresAt:      item.ExpiresAt,
-		CreatedAt:      item.CreatedAt,
-	}, nil
+	return store.DecodeMFALoginChallenge(item)
 }
 
 func (s *MySQLStore) DeleteMFALoginChallenge(token string) error {
@@ -429,23 +375,11 @@ func (s *MySQLStore) ConsumeMFALoginChallenge(token string, consumedAt time.Time
 }
 
 func (s *MySQLStore) SaveDeletionLoginChallenge(challenge domain.DeletionLoginChallenge) error {
-	payload, err := authChallengePayload(struct {
-		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
-		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-		TargetOrgID         string    `json:"target_org_id,omitempty"`
-	}{DeletionScheduledAt: challenge.DeletionScheduledAt, RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
+	encoded, err := store.EncodeDeletionLoginChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeDeletionLogin,
-		UserID:        challenge.UserID,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetDeletionLoginChallenge(token string) (domain.DeletionLoginChallenge, error) {
@@ -453,24 +387,7 @@ func (s *MySQLStore) GetDeletionLoginChallenge(token string) (domain.DeletionLog
 	if err != nil {
 		return domain.DeletionLoginChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		DeletionScheduledAt time.Time `json:"deletion_scheduled_at"`
-		RiskClientJSON      string    `json:"risk_client_json,omitempty"`
-		TargetOrgID         string    `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.DeletionLoginChallenge{}, err
-	}
-	return domain.DeletionLoginChallenge{
-		Token:               item.Token,
-		UserID:              item.UserID,
-		TargetOrgID:         payload.TargetOrgID,
-		ACR:                 item.ACR,
-		RiskClientJSON:      payload.RiskClientJSON,
-		DeletionScheduledAt: payload.DeletionScheduledAt,
-		ExpiresAt:           item.ExpiresAt,
-		CreatedAt:           item.CreatedAt,
-	}, nil
+	return store.DecodeDeletionLoginChallenge(item)
 }
 
 func (s *MySQLStore) DeleteDeletionLoginChallenge(token string) error {

@@ -3,7 +3,6 @@ package mysql
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"time"
 
@@ -13,7 +12,7 @@ import (
 func scanPasskey(scanner interface{ Scan(dest ...any) error }) (domain.Passkey, error) {
 	var item domain.Passkey
 	var lastUsedAt sql.NullTime
-	var transportsJSON string
+	var transportsJSON sql.NullString
 	if err := scanner.Scan(
 		&item.ID,
 		&item.UserID,
@@ -36,8 +35,8 @@ func scanPasskey(scanner interface{ Scan(dest ...any) error }) (domain.Passkey, 
 		t := lastUsedAt.Time
 		item.LastUsedAt = &t
 	}
-	if transportsJSON != "" {
-		_ = json.Unmarshal([]byte(transportsJSON), &item.Transports)
+	if transportsJSON.Valid && transportsJSON.String != "" {
+		_ = json.Unmarshal([]byte(transportsJSON.String), &item.Transports)
 	}
 	return item, nil
 }
@@ -137,22 +136,7 @@ func (s *MySQLStore) DeletePasskey(userID, passkeyID string) error {
 }
 
 func (s *MySQLStore) DeletePasskeys(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args = append(args, id)
-		}
-		// #nosec G201 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(
-			fmt.Sprintf("DELETE FROM passkeys WHERE id IN (%s)", strings.Join(placeholders, ",")),
-			args...,
-		); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("passkeys", "id", ids)
 }
 
 func (s *MySQLStore) SavePasskeyRegistrationChallenge(challenge domain.PasskeyRegistrationChallenge) error {

@@ -14,6 +14,13 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const (
+	DefaultDBMaxOpenConns           = 100
+	DefaultDBMaxIdleConns           = 50
+	DefaultDBConnMaxIdleTimeSeconds = 90
+	DefaultDBConnMaxLifetimeSeconds = 300
+)
+
 var validMySQLCharsetPattern = regexp.MustCompile(`^[a-zA-Z0-9_]{1,32}$`)
 
 type Config struct {
@@ -142,10 +149,10 @@ func Default() Config {
 			User:                   getEnv("DB_USER", ""),
 			Password:               getEnv("DB_PASSWORD", ""),
 			Charset:                getEnv("DB_CHARSET", "utf8mb4"),
-			MaxOpenConns:           getEnvInt("DB_MAX_OPEN_CONNS", 100),
-			MaxIdleConns:           getEnvInt("DB_MAX_IDLE_CONNS", 50),
-			ConnMaxIdleTimeSeconds: getEnvInt("DB_CONN_MAX_IDLE_TIME_SECONDS", 90),
-			ConnMaxLifetimeSeconds: getEnvInt("DB_CONN_MAX_LIFETIME_SECONDS", 300),
+			MaxOpenConns:           getEnvInt("DB_MAX_OPEN_CONNS", DefaultDBMaxOpenConns),
+			MaxIdleConns:           getEnvInt("DB_MAX_IDLE_CONNS", DefaultDBMaxIdleConns),
+			ConnMaxIdleTimeSeconds: getEnvInt("DB_CONN_MAX_IDLE_TIME_SECONDS", DefaultDBConnMaxIdleTimeSeconds),
+			ConnMaxLifetimeSeconds: getEnvInt("DB_CONN_MAX_LIFETIME_SECONDS", DefaultDBConnMaxLifetimeSeconds),
 		},
 		Redis: RedisConfig{
 			KeyPrefix: "mysso:",
@@ -413,7 +420,11 @@ func (c Config) ValidateInstalledSecrets() error {
 	return nil
 }
 
-func looksLikePlaceholderSecret(value string) bool {
+func IsWeakPlaceholderSecret(value string) bool {
 	value = strings.ToLower(strings.TrimSpace(value))
 	return value == "demo-secret" || value == "123456" || strings.Contains(value, "change-me")
+}
+
+func looksLikePlaceholderSecret(value string) bool {
+	return IsWeakPlaceholderSecret(value)
 }

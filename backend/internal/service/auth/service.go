@@ -90,21 +90,17 @@ func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Sess
 		return domain.User{}, domain.Session{}, fmt.Errorf("session expired")
 	}
 	now := time.Now().UTC()
-	var idleTimeout time.Duration
-	if s.settings != nil {
-		idleTimeout = s.settings.GetSessionPolicy().IdleTimeout
-	}
 	checkIdleAndTouch := func(sess *domain.Session) bool {
-		lastActivity := sess.AuthenticatedAt
-		if sess.LastSeenAt != nil && !sess.LastSeenAt.IsZero() {
-			lastActivity = *sess.LastSeenAt
-		}
-		if idleTimeout > 0 && !lastActivity.IsZero() && now.Sub(lastActivity) > idleTimeout {
+		if !s.sessionIsActive(*sess, now) {
 			_ = s.deps.Store.DeleteSession(sessionToken)
 			if s.sessionCache != nil {
 				s.sessionCache.invalidateToken(sessionToken)
 			}
 			return false
+		}
+		lastActivity := sess.AuthenticatedAt
+		if sess.LastSeenAt != nil && !sess.LastSeenAt.IsZero() {
+			lastActivity = *sess.LastSeenAt
 		}
 		if lastActivity.IsZero() || now.Sub(lastActivity) >= 60*time.Second {
 			t := now

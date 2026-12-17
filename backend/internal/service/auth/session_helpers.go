@@ -50,7 +50,7 @@ func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Ser
 	}
 	auditService.Record(userData.ID, userData.Role, "user.login", userData.ID, map[string]any{"ip": ip, "acr": acr})
 	uid := userData.ID
-	dependencies.EnqueueAsyncTelemetry(func() {
+	dependencies.AppendUserOperationLogAt(uid, "user.login", uid, now, func() map[string]any {
 		settingsMap, _ := dependencies.Store.GetSettings("site_name", "frontend_base_url", "public_base_url")
 		siteName := strings.TrimSpace(settingsMap["site_name"])
 		if siteName == "" {
@@ -64,20 +64,13 @@ func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Ser
 		if publicBaseURL == "" && dependencies.Cfg != nil {
 			publicBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.PublicBase)
 		}
-		dependencies.Store.AppendUserOperationLog(domain.UserOperationLog{
-			ID:       uuid.NewString(),
-			UserID:   uid,
-			Action:   "user.login",
-			TargetID: uid,
-			Detail: map[string]any{
-				"ip":                ip,
-				"acr":               acr,
-				"site_name":         siteName,
-				"frontend_base_url": frontendBaseURL,
-				"public_base_url":   publicBaseURL,
-			},
-			CreatedAt: now,
-		})
+		return map[string]any{
+			"ip":                ip,
+			"acr":               acr,
+			"site_name":         siteName,
+			"frontend_base_url": frontendBaseURL,
+			"public_base_url":   publicBaseURL,
+		}
 	})
 	return session, userData, nil
 }

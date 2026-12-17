@@ -43,6 +43,19 @@ var allowedUploadSubDirs = map[string]struct{}{
 	"site-logos":  {},
 }
 
+func (s *Server) storeUploadedImageOrRespond(c *gin.Context, fileField, subDir, filePrefix, missingFileMessage string) (string, bool) {
+	url, err := s.storeUploadedImage(c, fileField, subDir, filePrefix)
+	if err != nil {
+		if errors.Is(err, http.ErrMissingFile) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": missingFileMessage})
+			return "", false
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return "", false
+	}
+	return url, true
+}
+
 func (s *Server) storeUploadedImage(c *gin.Context, fileField string, subDir string, filePrefix string) (string, error) {
 	subDir = strings.TrimSpace(subDir)
 	if _, ok := allowedUploadSubDirs[subDir]; !ok {

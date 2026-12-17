@@ -112,20 +112,29 @@ func (s *Service) invalidateOrgGroupCaches(orgID string) {
 	runtimekv.Default().PublishInvalidation("gateway_org", orgID)
 }
 
-func (s *Service) bumpAppsEpochAndInvalidate(orgID string, appIDs []string) {
-	if len(appIDs) == 0 {
-		return
+func (s *Service) resolveValidOrgApps(orgID string, appIDs []string) ([]string, []string) {
+	deduped := dedupeStrings(appIDs)
+	if len(deduped) == 0 {
+		return nil, nil
 	}
-	validAppIDs := make([]string, 0, len(appIDs))
-	validClientIDs := make([]string, 0, len(appIDs))
-	for _, appID := range dedupeStrings(appIDs) {
-		app, appErr := s.store.GetApp(appID)
-		if appErr != nil || app.OrgID != orgID {
-			continue
+	orgApps := s.store.ListAppsByOrg(orgID)
+	byID := make(map[string]domain.ClientApp, len(orgApps))
+	for _, app := range orgApps {
+		byID[app.ID] = app
+	}
+	validAppIDs := make([]string, 0, len(deduped))
+	validClientIDs := make([]string, 0, len(deduped))
+	for _, appID := range deduped {
+		if app, ok := byID[appID]; ok && app.OrgID == orgID {
+			validAppIDs = append(validAppIDs, app.ID)
+			validClientIDs = append(validClientIDs, app.ClientID)
 		}
-		validAppIDs = append(validAppIDs, app.ID)
-		validClientIDs = append(validClientIDs, app.ClientID)
 	}
+	return validAppIDs, validClientIDs
+}
+
+func (s *Service) bumpAppsEpochAndInvalidate(orgID string, appIDs []string) {
+	validAppIDs, validClientIDs := s.resolveValidOrgApps(orgID, appIDs)
 	if len(validAppIDs) == 0 {
 		return
 	}
@@ -140,16 +149,7 @@ func (s *Service) bumpAndRevokeTokensForAppIDsAndUsers(orgID string, appIDs, use
 	if len(cleanUsers) == 0 || len(appIDs) == 0 {
 		return
 	}
-	validAppIDs := make([]string, 0, len(appIDs))
-	validClientIDs := make([]string, 0, len(appIDs))
-	for _, appID := range dedupeStrings(appIDs) {
-		app, appErr := s.store.GetApp(appID)
-		if appErr != nil || app.OrgID != orgID {
-			continue
-		}
-		validAppIDs = append(validAppIDs, app.ID)
-		validClientIDs = append(validClientIDs, app.ClientID)
-	}
+	validAppIDs, validClientIDs := s.resolveValidOrgApps(orgID, appIDs)
 	if len(validAppIDs) == 0 {
 		return
 	}

@@ -61,14 +61,7 @@ func (s *Service) isFirstPartyClientID(clientID string) bool {
 	if clientID == "" {
 		return false
 	}
-	values, err := s.deps.Store.GetSettings("oidc_first_party_client_id")
-	configured := ""
-	if err == nil {
-		configured = strings.TrimSpace(values["oidc_first_party_client_id"])
-	}
-	if configured == "" && s.deps.Cfg != nil {
-		configured = strings.TrimSpace(s.deps.Cfg.OIDC.FirstPartyClientID)
-	}
+	configured := s.deps.ResolveFirstPartyClientID()
 	return configured != "" && clientID == configured
 }
 
@@ -189,15 +182,7 @@ func (s *Service) evaluateUserAppAccessWithLoadedUser(app domain.ClientApp, user
 	return ConsentAccessStatusRestricted, "", &restrictedAt, nil, nil
 }
 
-func (s *Service) EnsureAppAccessAllowed(clientID, userID string, now time.Time) error {
-	app, err := s.deps.Store.FindAppByClientID(clientID)
-	if err != nil {
-		return err
-	}
-	status, reason, _, _, err := s.EvaluateUserAppAccess(app, userID, now)
-	if err != nil {
-		return err
-	}
+func appAccessErrorForStatus(status, reason string) error {
 	switch status {
 	case ConsentAccessStatusBanned:
 		if reason != "" {
@@ -214,6 +199,18 @@ func (s *Service) EnsureAppAccessAllowed(clientID, userID string, now time.Time)
 	}
 }
 
+func (s *Service) EnsureAppAccessAllowed(clientID, userID string, now time.Time) error {
+	app, err := s.deps.Store.FindAppByClientID(clientID)
+	if err != nil {
+		return err
+	}
+	status, reason, _, _, err := s.EvaluateUserAppAccess(app, userID, now)
+	if err != nil {
+		return err
+	}
+	return appAccessErrorForStatus(status, reason)
+}
+
 func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID string, now time.Time) error {
 	app, err := s.deps.Store.FindAppByClientID(clientID)
 	if err != nil {
@@ -223,17 +220,8 @@ func (s *Service) EnsureSessionAppAccessAllowed(session domain.Session, clientID
 	if err != nil {
 		return err
 	}
-	switch status {
-	case ConsentAccessStatusBanned:
-		if reason != "" {
-			return fmt.Errorf("application access banned: %s", reason)
-		}
-		return fmt.Errorf("application access banned")
-	case ConsentAccessStatusRestricted:
-		if reason != "" {
-			return fmt.Errorf("application access restricted: %s", reason)
-		}
-		return fmt.Errorf("application access restricted")
+	if err := appAccessErrorForStatus(status, reason); err != nil {
+		return err
 	}
 	if orgID := strings.TrimSpace(app.OrgID); orgID != "" {
 		if orgItem, orgErr := s.deps.Store.GetOrganization(orgID); orgErr == nil {

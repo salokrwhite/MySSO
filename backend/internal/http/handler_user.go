@@ -1,7 +1,6 @@
 package http
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -11,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/service"
 	"mysso/backend/internal/service/common/appurl"
 )
 
@@ -26,23 +24,12 @@ func (s *Server) handleSendProfileSMSCode(c *gin.Context) {
 		Flow:    "sms_code",
 		Purpose: req.Purpose,
 		Target:  req.Phone,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, err := s.services.User.SendPhoneVerificationCode(user.ID, req.Phone, req.Purpose)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, nil) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -75,25 +62,23 @@ func (s *Server) handleMe(c *gin.Context) {
 	})
 }
 
-func (s *Server) handleMeSecurity(c *gin.Context) {
+func writeCurrentUserOnlyResponse(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)
 	c.JSON(http.StatusOK, gin.H{
 		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
 	})
+}
+
+func (s *Server) handleMeSecurity(c *gin.Context) {
+	writeCurrentUserOnlyResponse(c)
 }
 
 func (s *Server) handleMeProfile(c *gin.Context) {
-	user := c.MustGet("user").(domain.User)
-	c.JSON(http.StatusOK, gin.H{
-		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
-	})
+	writeCurrentUserOnlyResponse(c)
 }
 
 func (s *Server) handleMePrivacy(c *gin.Context) {
-	user := c.MustGet("user").(domain.User)
-	c.JSON(http.StatusOK, gin.H{
-		"user": buildUserResponse(user, strings.TrimSpace(user.AvatarURL), user.AnnouncementEnabled, strings.TrimSpace(user.AnnouncementContent)),
-	})
+	writeCurrentUserOnlyResponse(c)
 }
 
 func (s *Server) handleMeOrganizations(c *gin.Context) {
@@ -455,24 +440,12 @@ func (s *Server) handleSendCurrentMFACode(c *gin.Context) {
 		Flow:    "current_mfa",
 		Purpose: "mfa_login",
 		Target:  user.ID,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, method, err := s.services.User.SendCurrentMFACode(user.ID, req.CurrentPassword, c.ClientIP(), deviceID, req.Method)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-				"method":              method,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, gin.H{"method": method}) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {
@@ -490,13 +463,8 @@ func (s *Server) handleUploadUserAvatar(c *gin.Context) {
 		return
 	}
 	prefix := "user-avatar-" + appurl.UploadOwnerScopeToken(user.ID) + "__"
-	avatarURL, err := s.storeUploadedImage(c, "file", "avatars", prefix)
-	if err != nil {
-		if errors.Is(err, http.ErrMissingFile) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing avatar file"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	avatarURL, ok := s.storeUploadedImageOrRespond(c, "file", "avatars", prefix, "missing avatar file")
+	if !ok {
 		return
 	}
 	targetPath := strings.TrimPrefix(avatarURL, "/")
@@ -649,13 +617,7 @@ func (s *Server) handleSendCurrentEmailVerificationCode(c *gin.Context) {
 	}
 	cooldownSeconds, err := s.services.User.SendCurrentEmailVerificationCode(user.ID)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, nil) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

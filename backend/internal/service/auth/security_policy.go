@@ -11,6 +11,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/verification"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"mysso/backend/internal/store"
@@ -79,43 +80,11 @@ func (s *AuthService) saveUserSecurityPolicy(policy domain.UserSecurityPolicy) e
 }
 
 func (s *AuthService) clearUserSecurityPolicy(userID string, clearPhone, clearStepUp, clearMFA bool) error {
-	policy, err := s.getUserSecurityPolicy(userID)
-	if err != nil {
-		return err
-	}
-	changed := false
-	if clearPhone && policy.ForcePhoneBindingNextLogin {
-		policy.ForcePhoneBindingNextLogin = false
-		changed = true
-	}
-	if clearStepUp && policy.LoginStepUpMode != domain.LoginStepUpModeNone {
-		policy.LoginStepUpMode = domain.LoginStepUpModeNone
-		changed = true
-	}
-	if clearMFA && policy.ForceMFAEnrollmentNextLogin {
-		policy.ForceMFAEnrollmentNextLogin = false
-		changed = true
-	}
-	if !changed {
-		return nil
-	}
-	return s.saveUserSecurityPolicy(policy)
+	return authutil.ClearUserSecurityPolicyFlags(s.deps.Store, userID, clearPhone, clearStepUp, clearMFA, false)
 }
 
 func deriveLoginMethodFromACR(acr string) string {
-	acr = strings.TrimSpace(acr)
-	switch {
-	case strings.Contains(acr, "passkey"):
-		return "passkey"
-	case strings.Contains(acr, "email-otp"):
-		return "email_otp"
-	case strings.Contains(acr, "sms-otp"):
-		return "sms_otp"
-	case strings.Contains(acr, "magic-link"):
-		return "magic_link"
-	default:
-		return "password"
-	}
+	return authutil.LoginMethodFromACR(acr)
 }
 
 func (s *AuthService) continuePostAuthenticationWithRisk(user domain.User, ip, loginMethod, acr string, clientRisk riskservice.ClientInfo, binding ...settings.DeviceBindingInput) (PasswordLoginResult, error) {
@@ -605,16 +574,24 @@ func (s *AuthService) CompleteLoginStepUp(challengeToken, emailOTP, smsOTP, ip, 
 			return PasswordLoginResult{}, err
 		}
 	case domain.LoginStepUpModeEmailAndSMS:
-		if err := s.verifyLoginStepUpEmail(challenge.EmailTarget, emailOTP); err != nil {
+		emailRec, err := verification.LookupEmail(s.deps.Store, challenge.EmailTarget, "login_step_up", emailOTP, "invalid login step-up verification code", nil)
+		if err != nil {
 			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 				return PasswordLoginResult{}, limitErr
 			}
 			return PasswordLoginResult{}, err
 		}
-		if err := s.verifyLoginStepUpSMS(challenge.PhoneTarget, smsOTP); err != nil {
+		smsRec, err := verification.LookupSMS(s.deps.Store, challenge.PhoneTarget, "login_step_up", smsOTP, "invalid login step-up verification code", nil)
+		if err != nil {
 			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
 				return PasswordLoginResult{}, limitErr
 			}
+			return PasswordLoginResult{}, err
+		}
+		if err := s.deps.Store.ConsumeEmailVerificationCode(emailRec.ID); err != nil {
+			return PasswordLoginResult{}, err
+		}
+		if err := s.deps.Store.ConsumeSMSVerificationCode(smsRec.ID); err != nil {
 			return PasswordLoginResult{}, err
 		}
 	default:
@@ -747,43 +724,23 @@ func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentEmail(email, otp string) error {
-	target := strings.TrimSpace(email)
-	verification, err := s.deps.Store.GetEmailVerificationCode(target, "login_mfa_enrollment", strings.TrimSpace(otp))
-	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "login_mfa_enrollment", 5)
-		return fmt.Errorf("invalid mfa enrollment verification code")
-	}
-	return s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
+	_, err := verification.VerifyAndConsumeEmail(s.deps.Store, email, "login_mfa_enrollment", otp, "invalid mfa enrollment verification code", nil)
+	return err
 }
 
 func (s *AuthService) verifyLoginMFAEnrollmentSMS(phone, otp string) error {
-	target := strings.TrimSpace(phone)
-	verification, err := s.deps.Store.GetSMSVerificationCode(target, "login_mfa_enrollment", strings.TrimSpace(otp))
-	if err != nil {
-		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "login_mfa_enrollment", 5)
-		return fmt.Errorf("invalid mfa enrollment verification code")
-	}
-	return s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
+	_, err := verification.VerifyAndConsumeSMS(s.deps.Store, phone, "login_mfa_enrollment", otp, "invalid mfa enrollment verification code", nil)
+	return err
 }
 
 func (s *AuthService) verifyLoginStepUpEmail(email, otp string) error {
-	target := strings.TrimSpace(email)
-	verification, err := s.deps.Store.GetEmailVerificationCode(target, "login_step_up", strings.TrimSpace(otp))
-	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "login_step_up", 5)
-		return fmt.Errorf("invalid login step-up verification code")
-	}
-	return s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
+	_, err := verification.VerifyAndConsumeEmail(s.deps.Store, email, "login_step_up", otp, "invalid login step-up verification code", nil)
+	return err
 }
 
 func (s *AuthService) verifyLoginStepUpSMS(phone, otp string) error {
-	target := strings.TrimSpace(phone)
-	verification, err := s.deps.Store.GetSMSVerificationCode(target, "login_step_up", strings.TrimSpace(otp))
-	if err != nil {
-		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "login_step_up", 5)
-		return fmt.Errorf("invalid login step-up verification code")
-	}
-	return s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
+	_, err := verification.VerifyAndConsumeSMS(s.deps.Store, phone, "login_step_up", otp, "invalid login step-up verification code", nil)
+	return err
 }
 
 func encodeRiskClient(client riskservice.ClientInfo) string {

@@ -159,6 +159,36 @@ func BaseLoginMethodFromACR(acr string) string {
 	return trimmed
 }
 
+func LoginMethodFromACR(acr string) string {
+	switch BaseLoginMethodFromACR(acr) {
+	case "urn:mysso:acr:passkey":
+		return "passkey"
+	case "urn:mysso:acr:email-otp":
+		return "email_otp"
+	case "urn:mysso:acr:sms-otp":
+		return "sms_otp"
+	case "urn:mysso:acr:qr-login":
+		return "qr_login"
+	case "urn:mysso:acr:magic-link":
+		return "magic_link"
+	}
+	trimmed := strings.ToLower(strings.TrimSpace(acr))
+	switch {
+	case strings.Contains(trimmed, "passkey"):
+		return "passkey"
+	case strings.Contains(trimmed, "email-otp"):
+		return "email_otp"
+	case strings.Contains(trimmed, "sms-otp"):
+		return "sms_otp"
+	case strings.Contains(trimmed, "qr-login"):
+		return "qr_login"
+	case strings.Contains(trimmed, "magic-link"):
+		return "magic_link"
+	default:
+		return "password"
+	}
+}
+
 func SessionSatisfiesOrgLoginPolicy(orgSettings domain.OrgSettings, sessionACR string) (bool, string) {
 	base := BaseLoginMethodFromACR(sessionACR)
 	switch base {

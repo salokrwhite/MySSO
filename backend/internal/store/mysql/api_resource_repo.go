@@ -2,6 +2,7 @@ package mysql
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 
@@ -80,28 +81,60 @@ func (s *MySQLStore) UpsertAPIResource(res domain.APIResource) error {
 	if createdAt.IsZero() {
 		createdAt = now
 	}
-	_, err := s.db.Exec(`
+	id := strings.TrimSpace(res.ID)
+	orgID := strings.TrimSpace(res.OrgID)
+	scopesJSON := marshalStringSliceJSON(res.Scopes)
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var existingOrgID string
+	qErr := tx.QueryRow(`SELECT COALESCE(org_id, '') FROM api_resources WHERE id = ? FOR UPDATE`, id).Scan(&existingOrgID)
+	if qErr == nil {
+		if existingOrgID != orgID {
+			return fmt.Errorf("api resource does not belong to target scope")
+		}
+		if _, err := tx.Exec(`
+			UPDATE api_resources
+			SET identifier = ?, name = ?, description = ?, scopes_json = ?, enabled = ?, updated_at = ?
+			WHERE id = ? AND org_id = ?
+		`,
+			strings.TrimSpace(res.Identifier),
+			strings.TrimSpace(res.Name),
+			strings.TrimSpace(res.Description),
+			scopesJSON,
+			res.Enabled,
+			now,
+			id,
+			orgID,
+		); err != nil {
+			return err
+		}
+		return tx.Commit()
+	} else if qErr != sql.ErrNoRows {
+		return qErr
+	}
+
+	if _, err := tx.Exec(`
 		INSERT INTO api_resources (id, org_id, identifier, name, description, scopes_json, enabled, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON DUPLICATE KEY UPDATE
-			identifier = VALUES(identifier),
-			name = VALUES(name),
-			description = VALUES(description),
-			scopes_json = VALUES(scopes_json),
-			enabled = VALUES(enabled),
-			updated_at = VALUES(updated_at)
 	`,
-		strings.TrimSpace(res.ID),
-		strings.TrimSpace(res.OrgID),
+		id,
+		orgID,
 		strings.TrimSpace(res.Identifier),
 		strings.TrimSpace(res.Name),
 		strings.TrimSpace(res.Description),
-		marshalStringSliceJSON(res.Scopes),
+		scopesJSON,
 		res.Enabled,
 		createdAt,
 		now,
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *MySQLStore) DeleteAPIResourceByOrg(orgID, id string) error {

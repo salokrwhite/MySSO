@@ -2,7 +2,6 @@ package install
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 )
 
@@ -278,64 +277,25 @@ func ensureStabilityIndexes(db *sql.DB) error {
 	return nil
 }
 
-func ensureIndex(db *sql.DB, tableName, indexName, createQuery string) error {
-	key := strings.ToLower(tableName) + "." + strings.ToLower(indexName)
-	activeSchemaMetaMu.RLock()
-	snap := activeSchemaMeta
-	if snap != nil && snap.indexes[key] {
-		activeSchemaMetaMu.RUnlock()
-		return nil
-	}
-	activeSchemaMetaMu.RUnlock()
-
-	if snap == nil {
-		var count int
-		if err := db.QueryRow(`
-			SELECT COUNT(*)
-			FROM information_schema.statistics
-			WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?
-		`, tableName, indexName).Scan(&count); err != nil {
-			return err
-		}
-		if count > 0 {
-			return nil
-		}
-	}
-	if _, err := db.Exec(createQuery); err != nil {
-		return err
-	}
-	activeSchemaMetaMu.Lock()
-	if activeSchemaMeta != nil {
-		activeSchemaMeta.indexes[key] = true
-	}
-	activeSchemaMetaMu.Unlock()
-	return nil
-}
-
 func ensureVerificationCodesTable(db *sql.DB) error {
-	exists, err := tableExists(db, "verification_codes")
-	if err != nil {
+	created, err := ensureTable(db, "verification_codes", `
+		CREATE TABLE verification_codes (
+			id VARCHAR(64) PRIMARY KEY,
+			channel VARCHAR(32) NOT NULL,
+			target VARCHAR(255) NOT NULL,
+			country VARCHAR(64) NOT NULL DEFAULT '',
+			purpose VARCHAR(32) NOT NULL,
+			code VARCHAR(16) NOT NULL,
+			expires_at DATETIME NOT NULL,
+			consumed TINYINT(1) NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			INDEX idx_verification_lookup (channel, target, purpose, code, consumed, expires_at),
+			INDEX idx_verification_latest (channel, target, purpose, created_at),
+			INDEX idx_verification_expires_at (expires_at)
+		)
+	`)
+	if err != nil || created {
 		return err
-	}
-	if !exists {
-		if _, err := db.Exec(`
-			CREATE TABLE verification_codes (
-				id VARCHAR(64) PRIMARY KEY,
-				channel VARCHAR(32) NOT NULL,
-				target VARCHAR(255) NOT NULL,
-				country VARCHAR(64) NOT NULL DEFAULT '',
-				purpose VARCHAR(32) NOT NULL,
-				code VARCHAR(16) NOT NULL,
-				expires_at DATETIME NOT NULL,
-				consumed TINYINT(1) NOT NULL DEFAULT 0,
-				created_at DATETIME NOT NULL,
-				INDEX idx_verification_lookup (channel, target, purpose, code, consumed, expires_at),
-				INDEX idx_verification_latest (channel, target, purpose, created_at),
-				INDEX idx_verification_expires_at (expires_at)
-			)
-		`); err != nil {
-			return err
-		}
 	}
 	indexes := []struct {
 		name  string
@@ -354,17 +314,7 @@ func ensureVerificationCodesTable(db *sql.DB) error {
 }
 
 func ensureAuthChallengesTable(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = 'auth_challenges'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return ensureAuthChallengeColumnsAndIndexes(db)
-	}
-	_, err := db.Exec(`
+	created, err := ensureTable(db, "auth_challenges", `
 		CREATE TABLE auth_challenges (
 			token VARCHAR(64) PRIMARY KEY,
 			challenge_type VARCHAR(64) NOT NULL,
@@ -389,7 +339,7 @@ func ensureAuthChallengesTable(db *sql.DB) error {
 			INDEX idx_auth_challenges_expires_at (expires_at)
 		)
 	`)
-	if err != nil {
+	if err != nil || created {
 		return err
 	}
 	return ensureAuthChallengeColumnsAndIndexes(db)
@@ -439,80 +389,8 @@ func ensureAuthChallengeColumnsAndIndexes(db *sql.DB) error {
 	return nil
 }
 
-func ensureColumn(db *sql.DB, tableName, columnName, alterQuery string) error {
-	exists, err := columnExists(db, tableName, columnName)
-	if err != nil {
-		return err
-	}
-	if exists {
-		return nil
-	}
-	if _, err = db.Exec(alterQuery); err != nil {
-		return err
-	}
-	key := strings.ToLower(tableName) + "." + strings.ToLower(columnName)
-	activeSchemaMetaMu.Lock()
-	if activeSchemaMeta != nil {
-		activeSchemaMeta.columns[key] = true
-	}
-	activeSchemaMetaMu.Unlock()
-	return nil
-}
-
-func columnExists(db *sql.DB, tableName, columnName string) (bool, error) {
-	key := strings.ToLower(tableName) + "." + strings.ToLower(columnName)
-	activeSchemaMetaMu.RLock()
-	snap := activeSchemaMeta
-	if snap != nil {
-		exists := snap.columns[key]
-		activeSchemaMetaMu.RUnlock()
-		return exists, nil
-	}
-	activeSchemaMetaMu.RUnlock()
-
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?
-	`, tableName, columnName).Scan(&count); err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
-func tableExists(db *sql.DB, tableName string) (bool, error) {
-	key := strings.ToLower(tableName)
-	activeSchemaMetaMu.RLock()
-	snap := activeSchemaMeta
-	if snap != nil {
-		exists := snap.tables[key]
-		activeSchemaMetaMu.RUnlock()
-		return exists, nil
-	}
-	activeSchemaMetaMu.RUnlock()
-
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = ?
-	`, tableName).Scan(&count); err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 func ensurePasskeysTable(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = 'passkeys'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`
+	_, err := ensureTable(db, "passkeys", `
 		CREATE TABLE passkeys (
 			id VARCHAR(64) PRIMARY KEY,
 			user_id VARCHAR(64) NOT NULL,
@@ -533,70 +411,32 @@ func ensurePasskeysTable(db *sql.DB) error {
 }
 
 func ensureClientAppIconColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'client_apps' AND column_name = 'icon_url'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE client_apps ADD COLUMN icon_url VARCHAR(255) NOT NULL DEFAULT '' AFTER name`)
-	return err
+	return ensureColumn(db, "client_apps", "icon_url", `ALTER TABLE client_apps ADD COLUMN icon_url VARCHAR(255) NOT NULL DEFAULT '' AFTER name`)
 }
 
 func ensureClientAppFrontChannelLogoutColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'client_apps' AND column_name = 'frontchannel_logout_uri'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE client_apps ADD COLUMN frontchannel_logout_uri VARCHAR(255) NOT NULL DEFAULT '' AFTER description`)
-	return err
+	return ensureColumn(db, "client_apps", "frontchannel_logout_uri", `ALTER TABLE client_apps ADD COLUMN frontchannel_logout_uri VARCHAR(255) NOT NULL DEFAULT '' AFTER description`)
 }
 
 func ensureClientAppAllowGetSessionLogoutColumn(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'client_apps' AND column_name = 'allow_get_session_logout'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE client_apps ADD COLUMN allow_get_session_logout TINYINT(1) NOT NULL DEFAULT 0 AFTER frontchannel_logout_uri`)
-	return err
+	return ensureColumn(db, "client_apps", "allow_get_session_logout", `ALTER TABLE client_apps ADD COLUMN allow_get_session_logout TINYINT(1) NOT NULL DEFAULT 0 AFTER frontchannel_logout_uri`)
 }
 
 func ensureSendLogsTable(db *sql.DB) error {
-	exists, err := tableExists(db, "send_logs")
-	if err != nil {
+	created, err := ensureTable(db, "send_logs", `
+		CREATE TABLE send_logs (
+			id VARCHAR(64) PRIMARY KEY,
+			channel VARCHAR(32) NOT NULL,
+			target VARCHAR(255) NOT NULL,
+			content TEXT NOT NULL,
+			account_email VARCHAR(255) NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL,
+			INDEX idx_send_logs_channel_created_at (channel, created_at),
+			INDEX idx_send_logs_created_at (created_at)
+		)
+	`)
+	if err != nil || created {
 		return err
-	}
-	if !exists {
-		if _, err := db.Exec(`
-			CREATE TABLE send_logs (
-				id VARCHAR(64) PRIMARY KEY,
-				channel VARCHAR(32) NOT NULL,
-				target VARCHAR(255) NOT NULL,
-				content TEXT NOT NULL,
-				account_email VARCHAR(255) NOT NULL DEFAULT '',
-				created_at DATETIME NOT NULL,
-				INDEX idx_send_logs_channel_created_at (channel, created_at),
-				INDEX idx_send_logs_created_at (created_at)
-			)
-		`); err != nil {
-			return err
-		}
 	}
 	indexes := []struct {
 		name  string
@@ -614,31 +454,26 @@ func ensureSendLogsTable(db *sql.DB) error {
 }
 
 func ensureAppUserAccessStatesTable(db *sql.DB) error {
-	exists, err := tableExists(db, "app_user_access_states")
-	if err != nil {
+	created, err := ensureTable(db, "app_user_access_states", `
+		CREATE TABLE app_user_access_states (
+			app_id VARCHAR(64) NOT NULL,
+			user_id VARCHAR(64) NOT NULL,
+			access_version INT NOT NULL DEFAULT 1,
+			ban_id VARCHAR(64) NOT NULL DEFAULT '',
+			ban_reason VARCHAR(500) NOT NULL DEFAULT '',
+			ban_expires_at DATETIME NULL,
+			ban_created_at DATETIME NULL,
+			ban_updated_at DATETIME NULL,
+			updated_at DATETIME NOT NULL,
+			PRIMARY KEY (app_id, user_id),
+			INDEX idx_app_user_access_states_user_id (user_id),
+			INDEX idx_app_user_access_states_user_app_ban (user_id, app_id, ban_id, ban_expires_at),
+			INDEX idx_app_user_access_states_app_ban_updated_at (app_id, ban_updated_at),
+			INDEX idx_app_user_access_states_ban_expires_at (ban_expires_at)
+		)
+	`)
+	if err != nil || created {
 		return err
-	}
-	if !exists {
-		if _, err := db.Exec(`
-			CREATE TABLE app_user_access_states (
-				app_id VARCHAR(64) NOT NULL,
-				user_id VARCHAR(64) NOT NULL,
-				access_version INT NOT NULL DEFAULT 1,
-				ban_id VARCHAR(64) NOT NULL DEFAULT '',
-				ban_reason VARCHAR(500) NOT NULL DEFAULT '',
-				ban_expires_at DATETIME NULL,
-				ban_created_at DATETIME NULL,
-				ban_updated_at DATETIME NULL,
-				updated_at DATETIME NOT NULL,
-				PRIMARY KEY (app_id, user_id),
-				INDEX idx_app_user_access_states_user_id (user_id),
-				INDEX idx_app_user_access_states_user_app_ban (user_id, app_id, ban_id, ban_expires_at),
-				INDEX idx_app_user_access_states_app_ban_updated_at (app_id, ban_updated_at),
-				INDEX idx_app_user_access_states_ban_expires_at (ban_expires_at)
-			)
-		`); err != nil {
-			return err
-		}
 	}
 	indexes := []struct {
 		name  string
@@ -658,17 +493,7 @@ func ensureAppUserAccessStatesTable(db *sql.DB) error {
 }
 
 func ensureScopeDefinitionsTable(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.tables
-		WHERE table_schema = DATABASE() AND table_name = 'scope_definitions'
-	`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return nil
-	}
-	_, err := db.Exec(`
+	_, err := ensureTable(db, "scope_definitions", `
 		CREATE TABLE scope_definitions (
 			scope_key VARCHAR(128) PRIMARY KEY,
 			display_name VARCHAR(128) NOT NULL,
@@ -710,8 +535,13 @@ func seedDefaultScopeDefinitions(db *sql.DB) error {
 }
 
 func ensureRiskControlTables(db *sql.DB) error {
-	statements := []string{
-		`CREATE TABLE IF NOT EXISTS risk_events (
+	tables := []struct {
+		name string
+		ddl  string
+	}{
+		{
+			name: "risk_events",
+			ddl: `CREATE TABLE IF NOT EXISTS risk_events (
 			id VARCHAR(64) NOT NULL,
 			user_id VARCHAR(64) NOT NULL DEFAULT '',
 			event_type VARCHAR(64) NOT NULL,
@@ -737,7 +567,10 @@ func ensureRiskControlTables(db *sql.DB) error {
 			INDEX idx_risk_events_ip_created_at (ip_address, created_at),
 			INDEX idx_risk_events_level_created_at (risk_level, created_at)
 		)`,
-		`CREATE TABLE IF NOT EXISTS device_profiles (
+		},
+		{
+			name: "device_profiles",
+			ddl: `CREATE TABLE IF NOT EXISTS device_profiles (
 			id VARCHAR(64) NOT NULL,
 			user_id VARCHAR(64) NOT NULL,
 			device_fingerprint VARCHAR(128) NOT NULL,
@@ -761,7 +594,10 @@ func ensureRiskControlTables(db *sql.DB) error {
 			INDEX idx_device_profiles_trusted_until (trusted_until),
 			INDEX idx_device_profiles_mitigated_until (mitigated_until)
 		)`,
-		`CREATE TABLE IF NOT EXISTS login_history (
+		},
+		{
+			name: "login_history",
+			ddl: `CREATE TABLE IF NOT EXISTS login_history (
 			id VARCHAR(64) NOT NULL,
 			user_id VARCHAR(64) NOT NULL,
 			ip_address VARCHAR(64) NOT NULL DEFAULT '',
@@ -779,7 +615,10 @@ func ensureRiskControlTables(db *sql.DB) error {
 			INDEX idx_login_history_user_created_at (user_id, created_at),
 			INDEX idx_login_history_ip_created_at (ip_address, created_at)
 		)`,
-		`CREATE TABLE IF NOT EXISTS ip_blacklist (
+		},
+		{
+			name: "ip_blacklist",
+			ddl: `CREATE TABLE IF NOT EXISTS ip_blacklist (
 			id VARCHAR(64) NOT NULL,
 			ip_address VARCHAR(64) NOT NULL,
 			reason VARCHAR(500) NOT NULL DEFAULT '',
@@ -790,9 +629,10 @@ func ensureRiskControlTables(db *sql.DB) error {
 			UNIQUE KEY uniq_ip_blacklist_ip (ip_address),
 			INDEX idx_ip_blacklist_expires_at (expires_at)
 		)`,
+		},
 	}
-	for _, statement := range statements {
-		if _, err := db.Exec(statement); err != nil {
+	for _, tbl := range tables {
+		if _, err := ensureTable(db, tbl.name, tbl.ddl); err != nil {
 			return err
 		}
 	}
@@ -873,7 +713,7 @@ func ensurePasswordLifecycleSchema(db *sql.DB) error {
 	if err := ensureColumn(db, "users", "password_changed_at", `ALTER TABLE users ADD COLUMN password_changed_at DATETIME NULL AFTER auth_version`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	_, err := ensureTable(db, "user_password_histories", `
 		CREATE TABLE IF NOT EXISTS user_password_histories (
 			id VARCHAR(64) PRIMARY KEY,
 			user_id VARCHAR(64) NOT NULL,
@@ -881,10 +721,8 @@ func ensurePasswordLifecycleSchema(db *sql.DB) error {
 			created_at DATETIME NOT NULL,
 			INDEX idx_uph_user_created (user_id, created_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-	`); err != nil {
-		return err
-	}
-	return nil
+	`)
+	return err
 }
 
 func ensureSessionManagementAndAppACLSchema(db *sql.DB) error {
@@ -943,7 +781,7 @@ func ensureOpenAPIM2MAndDelegationSchema(db *sql.DB) error {
 	if err := ensureColumn(db, "gateway_policies", "allowed_token_types", `ALTER TABLE gateway_policies ADD COLUMN allowed_token_types VARCHAR(32) NOT NULL DEFAULT 'any' AFTER required_audience`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "api_resources", `
 		CREATE TABLE IF NOT EXISTS api_resources (
 			id VARCHAR(64) NOT NULL,
 			org_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -961,7 +799,7 @@ func ensureOpenAPIM2MAndDelegationSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "org_resource_delegations", `
 		CREATE TABLE IF NOT EXISTS org_resource_delegations (
 			id VARCHAR(64) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
@@ -987,7 +825,7 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 	if err := ensureColumn(db, "gateway_policies", "required_app_permissions_json", `ALTER TABLE gateway_policies ADD COLUMN required_app_permissions_json TEXT NULL AFTER allowed_token_types`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "app_resources", `
 		CREATE TABLE IF NOT EXISTS app_resources (
 			id VARCHAR(64) NOT NULL,
 			app_id VARCHAR(64) NOT NULL,
@@ -1010,7 +848,7 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "app_roles", `
 		CREATE TABLE IF NOT EXISTS app_roles (
 			id VARCHAR(64) NOT NULL,
 			app_id VARCHAR(64) NOT NULL,
@@ -1027,7 +865,7 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "app_role_resources", `
 		CREATE TABLE IF NOT EXISTS app_role_resources (
 			role_id VARCHAR(64) NOT NULL,
 			resource_id VARCHAR(64) NOT NULL,
@@ -1038,7 +876,7 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "app_role_bindings", `
 		CREATE TABLE IF NOT EXISTS app_role_bindings (
 			id VARCHAR(64) NOT NULL,
 			app_id VARCHAR(64) NOT NULL,

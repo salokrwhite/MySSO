@@ -9,6 +9,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/verification"
 	"mysso/backend/internal/store"
 	"strings"
 	"time"
@@ -150,13 +151,11 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	if err := s.checkUserAttempt(emailAttempt); err != nil {
 		return domain.User{}, err
 	}
-	emailVerification, err := s.deps.Store.GetEmailVerificationCode(email, "delete_account", emailCode)
+	emailVerification, err := verification.LookupEmail(s.deps.Store, email, "delete_account", emailCode, "invalid or expired email verification code", func() error {
+		return s.failUserAttempt(emailAttempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "delete_account", 5)
-		if limitErr := s.failUserAttempt(emailAttempt, "invalid_code"); limitErr != nil {
-			return domain.User{}, limitErr
-		}
-		return domain.User{}, fmt.Errorf("invalid or expired email verification code")
+		return domain.User{}, err
 	}
 	phone := strings.TrimSpace(user.Phone)
 	var phoneVerificationID string
@@ -178,13 +177,11 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 		if err := s.checkUserAttempt(smsAttempt); err != nil {
 			return domain.User{}, err
 		}
-		phoneVerification, err := s.deps.Store.GetSMSVerificationCode(phone, "delete_account", phoneCode)
+		phoneVerification, err := verification.LookupSMS(s.deps.Store, phone, "delete_account", phoneCode, "invalid or expired phone verification code", func() error {
+			return s.failUserAttempt(smsAttempt, "invalid_code")
+		})
 		if err != nil {
-			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "delete_account", 5)
-			if limitErr := s.failUserAttempt(smsAttempt, "invalid_code"); limitErr != nil {
-				return domain.User{}, limitErr
-			}
-			return domain.User{}, fmt.Errorf("invalid or expired phone verification code")
+			return domain.User{}, err
 		}
 		phoneVerificationID = phoneVerification.ID
 	}

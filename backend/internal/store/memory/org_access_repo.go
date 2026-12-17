@@ -89,6 +89,21 @@ func (s *MemoryStore) DeleteOrgGroup(id string) error {
 			delete(s.appGroupBindings, appID)
 		}
 	}
+	for dk, d := range s.orgDelegations {
+		if d.ResourceType == domain.OrgResourceTypeGroup && d.ResourceID == id {
+			delete(s.orgDelegations, dk)
+		}
+	}
+	for bk, b := range s.roleBindings {
+		if b.SubjectType == domain.RoleSubjectGroup && b.SubjectID == id {
+			delete(s.roleBindings, bk)
+		}
+	}
+	for bk, b := range s.appRoleBindings {
+		if b.SubjectType == domain.AppRoleSubjectGroup && b.SubjectID == id {
+			delete(s.appRoleBindings, bk)
+		}
+	}
 	return nil
 }
 

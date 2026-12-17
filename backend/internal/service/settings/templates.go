@@ -94,11 +94,12 @@ func (s *SettingsService) BuildSMSVerificationContent(purpose, phone, code strin
 		signature = strings.TrimSpace(s.deps.GetSMSConfig().Signature)
 	}
 
-	template = strings.ReplaceAll(template, "{{signature}}", signature)
-	template = strings.ReplaceAll(template, "{{code}}", code)
-	template = strings.ReplaceAll(template, "{{minutes}}", strconv.Itoa(ttlMinutes))
-	template = strings.ReplaceAll(template, "{{phone}}", phone)
-	return template
+	return templateutil.RenderTemplate(template, map[string]string{
+		"{{signature}}": signature,
+		"{{code}}":      code,
+		"{{minutes}}":   strconv.Itoa(ttlMinutes),
+		"{{phone}}":     phone,
+	})
 }
 
 func (s *SettingsService) BuildVerificationEmailContent(purpose, email, country, code string) (string, string) {

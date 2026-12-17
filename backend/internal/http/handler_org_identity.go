@@ -2,7 +2,6 @@ package http
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -10,21 +9,6 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/auth"
 )
-
-func parsePageParams(c *gin.Context, defaultSize int) (int, int) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", strconv.Itoa(defaultSize)))
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 {
-		pageSize = defaultSize
-	}
-	if pageSize > 100 {
-		pageSize = 100
-	}
-	return page, pageSize
-}
 
 func (s *Server) handleSwitchIdentity(c *gin.Context) {
 	user := c.MustGet("user").(domain.User)

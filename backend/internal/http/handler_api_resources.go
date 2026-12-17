@@ -19,6 +19,31 @@ type upsertAPIResourceRequest struct {
 	Enabled     *bool    `json:"enabled"`
 }
 
+func bindUpsertAPIResourceInput(c *gin.Context, orgID string) (adminservice.UpsertAPIResourceInput, bool) {
+	var req upsertAPIResourceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return adminservice.UpsertAPIResourceInput{}, false
+	}
+	id := strings.TrimSpace(c.Param("id"))
+	if id == "" {
+		id = strings.TrimSpace(req.ID)
+	}
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+	return adminservice.UpsertAPIResourceInput{
+		ID:          id,
+		OrgID:       orgID,
+		Identifier:  req.Identifier,
+		Name:        req.Name,
+		Description: req.Description,
+		Scopes:      req.Scopes,
+		Enabled:     enabled,
+	}, true
+}
+
 func (s *Server) handleAdminListAPIResources(c *gin.Context) {
 	items, err := s.services.Admin.ListAPIResourcesByOrg("")
 	if err != nil {
@@ -30,28 +55,11 @@ func (s *Server) handleAdminListAPIResources(c *gin.Context) {
 
 func (s *Server) handleAdminUpsertAPIResource(c *gin.Context) {
 	actor := s.currentPlatformActor(c)
-	var req upsertAPIResourceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	input, ok := bindUpsertAPIResourceInput(c, "")
+	if !ok {
 		return
 	}
-	id := strings.TrimSpace(c.Param("id"))
-	if id == "" {
-		id = strings.TrimSpace(req.ID)
-	}
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-	item, err := s.services.Admin.UpsertAPIResource(actor.UserID, domain.RoleAdmin, adminservice.UpsertAPIResourceInput{
-		ID:          id,
-		OrgID:       "",
-		Identifier:  req.Identifier,
-		Name:        req.Name,
-		Description: req.Description,
-		Scopes:      req.Scopes,
-		Enabled:     enabled,
-	})
+	item, err := s.services.Admin.UpsertAPIResource(actor.UserID, domain.RoleAdmin, input)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -92,28 +100,11 @@ func (s *Server) handleOrgListAvailableAPIResources(c *gin.Context) {
 func (s *Server) handleOrgUpsertAPIResource(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	user := c.MustGet("user").(domain.User)
-	var req upsertAPIResourceRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	input, ok := bindUpsertAPIResourceInput(c, orgItem.ID)
+	if !ok {
 		return
 	}
-	id := strings.TrimSpace(c.Param("id"))
-	if id == "" {
-		id = strings.TrimSpace(req.ID)
-	}
-	enabled := true
-	if req.Enabled != nil {
-		enabled = *req.Enabled
-	}
-	item, err := s.services.Admin.UpsertAPIResource(user.ID, user.Role, adminservice.UpsertAPIResourceInput{
-		ID:          id,
-		OrgID:       orgItem.ID,
-		Identifier:  req.Identifier,
-		Name:        req.Name,
-		Description: req.Description,
-		Scopes:      req.Scopes,
-		Enabled:     enabled,
-	})
+	item, err := s.services.Admin.UpsertAPIResource(user.ID, user.Role, input)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

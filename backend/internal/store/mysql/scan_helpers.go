@@ -9,7 +9,7 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), phone, display_name, COALESCE(avatar_url, ''), password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, freeze_reason, COALESCE(freeze_source, ''), mfa_enabled, mfa_method, COALESCE(mfa_secret, ''), COALESCE(mfa_recovery_codes_json, ''), COALESCE(totp_last_step, 0), COALESCE(announcement_enabled, 0), COALESCE(announcement_content, ''), security_policy_json, auth_version, password_changed_at, last_login_at, created_at, last_device_ip, deletion_requested_at, deletion_scheduled_at`
+const userSelectColumns = `id, country, gender, preferred_locale, email, COALESCE(email_verified, 1), COALESCE(phone, ''), display_name, COALESCE(avatar_url, ''), password_hash, role, COALESCE(account_type, 'personal'), COALESCE(home_org_id, ''), COALESCE(can_create_org, 0), org_creation_application_json, status, COALESCE(freeze_reason, ''), COALESCE(freeze_source, ''), mfa_enabled, COALESCE(mfa_method, ''), COALESCE(mfa_secret, ''), COALESCE(mfa_recovery_codes_json, ''), COALESCE(totp_last_step, 0), COALESCE(announcement_enabled, 0), COALESCE(announcement_content, ''), security_policy_json, auth_version, password_changed_at, last_login_at, created_at, COALESCE(last_device_ip, ''), deletion_requested_at, deletion_scheduled_at`
 
 func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error) {
 	var item domain.User
@@ -69,10 +69,6 @@ func scanUser(scanner interface{ Scan(dest ...any) error }) (domain.User, error)
 		item.DeletionScheduledAt = &t
 	}
 	return item, nil
-}
-
-func scanUserFromRows(rows *sql.Rows) (domain.User, error) {
-	return scanUser(rows)
 }
 
 func nullableTime(value *time.Time) any {

@@ -12,8 +12,6 @@ import (
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/apps"
 	"mysso/backend/internal/service/common/appurl"
-	"mysso/backend/internal/service/common/authutil"
-	"mysso/backend/internal/service/common/scopeutil"
 	"mysso/backend/internal/service/rbac"
 )
 
@@ -25,34 +23,7 @@ func (s *Service) validateOrgRequestedScopes(scopes []string, requireOpenID bool
 			return []string{}, nil
 		}
 	}
-	normalized := scopeutil.NormalizeScopeList(scopes)
-	if len(normalized) == 0 {
-		if requireOpenID {
-			return nil, fmt.Errorf("at least one scope is required")
-		}
-		return []string{}, nil
-	}
-	definitions := scopeutil.ListScopeDefinitionsWithFallback(s.store)
-	scopeMap := make(map[string]domain.ScopeDefinition, len(definitions))
-	for _, item := range definitions {
-		scopeMap[item.Key] = item
-	}
-	for _, item := range normalized {
-		definition, ok := scopeMap[item]
-		if !ok {
-			return nil, fmt.Errorf("scope %s is not defined", item)
-		}
-		if !definition.Enabled {
-			return nil, fmt.Errorf("scope %s is disabled", item)
-		}
-		if !definition.DeveloperSelectable {
-			return nil, fmt.Errorf("scope %s is restricted by administrator", item)
-		}
-	}
-	if requireOpenID && !authutil.Contains(normalized, "openid") {
-		return nil, fmt.Errorf("openid scope is required")
-	}
-	return normalized, nil
+	return apps.ValidateRequestedScopes(s.store, scopes, true, requireOpenID)
 }
 
 func normalizeOrgAppAccessScope(raw string, defaultScope domain.AppAccessScope) domain.AppAccessScope {
@@ -84,31 +55,6 @@ func equalOrderedStrings(a, b []string) bool {
 		}
 	}
 	return true
-}
-
-func (s *Service) bumpAndRevokeTokensForApp(app domain.ClientApp) {
-	now := time.Now().UTC()
-	_ = s.store.BumpAppsAccessEpoch([]string{app.ID}, now)
-	consents, err := s.store.ListConsentsByClientID(app.ClientID, true)
-	if err == nil && len(consents) > 0 {
-		seen := make(map[string]struct{}, len(consents))
-		userIDs := make([]string, 0, len(consents))
-		for _, c := range consents {
-			uid := strings.TrimSpace(c.UserID)
-			if uid == "" {
-				continue
-			}
-			if _, dup := seen[uid]; dup {
-				continue
-			}
-			seen[uid] = struct{}{}
-			userIDs = append(userIDs, uid)
-		}
-		if len(userIDs) > 0 {
-			_ = s.store.BatchRevokeRefreshTokensForClientsAndUsers([]string{app.ClientID}, userIDs)
-		}
-	}
-	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 }
 
 func (s *Service) ListOrgAppsForActor(actor rbac.ActorContext, orgID string) []domain.ClientApp {
@@ -311,7 +257,7 @@ func (s *Service) UpdateOrgApp(orgID, appID, name, description, iconURL string, 
 		return domain.ClientApp{}, err
 	}
 	if scopeTightened || sensitiveChanged {
-		s.bumpAndRevokeTokensForApp(existing)
+		apps.BumpAndRevokeTokensForApp(s.store, existing)
 	} else {
 		runtimekv.Default().PublishInvalidation("gateway_app", existing.ClientID)
 	}
@@ -408,7 +354,7 @@ func (s *Service) ReplaceOrgAppGroupBindings(orgID, appID string, groupIDs []str
 			return err
 		}
 	}
-	s.bumpAndRevokeTokensForApp(app)
+	apps.BumpAndRevokeTokensForApp(s.store, app)
 	return nil
 }
 

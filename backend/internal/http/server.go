@@ -774,12 +774,12 @@ func (s *Server) requireBearerScope(scope string) gin.HandlerFunc {
 		if !s.requireInstalled(c) {
 			return
 		}
-		auth := c.GetHeader("Authorization")
-		if !strings.HasPrefix(auth, "Bearer ") {
+		token, ok := extractBearerToken(c)
+		if !ok {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
 			return
 		}
-		claims, err := s.services.OAuth.ValidateAccessTokenClaims(strings.TrimPrefix(auth, "Bearer "))
+		claims, err := s.services.OAuth.ValidateAccessTokenClaims(token)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid bearer token"})
 			return

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/store"
 )
 
 type UpsertAPIResourceInput struct {
@@ -82,6 +84,8 @@ func (s *AdminService) UpsertAPIResource(actorID string, actorRole domain.Role, 
 				return domain.APIResource{}, fmt.Errorf("api resource does not belong to target scope")
 			}
 			createdAt = existing.CreatedAt
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return domain.APIResource{}, err
 		}
 	} else {
 		id = "apires_" + uuid.NewString()

@@ -2,33 +2,16 @@ package install
 
 import (
 	"database/sql"
-	"strings"
 )
 
-func orgIndexExists(db *sql.DB, tableName, indexName string) (bool, error) {
-	key := strings.ToLower(tableName) + "." + strings.ToLower(indexName)
-	activeSchemaMetaMu.RLock()
-	snap := activeSchemaMeta
-	if snap != nil {
-		exists := snap.indexes[key]
-		activeSchemaMetaMu.RUnlock()
-		return exists, nil
-	}
-	activeSchemaMetaMu.RUnlock()
-
-	var count int
-	if err := db.QueryRow(`
-		SELECT COUNT(*) FROM information_schema.statistics
-		WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?
-	`, tableName, indexName).Scan(&count); err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 func ensureOrgAndRBACTables(db *sql.DB) error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS organizations (
+	tables := []struct {
+		name string
+		ddl  string
+	}{
+		{
+			name: "organizations",
+			ddl: `CREATE TABLE IF NOT EXISTS organizations (
 			id VARCHAR(64) NOT NULL,
 			slug VARCHAR(128) NOT NULL,
 			name VARCHAR(255) NOT NULL,
@@ -45,7 +28,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_organizations_owner_user_id (owner_user_id),
 			KEY idx_organizations_status (status)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS org_members (
+		},
+		{
+			name: "org_members",
+			ddl: `CREATE TABLE IF NOT EXISTS org_members (
 			id VARCHAR(64) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
 			user_id VARCHAR(64) NOT NULL,
@@ -59,7 +45,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_org_members_user_id (user_id),
 			KEY idx_org_members_org_status (org_id, status)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS org_invitations (
+		},
+		{
+			name: "org_invitations",
+			ddl: `CREATE TABLE IF NOT EXISTS org_invitations (
 			id VARCHAR(64) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
 			email VARCHAR(255) NOT NULL,
@@ -76,7 +65,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_org_invitations_org_status (org_id, status),
 			KEY idx_org_invitations_email_status (email, status)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS org_departments (
+		},
+		{
+			name: "org_departments",
+			ddl: `CREATE TABLE IF NOT EXISTS org_departments (
 			id VARCHAR(64) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
 			parent_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -89,7 +81,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_org_departments_org_parent (org_id, parent_id),
 			KEY idx_org_departments_org_path (org_id, path(255))
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS org_member_departments (
+		},
+		{
+			name: "org_member_departments",
+			ddl: `CREATE TABLE IF NOT EXISTS org_member_departments (
 			id BIGINT(20) NOT NULL AUTO_INCREMENT,
 			org_id VARCHAR(64) NOT NULL,
 			user_id VARCHAR(64) NOT NULL,
@@ -101,7 +96,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_org_member_dept_user (org_id, user_id),
 			KEY idx_org_member_dept_dept (department_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS roles (
+		},
+		{
+			name: "roles",
+			ddl: `CREATE TABLE IF NOT EXISTS roles (
 			id VARCHAR(64) NOT NULL,
 			scope VARCHAR(32) NOT NULL,
 			org_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -117,7 +115,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			UNIQUE KEY uniq_roles_scope_org_code (scope, org_id, code),
 			KEY idx_roles_scope_org (scope, org_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-		`CREATE TABLE IF NOT EXISTS role_bindings (
+		},
+		{
+			name: "role_bindings",
+			ddl: `CREATE TABLE IF NOT EXISTS role_bindings (
 			id VARCHAR(64) NOT NULL,
 			scope VARCHAR(32) NOT NULL,
 			org_id VARCHAR(64) NOT NULL DEFAULT '',
@@ -130,9 +131,10 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			KEY idx_role_bindings_subject (scope, org_id, subject_type, subject_id),
 			KEY idx_role_bindings_role_id (role_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		},
 	}
-	for _, stmt := range stmts {
-		if _, err := db.Exec(stmt); err != nil {
+	for _, tbl := range tables {
+		if _, err := ensureTable(db, tbl.name, tbl.ddl); err != nil {
 			return err
 		}
 	}
@@ -162,14 +164,8 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 		{"refresh_tokens", "org_id", "ALTER TABLE refresh_tokens ADD COLUMN org_id VARCHAR(64) NOT NULL DEFAULT '' AFTER user_id"},
 	}
 	for _, item := range cols {
-		exists, err := columnExists(db, item.table, item.col)
-		if err != nil {
+		if err := ensureColumn(db, item.table, item.col, item.ddl); err != nil {
 			return err
-		}
-		if !exists {
-			if _, err := db.Exec(item.ddl); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -193,7 +189,7 @@ func ensureOrgAndRBACColumns(db *sql.DB) error {
 }
 
 func ensureOrgEmailDomainsTable(db *sql.DB) error {
-	_, err := db.Exec(`
+	_, err := ensureTable(db, "org_email_domains", `
 		CREATE TABLE IF NOT EXISTS org_email_domains (
 			domain VARCHAR(191) NOT NULL,
 			org_id VARCHAR(64) NOT NULL,
@@ -230,8 +226,13 @@ func ensureOrgGroupsTenantUniqueIndex(db *sql.DB) error {
 		return err
 	}
 	for _, oldIdx := range []string{"uniq_org_groups_org_name", "uniq_developer_group_owner_name"} {
-		if hasOld, err := orgIndexExists(db, "org_groups", oldIdx); err == nil && hasOld {
+		if hasOld, err := indexExists(db, "org_groups", oldIdx); err == nil && hasOld {
 			_, _ = db.Exec(`ALTER TABLE org_groups DROP INDEX ` + oldIdx)
+			activeSchemaMetaMu.Lock()
+			if activeSchemaMeta != nil {
+				delete(activeSchemaMeta.indexes, "org_groups."+oldIdx)
+			}
+			activeSchemaMetaMu.Unlock()
 		}
 	}
 	return nil

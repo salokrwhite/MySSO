@@ -97,45 +97,29 @@ func (s *MySQLStore) GetOrganization(id string) (domain.Organization, error) {
 
 func (s *MySQLStore) GetOrganizationsByIDs(ids []string) (map[string]domain.Organization, error) {
 	result := make(map[string]domain.Organization)
-	unique := make([]string, 0, len(ids))
-	seen := make(map[string]struct{}, len(ids))
-	for _, raw := range ids {
-		id := strings.TrimSpace(raw)
-		if id == "" {
-			continue
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-	}
-	if len(unique) == 0 {
-		return result, nil
-	}
-	placeholders := strings.TrimRight(strings.Repeat("?,", len(unique)), ",")
-	args := make([]any, len(unique))
-	for i, id := range unique {
-		args[i] = id
-	}
-	query := fmt.Sprintf(`
-		SELECT id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, deletion_requested_at, deletion_scheduled_at, created_at, updated_at
-		FROM organizations WHERE id IN (%s)
-	`, placeholders) // #nosec G201 -- placeholders are generated from integer slice length
-	rows, err := s.db.Query(query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		org, err := scanOrganization(rows)
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		clause, args := inPlaceholders(chunk)
+		// #nosec G202 -- clause consists solely of '?' placeholders.
+		rows, err := s.db.Query(`
+			SELECT id, slug, name, logo_url, description, org_type, status, owner_user_id, settings_json, deletion_requested_at, deletion_scheduled_at, created_at, updated_at
+			FROM organizations WHERE id IN (`+clause+`)
+		`, args...)
 		if err != nil {
 			return nil, err
 		}
-		result[org.ID] = org
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+		for rows.Next() {
+			org, scanErr := scanOrganization(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				return nil, scanErr
+			}
+			result[org.ID] = org
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
 	}
 	return result, nil
 }
@@ -352,7 +336,9 @@ func (s *MySQLStore) DeleteOrganization(id string) error {
 		{`DELETE FROM client_apps WHERE org_id = ?`, []any{id}},
 		// Organization logs
 		{`DELETE FROM org_audit_logs WHERE org_id = ?`, []any{id}},
-		// Organization gateway policies & gateway config
+		// Organization delegations, API resources, gateway policies & gateway config
+		{`DELETE FROM org_resource_delegations WHERE org_id = ?`, []any{id}},
+		{`DELETE FROM api_resources WHERE org_id = ?`, []any{id}},
 		{`DELETE FROM gateway_policies WHERE org_id = ?`, []any{id}},
 		{`DELETE FROM system_settings WHERE setting_key IN (?, ?, ?)`, []any{"org_gateway_default_deny:" + id, "org_gateway_shared_secret:" + id, "org_gateway_proxy_mode:" + id}},
 		// Departments, invitations, members

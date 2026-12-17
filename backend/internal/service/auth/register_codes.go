@@ -5,13 +5,13 @@ import (
 	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
-	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/appurl"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/common/templateutil"
+	"mysso/backend/internal/service/common/verification"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"strings"
@@ -134,18 +134,16 @@ func (s *AuthService) Register(input settings.RegisterInput) (RegisterResult, er
 		previousHomeOrgID = existingUser.HomeOrgID
 	}
 
-	verification, err := s.deps.Store.GetEmailVerificationCode(email, "register", code)
+	codeRecord, err := verification.LookupEmail(s.deps.Store, email, "register", code, "invalid or expired verification code", func() error {
+		return s.failAuthAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "register", 5)
-		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-			return RegisterResult{}, limitErr
-		}
-		return RegisterResult{}, fmt.Errorf("invalid or expired verification code")
+		return RegisterResult{}, err
 	}
-	if strings.TrimSpace(verification.Country) != "" && !strings.EqualFold(strings.TrimSpace(verification.Country), country) {
+	if strings.TrimSpace(codeRecord.Country) != "" && !strings.EqualFold(strings.TrimSpace(codeRecord.Country), country) {
 		return RegisterResult{}, fmt.Errorf("registration country does not match verification code")
 	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeEmailVerificationCode(codeRecord.ID); err != nil {
 		return RegisterResult{}, err
 	}
 	if s.risk != nil {
@@ -377,83 +375,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string) 
 			return 0, fmt.Errorf("user not found")
 		}
 	}
-	if !s.deps.Mail.Enabled() {
-		return 0, fmt.Errorf("smtp not configured")
-	}
-
-	cooldownSeconds := s.settings.GetVerificationCodeCooldownSeconds()
-	dailyLimit := s.settings.GetVerificationCodeDailyLimit()
-	now := time.Now().UTC()
-	if dailyLimit.Email > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		count, err := s.deps.Store.CountEmailVerificationCodes(email, startAt, endAt)
-		if err != nil {
-			return 0, err
-		}
-		if count >= dailyLimit.Email {
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	}
-	if cooldownSeconds > 0 {
-		if latest, err := s.deps.Store.GetLatestEmailVerificationCode(email, purpose); err == nil {
-			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
-			if nextAvailableAt.After(now) {
-				remaining := int(nextAvailableAt.Sub(now).Seconds())
-				if remaining < 1 {
-					remaining = 1
-				}
-				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
-			}
-		}
-		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("email", email, purpose, cooldownSeconds); !ok {
-			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
-		}
-	}
-	clearEmailCooldown := func() {
-		if cooldownSeconds > 0 {
-			authutil.DefaultAttemptLimiter.ClearCooldown("email", email, purpose)
-		}
-	}
-
-	code, err := authutil.GenerateNumericCode(6)
-	if err != nil {
-		clearEmailCooldown()
-		return 0, err
-	}
-	record := domain.EmailVerificationCode{
-		ID:        uuid.NewString(),
-		Email:     email,
-		Country:   country,
-		Purpose:   purpose,
-		Code:      code,
-		ExpiresAt: now.Add(s.deps.VerificationCodeTTL()),
-		Consumed:  false,
-		CreatedAt: now,
-	}
-	_ = s.deps.Store.InvalidateEmailVerificationCodes(email, purpose)
-	if dailyLimit.Email > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		saved, err := s.deps.Store.SaveEmailVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.Email)
-		if err != nil {
-			clearEmailCooldown()
-			return 0, err
-		}
-		if !saved {
-			clearEmailCooldown()
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	} else if err := s.deps.Store.SaveEmailVerificationCode(record); err != nil {
-		clearEmailCooldown()
-		return 0, err
-	}
-
-	subject, body := s.settings.BuildVerificationEmailContent(purpose, email, country, code)
-	if err := s.deps.Mail.Send(email, subject, body); err != nil {
-		clearEmailCooldown()
-		return 0, err
-	}
-	s.deps.AppendEmailSendLog(email, fmt.Sprintf("主题：%s\n%s", subject, body), s.deps.LookupUserEmailByEmail(email))
-	return cooldownSeconds, nil
+	return verification.SendEmailCode(s.deps, s.settings, email, country, purpose, "")
 }
 
 func (s *AuthService) SendSMSVerificationCode(phone, purpose string) (int, error) {
@@ -493,83 +415,5 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string) (int, error
 			return 0, fmt.Errorf("user not found")
 		}
 	}
-	if !s.deps.SMS.Enabled() {
-		return 0, fmt.Errorf("sms not configured")
-	}
-
-	cooldownSeconds := s.settings.GetVerificationCodeCooldownSeconds()
-	dailyLimit := s.settings.GetVerificationCodeDailyLimit()
-	now := time.Now().UTC()
-	if dailyLimit.SMS > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		count, err := s.deps.Store.CountSMSVerificationCodes(phone, startAt, endAt)
-		if err != nil {
-			return 0, err
-		}
-		if count >= dailyLimit.SMS {
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	}
-	if cooldownSeconds > 0 {
-		if latest, err := s.deps.Store.GetLatestSMSVerificationCode(phone, purpose); err == nil {
-			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
-			if nextAvailableAt.After(now) {
-				remaining := int(nextAvailableAt.Sub(now).Seconds())
-				if remaining < 1 {
-					remaining = 1
-				}
-				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
-			}
-		}
-		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("sms", phone, purpose, cooldownSeconds); !ok {
-			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
-		}
-	}
-	clearSMSCooldown := func() {
-		if cooldownSeconds > 0 {
-			authutil.DefaultAttemptLimiter.ClearCooldown("sms", phone, purpose)
-		}
-	}
-
-	code, err := authutil.GenerateNumericCode(6)
-	if err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-	record := domain.SMSVerificationCode{
-		ID:        uuid.NewString(),
-		Phone:     phone,
-		Purpose:   purpose,
-		Code:      code,
-		ExpiresAt: now.Add(s.deps.VerificationCodeTTL()),
-		Consumed:  false,
-		CreatedAt: now,
-	}
-	_ = s.deps.Store.InvalidateSMSVerificationCodes(phone, purpose)
-	if dailyLimit.SMS > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)
-		if err != nil {
-			clearSMSCooldown()
-			return 0, err
-		}
-		if !saved {
-			clearSMSCooldown()
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	} else if err := s.deps.Store.SaveSMSVerificationCode(record); err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-
-	content := s.settings.BuildSMSVerificationContent(purpose, phone, code)
-	if err := s.deps.SMS.Send(phone, purpose, content, notify.SendOptions{
-		Code:    code,
-		Minutes: int(s.deps.VerificationCodeTTL().Minutes()),
-	}); err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-	s.deps.AppendPhoneSendLog(phone, content, s.deps.LookupUserEmailByPhone(phone))
-	return cooldownSeconds, nil
+	return verification.SendSMSCode(s.deps, s.settings, phone, purpose, "")
 }

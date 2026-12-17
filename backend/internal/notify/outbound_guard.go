@@ -5,23 +5,63 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
 )
 
-func isMetadataOrInvalidSMTPTargetIP(ip net.IP) bool {
+type OutboundIPPolicy struct {
+	AllowLoopback bool
+	AllowPrivate  bool
+}
+
+var (
+	thisNetV4Prefix   = netip.MustParsePrefix("0.0.0.0/8")
+	cgnatPrefix       = netip.MustParsePrefix("100.64.0.0/10")
+	linkLocalV4Range  = netip.MustParsePrefix("169.254.0.0/16")
+	benchmarkV4Prefix = netip.MustParsePrefix("198.18.0.0/15")
+	reservedV4Prefix  = netip.MustParsePrefix("240.0.0.0/4")
+)
+
+func IsBlockedOutboundTargetIP(ip net.IP, policy OutboundIPPolicy) bool {
 	if ip == nil {
 		return true
 	}
-	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
+	if ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return true
 	}
-	// Alibaba Cloud instance metadata IP 100.100.100.200
+	if !policy.AllowLoopback && ip.IsLoopback() {
+		return true
+	}
+	if !policy.AllowPrivate && ip.IsPrivate() {
+		return true
+	}
+	// Alibaba Cloud metadata IP 100.100.100.200 (and full CGNAT range when private IPs are blocked)
 	if ip4 := ip.To4(); ip4 != nil && ip4[0] == 100 && ip4[1] == 100 && ip4[2] == 100 && ip4[3] == 200 {
 		return true
 	}
+	if addr, ok := netip.AddrFromSlice(ip); ok {
+		addr = addr.Unmap()
+		if linkLocalV4Range.Contains(addr) {
+			return true
+		}
+		// RFC 1122 "this network" 0.0.0.0/8 routes to local loopback on Linux kernels.
+		if !policy.AllowLoopback && thisNetV4Prefix.Contains(addr) {
+			return true
+		}
+		if !policy.AllowPrivate && (cgnatPrefix.Contains(addr) || benchmarkV4Prefix.Contains(addr) || reservedV4Prefix.Contains(addr)) {
+			return true
+		}
+	}
 	return false
+}
+
+func isMetadataOrInvalidSMTPTargetIP(ip net.IP) bool {
+	return IsBlockedOutboundTargetIP(ip, OutboundIPPolicy{
+		AllowLoopback: false,
+		AllowPrivate:  true,
+	})
 }
 
 // ValidateSafeSMTPHostPort validates SMTP host & port and blocks loopback, cloud metadata, and control chars.

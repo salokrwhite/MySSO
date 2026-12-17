@@ -2,7 +2,6 @@ package http
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -47,8 +46,7 @@ func (s *Server) handleRevokeMyOtherSessions(c *gin.Context) {
 }
 
 func (s *Server) handleAdminListSessions(c *gin.Context) {
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	page, pageSize := parsePageParams(c, 20)
 	userID := strings.TrimSpace(c.Query("user_id"))
 	orgID := strings.TrimSpace(c.Query("org_id"))
 	ipKeyword := strings.TrimSpace(c.Query("ip"))
@@ -61,8 +59,8 @@ func (s *Server) handleAdminListSessions(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"items":     items,
 		"total":     total,
-		"page":      max(page, 1),
-		"page_size": max(pageSize, 20),
+		"page":      page,
+		"page_size": pageSize,
 	})
 }
 
@@ -107,41 +105,33 @@ func (s *Server) handleAdminRevokeUserSessions(c *gin.Context) {
 func (s *Server) handleOrgListSessions(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	actor := s.currentOrgActor(c)
-	scopeAll, allowedUsers, err := s.services.Org.ResolveActorAllowedUserIDs(actor, orgItem.ID, domain.PermOrgMembersRead)
+	scopeAll, allowedDepts, includeSelfUserID, err := s.services.Org.ResolveActorDepartmentSessionScope(actor, orgItem.ID, domain.PermOrgMembersRead)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	page, pageSize := parsePageParams(c, 20)
 	ipKeyword := strings.TrimSpace(c.Query("ip"))
 	currentToken := s.extractSessionToken(c)
-	items, total, err := s.services.Auth.ListOrgSessions(orgItem.ID, allowedUsers, scopeAll, page, pageSize, ipKeyword, currentToken)
+	items, total, err := s.services.Auth.ListOrgSessionsByDepartmentScope(orgItem.ID, scopeAll, allowedDepts, includeSelfUserID, page, pageSize, ipKeyword, currentToken)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"items":     items,
-		"total":     total,
-		"page":      max(page, 1),
-		"page_size": max(pageSize, 20),
-	})
+	writePagedJSON(c, items, total, page, pageSize)
 }
 
 func (s *Server) handleOrgRevokeSession(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	actor := s.currentOrgActor(c)
-	scopeAll, allowedUsers, err := s.services.Org.ResolveActorAllowedUserIDs(actor, orgItem.ID, domain.PermOrgMembersWrite)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
 	sessionID := strings.TrimSpace(c.Param("sessionId"))
 	isProtectedOwner := func(target domain.User) bool {
 		return s.services.RBAC.BuildOrgActor(orgItem, target.ID).IsOwnerOrSuper
 	}
-	action, err := s.services.Auth.RevokeOrgSession(orgItem, actor.UserID, actor.IsOwnerOrSuper, allowedUsers, scopeAll, sessionID, isProtectedOwner)
+	checkAllowed := func(targetUserID string) (bool, error) {
+		return s.services.Org.IsTargetUserInActorScope(actor, orgItem.ID, domain.PermOrgMembersWrite, targetUserID)
+	}
+	action, err := s.services.Auth.RevokeOrgSessionWithScopeCheck(orgItem, actor.UserID, actor.IsOwnerOrSuper, checkAllowed, sessionID, isProtectedOwner)
 	if err != nil {
 		status := http.StatusBadRequest
 		if strings.HasPrefix(strings.ToLower(err.Error()), "forbidden:") {

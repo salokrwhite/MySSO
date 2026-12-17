@@ -479,18 +479,7 @@ func (s *PasskeyService) CompleteLoginWithRisk(challengeToken, credentialRespons
 }
 
 func (s *PasskeyService) enforceSecurityOperationRisk(user domain.User, ip, deviceID, operation string) error {
-	if s.risk == nil || user.Role == domain.RoleAdmin {
-		return nil
-	}
-	assessment, err := s.risk.AssessSecurityOperation(user, ip, deviceID, operation)
-	if err != nil {
-		return err
-	}
-	if assessment.Action != riskservice.ActionAllow {
-		s.risk.RecordLogin(user.ID, ip, "", riskservice.ClientInfo{ClientType: "web", Fingerprint: strings.TrimSpace(deviceID), Signals: []string{operation}}, assessment, false)
-		return fmt.Errorf("access_denied")
-	}
-	return nil
+	return s.risk.EnforceSecurityOperation(user, ip, deviceID, operation)
 }
 
 func passkeyCredentialsFromUserStore(dataStore interface {
@@ -546,18 +535,5 @@ func originFromURL(raw *url.URL) string {
 }
 
 func uniqueNonEmptyStrings(values []string) []string {
-	seen := map[string]struct{}{}
-	items := make([]string, 0, len(values))
-	for _, value := range values {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			continue
-		}
-		if _, ok := seen[trimmed]; ok {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		items = append(items, trimmed)
-	}
-	return items
+	return authutil.UniqueNonEmptyStrings(values)
 }

@@ -70,13 +70,8 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 		return
 	}
 
-	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
-	if !strings.HasPrefix(authHeader, "Bearer ") {
-		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "missing bearer token"})
-		return
-	}
-	token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
-	if token == "" {
+	token, ok := extractBearerToken(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"allowed": false, "error": "missing bearer token"})
 		return
 	}
@@ -237,37 +232,32 @@ func (s *Server) evaluateGatewayVerify(c *gin.Context, orgID string) {
 	c.JSON(http.StatusOK, resp)
 }
 
-func (s *Server) handleOrgListGatewayPolicies(c *gin.Context) {
-	orgItem := c.MustGet("org").(domain.Organization)
-	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListGatewayPoliciesByOrg(orgItem.ID)})
+type gatewayPolicyUpsertRequest struct {
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Path                   string   `json:"path"`
+	Method                 string   `json:"method"`
+	Scopes                 []string `json:"scopes"`
+	Claims                 []string `json:"claims"`
+	RequiredAudience       string   `json:"required_audience"`
+	AllowedTokenTypes      string   `json:"allowed_token_types"`
+	RequiredAppPermissions []string `json:"required_app_permissions"`
+	Enabled                bool     `json:"enabled"`
+	Description            string   `json:"description"`
 }
 
-func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
-	orgItem := c.MustGet("org").(domain.Organization)
-	actor := c.MustGet("user").(domain.User)
-	var req struct {
-		ID                string   `json:"id"`
-		Name              string   `json:"name"`
-		Path              string   `json:"path"`
-		Method            string   `json:"method"`
-		Scopes            []string `json:"scopes"`
-		Claims            []string `json:"claims"`
-		RequiredAudience       string   `json:"required_audience"`
-		AllowedTokenTypes      string   `json:"allowed_token_types"`
-		RequiredAppPermissions []string `json:"required_app_permissions"`
-		Enabled                bool     `json:"enabled"`
-		Description            string   `json:"description"`
-	}
+func bindGatewayPolicyPayload(c *gin.Context, orgID string) (domain.GatewayPolicy, bool) {
+	var req gatewayPolicyUpsertRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
+		return domain.GatewayPolicy{}, false
 	}
 	if paramID := strings.TrimSpace(c.Param("id")); paramID != "" {
 		req.ID = paramID
 	}
-	policy, err := s.services.Admin.UpsertGatewayPolicyForOrg(orgItem.ID, actor.ID, domain.GatewayPolicy{
+	return domain.GatewayPolicy{
 		ID:                     req.ID,
-		OrgID:                  orgItem.ID,
+		OrgID:                  orgID,
 		Name:                   req.Name,
 		Path:                   req.Path,
 		Method:                 req.Method,
@@ -278,7 +268,60 @@ func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
 		RequiredAppPermissions: req.RequiredAppPermissions,
 		Enabled:                req.Enabled,
 		Description:            req.Description,
+	}, true
+}
+
+type gatewayConfigUpdateRequest struct {
+	DefaultDeny  bool   `json:"default_deny"`
+	ProxyMode    string `json:"proxy_mode"`
+	SharedSecret string `json:"shared_secret"`
+}
+
+type gatewaySimulateRequest struct {
+	Method string         `json:"method"`
+	Path   string         `json:"path"`
+	Scopes []string       `json:"scopes"`
+	Claims map[string]any `json:"claims"`
+}
+
+func bindGatewaySimulateRequest(c *gin.Context) (method, path string, claims map[string]any, ok bool) {
+	var req gatewaySimulateRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return "", "", nil, false
+	}
+	claims = map[string]any{}
+	for k, v := range req.Claims {
+		claims[k] = v
+	}
+	if len(req.Scopes) > 0 {
+		claims["scope"] = strings.Join(req.Scopes, " ")
+	}
+	return req.Method, req.Path, claims, true
+}
+
+func writeGatewayRotatedSecretResponse(c *gin.Context, cfg any, generatedSecret string) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Pragma", "no-cache")
+	c.JSON(http.StatusOK, gin.H{
+		"config":           cfg,
+		"generated_secret": generatedSecret,
 	})
+}
+
+func (s *Server) handleOrgListGatewayPolicies(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	c.JSON(http.StatusOK, gin.H{"items": s.services.Admin.ListGatewayPoliciesByOrg(orgItem.ID)})
+}
+
+func (s *Server) handleOrgUpsertGatewayPolicy(c *gin.Context) {
+	orgItem := c.MustGet("org").(domain.Organization)
+	actor := c.MustGet("user").(domain.User)
+	payload, ok := bindGatewayPolicyPayload(c, orgItem.ID)
+	if !ok {
+		return
+	}
+	policy, err := s.services.Admin.UpsertGatewayPolicyForOrg(orgItem.ID, actor.ID, payload)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -312,11 +355,7 @@ func (s *Server) handleOrgGetGatewayConfig(c *gin.Context) {
 func (s *Server) handleOrgUpdateGatewayConfig(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	actor := c.MustGet("user").(domain.User)
-	var req struct {
-		DefaultDeny  bool   `json:"default_deny"`
-		ProxyMode    string `json:"proxy_mode"`
-		SharedSecret string `json:"shared_secret"`
-	}
+	var req gatewayConfigUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -348,72 +387,26 @@ func (s *Server) handleOrgRotateGatewaySecret(c *gin.Context) {
 	s.services.Org.RecordOrgAuditLog(orgItem.ID, actor.ID, "org.gateway.config.rotate_secret", "gateway_config", orgItem.ID, map[string]any{
 		"rotated": true,
 	})
-	c.Header("Cache-Control", "no-store")
-	c.Header("Pragma", "no-cache")
-	c.JSON(http.StatusOK, gin.H{
-		"config":           cfg,
-		"generated_secret": generatedSecret,
-	})
+	writeGatewayRotatedSecretResponse(c, cfg, generatedSecret)
 }
 
 func (s *Server) handleOrgSimulateGatewayPolicy(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
-	var req struct {
-		Method string         `json:"method"`
-		Path   string         `json:"path"`
-		Scopes []string       `json:"scopes"`
-		Claims map[string]any `json:"claims"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	method, path, claims, ok := bindGatewaySimulateRequest(c)
+	if !ok {
 		return
 	}
-	claims := map[string]any{}
-	for k, v := range req.Claims {
-		claims[k] = v
-	}
-	if len(req.Scopes) > 0 {
-		claims["scope"] = strings.Join(req.Scopes, " ")
-	}
-	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgItem.ID, req.Method, req.Path, claims)
+	decision := s.services.Admin.EvaluateGatewayRequestForOrg(orgItem.ID, method, path, claims)
 	c.JSON(http.StatusOK, gin.H{"decision": decision})
 }
 
 func (s *Server) handleAdminUpsertGatewayPolicy(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req struct {
-		ID                string   `json:"id"`
-		Name              string   `json:"name"`
-		Path              string   `json:"path"`
-		Method            string   `json:"method"`
-		Scopes            []string `json:"scopes"`
-		Claims            []string `json:"claims"`
-		RequiredAudience       string   `json:"required_audience"`
-		AllowedTokenTypes      string   `json:"allowed_token_types"`
-		RequiredAppPermissions []string `json:"required_app_permissions"`
-		Enabled                bool     `json:"enabled"`
-		Description            string   `json:"description"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	payload, ok := bindGatewayPolicyPayload(c, "")
+	if !ok {
 		return
 	}
-	if paramID := strings.TrimSpace(c.Param("id")); paramID != "" {
-		req.ID = paramID
-	}
-	policy, err := s.services.Admin.UpsertGatewayPolicy(admin.ID, domain.GatewayPolicy{
-		ID:                     req.ID,
-		Name:                   req.Name,
-		Path:                   req.Path,
-		Method:                 req.Method,
-		Scopes:                 req.Scopes,
-		Claims:                 req.Claims,
-		RequiredAudience:       req.RequiredAudience,
-		AllowedTokenTypes:      req.AllowedTokenTypes,
-		RequiredAppPermissions: req.RequiredAppPermissions,
-		Enabled:                req.Enabled,
-		Description:            req.Description,
-	})
+	policy, err := s.services.Admin.UpsertGatewayPolicy(admin.ID, payload)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -436,11 +429,7 @@ func (s *Server) handleAdminGetGatewayConfig(c *gin.Context) {
 
 func (s *Server) handleAdminUpdateGatewayConfig(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req struct {
-		DefaultDeny  bool   `json:"default_deny"`
-		ProxyMode    string `json:"proxy_mode"`
-		SharedSecret string `json:"shared_secret"`
-	}
+	var req gatewayConfigUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -463,33 +452,15 @@ func (s *Server) handleAdminRotateGatewaySecret(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate gateway shared secret"})
 		return
 	}
-	c.Header("Cache-Control", "no-store")
-	c.Header("Pragma", "no-cache")
-	c.JSON(http.StatusOK, gin.H{
-		"config":           cfg,
-		"generated_secret": generatedSecret,
-	})
+	writeGatewayRotatedSecretResponse(c, cfg, generatedSecret)
 }
 
 func (s *Server) handleAdminSimulateGatewayPolicy(c *gin.Context) {
-	var req struct {
-		Method string         `json:"method"`
-		Path   string         `json:"path"`
-		Scopes []string       `json:"scopes"`
-		Claims map[string]any `json:"claims"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	method, path, claims, ok := bindGatewaySimulateRequest(c)
+	if !ok {
 		return
 	}
-	claims := map[string]any{}
-	for k, v := range req.Claims {
-		claims[k] = v
-	}
-	if len(req.Scopes) > 0 {
-		claims["scope"] = strings.Join(req.Scopes, " ")
-	}
-	decision := s.services.Admin.EvaluateGatewayRequest(req.Method, req.Path, claims)
+	decision := s.services.Admin.EvaluateGatewayRequest(method, path, claims)
 	c.JSON(http.StatusOK, gin.H{"decision": decision})
 }
 

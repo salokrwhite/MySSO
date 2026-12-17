@@ -365,21 +365,52 @@ func (d *Deps) AppendPhoneSendLog(targetPhone, content, accountEmail string) {
 	})
 }
 
+func (d *Deps) ResolveFirstPartyClientID() string {
+	if d == nil {
+		return ""
+	}
+	if d.Store != nil {
+		if values, err := d.Store.GetSettings("oidc_first_party_client_id"); err == nil {
+			if configured := strings.TrimSpace(values["oidc_first_party_client_id"]); configured != "" {
+				return configured
+			}
+		}
+	}
+	if d.Cfg != nil {
+		return strings.TrimSpace(d.Cfg.OIDC.FirstPartyClientID)
+	}
+	return ""
+}
+
 func (d *Deps) AppendUserOperationLog(userID, action, targetID string, detail map[string]any) {
+	d.AppendUserOperationLogAt(userID, action, targetID, time.Now().UTC(), func() map[string]any {
+		return detail
+	})
+}
+
+func (d *Deps) AppendUserOperationLogAt(userID, action, targetID string, createdAt time.Time, buildDetail func() map[string]any) {
 	userID = strings.TrimSpace(userID)
 	action = strings.TrimSpace(action)
 	if userID == "" || action == "" {
 		return
 	}
-	entry := domain.UserOperationLog{
-		ID:        uuid.NewString(),
-		UserID:    userID,
-		Action:    action,
-		TargetID:  strings.TrimSpace(targetID),
-		Detail:    detail,
-		CreatedAt: time.Now().UTC(),
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
 	}
+	id := uuid.NewString()
+	target := strings.TrimSpace(targetID)
 	d.EnqueueAsyncTelemetry(func() {
-		d.Store.AppendUserOperationLog(entry)
+		var detail map[string]any
+		if buildDetail != nil {
+			detail = buildDetail()
+		}
+		d.Store.AppendUserOperationLog(domain.UserOperationLog{
+			ID:        id,
+			UserID:    userID,
+			Action:    action,
+			TargetID:  target,
+			Detail:    detail,
+			CreatedAt: createdAt,
+		})
 	})
 }

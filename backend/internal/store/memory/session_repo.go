@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MemoryStore) CreateSession(session domain.Session) error {
@@ -71,7 +72,7 @@ func (s *MemoryStore) ListSessionsByUser(userID string) ([]domain.Session, error
 	return items, nil
 }
 
-func (s *MemoryStore) ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time) ([]domain.Session, int, error) {
+func (s *MemoryStore) ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time, opts ...store.SessionListOptions) ([]domain.Session, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if page < 1 {
@@ -79,6 +80,39 @@ func (s *MemoryStore) ListSessionsPaginated(page, pageSize int, userID, orgID, i
 	}
 	if pageSize < 1 {
 		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	var opt store.SessionListOptions
+	var allowedSet map[string]struct{}
+	var allowedDeptSet map[string]struct{}
+	selfUserID := ""
+	if len(opts) > 0 {
+		opt = opts[0]
+		if opt.RestrictToUsers {
+			allowedSet = make(map[string]struct{}, len(opt.AllowedUserIDs))
+			for _, id := range opt.AllowedUserIDs {
+				if trimmed := strings.TrimSpace(id); trimmed != "" {
+					allowedSet[trimmed] = struct{}{}
+				}
+			}
+			if len(allowedSet) == 0 {
+				return []domain.Session{}, 0, nil
+			}
+		}
+		if opt.RestrictToDepts {
+			selfUserID = strings.TrimSpace(opt.IncludeSelfUserID)
+			allowedDeptSet = make(map[string]struct{}, len(opt.AllowedDepartmentIDs))
+			for _, did := range opt.AllowedDepartmentIDs {
+				if trimmed := strings.TrimSpace(did); trimmed != "" {
+					allowedDeptSet[trimmed] = struct{}{}
+				}
+			}
+			if len(allowedDeptSet) == 0 && selfUserID == "" {
+				return []domain.Session{}, 0, nil
+			}
+		}
 	}
 	uid := strings.TrimSpace(userID)
 	oid := strings.TrimSpace(orgID)
@@ -88,8 +122,36 @@ func (s *MemoryStore) ListSessionsPaginated(page, pageSize int, userID, orgID, i
 		if !session.ExpiresAt.After(now) {
 			continue
 		}
+		if opt.IdleCutoff != nil && !opt.IdleCutoff.IsZero() {
+			lastActivity := session.AuthenticatedAt
+			if session.LastSeenAt != nil && !session.LastSeenAt.IsZero() {
+				lastActivity = *session.LastSeenAt
+			}
+			if !lastActivity.IsZero() && lastActivity.Before(*opt.IdleCutoff) {
+				continue
+			}
+		}
 		if uid != "" && session.UserID != uid {
 			continue
+		}
+		if opt.RestrictToUsers {
+			if _, ok := allowedSet[session.UserID]; !ok {
+				continue
+			}
+		}
+		if opt.RestrictToDepts {
+			matched := selfUserID != "" && session.UserID == selfUserID
+			if !matched && oid != "" && len(allowedDeptSet) > 0 {
+				for _, link := range s.orgMemberDepartments[oid+"|"+session.UserID] {
+					if _, ok := allowedDeptSet[link.DepartmentID]; ok {
+						matched = true
+						break
+					}
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
 		if oid != "" {
 			u, ok := s.users[session.UserID]

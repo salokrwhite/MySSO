@@ -102,7 +102,7 @@ func (s *AdminService) CreateUser(adminID string, input CreateUserInput) (domain
 	if input.Role == domain.RoleAdmin && !input.ActorIsSuperAdmin {
 		return domain.User{}, fmt.Errorf("forbidden: only super administrators can create admin accounts")
 	}
-	pwdPolicy := passwordpolicy.LoadFromStore(s.deps.Store)
+	pwdPolicy := s.getPasswordPolicy()
 	if err := passwordpolicy.ValidatePassword(password, email, pwdPolicy); err != nil {
 		return domain.User{}, err
 	}
@@ -209,7 +209,7 @@ func (s *AdminService) UpdateUser(adminID, userID string, input UpdateUserInput)
 	}
 	var pwdPolicy passwordpolicy.Policy
 	if password != "" {
-		pwdPolicy = passwordpolicy.LoadFromStore(s.deps.Store)
+		pwdPolicy = s.getPasswordPolicy()
 		if err := passwordpolicy.ValidatePassword(password, email, pwdPolicy); err != nil {
 			return domain.User{}, err
 		}
@@ -495,6 +495,8 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 			}
 		}
 	}
+	totpEnabled := s.isTOTPMFAEnabled()
+	phoneEnabled := s.isPhoneVerificationEnabled()
 	for _, u := range users {
 		consents := consentsByUser[u.ID]
 		apps := make([]AdminAuthorizedApp, 0, len(consents))
@@ -560,17 +562,7 @@ func (s *AdminService) BatchLoadUserMeta(users []domain.User) (map[string]AdminU
 			ManagedOrgOwnerID:    managedOrgOwnerID,
 			ManagedOrgOwnerName:  managedOrgOwnerName,
 			ManagedOrgOwnerEmail: managedOrgOwnerEmail,
-			SecurityPolicy: UserSecurityPolicyView{
-				ForcePhoneBindingNextLogin:  policy.ForcePhoneBindingNextLogin,
-				ForceMFAEnrollmentNextLogin: policy.ForceMFAEnrollmentNextLogin,
-				LoginStepUpMode:             string(policy.LoginStepUpMode),
-				HasEmail:                    strings.TrimSpace(u.Email) != "",
-				HasPhone:                    strings.TrimSpace(u.Phone) != "",
-				PhoneVerificationEnabled:    s.isPhoneVerificationEnabled(),
-				MFAEnabled:                  authutil.EffectiveUserMFAEnabled(u),
-				MFAMethod:                   effectiveMFAMethod(u),
-				AvailableMFAMethods:         auth.AvailableMFAEnrollmentMethods(u, s.isTOTPMFAEnabled(), s.isPhoneVerificationEnabled()),
-			},
+			SecurityPolicy:       s.buildUserSecurityPolicyView(u, policy, totpEnabled, phoneEnabled),
 		}
 	}
 	return out, nil
@@ -624,11 +616,19 @@ func (s *AdminService) DeleteUserOperationLogsWithActor(adminID string, actorIsS
 	return deleted, nil
 }
 
-func effectiveMFAMethod(user domain.User) string {
-	if !authutil.EffectiveUserMFAEnabled(user) {
-		return ""
+func (s *AdminService) buildUserSecurityPolicyView(user domain.User, policy domain.UserSecurityPolicy, totpEnabled, phoneEnabled bool) UserSecurityPolicyView {
+	return UserSecurityPolicyView{
+		ForcePhoneBindingNextLogin:   policy.ForcePhoneBindingNextLogin,
+		ForceMFAEnrollmentNextLogin:  policy.ForceMFAEnrollmentNextLogin,
+		ForcePasswordChangeNextLogin: policy.ForcePasswordChangeNextLogin,
+		LoginStepUpMode:              string(policy.LoginStepUpMode),
+		HasEmail:                     strings.TrimSpace(user.Email) != "",
+		HasPhone:                     strings.TrimSpace(user.Phone) != "",
+		PhoneVerificationEnabled:     phoneEnabled,
+		MFAEnabled:                   authutil.EffectiveUserMFAEnabled(user),
+		MFAMethod:                    authutil.EffectiveUserMFAMethod(user),
+		AvailableMFAMethods:          auth.AvailableMFAEnrollmentMethods(user, totpEnabled, phoneEnabled),
 	}
-	return strings.TrimSpace(user.MFAMethod)
 }
 
 func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyView, error) {
@@ -643,22 +643,13 @@ func (s *AdminService) GetUserSecurityPolicy(userID string) (UserSecurityPolicyV
 		}
 		policy = auth.DefaultUserSecurityPolicy(userID)
 	}
-	phoneEnabled := s.isPhoneVerificationEnabled()
-	return UserSecurityPolicyView{
-		ForcePhoneBindingNextLogin:   policy.ForcePhoneBindingNextLogin,
-		ForceMFAEnrollmentNextLogin:  policy.ForceMFAEnrollmentNextLogin,
-		ForcePasswordChangeNextLogin: policy.ForcePasswordChangeNextLogin,
-		LoginStepUpMode:              string(policy.LoginStepUpMode),
-		HasEmail:                     strings.TrimSpace(user.Email) != "",
-		HasPhone:                     strings.TrimSpace(user.Phone) != "",
-		PhoneVerificationEnabled:     phoneEnabled,
-		MFAEnabled:                   authutil.EffectiveUserMFAEnabled(user),
-		MFAMethod:                    effectiveMFAMethod(user),
-		AvailableMFAMethods:          auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
-	}, nil
+	return s.buildUserSecurityPolicyView(user, policy, s.isTOTPMFAEnabled(), s.isPhoneVerificationEnabled()), nil
 }
 
 func (s *AdminService) isTOTPMFAEnabled() bool {
+	if s.settings != nil {
+		return s.settings.IsTOTPMFAEnabled()
+	}
 	values, err := s.deps.Store.GetSettings("enable_totp_mfa")
 	if err != nil {
 		return true
@@ -667,6 +658,9 @@ func (s *AdminService) isTOTPMFAEnabled() bool {
 }
 
 func (s *AdminService) isPhoneVerificationEnabled() bool {
+	if s.settings != nil {
+		return s.settings.IsPhoneVerificationEnabled()
+	}
 	values, err := s.deps.Store.GetSettings("enable_phone_verification", "sms_provider")
 	if err != nil {
 		return false
@@ -730,18 +724,7 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 	}
 	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.security_policy.update", userID, detail)
 	s.deps.AppendUserOperationLog(userID, "admin.user.security_policy.update", userID, detail)
-	return UserSecurityPolicyView{
-		ForcePhoneBindingNextLogin:   current.ForcePhoneBindingNextLogin,
-		ForceMFAEnrollmentNextLogin:  current.ForceMFAEnrollmentNextLogin,
-		ForcePasswordChangeNextLogin: current.ForcePasswordChangeNextLogin,
-		LoginStepUpMode:              string(current.LoginStepUpMode),
-		HasEmail:                     strings.TrimSpace(user.Email) != "",
-		HasPhone:                     strings.TrimSpace(user.Phone) != "",
-		PhoneVerificationEnabled:     phoneEnabled,
-		MFAEnabled:                   authutil.EffectiveUserMFAEnabled(user),
-		MFAMethod:                    effectiveMFAMethod(user),
-		AvailableMFAMethods:          auth.AvailableMFAEnrollmentMethods(user, s.isTOTPMFAEnabled(), phoneEnabled),
-	}, nil
+	return s.buildUserSecurityPolicyView(user, current, s.isTOTPMFAEnabled(), phoneEnabled), nil
 }
 
 // DisableUserMFA allows an administrator to disable a user's 2FA/MFA (e.g. lost authenticator device).

@@ -267,102 +267,38 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	input.CaptchaLength = captchaSettings.Length
 	input.CaptchaTTLSeconds = int(captchaSettings.TTL.Seconds())
 
-	if strings.TrimSpace(input.LoginCodeSubjectTemplate) == "" {
-		input.LoginCodeSubjectTemplate = appdefaults.DefaultLoginCodeSubjectTemplate
-	}
-	if strings.TrimSpace(input.LoginCodeBodyTemplate) == "" {
-		input.LoginCodeBodyTemplate = appdefaults.DefaultLoginCodeBodyTemplate
-	}
-	if strings.TrimSpace(input.LoginCodeSubjectTemplateEN) == "" {
-		input.LoginCodeSubjectTemplateEN = appdefaults.DefaultLoginCodeSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.LoginCodeBodyTemplateEN) == "" {
-		input.LoginCodeBodyTemplateEN = appdefaults.DefaultLoginCodeBodyTemplateEN
-	}
-	if strings.TrimSpace(input.RegisterCodeSubjectTemplate) == "" {
-		input.RegisterCodeSubjectTemplate = appdefaults.DefaultRegisterCodeSubjectTemplate
-	}
-	if strings.TrimSpace(input.RegisterCodeBodyTemplate) == "" {
-		input.RegisterCodeBodyTemplate = appdefaults.DefaultRegisterCodeBodyTemplate
-	}
-	if strings.TrimSpace(input.RegisterCodeSubjectTemplateEN) == "" {
-		input.RegisterCodeSubjectTemplateEN = appdefaults.DefaultRegisterCodeSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.RegisterCodeBodyTemplateEN) == "" {
-		input.RegisterCodeBodyTemplateEN = appdefaults.DefaultRegisterCodeBodyTemplateEN
-	}
-	if strings.TrimSpace(input.ResetPasswordCodeSubjectTemplate) == "" {
-		input.ResetPasswordCodeSubjectTemplate = appdefaults.DefaultResetPasswordCodeSubjectTemplate
-	}
-	if strings.TrimSpace(input.ResetPasswordCodeBodyTemplate) == "" {
-		input.ResetPasswordCodeBodyTemplate = appdefaults.DefaultResetPasswordCodeBodyTemplate
-	}
-	if strings.TrimSpace(input.ResetPasswordCodeSubjectTemplateEN) == "" {
-		input.ResetPasswordCodeSubjectTemplateEN = appdefaults.DefaultResetPasswordCodeSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.ResetPasswordCodeBodyTemplateEN) == "" {
-		input.ResetPasswordCodeBodyTemplateEN = appdefaults.DefaultResetPasswordCodeBodyTemplateEN
-	}
-	if strings.TrimSpace(input.DeleteAccountCodeSubjectTemplate) == "" {
-		input.DeleteAccountCodeSubjectTemplate = appdefaults.DefaultDeleteAccountCodeSubjectTemplate
-	}
-	if strings.TrimSpace(input.DeleteAccountCodeBodyTemplate) == "" {
-		input.DeleteAccountCodeBodyTemplate = appdefaults.DefaultDeleteAccountCodeBodyTemplate
-	}
-	if strings.TrimSpace(input.DeleteAccountCodeSubjectTemplateEN) == "" {
-		input.DeleteAccountCodeSubjectTemplateEN = appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.DeleteAccountCodeBodyTemplateEN) == "" {
-		input.DeleteAccountCodeBodyTemplateEN = appdefaults.DefaultDeleteAccountCodeBodyTemplateEN
-	}
-	if strings.TrimSpace(input.ChangeEmailCodeSubjectTemplate) == "" {
-		input.ChangeEmailCodeSubjectTemplate = appdefaults.DefaultChangeEmailCodeSubjectTemplate
-	}
-	if strings.TrimSpace(input.ChangeEmailCodeBodyTemplate) == "" {
-		input.ChangeEmailCodeBodyTemplate = appdefaults.DefaultChangeEmailCodeBodyTemplate
-	}
-	if strings.TrimSpace(input.ChangeEmailCodeSubjectTemplateEN) == "" {
-		input.ChangeEmailCodeSubjectTemplateEN = appdefaults.DefaultChangeEmailCodeSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.ChangeEmailCodeBodyTemplateEN) == "" {
-		input.ChangeEmailCodeBodyTemplateEN = appdefaults.DefaultChangeEmailCodeBodyTemplateEN
-	}
-	if strings.TrimSpace(input.MagicLinkSubjectTemplate) == "" {
-		input.MagicLinkSubjectTemplate = appdefaults.DefaultMagicLinkSubjectTemplate
-	}
-	if strings.TrimSpace(input.MagicLinkBodyTemplate) == "" {
-		input.MagicLinkBodyTemplate = appdefaults.DefaultMagicLinkBodyTemplate
-	}
-	if strings.TrimSpace(input.MagicLinkSubjectTemplateEN) == "" {
-		input.MagicLinkSubjectTemplateEN = appdefaults.DefaultMagicLinkSubjectTemplateEN
-	}
-	if strings.TrimSpace(input.MagicLinkBodyTemplateEN) == "" {
-		input.MagicLinkBodyTemplateEN = appdefaults.DefaultMagicLinkBodyTemplateEN
-	}
-	if strings.TrimSpace(input.SMSProvider) == "" {
-		input.SMSProvider = appdefaults.DefaultSMSProvider
-	}
-	if strings.TrimSpace(input.SMSTemplateProvider) == "" {
-		input.SMSTemplateProvider = appdefaults.DefaultSMSTemplateProvider
-	}
-	if strings.TrimSpace(input.SMSLoginTemplate) == "" {
-		input.SMSLoginTemplate = appdefaults.DefaultSMSLoginTemplate
-	}
-	if strings.TrimSpace(input.SMSRegisterTemplate) == "" {
-		input.SMSRegisterTemplate = appdefaults.DefaultSMSRegisterTemplate
-	}
-	if strings.TrimSpace(input.SMSResetPasswordTemplate) == "" {
-		input.SMSResetPasswordTemplate = appdefaults.DefaultSMSResetPasswordTemplate
-	}
-	if strings.TrimSpace(input.SMSBindPhoneTemplate) == "" {
-		input.SMSBindPhoneTemplate = appdefaults.DefaultSMSBindPhoneTemplate
-	}
-	if strings.TrimSpace(input.SMSDeleteAccountTemplate) == "" {
-		input.SMSDeleteAccountTemplate = appdefaults.DefaultSMSDeleteAccountTemplate
-	}
-	if strings.TrimSpace(input.AliyunSMSRegionID) == "" {
-		input.AliyunSMSRegionID = appdefaults.DefaultAliyunSMSRegionID
-	}
+	input.LoginCodeSubjectTemplate = authutil.FallbackSetting(input.LoginCodeSubjectTemplate, appdefaults.DefaultLoginCodeSubjectTemplate)
+	input.LoginCodeBodyTemplate = authutil.FallbackSetting(input.LoginCodeBodyTemplate, appdefaults.DefaultLoginCodeBodyTemplate)
+	input.LoginCodeSubjectTemplateEN = authutil.FallbackSetting(input.LoginCodeSubjectTemplateEN, appdefaults.DefaultLoginCodeSubjectTemplateEN)
+	input.LoginCodeBodyTemplateEN = authutil.FallbackSetting(input.LoginCodeBodyTemplateEN, appdefaults.DefaultLoginCodeBodyTemplateEN)
+	input.RegisterCodeSubjectTemplate = authutil.FallbackSetting(input.RegisterCodeSubjectTemplate, appdefaults.DefaultRegisterCodeSubjectTemplate)
+	input.RegisterCodeBodyTemplate = authutil.FallbackSetting(input.RegisterCodeBodyTemplate, appdefaults.DefaultRegisterCodeBodyTemplate)
+	input.RegisterCodeSubjectTemplateEN = authutil.FallbackSetting(input.RegisterCodeSubjectTemplateEN, appdefaults.DefaultRegisterCodeSubjectTemplateEN)
+	input.RegisterCodeBodyTemplateEN = authutil.FallbackSetting(input.RegisterCodeBodyTemplateEN, appdefaults.DefaultRegisterCodeBodyTemplateEN)
+	input.ResetPasswordCodeSubjectTemplate = authutil.FallbackSetting(input.ResetPasswordCodeSubjectTemplate, appdefaults.DefaultResetPasswordCodeSubjectTemplate)
+	input.ResetPasswordCodeBodyTemplate = authutil.FallbackSetting(input.ResetPasswordCodeBodyTemplate, appdefaults.DefaultResetPasswordCodeBodyTemplate)
+	input.ResetPasswordCodeSubjectTemplateEN = authutil.FallbackSetting(input.ResetPasswordCodeSubjectTemplateEN, appdefaults.DefaultResetPasswordCodeSubjectTemplateEN)
+	input.ResetPasswordCodeBodyTemplateEN = authutil.FallbackSetting(input.ResetPasswordCodeBodyTemplateEN, appdefaults.DefaultResetPasswordCodeBodyTemplateEN)
+	input.DeleteAccountCodeSubjectTemplate = authutil.FallbackSetting(input.DeleteAccountCodeSubjectTemplate, appdefaults.DefaultDeleteAccountCodeSubjectTemplate)
+	input.DeleteAccountCodeBodyTemplate = authutil.FallbackSetting(input.DeleteAccountCodeBodyTemplate, appdefaults.DefaultDeleteAccountCodeBodyTemplate)
+	input.DeleteAccountCodeSubjectTemplateEN = authutil.FallbackSetting(input.DeleteAccountCodeSubjectTemplateEN, appdefaults.DefaultDeleteAccountCodeSubjectTemplateEN)
+	input.DeleteAccountCodeBodyTemplateEN = authutil.FallbackSetting(input.DeleteAccountCodeBodyTemplateEN, appdefaults.DefaultDeleteAccountCodeBodyTemplateEN)
+	input.ChangeEmailCodeSubjectTemplate = authutil.FallbackSetting(input.ChangeEmailCodeSubjectTemplate, appdefaults.DefaultChangeEmailCodeSubjectTemplate)
+	input.ChangeEmailCodeBodyTemplate = authutil.FallbackSetting(input.ChangeEmailCodeBodyTemplate, appdefaults.DefaultChangeEmailCodeBodyTemplate)
+	input.ChangeEmailCodeSubjectTemplateEN = authutil.FallbackSetting(input.ChangeEmailCodeSubjectTemplateEN, appdefaults.DefaultChangeEmailCodeSubjectTemplateEN)
+	input.ChangeEmailCodeBodyTemplateEN = authutil.FallbackSetting(input.ChangeEmailCodeBodyTemplateEN, appdefaults.DefaultChangeEmailCodeBodyTemplateEN)
+	input.MagicLinkSubjectTemplate = authutil.FallbackSetting(input.MagicLinkSubjectTemplate, appdefaults.DefaultMagicLinkSubjectTemplate)
+	input.MagicLinkBodyTemplate = authutil.FallbackSetting(input.MagicLinkBodyTemplate, appdefaults.DefaultMagicLinkBodyTemplate)
+	input.MagicLinkSubjectTemplateEN = authutil.FallbackSetting(input.MagicLinkSubjectTemplateEN, appdefaults.DefaultMagicLinkSubjectTemplateEN)
+	input.MagicLinkBodyTemplateEN = authutil.FallbackSetting(input.MagicLinkBodyTemplateEN, appdefaults.DefaultMagicLinkBodyTemplateEN)
+	input.SMSProvider = authutil.FallbackSetting(input.SMSProvider, appdefaults.DefaultSMSProvider)
+	input.SMSTemplateProvider = authutil.FallbackSetting(input.SMSTemplateProvider, appdefaults.DefaultSMSTemplateProvider)
+	input.SMSLoginTemplate = authutil.FallbackSetting(input.SMSLoginTemplate, appdefaults.DefaultSMSLoginTemplate)
+	input.SMSRegisterTemplate = authutil.FallbackSetting(input.SMSRegisterTemplate, appdefaults.DefaultSMSRegisterTemplate)
+	input.SMSResetPasswordTemplate = authutil.FallbackSetting(input.SMSResetPasswordTemplate, appdefaults.DefaultSMSResetPasswordTemplate)
+	input.SMSBindPhoneTemplate = authutil.FallbackSetting(input.SMSBindPhoneTemplate, appdefaults.DefaultSMSBindPhoneTemplate)
+	input.SMSDeleteAccountTemplate = authutil.FallbackSetting(input.SMSDeleteAccountTemplate, appdefaults.DefaultSMSDeleteAccountTemplate)
+	input.AliyunSMSRegionID = authutil.FallbackSetting(input.AliyunSMSRegionID, appdefaults.DefaultAliyunSMSRegionID)
 
 	input.RiskTrustedDeviceDays = clampInt(input.RiskTrustedDeviceDays, 0, 365)
 	input.RiskMitigationHours = clampInt(input.RiskMitigationHours, 0, 8760)

@@ -237,6 +237,21 @@ func (s *Service) AssessLogin(params LoginParams) (Assessment, error) {
 	return Assessment{Score: score, Level: level, Action: action, Message: messageForAction(action), Signals: signals, IPLocation: location}, nil
 }
 
+func (s *Service) EnforceSecurityOperation(user domain.User, ip, deviceID, operation string) error {
+	if s == nil || user.Role == domain.RoleAdmin {
+		return nil
+	}
+	assessment, err := s.AssessSecurityOperation(user, ip, deviceID, operation)
+	if err != nil {
+		return err
+	}
+	if assessment.Action != ActionAllow {
+		s.RecordLogin(user.ID, ip, "", ClientInfo{ClientType: "web", Fingerprint: strings.TrimSpace(deviceID), Signals: []string{operation}}, assessment, false)
+		return fmt.Errorf("access_denied")
+	}
+	return nil
+}
+
 func (s *Service) AssessSecurityOperation(user domain.User, ip, deviceID, operation string) (Assessment, error) {
 	if user.Role == domain.RoleAdmin {
 		return Assessment{Score: 0, Level: LevelLow, Action: ActionAllow}, nil
@@ -732,7 +747,7 @@ func (s *Service) getIPBlacklistSnapshot(now time.Time) (*ipBlacklistSnapshot, e
 }
 
 func (s *Service) IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistEntry, bool, error) {
-	trimmed := strings.TrimSpace(ip)
+	trimmed, parsed := normalizeIP(ip)
 	if trimmed == "" {
 		return domain.IPBlacklistEntry{}, false, nil
 	}
@@ -740,12 +755,15 @@ func (s *Service) IsIPBlacklisted(ip string, now time.Time) (domain.IPBlacklistE
 	if err != nil {
 		return domain.IPBlacklistEntry{}, false, err
 	}
-	if entry, ok := snapshot.exact[trimmed]; ok {
+	lookupKey := trimmed
+	if parsed != nil {
+		lookupKey = parsed.String()
+	}
+	if entry, ok := snapshot.exact[lookupKey]; ok {
 		if entry.ExpiresAt == nil || entry.ExpiresAt.After(now) {
 			return entry, true, nil
 		}
 	}
-	parsed := net.ParseIP(trimmed)
 	if parsed == nil {
 		return domain.IPBlacklistEntry{}, false, nil
 	}
@@ -816,6 +834,10 @@ func formatLocation(location IPLocation) string {
 		parts = append(parts, strings.ToUpper(location.CountryCode))
 	}
 	return strings.Join(parts, "|")
+}
+
+func IsKnownClientSignal(signal string) bool {
+	return clientSignalWeight(signal) > 0
 }
 
 func clientSignalWeight(signal string) int {
@@ -897,6 +919,17 @@ func validFingerprint(value string) bool {
 	return true
 }
 
+func normalizeIP(raw string) (string, net.IP) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", nil
+	}
+	if host, _, err := net.SplitHostPort(trimmed); err == nil {
+		trimmed = strings.TrimSpace(host)
+	}
+	return trimmed, net.ParseIP(trimmed)
+}
+
 func validIPOrCIDR(value string) bool {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -910,7 +943,7 @@ func validIPOrCIDR(value string) bool {
 }
 
 func trustedIP(ip string, trusted []string) bool {
-	parsed := net.ParseIP(strings.TrimSpace(ip))
+	_, parsed := normalizeIP(ip)
 	if parsed == nil {
 		return false
 	}
@@ -922,7 +955,7 @@ func trustedIP(ip string, trusted []string) bool {
 		if _, cidr, err := net.ParseCIDR(item); err == nil && cidr.Contains(parsed) {
 			return true
 		}
-		if item == ip {
+		if _, target := normalizeIP(item); target != nil && target.Equal(parsed) {
 			return true
 		}
 	}
@@ -956,7 +989,13 @@ func parseJSONList(raw string) []string {
 	}
 	var items []string
 	if err := json.Unmarshal([]byte(raw), &items); err == nil {
-		return items
+		out := make([]string, 0, len(items))
+		for _, item := range items {
+			if item = strings.TrimSpace(item); item != "" {
+				out = append(out, item)
+			}
+		}
+		return out
 	}
 	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' })
 	out := make([]string, 0, len(parts))

@@ -506,9 +506,7 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			}
 		}
 		ownedAppIDs[appID] = struct{}{}
-		delete(s.appsByClientID, app.ClientID)
-		delete(s.apps, appID)
-		delete(s.appGroupBindings, appID)
+		s.deleteAppCascadeLocked(appID, app.ClientID)
 	}
 	for groupID, group := range s.developerGroups {
 		if group.OwnerUserID != id {
@@ -529,6 +527,11 @@ func (s *MemoryStore) DeleteUser(id string) error {
 				delete(s.appGroupBindings, appID)
 			}
 		}
+		for bk, b := range s.appRoleBindings {
+			if b.SubjectType == domain.AppRoleSubjectGroup && b.SubjectID == groupID {
+				delete(s.appRoleBindings, bk)
+			}
+		}
 	}
 	for k, m := range s.orgMembers {
 		if m.UserID == id {
@@ -546,6 +549,16 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			delete(s.orgMemberDepartments, k)
 		} else {
 			s.orgMemberDepartments[k] = kept
+		}
+	}
+	for dk, d := range s.orgDelegations {
+		if d.UserID == id {
+			delete(s.orgDelegations, dk)
+		}
+	}
+	for bk, b := range s.appRoleBindings {
+		if b.SubjectType == domain.AppRoleSubjectUser && b.SubjectID == id {
+			delete(s.appRoleBindings, bk)
 		}
 	}
 	for bk, b := range s.roleBindings {

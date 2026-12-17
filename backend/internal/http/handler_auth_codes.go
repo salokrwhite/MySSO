@@ -1,7 +1,6 @@
 package http
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 
@@ -27,23 +26,12 @@ func (s *Server) handleSendEmailCode(c *gin.Context) {
 		Flow:    "email_code",
 		Purpose: req.Purpose,
 		Target:  req.Email,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, err := s.services.Auth.SendPublicEmailVerificationCode(req.Email, req.Country, req.Purpose)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, nil) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {
@@ -69,24 +57,12 @@ func (s *Server) handleSendMFAChallenge(c *gin.Context) {
 		Flow:    "password_login_mfa",
 		Purpose: "mfa_login",
 		Target:  req.Email,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, method, err := s.services.Auth.SendPasswordLoginMFAChallenge(req.Email, req.Password, c.ClientIP(), deviceID)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-				"method":              method,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, gin.H{"method": method}) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {
@@ -151,25 +127,12 @@ func (s *Server) handleResendMFALogin(c *gin.Context) {
 		Flow:    "mfa_login",
 		Purpose: "mfa_login",
 		Target:  req.ChallengeToken,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, method, maskedTarget, err := s.services.Auth.ResendPasswordLoginMFAChallenge(req.ChallengeToken, c.ClientIP(), deviceID)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-				"method":              method,
-				"masked_target":       maskedTarget,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, gin.H{"method": method, "masked_target": maskedTarget}) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {
@@ -194,23 +157,12 @@ func (s *Server) handleSendSMSCode(c *gin.Context) {
 		Flow:    "sms_code",
 		Purpose: req.Purpose,
 		Target:  req.Phone,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, err := s.services.Auth.SendPublicSMSVerificationCode(req.Phone, req.Purpose)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, nil) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {

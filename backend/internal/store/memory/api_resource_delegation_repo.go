@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -55,6 +56,9 @@ func (s *MemoryStore) FindAPIResourceByIdentifier(identifier string) (domain.API
 func (s *MemoryStore) UpsertAPIResource(res domain.APIResource) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if existing, ok := s.apiResources[res.ID]; ok && existing.OrgID != res.OrgID {
+		return errors.New("api resource does not belong to target scope")
+	}
 	if res.UpdatedAt.IsZero() {
 		res.UpdatedAt = time.Now().UTC()
 	}

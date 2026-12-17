@@ -3,7 +3,7 @@ package install
 import "database/sql"
 
 func ensureUserNotificationsTable(db *sql.DB) error {
-	_, err := db.Exec(`
+	if _, err := ensureTable(db, "user_notifications", `
 		CREATE TABLE IF NOT EXISTS user_notifications (
 			id VARCHAR(64) PRIMARY KEY,
 			user_id VARCHAR(64) NOT NULL,
@@ -21,8 +21,7 @@ func ensureUserNotificationsTable(db *sql.DB) error {
 			KEY idx_user_notif_unread (user_id, deleted_at, read_at),
 			KEY idx_user_notif_created_at (created_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-	`)
-	if err != nil {
+	`); err != nil {
 		return err
 	}
 	return ensureIndex(db, "login_history", "idx_login_history_created_at", `ALTER TABLE login_history ADD INDEX idx_login_history_created_at (created_at)`)

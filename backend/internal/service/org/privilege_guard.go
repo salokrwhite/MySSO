@@ -53,18 +53,7 @@ func (s *Service) requireDepartmentsRolesAssignable(actor rbac.ActorContext, org
 		if id == "" {
 			continue
 		}
-		d, ok := deptByID[id]
-		if !ok {
-			continue
-		}
-		ancestorSet[d.ID] = struct{}{}
-		for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
-			if seg != "" {
-				if _, exists := deptByID[seg]; exists {
-					ancestorSet[seg] = struct{}{}
-				}
-			}
-		}
+		domain.ExpandDepartmentAndAncestors(id, deptByID, ancestorSet)
 	}
 	if len(ancestorSet) == 0 {
 		return nil

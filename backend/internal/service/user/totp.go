@@ -5,13 +5,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
-	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/crypto"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/totputil"
 )
 
 const (
@@ -19,22 +17,7 @@ const (
 	totpSetupTTL       = 10 * time.Minute
 )
 
-type TOTPSetupPayload struct {
-	SetupToken  string `json:"setup_token"`
-	Secret      string `json:"secret"`
-	OTPAuthURL  string `json:"otpauth_url"`
-	Issuer      string `json:"issuer"`
-	AccountName string `json:"account_name"`
-}
-
-func (s *UserService) resolveTOTPIssuer() string {
-	if s.settings != nil {
-		if sys, err := s.settings.GetSystemSettingsReadOnly(); err == nil && sys != nil && strings.TrimSpace(sys.SiteName) != "" {
-			return strings.TrimSpace(sys.SiteName)
-		}
-	}
-	return appdefaults.DefaultSiteName
-}
+type TOTPSetupPayload = totputil.SetupPayload
 
 func (s *UserService) BeginTOTPSetup(userID, currentPassword, ip, deviceID string) (TOTPSetupPayload, error) {
 	if s.settings != nil && !s.settings.IsTOTPMFAEnabled() {
@@ -50,33 +33,12 @@ func (s *UserService) BeginTOTPSetup(userID, currentPassword, ip, deviceID strin
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "totp_setup"); err != nil {
 		return TOTPSetupPayload{}, err
 	}
-	secret, err := crypto.GenerateTOTPSecret()
+	payload, err := totputil.BeginSetup(s.deps, s.settings, user, totpSetupNamespace, user.ID, totpSetupTTL)
 	if err != nil {
 		return TOTPSetupPayload{}, err
-	}
-	encrypted, err := s.deps.EncryptTOTPSecret(secret)
-	if err != nil {
-		return TOTPSetupPayload{}, err
-	}
-	setupToken := uuid.NewString()
-	runtimekv.Default().SetEphemeral(totpSetupNamespace, user.ID+":"+setupToken, []byte(encrypted), totpSetupTTL)
-
-	issuer := s.resolveTOTPIssuer()
-	accountName := strings.TrimSpace(user.Email)
-	if accountName == "" {
-		accountName = strings.TrimSpace(user.DisplayName)
-	}
-	if accountName == "" {
-		accountName = user.ID
 	}
 	s.audit.Record(user.ID, user.Role, "user.mfa.totp.setup_initiated", user.ID, nil)
-	return TOTPSetupPayload{
-		SetupToken:  setupToken,
-		Secret:      secret,
-		OTPAuthURL:  crypto.BuildOTPAuthURI(issuer, accountName, secret),
-		Issuer:      issuer,
-		AccountName: accountName,
-	}, nil
+	return payload, nil
 }
 
 func (s *UserService) completeUserTOTPEnablement(
@@ -96,13 +58,9 @@ func (s *UserService) completeUserTOTPEnablement(
 	}
 
 	ephemeralKey := user.ID + ":" + totpSetupToken
-	encryptedBytes, ok := runtimekv.Default().GetEphemeral(totpSetupNamespace, ephemeralKey)
-	if !ok || len(encryptedBytes) == 0 {
-		return domain.User{}, nil, fmt.Errorf("totp setup session expired, please generate a new QR code")
-	}
-	secret, err := s.deps.DecryptTOTPSecret(string(encryptedBytes))
-	if err != nil || strings.TrimSpace(secret) == "" {
-		return domain.User{}, nil, fmt.Errorf("invalid totp setup secret")
+	encryptedSecret, secret, err := totputil.LoadSetupSecret(s.deps, totpSetupNamespace, ephemeralKey)
+	if err != nil {
+		return domain.User{}, nil, err
 	}
 
 	codeToCheck := strings.TrimSpace(targetMFACode)
@@ -140,7 +98,7 @@ func (s *UserService) completeUserTOTPEnablement(
 
 	user.MFAEnabled = true
 	user.MFAMethod = "totp"
-	user.MFASecret = string(encryptedBytes)
+	user.MFASecret = encryptedSecret
 	user.MFARecoveryCodeHashes = codeHashes
 	user.MFARecoveryCodesRemaining = len(codeHashes)
 	user.TOTPLastStep = matchedStep
@@ -200,40 +158,9 @@ func (s *UserService) RegenerateTOTPRecoveryCodes(userID, currentPassword, curre
 }
 
 func (s *UserService) verifyUserTOTPOrRecoveryCode(user domain.User, code string) error {
-	trimmed := strings.TrimSpace(code)
-	if trimmed == "" {
-		return fmt.Errorf("invalid current mfa code")
+	var auditor authutil.AttemptAuditor
+	if s.audit != nil {
+		auditor = s.audit
 	}
-	if len(trimmed) == 6 {
-		secret, err := s.deps.DecryptTOTPSecret(user.MFASecret)
-		if err != nil || strings.TrimSpace(secret) == "" {
-			return fmt.Errorf("invalid current mfa code")
-		}
-		matchedStep, ok := crypto.VerifyTOTPAt(secret, trimmed, time.Now().UTC(), user.TOTPLastStep)
-		if !ok {
-			return fmt.Errorf("invalid current mfa code")
-		}
-		claimed, err := s.deps.Store.ClaimUserTOTPStep(user.ID, matchedStep)
-		if err != nil || !claimed {
-			return fmt.Errorf("invalid current mfa code")
-		}
-		return nil
-	}
-	codeHash, ok := crypto.HashRecoveryCode(trimmed)
-	if !ok {
-		return fmt.Errorf("invalid current mfa code")
-	}
-	remaining, err := s.deps.Store.ConsumeUserMFARecoveryCode(user.ID, codeHash)
-	if err != nil {
-		return fmt.Errorf("invalid current mfa code")
-	}
-	s.audit.Record(user.ID, user.Role, "user.mfa.recovery_code.used", user.ID, map[string]any{
-		"context":   "profile_reauth",
-		"remaining": remaining,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.mfa.recovery_code.used", user.ID, map[string]any{
-		"context":   "profile_reauth",
-		"remaining": remaining,
-	})
-	return nil
+	return totputil.VerifyOrConsumeRecoveryCode(s.deps, auditor, user, code, "invalid current mfa code", "profile_reauth")
 }

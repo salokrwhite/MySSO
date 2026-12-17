@@ -8,6 +8,7 @@ import (
 
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
+	"mysso/backend/internal/store"
 )
 
 type SessionView struct {
@@ -28,20 +29,29 @@ type SessionView struct {
 	IsCurrent       bool               `json:"is_current"`
 }
 
+func (s *AuthService) sessionIdleCutoff(now time.Time) *time.Time {
+	if s.settings == nil {
+		return nil
+	}
+	policy := s.settings.GetSessionPolicy()
+	if policy.IdleTimeout <= 0 {
+		return nil
+	}
+	cutoff := now.Add(-policy.IdleTimeout)
+	return &cutoff
+}
+
 func (s *AuthService) sessionIsActive(sess domain.Session, now time.Time) bool {
 	if !sess.ExpiresAt.After(now) {
 		return false
 	}
-	if s.settings != nil {
-		policy := s.settings.GetSessionPolicy()
-		if policy.IdleTimeout > 0 {
-			lastActivity := sess.AuthenticatedAt
-			if sess.LastSeenAt != nil && !sess.LastSeenAt.IsZero() {
-				lastActivity = *sess.LastSeenAt
-			}
-			if !lastActivity.IsZero() && now.Sub(lastActivity) > policy.IdleTimeout {
-				return false
-			}
+	if cutoff := s.sessionIdleCutoff(now); cutoff != nil {
+		lastActivity := sess.AuthenticatedAt
+		if sess.LastSeenAt != nil && !sess.LastSeenAt.IsZero() {
+			lastActivity = *sess.LastSeenAt
+		}
+		if !lastActivity.IsZero() && lastActivity.Before(*cutoff) {
+			return false
 		}
 	}
 	return true
@@ -115,28 +125,21 @@ func (s *AuthService) RevokeMyOtherSessions(userID, currentToken string) error {
 	return nil
 }
 
-func (s *AuthService) ListAdminSessions(page, pageSize int, userID, orgID, ipKeyword, currentToken string) ([]SessionView, int, error) {
-	now := time.Now().UTC()
-	sessions, total, err := s.deps.Store.ListSessionsPaginated(page, pageSize, userID, orgID, ipKeyword, now)
-	if err != nil {
-		return nil, 0, err
+func (s *AuthService) buildSessionViews(sessions []domain.Session, currentToken string) []SessionView {
+	if len(sessions) == 0 {
+		return []SessionView{}
 	}
-	activeSessions := make([]domain.Session, 0, len(sessions))
 	userIDs := make([]string, 0, len(sessions))
 	seenUID := make(map[string]struct{}, len(sessions))
 	for _, sess := range sessions {
-		if !s.sessionIsActive(sess, now) {
-			continue
-		}
-		activeSessions = append(activeSessions, sess)
 		if _, ok := seenUID[sess.UserID]; !ok {
 			seenUID[sess.UserID] = struct{}{}
 			userIDs = append(userIDs, sess.UserID)
 		}
 	}
 	usersByID, _ := s.deps.Store.GetUsersByIDs(userIDs)
-	out := make([]SessionView, 0, len(activeSessions))
-	for _, sess := range activeSessions {
+	out := make([]SessionView, 0, len(sessions))
+	for _, sess := range sessions {
 		var u *domain.User
 		if loaded, ok := usersByID[sess.UserID]; ok {
 			copied := loaded
@@ -144,7 +147,18 @@ func (s *AuthService) ListAdminSessions(page, pageSize int, userID, orgID, ipKey
 		}
 		out = append(out, toSessionView(sess, u, currentToken))
 	}
-	return out, total, nil
+	return out
+}
+
+func (s *AuthService) ListAdminSessions(page, pageSize int, userID, orgID, ipKeyword, currentToken string) ([]SessionView, int, error) {
+	now := time.Now().UTC()
+	sessions, total, err := s.deps.Store.ListSessionsPaginated(page, pageSize, userID, orgID, ipKeyword, now, store.SessionListOptions{
+		IdleCutoff: s.sessionIdleCutoff(now),
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	return s.buildSessionViews(sessions, currentToken), total, nil
 }
 
 func (s *AuthService) RevokeAdminSession(actorID string, actorIsSuperAdmin bool, sessionID string, isProtectedAdmin ...func(domain.User) bool) error {
@@ -201,68 +215,54 @@ func (s *AuthService) RevokeAdminUserSessions(actorID string, actorIsSuperAdmin 
 
 func (s *AuthService) ListOrgSessions(orgID string, allowedUserIDs map[string]bool, scopeAll bool, page, pageSize int, ipKeyword, currentToken string) ([]SessionView, int, error) {
 	now := time.Now().UTC()
-	// Fetch a larger slice if department-scoped filtering is required, otherwise direct pagination.
-	fetchPage := page
-	fetchSize := pageSize
-	if !scopeAll {
-		fetchPage = 1
-		fetchSize = 100
+	opt := store.SessionListOptions{
+		IdleCutoff:      s.sessionIdleCutoff(now),
+		RestrictToUsers: !scopeAll,
 	}
-	sessions, total, err := s.deps.Store.ListSessionsPaginated(fetchPage, fetchSize, "", orgID, ipKeyword, now)
+	if !scopeAll {
+		opt.AllowedUserIDs = make([]string, 0, len(allowedUserIDs))
+		for uid, allowed := range allowedUserIDs {
+			if allowed {
+				opt.AllowedUserIDs = append(opt.AllowedUserIDs, uid)
+			}
+		}
+		slices.Sort(opt.AllowedUserIDs)
+	}
+	sessions, total, err := s.deps.Store.ListSessionsPaginated(page, pageSize, "", orgID, ipKeyword, now, opt)
 	if err != nil {
 		return nil, 0, err
 	}
-	activeSessions := make([]domain.Session, 0, len(sessions))
-	userIDs := make([]string, 0, len(sessions))
-	seenUID := make(map[string]struct{}, len(sessions))
-	for _, sess := range sessions {
-		if !s.sessionIsActive(sess, now) {
-			continue
-		}
-		if !scopeAll && !allowedUserIDs[sess.UserID] {
-			continue
-		}
-		activeSessions = append(activeSessions, sess)
-		if _, ok := seenUID[sess.UserID]; !ok {
-			seenUID[sess.UserID] = struct{}{}
-			userIDs = append(userIDs, sess.UserID)
-		}
+	return s.buildSessionViews(sessions, currentToken), total, nil
+}
+
+func (s *AuthService) ListOrgSessionsByDepartmentScope(orgID string, scopeAll bool, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, ipKeyword, currentToken string) ([]SessionView, int, error) {
+	now := time.Now().UTC()
+	opt := store.SessionListOptions{
+		IdleCutoff:           s.sessionIdleCutoff(now),
+		RestrictToDepts:      !scopeAll,
+		AllowedDepartmentIDs: allowedDepartmentIDs,
+		IncludeSelfUserID:    includeSelfUserID,
 	}
-	usersByID, _ := s.deps.Store.GetUsersByIDs(userIDs)
-	filtered := make([]SessionView, 0, len(activeSessions))
-	for _, sess := range activeSessions {
-		var u *domain.User
-		if loaded, ok := usersByID[sess.UserID]; ok {
-			copied := loaded
-			u = &copied
-		}
-		filtered = append(filtered, toSessionView(sess, u, currentToken))
+	sessions, total, err := s.deps.Store.ListSessionsPaginated(page, pageSize, "", orgID, ipKeyword, now, opt)
+	if err != nil {
+		return nil, 0, err
 	}
-	if !scopeAll {
-		total = len(filtered)
-		if page < 1 {
-			page = 1
-		}
-		if pageSize < 1 {
-			pageSize = 20
-		}
-		start := (page - 1) * pageSize
-		if start >= total {
-			return []SessionView{}, total, nil
-		}
-		end := start + pageSize
-		if end > total {
-			end = total
-		}
-		return filtered[start:end], total, nil
-	}
-	return filtered, total, nil
+	return s.buildSessionViews(sessions, currentToken), total, nil
 }
 
 // RevokeOrgSession enforces the managed vs personal account boundary:
 // - Managed accounts belonging to this org: revoke the entire session.
 // - Personal accounts: clear active_org_id only so their personal platform session remains intact.
 func (s *AuthService) RevokeOrgSession(org domain.Organization, actorID string, actorIsOwner bool, allowedUserIDs map[string]bool, scopeAll bool, sessionID string, isProtectedOwner ...func(domain.User) bool) (string, error) {
+	return s.RevokeOrgSessionWithScopeCheck(org, actorID, actorIsOwner, func(targetUserID string) (bool, error) {
+		if scopeAll {
+			return true, nil
+		}
+		return allowedUserIDs[targetUserID], nil
+	}, sessionID, isProtectedOwner...)
+}
+
+func (s *AuthService) RevokeOrgSessionWithScopeCheck(org domain.Organization, actorID string, actorIsOwner bool, checkUserAllowed func(targetUserID string) (bool, error), sessionID string, isProtectedOwner ...func(domain.User) bool) (string, error) {
 	sess, err := s.deps.Store.GetSessionByID(sessionID)
 	if err != nil {
 		return "", fmt.Errorf("session not found")
@@ -275,8 +275,14 @@ func (s *AuthService) RevokeOrgSession(org domain.Organization, actorID string, 
 	if sess.ActiveOrgID != org.ID && !isManagedInOrg {
 		return "", fmt.Errorf("session does not belong to this organization")
 	}
-	if !scopeAll && !allowedUserIDs[sess.UserID] {
-		return "", fmt.Errorf("forbidden: target user is outside your department scope")
+	if checkUserAllowed != nil {
+		allowed, cErr := checkUserAllowed(sess.UserID)
+		if cErr != nil {
+			return "", cErr
+		}
+		if !allowed {
+			return "", fmt.Errorf("forbidden: target user is outside your department scope")
+		}
 	}
 	targetIsOwner := targetUser.ID == org.OwnerUserID
 	if !targetIsOwner && len(isProtectedOwner) > 0 && isProtectedOwner[0] != nil {

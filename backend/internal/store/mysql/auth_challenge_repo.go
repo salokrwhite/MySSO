@@ -2,22 +2,22 @@ package mysql
 
 import (
 	"database/sql"
-	"encoding/json"
 	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 const (
-	authChallengeTypeMFA                 = "mfa_login"
-	authChallengeTypeDeletionLogin       = "deletion_login"
-	authChallengeTypePasskeyRegistration = "passkey_registration"
-	authChallengeTypePasskeyLogin        = "passkey_login"
-	authChallengeTypePhoneBinding        = "phone_binding"
-	authChallengeTypeLoginStepUp         = "login_step_up"
-	authChallengeTypeLoginMFAEnrollment  = "login_mfa_enrollment"
-	authChallengeTypeLoginPasswordChange = "login_password_change"
+	authChallengeTypeMFA                 = store.AuthChallengeTypeMFA
+	authChallengeTypeDeletionLogin       = store.AuthChallengeTypeDeletionLogin
+	authChallengeTypePasskeyRegistration = store.AuthChallengeTypePasskeyRegistration
+	authChallengeTypePasskeyLogin        = store.AuthChallengeTypePasskeyLogin
+	authChallengeTypePhoneBinding        = store.AuthChallengeTypePhoneBinding
+	authChallengeTypeLoginStepUp         = store.AuthChallengeTypeLoginStepUp
+	authChallengeTypeLoginMFAEnrollment  = store.AuthChallengeTypeLoginMFAEnrollment
+	authChallengeTypeLoginPasswordChange = store.AuthChallengeTypeLoginPasswordChange
 )
 
 func (s *MySQLStore) saveAuthChallenge(challenge domain.AuthChallenge) error {
@@ -71,25 +71,6 @@ func (s *MySQLStore) consumeAuthChallenge(token, challengeType string, consumedA
 		return ErrNotFound
 	}
 	return nil
-}
-
-func authChallengePayload(value any) (string, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
-func parseAuthChallengePayload[T any](payload string) (T, error) {
-	var value T
-	if strings.TrimSpace(payload) == "" {
-		return value, nil
-	}
-	if err := json.Unmarshal([]byte(payload), &value); err != nil {
-		return value, err
-	}
-	return value, nil
 }
 
 func nullableJSON(value string) any {

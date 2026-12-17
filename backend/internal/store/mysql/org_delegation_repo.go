@@ -1,22 +1,16 @@
 package mysql
 
 import (
+	"database/sql"
 	"strings"
 	"time"
 
 	"mysso/backend/internal/domain"
 )
 
-func (s *MySQLStore) ListOrgResourceDelegations(orgID string, resourceType domain.OrgResourceType, resourceID string) ([]domain.OrgResourceDelegation, error) {
-	rows, err := s.db.Query(`
-		SELECT id, org_id, resource_type, resource_id, user_id, permission_level, COALESCE(created_by, ''), created_at, updated_at
-		FROM org_resource_delegations
-		WHERE org_id = ? AND resource_type = ? AND resource_id = ?
-		ORDER BY created_at DESC
-	`, strings.TrimSpace(orgID), string(resourceType), strings.TrimSpace(resourceID))
-	if err != nil {
-		return nil, err
-	}
+const orgResourceDelegationSelectCols = `id, org_id, resource_type, resource_id, user_id, permission_level, COALESCE(created_by, ''), created_at, updated_at`
+
+func scanOrgResourceDelegations(rows *sql.Rows) ([]domain.OrgResourceDelegation, error) {
 	defer rows.Close()
 	items := make([]domain.OrgResourceDelegation, 0)
 	for rows.Next() {
@@ -32,28 +26,29 @@ func (s *MySQLStore) ListOrgResourceDelegations(orgID string, resourceType domai
 	return items, rows.Err()
 }
 
+func (s *MySQLStore) ListOrgResourceDelegations(orgID string, resourceType domain.OrgResourceType, resourceID string) ([]domain.OrgResourceDelegation, error) {
+	rows, err := s.db.Query(`
+		SELECT `+orgResourceDelegationSelectCols+`
+		FROM org_resource_delegations
+		WHERE org_id = ? AND resource_type = ? AND resource_id = ?
+		ORDER BY created_at DESC
+	`, strings.TrimSpace(orgID), string(resourceType), strings.TrimSpace(resourceID))
+	if err != nil {
+		return nil, err
+	}
+	return scanOrgResourceDelegations(rows)
+}
+
 func (s *MySQLStore) ListUserOrgResourceDelegations(orgID, userID string) ([]domain.OrgResourceDelegation, error) {
 	rows, err := s.db.Query(`
-		SELECT id, org_id, resource_type, resource_id, user_id, permission_level, COALESCE(created_by, ''), created_at, updated_at
+		SELECT `+orgResourceDelegationSelectCols+`
 		FROM org_resource_delegations
 		WHERE org_id = ? AND user_id = ?
 	`, strings.TrimSpace(orgID), strings.TrimSpace(userID))
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make([]domain.OrgResourceDelegation, 0)
-	for rows.Next() {
-		var item domain.OrgResourceDelegation
-		var rType, permLevel string
-		if scanErr := rows.Scan(&item.ID, &item.OrgID, &rType, &item.ResourceID, &item.UserID, &permLevel, &item.CreatedBy, &item.CreatedAt, &item.UpdatedAt); scanErr != nil {
-			return nil, scanErr
-		}
-		item.ResourceType = domain.OrgResourceType(rType)
-		item.PermissionLevel = domain.OrgDelegationLevel(permLevel)
-		items = append(items, item)
-	}
-	return items, rows.Err()
+	return scanOrgResourceDelegations(rows)
 }
 
 func (s *MySQLStore) UpsertOrgResourceDelegation(item domain.OrgResourceDelegation) error {

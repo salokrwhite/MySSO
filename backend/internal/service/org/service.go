@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 
+	"mysso/backend/internal/service/common/orgdomain"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/rbac"
 	"mysso/backend/internal/store"
 )
@@ -15,9 +17,15 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`)
 
 type LookupTXTFunc func(ctx context.Context, host string) ([]string, error)
 
+type SettingsProvider interface {
+	GetPasswordPolicy() passwordpolicy.Policy
+	GetOrgBlockedEmailDomains() []string
+}
+
 type Service struct {
 	store     store.Store
 	rbac      *rbac.Service
+	settings  SettingsProvider
 	lookupTXT LookupTXTFunc
 }
 
@@ -26,6 +34,24 @@ func NewService(st store.Store, rbacSvc *rbac.Service) *Service {
 		store: st,
 		rbac:  rbacSvc,
 	}
+}
+
+func (s *Service) SetSettingsProvider(provider SettingsProvider) {
+	s.settings = provider
+}
+
+func (s *Service) getPasswordPolicy() passwordpolicy.Policy {
+	if s.settings != nil {
+		return s.settings.GetPasswordPolicy()
+	}
+	return passwordpolicy.LoadFromStore(s.store)
+}
+
+func (s *Service) getBlockedEmailDomains() []string {
+	if s.settings != nil {
+		return s.settings.GetOrgBlockedEmailDomains()
+	}
+	return orgdomain.LoadBlockedEmailDomains(s.store)
 }
 
 func (s *Service) SetLookupTXTFunc(fn LookupTXTFunc) {

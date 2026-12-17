@@ -2,30 +2,16 @@ package mysql
 
 import (
 	"database/sql"
-	"encoding/json"
 	"strings"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
-const authChallengeTypeQRLogin = "qr_login"
-
-type qrLoginPayload struct {
-	UserEmail       string `json:"user_email,omitempty"`
-	UserDisplayName string `json:"user_display_name,omitempty"`
-	UserRole        string `json:"user_role,omitempty"`
-	SessionToken    string `json:"session_token,omitempty"`
-	FlowResultJSON  string `json:"flow_result_json,omitempty"`
-	PollNonce       string `json:"poll_nonce,omitempty"`
-	IP              string `json:"ip,omitempty"`
-	UserAgent       string `json:"user_agent,omitempty"`
-	DeviceKeyID     string `json:"device_key_id,omitempty"`
-	DevicePublicKey string `json:"device_public_key,omitempty"`
-	Fingerprint     string `json:"fingerprint,omitempty"`
-}
+const authChallengeTypeQRLogin = store.AuthChallengeTypeQRLogin
 
 func (s *MySQLStore) SaveQRLoginChallenge(challenge domain.QRLoginChallenge) error {
-	payload, err := qrLoginPayloadJSON(challenge)
+	payload, err := store.QRLoginPayloadJSON(challenge)
 	if err != nil {
 		return err
 	}
@@ -85,12 +71,12 @@ func (s *MySQLStore) getQRLoginChallenge(column, token string) (domain.QRLoginCh
 	if updatedAt.Valid {
 		item.UpdatedAt = updatedAt.Time
 	}
-	applyQRLoginPayload(&item, payload)
+	store.ApplyQRLoginPayload(&item, payload)
 	return item, nil
 }
 
 func (s *MySQLStore) UpdateQRLoginChallenge(challenge domain.QRLoginChallenge) error {
-	payload, err := qrLoginPayloadJSON(challenge)
+	payload, err := store.QRLoginPayloadJSON(challenge)
 	if err != nil {
 		return err
 	}
@@ -110,7 +96,7 @@ func (s *MySQLStore) UpdateQRLoginChallenge(challenge domain.QRLoginChallenge) e
 }
 
 func (s *MySQLStore) ClaimPendingQRLoginChallenge(challenge domain.QRLoginChallenge) error {
-	payload, err := qrLoginPayloadJSON(challenge)
+	payload, err := store.QRLoginPayloadJSON(challenge)
 	if err != nil {
 		return err
 	}
@@ -132,46 +118,4 @@ func (s *MySQLStore) ClaimPendingQRLoginChallenge(challenge domain.QRLoginChalle
 func (s *MySQLStore) DeleteQRLoginChallenge(challengeToken string) error {
 	_, err := s.db.Exec(`DELETE FROM auth_challenges WHERE token = ? AND challenge_type = ?`, strings.TrimSpace(challengeToken), authChallengeTypeQRLogin)
 	return err
-}
-
-func qrLoginPayloadJSON(challenge domain.QRLoginChallenge) (string, error) {
-	payload := qrLoginPayload{
-		UserEmail:       challenge.UserEmail,
-		UserDisplayName: challenge.UserDisplayName,
-		UserRole:        string(challenge.UserRole),
-		SessionToken:    challenge.SessionToken,
-		FlowResultJSON:  challenge.FlowResultJSON,
-		PollNonce:       challenge.PollNonce,
-		IP:              challenge.IP,
-		UserAgent:       challenge.UserAgent,
-		DeviceKeyID:     challenge.DeviceKeyID,
-		DevicePublicKey: challenge.DevicePublicKey,
-		Fingerprint:     challenge.Fingerprint,
-	}
-	data, err := json.Marshal(payload) // #nosec G117 -- intentionally persists short-lived QR session token for polling completion.
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
-func applyQRLoginPayload(challenge *domain.QRLoginChallenge, payloadJSON string) {
-	if strings.TrimSpace(payloadJSON) == "" {
-		return
-	}
-	var payload qrLoginPayload
-	if err := json.Unmarshal([]byte(payloadJSON), &payload); err != nil {
-		return
-	}
-	challenge.UserEmail = payload.UserEmail
-	challenge.UserDisplayName = payload.UserDisplayName
-	challenge.UserRole = domain.Role(payload.UserRole)
-	challenge.SessionToken = payload.SessionToken
-	challenge.FlowResultJSON = payload.FlowResultJSON
-	challenge.PollNonce = payload.PollNonce
-	challenge.IP = payload.IP
-	challenge.UserAgent = payload.UserAgent
-	challenge.DeviceKeyID = payload.DeviceKeyID
-	challenge.DevicePublicKey = payload.DevicePublicKey
-	challenge.Fingerprint = payload.Fingerprint
 }

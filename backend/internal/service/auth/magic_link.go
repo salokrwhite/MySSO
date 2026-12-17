@@ -20,6 +20,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/orgdomain"
+	"mysso/backend/internal/service/common/templateutil"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 )
@@ -423,8 +424,17 @@ func (s *AuthService) SendMagicLink(input SendMagicLinkInput) (SendMagicLinkResu
 			ttlMinutes,
 		)
 	} else {
-		subject = appdefaults.DefaultMagicLinkSubjectTemplate
-		body = strings.ReplaceAll(appdefaults.DefaultMagicLinkBodyTemplate, "{{magic_link}}", magicLinkURL)
+		replacements := map[string]string{
+			"{{magic_link}}":  magicLinkURL,
+			"{{minutes}}":     strconv.Itoa(ttlMinutes),
+			"{{email}}":       user.Email,
+			"{{site_name}}":   appdefaults.DefaultSiteName,
+			"{{ip}}":          strings.TrimSpace(challenge.RequestIP),
+			"{{device}}":      strings.TrimSpace(challenge.RequestUA),
+			"{{verify_code}}": strings.TrimSpace(challenge.VerifyCode),
+		}
+		subject = templateutil.RenderTemplate(appdefaults.DefaultMagicLinkSubjectTemplate, replacements)
+		body = templateutil.RenderTemplate(appdefaults.DefaultMagicLinkBodyTemplate, replacements)
 	}
 
 	if err := s.deps.Mail.Send(user.Email, subject, body); err != nil {

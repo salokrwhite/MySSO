@@ -1,6 +1,7 @@
 package http
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +9,36 @@ import (
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/domain"
 )
+
+const (
+	defaultListMaxPageSize = 100
+	logListMaxPageSize     = 200
+)
+
+func parsePageParams(c *gin.Context, defaultSize int) (int, int) {
+	return parsePageParamsWithMax(c, defaultSize, defaultListMaxPageSize)
+}
+
+func parsePageParamsWithMax(c *gin.Context, defaultSize, maxSize int) (int, int) {
+	if defaultSize <= 0 {
+		defaultSize = 20
+	}
+	if maxSize <= 0 {
+		maxSize = defaultListMaxPageSize
+	}
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", strconv.Itoa(defaultSize)))
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = defaultSize
+	}
+	if pageSize > maxSize {
+		pageSize = maxSize
+	}
+	return page, pageSize
+}
 
 func containsString(items []string, target string) bool {
 	for _, item := range items {

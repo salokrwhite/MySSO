@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type AccountType string
 
@@ -349,4 +352,23 @@ type IdentityOption struct {
 	RoleNames   []string         `json:"role_names,omitempty"`
 	Permissions []string         `json:"permissions,omitempty"`
 	EntryPath   string           `json:"entry_path"`
+}
+
+// ExpandDepartmentAndAncestors adds deptID and all surviving ancestor department IDs from its "/" path into dst.
+func ExpandDepartmentAndAncestors(deptID string, deptByID map[string]OrgDepartment, dst map[string]struct{}) {
+	d, ok := deptByID[deptID]
+	if !ok {
+		return
+	}
+	dst[d.ID] = struct{}{}
+	if d.Path == "" {
+		return
+	}
+	for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
+		if seg != "" {
+			if _, exists := deptByID[seg]; exists {
+				dst[seg] = struct{}{}
+			}
+		}
+	}
 }

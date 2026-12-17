@@ -170,6 +170,23 @@ func (s *Service) BuildPlatformActor(user domain.User) ActorContext {
 	}
 }
 
+func ensureFullOrgOwnerPermissions(perms *[]string, scopeMap *map[string]domain.RoleDataScope) {
+	if *scopeMap == nil {
+		*scopeMap = map[string]domain.RoleDataScope{}
+	}
+	(*scopeMap)[domain.PermOrgWildcard] = domain.RoleDataScopeAll
+	if !slices.Contains(*perms, domain.PermOrgWildcard) {
+		*perms = append(*perms, domain.PermOrgWildcard)
+	}
+	for _, code := range AllOrgPermissionCodes() {
+		(*scopeMap)[code] = domain.RoleDataScopeAll
+		if !slices.Contains(*perms, code) {
+			*perms = append(*perms, code)
+		}
+	}
+	slices.Sort(*perms)
+}
+
 func (s *Service) BuildOrgActor(org domain.Organization, userID string) ActorContext {
 	roles, perms, scopeMap := s.ResolveOrgPermissionsWithScope(org.ID, userID)
 	isOwner := org.OwnerUserID != "" && org.OwnerUserID == userID
@@ -180,20 +197,7 @@ func (s *Service) BuildOrgActor(org domain.Organization, userID string) ActorCon
 		}
 	}
 	if isOwner {
-		if !slices.Contains(perms, domain.PermOrgWildcard) {
-			perms = append(perms, domain.PermOrgWildcard)
-		}
-		if scopeMap == nil {
-			scopeMap = map[string]domain.RoleDataScope{}
-		}
-		scopeMap[domain.PermOrgWildcard] = domain.RoleDataScopeAll
-		for _, code := range AllOrgPermissionCodes() {
-			scopeMap[code] = domain.RoleDataScopeAll
-			if !slices.Contains(perms, code) {
-				perms = append(perms, code)
-			}
-		}
-		slices.Sort(perms)
+		ensureFullOrgOwnerPermissions(&perms, &scopeMap)
 	}
 	delegatedApps := map[string]domain.OrgDelegationLevel{}
 	delegatedGroups := map[string]domain.OrgDelegationLevel{}
@@ -260,19 +264,7 @@ func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain
 		deptIDSet := map[string]struct{}{}
 		_, deptByID, _ := s.ListCachedOrgDepartments(orgID)
 		for _, md := range memberDepts {
-			if _, ok := deptByID[md.DepartmentID]; !ok {
-				continue
-			}
-			deptIDSet[md.DepartmentID] = struct{}{}
-			if d := deptByID[md.DepartmentID]; d.Path != "" {
-				for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
-					if seg != "" {
-						if _, exists := deptByID[seg]; exists {
-							deptIDSet[seg] = struct{}{}
-						}
-					}
-				}
-			}
+			domain.ExpandDepartmentAndAncestors(md.DepartmentID, deptByID, deptIDSet)
 		}
 		if len(deptIDSet) > 0 {
 			deptIDs := make([]string, 0, len(deptIDSet))
@@ -331,7 +323,18 @@ func (s *Service) ResolveOrgPermissionsWithScope(orgID, userID string) ([]domain
 		}
 	}
 
+	hasOrgOwnerRole := false
+	for _, r := range roles {
+		if r.Code == domain.RoleCodeOrgOwner {
+			hasOrgOwnerRole = true
+			break
+		}
+	}
+	isPrimaryOwner := false
 	if org, err := s.store.GetOrganization(orgID); err == nil && org.OwnerUserID != "" && org.OwnerUserID == userID {
+		isPrimaryOwner = true
+	}
+	if isPrimaryOwner || hasOrgOwnerRole {
 		permSet[domain.PermOrgWildcard] = struct{}{}
 		mergeScope(domain.PermOrgWildcard, domain.RoleDataScopeAll)
 		for _, code := range AllOrgPermissionCodes() {

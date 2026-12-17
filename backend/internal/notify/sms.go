@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -60,22 +59,10 @@ var smsBaoStatusText = map[string]string{
 }
 
 func isBlockedOutboundIP(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
-		return true
-	}
-	if addr, ok := netip.AddrFromSlice(ip); ok {
-		addr = addr.Unmap()
-		// Block RFC 6598 Carrier-Grade NAT (100.64.0.0/10) and Benchmarking/Reserved ranges.
-		cgnat := netip.MustParsePrefix("100.64.0.0/10")
-		metadataV4 := netip.MustParsePrefix("169.254.0.0/16")
-		if cgnat.Contains(addr) || metadataV4.Contains(addr) {
-			return true
-		}
-	}
-	return false
+	return IsBlockedOutboundTargetIP(ip, OutboundIPPolicy{
+		AllowLoopback: false,
+		AllowPrivate:  false,
+	})
 }
 
 // ValidateSafeSMSAPIBase validates SMS gateway base URL and blocks SSRF schemes, fragments, credentials, and private/local hosts.

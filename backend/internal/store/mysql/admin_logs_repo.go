@@ -8,25 +8,13 @@ import (
 	"mysso/backend/internal/domain"
 )
 
-const adminLogHardDeleteChunkSize = 5000
+const (
+	adminLogHardDeleteChunkSize = 5000
+	adminLogsBoundedCountLimit  = 50001
+)
 
 func (s *MySQLStore) chunkedHardDelete(query string, args ...any) (int64, error) {
-	var totalDeleted int64
-	for {
-		res, err := s.db.Exec(query, args...)
-		if err != nil {
-			return totalDeleted, err
-		}
-		affected, err := res.RowsAffected()
-		if err != nil {
-			return totalDeleted, err
-		}
-		totalDeleted += affected
-		if affected < adminLogHardDeleteChunkSize {
-			break
-		}
-	}
-	return totalDeleted, nil
+	return s.execChunkedDelete(query, args, adminLogHardDeleteChunkSize, 0, 0)
 }
 
 func (s *MySQLStore) DeleteAllAuditLogs() (int64, error) {
@@ -44,8 +32,6 @@ func (s *MySQLStore) DeleteAllEmailSendLogs() (int64, error) {
 func (s *MySQLStore) DeleteAllPhoneSendLogs() (int64, error) {
 	return s.chunkedHardDelete(`DELETE FROM send_logs WHERE channel = 'sms' LIMIT 5000`)
 }
-
-const adminLogsBoundedCountLimit = 50001
 
 func (s *MySQLStore) resolveUserIDsByEmailPrefix(keyword string, limit int) []string {
 	kw := strings.ToLower(strings.TrimSpace(keyword))
@@ -76,12 +62,9 @@ func appendLogUserIDOrClause(col string, kw string, matchedUserIDs []string, ext
 	parts = append(parts, col+` = ?`)
 	args = append(args, kw)
 	if len(matchedUserIDs) > 0 {
-		ph := make([]string, len(matchedUserIDs))
-		for i, uid := range matchedUserIDs {
-			ph[i] = "?"
-			args = append(args, uid)
-		}
-		parts = append(parts, col+` IN (`+strings.Join(ph, ",")+`)`)
+		clause, idArgs := inPlaceholders(matchedUserIDs)
+		parts = append(parts, col+` IN (`+clause+`)`)
+		args = append(args, idArgs...)
 	}
 	like := "%" + escapeLikePattern(kw) + "%"
 	for _, c := range extraCols {
@@ -92,13 +75,7 @@ func appendLogUserIDOrClause(col string, kw string, matchedUserIDs []string, ext
 }
 
 func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 || pageSize > 100 {
-		pageSize = 20
-	}
-	offset := (page - 1) * pageSize
+	page, pageSize = normalizePage(page, pageSize, 20, 100)
 
 	where := make([]string, 0, 2)
 	args := make([]any, 0, 8)
@@ -106,8 +83,7 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 		where = append(where, `l.action = ?`)
 		args = append(args, trimmedAction)
 	}
-	kw := strings.TrimSpace(keyword)
-	if kw != "" {
+	if kw := strings.TrimSpace(keyword); kw != "" {
 		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
 		clause, kwArgs := appendLogUserIDOrClause("l.user_id", kw, matchedUserIDs, []string{"l.action", "l.target_id"})
 		where = append(where, clause)
@@ -118,28 +94,16 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 		whereSQL = " WHERE " + strings.Join(where, " AND ")
 	}
 
-	var total int
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM user_operation_logs l` + whereSQL + ` LIMIT ?) bounded`
-	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+	rows, total, err := s.queryBoundedUserJoinedLogPage(
+		"user_operation_logs", "l",
+		`l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at`,
+		whereSQL, args, page, pageSize,
+	)
+	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminUserOperationLogItem{}, 0, nil
-	}
-
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	listQuery := `
-		SELECT l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at
-		FROM (SELECT id FROM user_operation_logs l` + whereSQL + ` ORDER BY l.created_at DESC, l.id DESC LIMIT ? OFFSET ?) page_ids
-		INNER JOIN user_operation_logs l ON l.id = page_ids.id
-		LEFT JOIN users u ON u.id = l.user_id
-		ORDER BY l.created_at DESC, l.id DESC`
-	listArgs := append(append([]any{}, args...), pageSize, offset)
-	rows, err := s.db.Query(listQuery, listArgs...)
-	if err != nil {
-		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -158,23 +122,11 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 		}
 		items = append(items, item)
 	}
-	return items, total, nil
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) DeleteUserOperationLogsByIDs(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args[i] = id
-		}
-		// #nosec G202 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(`DELETE FROM user_operation_logs WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("user_operation_logs", "id", ids)
 }
 
 func (s *MySQLStore) DeleteAllUserOperationLogs() (int64, error) {
@@ -182,13 +134,7 @@ func (s *MySQLStore) DeleteAllUserOperationLogs() (int64, error) {
 }
 
 func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, result string) ([]domain.AdminLoginHistoryItem, int, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 || pageSize > 100 {
-		pageSize = 20
-	}
-	offset := (page - 1) * pageSize
+	page, pageSize = normalizePage(page, pageSize, 20, 100)
 
 	where := make([]string, 0, 2)
 	args := make([]any, 0, 4)
@@ -198,8 +144,7 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 	case "failed":
 		where = append(where, `h.success = 0`)
 	}
-	kw := strings.TrimSpace(keyword)
-	if kw != "" {
+	if kw := strings.TrimSpace(keyword); kw != "" {
 		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
 		clause, kwArgs := appendLogUserIDOrClause("h.user_id", kw, matchedUserIDs, []string{"h.ip_address", "h.ip_city"})
 		where = append(where, clause)
@@ -210,29 +155,16 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 		whereSQL = " WHERE " + strings.Join(where, " AND ")
 	}
 
-	var total int
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM login_history h` + whereSQL + ` LIMIT ?) bounded`
-	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+	rows, total, err := s.queryBoundedUserJoinedLogPage(
+		"login_history", "h",
+		`h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city, h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at`,
+		whereSQL, args, page, pageSize,
+	)
+	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminLoginHistoryItem{}, 0, nil
-	}
-
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	listQuery := `
-		SELECT h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city,
-		       h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at
-		FROM (SELECT id FROM login_history h` + whereSQL + ` ORDER BY h.created_at DESC, h.id DESC LIMIT ? OFFSET ?) page_ids
-		INNER JOIN login_history h ON h.id = page_ids.id
-		LEFT JOIN users u ON u.id = h.user_id
-		ORDER BY h.created_at DESC, h.id DESC`
-	listArgs := append(append([]any{}, args...), pageSize, offset)
-	rows, err := s.db.Query(listQuery, listArgs...)
-	if err != nil {
-		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -247,23 +179,11 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 		}
 		items = append(items, item)
 	}
-	return items, total, nil
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) DeleteLoginHistoryByIDs(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args[i] = id
-		}
-		// #nosec G202 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(`DELETE FROM login_history WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("login_history", "id", ids)
 }
 
 func (s *MySQLStore) DeleteAllLoginHistory() (int64, error) {
@@ -271,13 +191,7 @@ func (s *MySQLStore) DeleteAllLoginHistory() (int64, error) {
 }
 
 func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keyword, notifType, status string) ([]domain.AdminUserNotificationItem, int, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 || pageSize > 100 {
-		pageSize = 20
-	}
-	offset := (page - 1) * pageSize
+	page, pageSize = normalizePage(page, pageSize, 20, 100)
 
 	where := make([]string, 0, 3)
 	args := make([]any, 0, 5)
@@ -293,8 +207,7 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 	case "deleted":
 		where = append(where, `n.is_deleted = 1`)
 	}
-	kw := strings.TrimSpace(keyword)
-	if kw != "" {
+	if kw := strings.TrimSpace(keyword); kw != "" {
 		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
 		clause, kwArgs := appendLogUserIDOrClause("n.user_id", kw, matchedUserIDs, []string{"n.org_name", "n.type"})
 		where = append(where, clause)
@@ -305,29 +218,16 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 		whereSQL = " WHERE " + strings.Join(where, " AND ")
 	}
 
-	var total int
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	countQuery := `SELECT COUNT(*) FROM (SELECT 1 FROM user_notifications n` + whereSQL + ` LIMIT ?) bounded`
-	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
-	if err := s.db.QueryRow(countQuery, countArgs...).Scan(&total); err != nil {
+	rows, total, err := s.queryBoundedUserJoinedLogPage(
+		"user_notifications", "n",
+		`n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title, COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at`,
+		whereSQL, args, page, pageSize,
+	)
+	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AdminUserNotificationItem{}, 0, nil
-	}
-
-	// #nosec G202 -- whereSQL consists only of fixed parameterized predicates
-	listQuery := `
-		SELECT n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title,
-		       COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at
-		FROM (SELECT id FROM user_notifications n` + whereSQL + ` ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?) page_ids
-		INNER JOIN user_notifications n ON n.id = page_ids.id
-		LEFT JOIN users u ON u.id = n.user_id
-		ORDER BY n.created_at DESC, n.id DESC`
-	listArgs := append(append([]any{}, args...), pageSize, offset)
-	rows, err := s.db.Query(listQuery, listArgs...)
-	if err != nil {
-		return nil, 0, err
 	}
 	defer rows.Close()
 
@@ -351,23 +251,11 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 		}
 		items = append(items, item)
 	}
-	return items, total, nil
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) HardDeleteUserNotificationsByIDs(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args[i] = id
-		}
-		// #nosec G202 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(`DELETE FROM user_notifications WHERE id IN (`+strings.Join(placeholders, ",")+`)`, args...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("user_notifications", "id", ids)
 }
 
 func (s *MySQLStore) HardDeleteAllUserNotifications() (int64, error) {

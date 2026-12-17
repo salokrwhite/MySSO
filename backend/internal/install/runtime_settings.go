@@ -19,8 +19,9 @@ type schemaMetadataSnapshot struct {
 }
 
 var (
-	activeSchemaMetaMu sync.RWMutex
-	activeSchemaMeta   *schemaMetadataSnapshot
+	applyRuntimeSettingsMu sync.Mutex
+	activeSchemaMetaMu     sync.RWMutex
+	activeSchemaMeta       *schemaMetadataSnapshot
 )
 
 func loadSchemaMetadataSnapshot(db *sql.DB) *schemaMetadataSnapshot {
@@ -29,39 +30,59 @@ func loadSchemaMetadataSnapshot(db *sql.DB) *schemaMetadataSnapshot {
 		columns: make(map[string]bool, 256),
 		indexes: make(map[string]bool, 128),
 	}
-	if tRows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`); err == nil {
-		for tRows.Next() {
-			var t string
-			if tRows.Scan(&t) == nil {
-				snap.tables[strings.ToLower(t)] = true
-			}
+	tRows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`)
+	if err != nil {
+		return nil
+	}
+	for tRows.Next() {
+		var t string
+		if tRows.Scan(&t) != nil {
+			_ = tRows.Close()
+			return nil
 		}
+		snap.tables[strings.ToLower(t)] = true
+	}
+	if tRows.Err() != nil {
 		_ = tRows.Close()
-	} else {
 		return nil
 	}
-	if cRows, err := db.Query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = DATABASE()`); err == nil {
-		for cRows.Next() {
-			var t, c string
-			if cRows.Scan(&t, &c) == nil {
-				snap.columns[strings.ToLower(t)+"."+strings.ToLower(c)] = true
-			}
+	_ = tRows.Close()
+
+	cRows, err := db.Query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = DATABASE()`)
+	if err != nil {
+		return nil
+	}
+	for cRows.Next() {
+		var t, c string
+		if cRows.Scan(&t, &c) != nil {
+			_ = cRows.Close()
+			return nil
 		}
+		snap.columns[strings.ToLower(t)+"."+strings.ToLower(c)] = true
+	}
+	if cRows.Err() != nil {
 		_ = cRows.Close()
-	} else {
 		return nil
 	}
-	if iRows, err := db.Query(`SELECT DISTINCT table_name, index_name FROM information_schema.statistics WHERE table_schema = DATABASE()`); err == nil {
-		for iRows.Next() {
-			var t, idx string
-			if iRows.Scan(&t, &idx) == nil {
-				snap.indexes[strings.ToLower(t)+"."+strings.ToLower(idx)] = true
-			}
+	_ = cRows.Close()
+
+	iRows, err := db.Query(`SELECT DISTINCT table_name, index_name FROM information_schema.statistics WHERE table_schema = DATABASE()`)
+	if err != nil {
+		return nil
+	}
+	for iRows.Next() {
+		var t, idx string
+		if iRows.Scan(&t, &idx) != nil {
+			_ = iRows.Close()
+			return nil
 		}
+		snap.indexes[strings.ToLower(t)+"."+strings.ToLower(idx)] = true
+	}
+	if iRows.Err() != nil {
 		_ = iRows.Close()
-	} else {
 		return nil
 	}
+	_ = iRows.Close()
 	return snap
 }
 
@@ -69,6 +90,9 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	if db == nil || cfg == nil {
 		return nil
 	}
+	applyRuntimeSettingsMu.Lock()
+	defer applyRuntimeSettingsMu.Unlock()
+
 	snap := loadSchemaMetadataSnapshot(db)
 	activeSchemaMetaMu.Lock()
 	activeSchemaMeta = snap
@@ -104,12 +128,12 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureScopeDefinitionsTable,
 		ensureRiskControlTables,
 		ensureOrgAndRBACTables,
+		ensureClientAppAccessScopeColumn,
 		ensureOrgAndRBACColumns,
 		ensureOrgGroupScaleIndexes,
 		ensureGatewayPolicyOrgIDColumn,
 		ensureOrganizationDeletionColumns,
 		ensureUserNotificationsTable,
-		ensureClientAppAccessScopeColumn,
 		seedDefaultScopeDefinitions,
 		seedBuiltinPlatformRoles,
 		ensureOrgGroupsTenantUniqueIndex,
@@ -120,6 +144,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureSessionManagementAndAppACLSchema,
 		ensureOpenAPIM2MAndDelegationSchema,
 		ensureAppPermissionCenterSchema,
+		cleanupOrphanOrgResourcesAndDelegations,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

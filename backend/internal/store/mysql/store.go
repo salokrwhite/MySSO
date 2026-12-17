@@ -40,22 +40,22 @@ func Open(cfg config.DBConfig) (*sql.DB, error) {
 	}
 	maxOpen := cfg.MaxOpenConns
 	if maxOpen <= 0 {
-		maxOpen = 100
+		maxOpen = config.DefaultDBMaxOpenConns
 	}
 	maxIdle := cfg.MaxIdleConns
 	if maxIdle <= 0 {
-		maxIdle = 50
+		maxIdle = config.DefaultDBMaxIdleConns
 	}
 	if maxIdle > maxOpen {
 		maxIdle = maxOpen
 	}
 	idleSeconds := cfg.ConnMaxIdleTimeSeconds
 	if idleSeconds <= 0 {
-		idleSeconds = 90
+		idleSeconds = config.DefaultDBConnMaxIdleTimeSeconds
 	}
 	lifetimeSeconds := cfg.ConnMaxLifetimeSeconds
 	if lifetimeSeconds <= 0 {
-		lifetimeSeconds = 300
+		lifetimeSeconds = config.DefaultDBConnMaxLifetimeSeconds
 	}
 	db.SetConnMaxLifetime(time.Duration(lifetimeSeconds) * time.Second)
 	db.SetConnMaxIdleTime(time.Duration(idleSeconds) * time.Second)

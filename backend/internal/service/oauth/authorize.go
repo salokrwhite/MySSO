@@ -164,12 +164,16 @@ func (s *OAuthService) CanRedirectAuthorizeError(clientID, redirectURI string) b
 	return authutil.Contains(app.RedirectURIs, redirectURI)
 }
 
-func parsePrompt(prompt string) map[string]bool {
+func ParsePrompt(prompt string) map[string]bool {
 	items := map[string]bool{}
 	for _, item := range strings.Fields(strings.TrimSpace(prompt)) {
 		items[item] = true
 	}
 	return items
+}
+
+func parsePrompt(prompt string) map[string]bool {
+	return ParsePrompt(prompt)
 }
 
 func appApprovalError(app domain.ClientApp) error {

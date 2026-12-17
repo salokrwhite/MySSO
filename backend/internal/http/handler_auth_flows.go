@@ -52,23 +52,12 @@ func (s *Server) handleSendPhoneBindingCode(c *gin.Context) {
 		Flow:    "phone_binding",
 		Purpose: "risk_phone_binding",
 		Target:  req.ChallengeToken + ":" + req.Phone,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, err := s.services.Auth.SendPhoneBindingVerificationCode(req.ChallengeToken, req.Phone)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, nil) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -111,24 +100,12 @@ func (s *Server) handleSendLoginStepUpCode(c *gin.Context) {
 		Flow:    "login_step_up",
 		Purpose: "login_step_up",
 		Target:  req.ChallengeToken + ":" + req.Channel,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, maskedTarget, err := s.services.Auth.SendLoginStepUpCode(req.ChallengeToken, req.Channel)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-				"masked_target":       maskedTarget,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, gin.H{"masked_target": maskedTarget}) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -149,8 +126,7 @@ func (s *Server) handleCompleteLoginStepUp(c *gin.Context) {
 	}
 	result, err := s.services.Auth.CompleteLoginStepUp(req.ChallengeToken, req.EmailOTP, req.SMSOTP, c.ClientIP(), deviceID, deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey))
 	if err != nil {
-		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
+		if writeSecurityFlowError(c, err) {
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
@@ -172,24 +148,12 @@ func (s *Server) handleSendLoginMFAEnrollmentCode(c *gin.Context) {
 		Flow:    "login_mfa_enrollment",
 		Purpose: "login_mfa_enrollment",
 		Target:  req.ChallengeToken + ":" + req.Method,
-	}, captchaProof{
-		Ticket:    req.CaptchaTicket,
-		Answer:    req.Captcha,
-		Challenge: req.CaptchaChallenge,
-		Sign:      req.CaptchaSign,
-	}) {
+	}, newCaptchaProof(req.CaptchaTicket, req.Captcha, req.CaptchaChallenge, req.CaptchaSign)) {
 		return
 	}
 	cooldownSeconds, maskedTarget, err := s.services.Auth.SendLoginMFAEnrollmentCode(req.ChallengeToken, req.Method)
 	if err != nil {
-		var cooldownErr *service.VerificationCooldownError
-		if errors.As(err, &cooldownErr) {
-			c.JSON(http.StatusTooManyRequests, gin.H{
-				"error":               err.Error(),
-				"retry_after_seconds": cooldownErr.RetryAfterSeconds,
-				"cooldown_seconds":    cooldownSeconds,
-				"masked_target":       maskedTarget,
-			})
+		if writeCooldownError(c, err, cooldownSeconds, gin.H{"masked_target": maskedTarget}) {
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

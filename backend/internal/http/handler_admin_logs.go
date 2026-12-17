@@ -5,47 +5,22 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"mysso/backend/internal/domain"
 )
 
 func (s *Server) handleDeleteAllAuditLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllAuditLogs(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllAuditLogs)
 }
 
 func (s *Server) handleDeleteAllOrgAccessLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllOrgAccessLogs(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllOrgAccessLogs)
 }
 
 func (s *Server) handleDeleteAllEmailSendLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllEmailSendLogs(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllEmailSendLogs)
 }
 
 func (s *Server) handleDeleteAllPhoneSendLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllPhoneSendLogs(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllPhoneSendLogs)
 }
 
 func (s *Server) handleAdminListUserOperationLogs(c *gin.Context) {
@@ -57,31 +32,15 @@ func (s *Server) handleAdminListUserOperationLogs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
+	writePagedJSON(c, items, total, page, pageSize)
 }
 
 func (s *Server) handleBatchDeleteUserOperationLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeleteUserOperationLogsByIDs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.DeleteUserOperationLogsByIDs)
 }
 
 func (s *Server) handleDeleteAllUserOperationLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllUserOperationLogs(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllUserOperationLogs)
 }
 
 func (s *Server) handleAdminListLoginHistory(c *gin.Context) {
@@ -93,31 +52,15 @@ func (s *Server) handleAdminListLoginHistory(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
+	writePagedJSON(c, items, total, page, pageSize)
 }
 
 func (s *Server) handleBatchDeleteLoginHistory(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeleteLoginHistoryByIDs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.DeleteLoginHistoryByIDs)
 }
 
 func (s *Server) handleDeleteAllLoginHistory(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.DeleteAllLoginHistory(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.DeleteAllLoginHistory)
 }
 
 func (s *Server) handleAdminListNotificationLogs(c *gin.Context) {
@@ -130,29 +73,13 @@ func (s *Server) handleAdminListNotificationLogs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
+	writePagedJSON(c, items, total, page, pageSize)
 }
 
 func (s *Server) handleBatchDeleteNotificationLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.HardDeleteUserNotificationsByIDs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.HardDeleteUserNotificationsByIDs)
 }
 
 func (s *Server) handleDeleteAllNotificationLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	deleted, err := s.services.Admin.HardDeleteAllUserNotifications(admin.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": deleted})
+	s.handleAdminDeleteAllLogs(c, s.services.Admin.HardDeleteAllUserNotifications)
 }

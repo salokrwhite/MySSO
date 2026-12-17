@@ -4,26 +4,15 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MySQLStore) SavePhoneBindingChallenge(challenge domain.PhoneBindingChallenge) error {
-	payload, err := authChallengePayload(struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}{RiskClientJSON: challenge.RiskClientJSON, TargetOrgID: challenge.TargetOrgID})
+	encoded, err := store.EncodePhoneBindingChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypePhoneBinding,
-		UserID:        challenge.UserID,
-		Target:        challenge.Reason,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetPhoneBindingChallenge(token string) (domain.PhoneBindingChallenge, error) {
@@ -31,23 +20,7 @@ func (s *MySQLStore) GetPhoneBindingChallenge(token string) (domain.PhoneBinding
 	if err != nil {
 		return domain.PhoneBindingChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.PhoneBindingChallenge{}, err
-	}
-	return domain.PhoneBindingChallenge{
-		Token:          item.Token,
-		UserID:         item.UserID,
-		TargetOrgID:    payload.TargetOrgID,
-		Reason:         item.Target,
-		ACR:            item.ACR,
-		RiskClientJSON: payload.RiskClientJSON,
-		ExpiresAt:      item.ExpiresAt,
-		CreatedAt:      item.CreatedAt,
-	}, nil
+	return store.DecodePhoneBindingChallenge(item)
 }
 
 func (s *MySQLStore) DeletePhoneBindingChallenge(token string) error {

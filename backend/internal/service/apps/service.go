@@ -38,14 +38,12 @@ func IsProtectedFirstPartyApp(d *deps.Deps, app domain.ClientApp) bool {
 	if clientID == "" {
 		return false
 	}
-	if d != nil && d.Cfg != nil && clientID == strings.TrimSpace(d.Cfg.OIDC.FirstPartyClientID) {
-		return true
-	}
-	if d != nil && d.Store != nil {
-		if vals, err := d.Store.GetSettings("oidc_first_party_client_id"); err == nil {
-			if configured := strings.TrimSpace(vals["oidc_first_party_client_id"]); configured != "" && clientID == configured {
-				return true
-			}
+	if d != nil {
+		if d.Cfg != nil && clientID == strings.TrimSpace(d.Cfg.OIDC.FirstPartyClientID) {
+			return true
+		}
+		if resolved := d.ResolveFirstPartyClientID(); resolved != "" && clientID == resolved {
+			return true
 		}
 	}
 	return false
@@ -132,7 +130,7 @@ func (s *AppsService) ListEnabledScopes() []domain.ScopeDefinition {
 	return filtered
 }
 
-func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, developerOnly bool, requireOpenID bool) ([]string, error) {
+func ValidateRequestedScopes(st store.Store, scopes []string, developerOnly bool, requireOpenID bool) ([]string, error) {
 	normalized := scopeutil.NormalizeScopeList(scopes)
 	if len(normalized) == 0 {
 		if requireOpenID {
@@ -140,7 +138,7 @@ func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, develope
 		}
 		return []string{}, nil
 	}
-	definitions := scopeutil.ListScopeDefinitionsWithFallback(s.deps.Store)
+	definitions := scopeutil.ListScopeDefinitionsWithFallback(st)
 	scopeMap := make(map[string]domain.ScopeDefinition, len(definitions))
 	for _, item := range definitions {
 		scopeMap[item.Key] = item
@@ -161,6 +159,10 @@ func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, develope
 		return nil, fmt.Errorf("openid scope is required")
 	}
 	return normalized, nil
+}
+
+func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, developerOnly bool, requireOpenID bool) ([]string, error) {
+	return ValidateRequestedScopes(s.deps.Store, scopes, developerOnly, requireOpenID)
 }
 
 func ValidateAllowedAudiences(st store.Store, orgID string, audiences []string) ([]string, error) {

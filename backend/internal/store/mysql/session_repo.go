@@ -4,9 +4,22 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
+}
 
 const sessionSelectCols = `token, COALESCE(session_id, ''), user_id, role, COALESCE(active_org_id, ''), authenticated_at, last_seen_at, COALESCE(ip_address, ''), COALESCE(user_agent, ''), COALESCE(client_type, ''), acr, COALESCE(device_key_id, ''), COALESCE(device_public_key, ''), expires_at`
 
@@ -48,10 +61,7 @@ func scanSessionRow(scanner interface{ Scan(dest ...any) error }) (domain.Sessio
 
 func (s *MySQLStore) CreateSession(session domain.Session) error {
 	sid := session.EffectiveSessionID()
-	ua := strings.TrimSpace(session.UserAgent)
-	if len(ua) > 512 {
-		ua = ua[:512]
-	}
+	ua := truncateUTF8Bytes(strings.TrimSpace(session.UserAgent), 512)
 	_, err := s.db.Exec(`
 		INSERT INTO sessions (token, session_id, user_id, role, active_org_id, authenticated_at, last_seen_at, ip_address, user_agent, client_type, acr, device_key_id, device_public_key, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -114,7 +124,7 @@ func (s *MySQLStore) ListSessionsByUser(userID string) ([]domain.Session, error)
 	return items, rows.Err()
 }
 
-func (s *MySQLStore) ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time) ([]domain.Session, int, error) {
+func (s *MySQLStore) ListSessionsPaginated(page, pageSize int, userID, orgID, ipKeyword string, now time.Time, opts ...store.SessionListOptions) ([]domain.Session, int, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -124,19 +134,82 @@ func (s *MySQLStore) ListSessionsPaginated(page, pageSize int, userID, orgID, ip
 	if pageSize > 100 {
 		pageSize = 100
 	}
+	var opt store.SessionListOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	if opt.RestrictToUsers {
+		cleanAllowed := make([]string, 0, len(opt.AllowedUserIDs))
+		seen := make(map[string]struct{}, len(opt.AllowedUserIDs))
+		for _, id := range opt.AllowedUserIDs {
+			trimmed := strings.TrimSpace(id)
+			if trimmed == "" {
+				continue
+			}
+			if _, ok := seen[trimmed]; !ok {
+				seen[trimmed] = struct{}{}
+				cleanAllowed = append(cleanAllowed, trimmed)
+			}
+		}
+		if len(cleanAllowed) == 0 {
+			return []domain.Session{}, 0, nil
+		}
+		opt.AllowedUserIDs = cleanAllowed
+	}
+
 	whereParts := []string{"expires_at > ?"}
 	args := []any{now}
+	if opt.IdleCutoff != nil && !opt.IdleCutoff.IsZero() {
+		whereParts = append(whereParts, "(COALESCE(last_seen_at, authenticated_at) IS NULL OR COALESCE(last_seen_at, authenticated_at) >= ?)")
+		args = append(args, *opt.IdleCutoff)
+	}
 	if uid := strings.TrimSpace(userID); uid != "" {
 		whereParts = append(whereParts, "user_id = ?")
 		args = append(args, uid)
+	}
+	if opt.RestrictToUsers {
+		clause, idArgs := inPlaceholders(opt.AllowedUserIDs)
+		whereParts = append(whereParts, "user_id IN ("+clause+")")
+		args = append(args, idArgs...)
+	}
+	if opt.RestrictToDepts {
+		cleanDepts := make([]string, 0, len(opt.AllowedDepartmentIDs))
+		seenDept := make(map[string]struct{}, len(opt.AllowedDepartmentIDs))
+		for _, did := range opt.AllowedDepartmentIDs {
+			if trimmed := strings.TrimSpace(did); trimmed != "" {
+				if _, ok := seenDept[trimmed]; !ok {
+					seenDept[trimmed] = struct{}{}
+					cleanDepts = append(cleanDepts, trimmed)
+				}
+			}
+		}
+		selfID := strings.TrimSpace(opt.IncludeSelfUserID)
+		if len(cleanDepts) == 0 && selfID == "" {
+			return []domain.Session{}, 0, nil
+		}
+		var scopeParts []string
+		if selfID != "" {
+			scopeParts = append(scopeParts, "user_id = ?")
+			args = append(args, selfID)
+		}
+		if len(cleanDepts) > 0 && strings.TrimSpace(orgID) != "" {
+			deptClause, deptArgs := inPlaceholders(cleanDepts)
+			scopeParts = append(scopeParts, "EXISTS (SELECT 1 FROM org_member_departments md WHERE md.org_id = ? AND md.user_id = sessions.user_id AND md.department_id IN ("+deptClause+"))")
+			args = append(args, strings.TrimSpace(orgID))
+			args = append(args, deptArgs...)
+		}
+		if len(scopeParts) == 0 {
+			return []domain.Session{}, 0, nil
+		}
+		whereParts = append(whereParts, "("+strings.Join(scopeParts, " OR ")+")")
 	}
 	if oid := strings.TrimSpace(orgID); oid != "" {
 		whereParts = append(whereParts, "(active_org_id = ? OR user_id IN (SELECT id FROM users WHERE home_org_id = ? AND account_type = 'managed'))")
 		args = append(args, oid, oid)
 	}
 	if ip := strings.TrimSpace(ipKeyword); ip != "" {
-		whereParts = append(whereParts, "ip_address LIKE ?")
-		args = append(args, "%"+ip+"%")
+		whereParts = append(whereParts, `ip_address LIKE ? ESCAPE '\\'`)
+		args = append(args, "%"+escapeLikePattern(ip)+"%")
 	}
 	whereSQL := " WHERE " + strings.Join(whereParts, " AND ")
 
@@ -175,22 +248,16 @@ func (s *MySQLStore) UpdateSessionLastSeen(token string, lastSeenAt time.Time) e
 }
 
 func (s *MySQLStore) UpdateSessionActiveOrg(token, activeOrgID string) error {
-	res, err := s.db.Exec(`UPDATE sessions SET active_org_id = ? WHERE token = ?`, strings.TrimSpace(activeOrgID), token)
-	if err != nil {
-		return err
-	}
-	if affected, _ := res.RowsAffected(); affected == 0 {
-		var count int
-		_ = s.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE token = ?`, token).Scan(&count)
-		if count == 0 {
-			return ErrNotFound
-		}
-	}
-	return nil
+	return s.updateSessionColumnRequiringToken(token, "active_org_id", strings.TrimSpace(activeOrgID))
 }
 
 func (s *MySQLStore) UpdateSessionACR(token, acr string) error {
-	res, err := s.db.Exec(`UPDATE sessions SET acr = ? WHERE token = ?`, strings.TrimSpace(acr), token)
+	return s.updateSessionColumnRequiringToken(token, "acr", strings.TrimSpace(acr))
+}
+
+func (s *MySQLStore) updateSessionColumnRequiringToken(token, column, value string) error {
+	// #nosec G202 -- column is a fixed internal column identifier ("active_org_id" or "acr").
+	res, err := s.db.Exec(`UPDATE sessions SET `+column+` = ? WHERE token = ?`, value, token)
 	if err != nil {
 		return err
 	}

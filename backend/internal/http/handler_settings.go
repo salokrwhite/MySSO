@@ -714,13 +714,8 @@ func (s *Server) handleSendTestSMS(c *gin.Context) {
 }
 
 func (s *Server) handleUploadSiteLogo(c *gin.Context) {
-	url, err := s.storeUploadedImage(c, "file", "site-logos", "site-logo")
-	if err != nil {
-		if errors.Is(err, http.ErrMissingFile) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing logo file"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	url, ok := s.storeUploadedImageOrRespond(c, "file", "site-logos", "site-logo", "missing logo file")
+	if !ok {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: url}})

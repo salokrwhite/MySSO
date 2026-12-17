@@ -11,10 +11,10 @@ import (
 
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/captcha"
-	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/loginpolicy"
+	"mysso/backend/internal/service/common/orgdomain"
 )
 
 func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
@@ -460,15 +460,7 @@ func parseRiskListSetting(raw string) []string {
 }
 
 func parseOrgBlockedEmailDomainsSetting(raw string) []string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return domain.DefaultBlockedOrgEmailDomains()
-	}
-	var parsed []string
-	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
-		return domain.DefaultBlockedOrgEmailDomains()
-	}
-	return parsed
+	return orgdomain.ParseBlockedEmailDomains(raw)
 }
 
 func parseAllowedCountriesSetting(raw string) []string {

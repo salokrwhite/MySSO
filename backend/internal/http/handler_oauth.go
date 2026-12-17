@@ -19,6 +19,7 @@ import (
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service"
 	"mysso/backend/internal/service/auth"
+	oauthservice "mysso/backend/internal/service/oauth"
 )
 
 const promptLoginChallengeCookieName = "mysso_prompt_login_ts"
@@ -67,7 +68,7 @@ func (s *Server) handleAuthorize(c *gin.Context) {
 	}
 	redirectURI := strings.TrimSpace(c.Query("redirect_uri"))
 	state := c.Query("state")
-	promptValues := parsePromptValues(c.Query("prompt"))
+	promptValues := oauthservice.ParsePrompt(c.Query("prompt"))
 	canRedirectError := s.canRedirectAuthorizeError(c.Query("client_id"), redirectURI)
 	if promptValues["login"] {
 		s.setPromptLoginStartedCookie(c, time.Now().UTC().Add(-2*time.Second))
@@ -144,7 +145,7 @@ func (s *Server) handleSessionAuthorize(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if parsePromptValues(req.Prompt)["login"] {
+	if oauthservice.ParsePrompt(req.Prompt)["login"] {
 		s.clearPromptLoginStartedCookie(c)
 	}
 	c.JSON(http.StatusOK, gin.H{"redirect_url": redirectURL})
@@ -298,12 +299,12 @@ func (s *Server) handleUserInfo(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	auth := c.GetHeader("Authorization")
-	if !strings.HasPrefix(auth, "Bearer ") {
+	token, ok := extractBearerToken(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
 		return
 	}
-	info, err := s.services.OAuth.UserInfo(strings.TrimPrefix(auth, "Bearer "))
+	info, err := s.services.OAuth.UserInfo(token)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
@@ -477,7 +478,7 @@ func (s *Server) storeLogoutConfirmTransaction(entry logoutConfirmEntry) string 
 	return tx
 }
 
-func (s *Server) buildLogoutConfirmURL(entry logoutConfirmEntry) string {
+func (s *Server) buildLogoutCompleteURL(queryParam, tx string) string {
 	target := strings.TrimRight(s.cfg.HTTP.PublicBase, "/")
 	if s.services != nil && s.services.Settings != nil {
 		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
@@ -489,11 +490,15 @@ func (s *Server) buildLogoutConfirmURL(entry logoutConfirmEntry) string {
 		return target + "/login"
 	}
 	query := u.Query()
-	if tx := s.storeLogoutConfirmTransaction(entry); tx != "" {
-		query.Set("confirm_tx", tx)
+	if tx != "" {
+		query.Set(queryParam, tx)
 	}
 	u.RawQuery = query.Encode()
 	return u.String()
+}
+
+func (s *Server) buildLogoutConfirmURL(entry logoutConfirmEntry) string {
+	return s.buildLogoutCompleteURL("confirm_tx", s.storeLogoutConfirmTransaction(entry))
 }
 
 func (s *Server) handleGetLogoutConfirm(c *gin.Context) {
@@ -614,22 +619,7 @@ func (s *Server) handleGetLogoutFrontChannel(c *gin.Context) {
 }
 
 func (s *Server) buildLogoutBridgeURL(result service.LogoutResult) string {
-	target := strings.TrimRight(s.cfg.HTTP.PublicBase, "/")
-	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
-			target = strings.TrimRight(strings.TrimSpace(settings.FrontendBaseURL), "/")
-		}
-	}
-	u, err := url.Parse(target + "/logout-complete")
-	if err != nil {
-		return target + "/login"
-	}
-	query := u.Query()
-	if tx := s.storeLogoutBridgeTransaction(result); tx != "" {
-		query.Set("logout_tx", tx)
-	}
-	u.RawQuery = query.Encode()
-	return u.String()
+	return s.buildLogoutCompleteURL("logout_tx", s.storeLogoutBridgeTransaction(result))
 }
 
 func normalizeAuthorizeError(message string) string {
@@ -653,12 +643,4 @@ func normalizeAuthorizeError(message string) string {
 		}
 		return "invalid_request"
 	}
-}
-
-func parsePromptValues(prompt string) map[string]bool {
-	values := map[string]bool{}
-	for _, item := range strings.Fields(strings.TrimSpace(prompt)) {
-		values[item] = true
-	}
-	return values
 }

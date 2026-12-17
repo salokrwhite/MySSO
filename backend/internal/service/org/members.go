@@ -101,22 +101,8 @@ func (s *Service) decorateMembers(orgID string, members []domain.OrgMember) []do
 		}
 		expandedSet := make(map[string]struct{}, len(depts)*2)
 		for _, deptID := range depts {
-			d, ok := deptByID[deptID]
-			if !ok {
-				continue
-			}
-			expandedSet[deptID] = struct{}{}
-			uniqueDeptIDSet[deptID] = struct{}{}
-			if d.Path != "" {
-				for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
-					if seg != "" {
-						if _, exists := deptByID[seg]; exists {
-							expandedSet[seg] = struct{}{}
-							uniqueDeptIDSet[seg] = struct{}{}
-						}
-					}
-				}
-			}
+			domain.ExpandDepartmentAndAncestors(deptID, deptByID, expandedSet)
+			domain.ExpandDepartmentAndAncestors(deptID, deptByID, uniqueDeptIDSet)
 		}
 		if len(expandedSet) > 0 {
 			expanded := make([]string, 0, len(expandedSet))
@@ -330,7 +316,7 @@ func (s *Service) createManagedMemberWithPasswordHash(actor rbac.ActorContext, o
 	if email == "" || !strings.Contains(email, "@") {
 		return domain.OrgMember{}, fmt.Errorf("valid email is required")
 	}
-	pwdPolicy := passwordpolicy.LoadFromStore(s.store)
+	pwdPolicy := s.getPasswordPolicy()
 	if err := passwordpolicy.ValidatePassword(rawPassword, email, pwdPolicy); err != nil {
 		return domain.OrgMember{}, err
 	}
@@ -545,16 +531,12 @@ func (s *Service) UpdateMemberForActor(actor rbac.ActorContext, orgID, userID st
 	}
 
 	if member.Status == domain.OrgMemberSuspended {
-		if strings.TrimSpace(member.Email) != "" {
-			_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, member.Email)
-		}
 		s.revokeOrgAppAccessForUser(orgID, userID, now)
 	}
 
+	var loadedUserEmail string
 	if user, uErr := s.store.GetUser(userID); uErr == nil {
-		if member.Status == domain.OrgMemberSuspended && strings.TrimSpace(user.Email) != "" {
-			_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, user.Email)
-		}
+		loadedUserEmail = user.Email
 		if user.AccountType == domain.AccountTypeManaged && user.HomeOrgID == orgID {
 			if member.Status == domain.OrgMemberSuspended && user.Status == domain.UserActive {
 				user.Status = domain.UserFrozen
@@ -570,6 +552,10 @@ func (s *Service) UpdateMemberForActor(actor rbac.ActorContext, orgID, userID st
 				_ = s.store.UpdateUser(user)
 			}
 		}
+	}
+
+	if member.Status == domain.OrgMemberSuspended {
+		s.revokePendingInvitationsForEmails(orgID, member.Email, loadedUserEmail)
 	}
 
 	if departmentIDs != nil {
@@ -605,7 +591,7 @@ func (s *Service) ResetManagedMemberPasswordForActor(actor rbac.ActorContext, or
 	if user.AccountType != domain.AccountTypeManaged || user.HomeOrgID != orgID {
 		return fmt.Errorf("only enterprise-managed accounts belonging to this organization can have their password reset")
 	}
-	pwdPolicy := passwordpolicy.LoadFromStore(s.store)
+	pwdPolicy := s.getPasswordPolicy()
 	if err := passwordpolicy.ValidatePassword(newPassword, user.Email, pwdPolicy); err != nil {
 		return err
 	}
@@ -681,44 +667,7 @@ func (s *Service) RemoveMemberForActor(actor rbac.ActorContext, orgID, userID st
 		}
 	}
 
-	if err := s.store.DeleteOrgMember(orgID, userID); err != nil {
-		return err
-	}
-	_ = s.store.DeleteOrgResourceDelegationsByUser(orgID, userID)
-	_ = s.store.ReplaceRoleBindingsBySubject(domain.RoleScopeOrg, orgID, domain.RoleSubjectUser, userID, nil)
-	for _, app := range s.store.ListAppsByOrg(orgID) {
-		if bindings, bErr := s.store.ListAppRoleBindings(app.ID); bErr == nil {
-			for _, b := range bindings {
-				if b.SubjectType == domain.AppRoleSubjectUser && b.SubjectID == userID {
-					_ = s.store.DeleteAppRoleBinding(app.ID, b.ID)
-				}
-			}
-		}
-	}
-	if strings.TrimSpace(member.Email) != "" {
-		_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, member.Email)
-	}
-	now := time.Now().UTC()
-	s.revokeOrgAppAccessForUser(orgID, userID, now)
-	if user, err := s.store.GetUser(userID); err == nil {
-		if strings.TrimSpace(user.Email) != "" {
-			_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, user.Email)
-		}
-		if user.AccountType == domain.AccountTypeManaged && user.HomeOrgID == orgID {
-			user.Status = domain.UserFrozen
-			if user.FreezeSource != domain.FreezeSourcePlatform {
-				user.FreezeSource = domain.FreezeSourceOrg
-			}
-			user.FreezeReason = "Offboarded from organization"
-			user.AuthVersion++
-			_ = s.store.UpdateUserAndInvalidateAuth(user)
-			runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
-		}
-	}
-	s.rbac.InvalidateUserCache(userID)
-	runtimekv.Default().PublishInvalidation("rbac_org", orgID)
-	runtimekv.Default().PublishInvalidation("gateway_user", userID)
-	return nil
+	return s.offboardOrgMember(orgID, userID, member, true)
 }
 
 func (s *Service) LeaveOrganization(orgID, userID string) error {
@@ -738,6 +687,10 @@ func (s *Service) LeaveOrganization(orgID, userID string) error {
 	if user, uErr := s.store.GetUser(userID); uErr == nil && user.AccountType == domain.AccountTypeManaged && user.HomeOrgID == orgID {
 		return fmt.Errorf("managed enterprise account cannot leave its home organization")
 	}
+	return s.offboardOrgMember(orgID, userID, member, false)
+}
+
+func (s *Service) offboardOrgMember(orgID, userID string, member domain.OrgMember, freezeManagedAndRevokeInvites bool) error {
 	if err := s.store.DeleteOrgMember(orgID, userID); err != nil {
 		return err
 	}
@@ -754,10 +707,43 @@ func (s *Service) LeaveOrganization(orgID, userID string) error {
 	}
 	now := time.Now().UTC()
 	s.revokeOrgAppAccessForUser(orgID, userID, now)
+	if freezeManagedAndRevokeInvites {
+		var removedUserEmail string
+		if user, err := s.store.GetUser(userID); err == nil {
+			removedUserEmail = user.Email
+			if user.AccountType == domain.AccountTypeManaged && user.HomeOrgID == orgID {
+				user.Status = domain.UserFrozen
+				if user.FreezeSource != domain.FreezeSourcePlatform {
+					user.FreezeSource = domain.FreezeSourceOrg
+				}
+				user.FreezeReason = "Offboarded from organization"
+				user.AuthVersion++
+				_ = s.store.UpdateUserAndInvalidateAuth(user)
+				runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
+			}
+		}
+		s.revokePendingInvitationsForEmails(orgID, member.Email, removedUserEmail)
+	}
 	s.rbac.InvalidateUserCache(userID)
 	runtimekv.Default().PublishInvalidation("rbac_org", orgID)
 	runtimekv.Default().PublishInvalidation("gateway_user", userID)
 	return nil
+}
+
+func (s *Service) revokePendingInvitationsForEmails(orgID string, emails ...string) {
+	seen := make(map[string]struct{}, len(emails))
+	for _, raw := range emails {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		_ = s.store.RevokePendingOrgInvitationsByEmail(orgID, trimmed)
+	}
 }
 
 type ManagedEmailCheckResult struct {

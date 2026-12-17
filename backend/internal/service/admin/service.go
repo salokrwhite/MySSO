@@ -6,6 +6,7 @@ import (
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/deps"
+	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/common/scopeutil"
 	"strings"
 	"sync"
@@ -13,6 +14,12 @@ import (
 )
 
 const dashboardSummaryCacheTTL = 30 * time.Second
+
+type SettingsProvider interface {
+	GetPasswordPolicy() passwordpolicy.Policy
+	IsTOTPMFAEnabled() bool
+	IsPhoneVerificationEnabled() bool
+}
 
 type dashboardSummaryCache struct {
 	mu       sync.RWMutex
@@ -24,6 +31,7 @@ type dashboardSummaryCache struct {
 type AdminService struct {
 	deps      *deps.Deps
 	audit     *audit.Service
+	settings  SettingsProvider
 	gateway   gatewayRuntimeCache
 	dashboard dashboardSummaryCache
 }
@@ -42,6 +50,17 @@ func New(dependencies *deps.Deps, auditService *audit.Service) *Service {
 		svc.InvalidateGatewayCache()
 	})
 	return svc
+}
+
+func (s *AdminService) SetSettingsProvider(provider SettingsProvider) {
+	s.settings = provider
+}
+
+func (s *AdminService) getPasswordPolicy() passwordpolicy.Policy {
+	if s.settings != nil {
+		return s.settings.GetPasswordPolicy()
+	}
+	return passwordpolicy.LoadFromStore(s.deps.Store)
 }
 
 type CreateUserInput struct {

@@ -6,6 +6,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/verification"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 	"strings"
@@ -71,14 +72,14 @@ func (s *AuthService) StartPasswordLoginWithRisk(email, password, ip, deviceID s
 }
 
 func resolveCompletedMFAAuthContext(primaryACR string) (loginMethod string, finalACR string) {
-	switch strings.TrimSpace(primaryACR) {
-	case "urn:mysso:acr:email-otp":
+	switch authutil.LoginMethodFromACR(primaryACR) {
+	case "email_otp":
 		return "email_otp", "urn:mysso:acr:email-otp+mfa"
-	case "urn:mysso:acr:sms-otp":
+	case "sms_otp":
 		return "sms_otp", "urn:mysso:acr:sms-otp+mfa"
-	case "urn:mysso:acr:qr-login":
+	case "qr_login":
 		return "qr_login", "urn:mysso:acr:qr-login+mfa"
-	case "urn:mysso:acr:magic-link":
+	case "magic_link":
 		return "magic_link", "urn:mysso:acr:magic-link+mfa"
 	default:
 		return "password", "urn:mysso:acr:password+mfa"
@@ -102,27 +103,15 @@ func (s *AuthService) CompletePasswordLoginMFA(challengeToken, otp, ip, deviceID
 	}
 	switch challenge.Method {
 	case "email":
-		verification, err := s.deps.Store.GetEmailVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
-		if err != nil {
-			_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(challenge.Target, "mfa_login", 5)
-			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-				return PasswordLoginResult{}, limitErr
-			}
-			return PasswordLoginResult{}, fmt.Errorf("invalid mfa code")
-		}
-		if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+		if _, err := verification.VerifyAndConsumeEmail(s.deps.Store, challenge.Target, "mfa_login", otp, "invalid mfa code", func() error {
+			return s.failAuthAttempt(attempt, "invalid_code")
+		}); err != nil {
 			return PasswordLoginResult{}, err
 		}
 	case "sms":
-		verification, err := s.deps.Store.GetSMSVerificationCode(challenge.Target, "mfa_login", strings.TrimSpace(otp))
-		if err != nil {
-			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(challenge.Target, "mfa_login", 5)
-			if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-				return PasswordLoginResult{}, limitErr
-			}
-			return PasswordLoginResult{}, fmt.Errorf("invalid mfa code")
-		}
-		if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+		if _, err := verification.VerifyAndConsumeSMS(s.deps.Store, challenge.Target, "mfa_login", otp, "invalid mfa code", func() error {
+			return s.failAuthAttempt(attempt, "invalid_code")
+		}); err != nil {
 			return PasswordLoginResult{}, err
 		}
 	case "totp":
@@ -166,13 +155,11 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
 	attempt.User = &user
-	verification, err := s.deps.Store.GetEmailVerificationCode(email, "login", strings.TrimSpace(otp))
+	codeRecord, err := verification.LookupEmail(s.deps.Store, email, "login", otp, "invalid otp code", func() error {
+		return s.failAuthAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "login", 5)
-		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-			return PasswordLoginResult{}, limitErr
-		}
-		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+		return PasswordLoginResult{}, err
 	}
 	if user.AccountType == domain.AccountTypeManaged {
 		return PasswordLoginResult{}, fmt.Errorf("managed account must sign in via organization login")
@@ -180,7 +167,7 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
 		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
 	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeEmailVerificationCode(codeRecord.ID); err != nil {
 		return PasswordLoginResult{}, err
 	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {
@@ -234,18 +221,16 @@ func (s *AuthService) LoginWithPhoneOTPWithRisk(phone, otp, ip, deviceID string,
 		}
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
-	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "login", strings.TrimSpace(otp))
+	codeRecord, err := verification.LookupSMS(s.deps.Store, phone, "login", otp, "invalid otp code", func() error {
+		return s.failAuthAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "login", 5)
-		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-			return PasswordLoginResult{}, limitErr
-		}
-		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
+		return PasswordLoginResult{}, err
 	}
 	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
 		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
 	}
-	if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeSMSVerificationCode(codeRecord.ID); err != nil {
 		return PasswordLoginResult{}, err
 	}
 	if user.Status != domain.UserActive && user.Status != domain.UserPending {

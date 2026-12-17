@@ -5,7 +5,7 @@ import "database/sql"
 // ensureHighScaleIndexesAndTables ensures high-scale composite indexes, daily quota table,
 // and user risk summary table columns/indexes exist cleanly.
 func ensureHighScaleIndexesAndTables(db *sql.DB) error {
-	if _, err := db.Exec(`
+	if _, err := ensureTable(db, "verification_daily_quotas", `
 		CREATE TABLE IF NOT EXISTS verification_daily_quotas (
 			channel VARCHAR(16) NOT NULL,
 			target VARCHAR(191) NOT NULL,
@@ -19,7 +19,7 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 		return err
 	}
 
-	if _, err := db.Exec(`
+	createdRiskSummaries, err := ensureTable(db, "user_risk_summaries", `
 		CREATE TABLE IF NOT EXISTS user_risk_summaries (
 			user_id VARCHAR(64) NOT NULL,
 			event_count INT NOT NULL DEFAULT 0,
@@ -46,27 +46,30 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 			KEY idx_user_risk_summaries_event_score (last_event_at, comprehensive_score),
 			KEY idx_user_risk_summaries_level_score (last_risk_level, max_risk_score)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-	`); err != nil {
+	`)
+	if err != nil {
 		return err
 	}
-	for _, col := range []struct {
-		name  string
-		query string
-	}{
-		{"login_success_count", `ALTER TABLE user_risk_summaries ADD COLUMN login_success_count INT NOT NULL DEFAULT 0 AFTER event_count`},
-		{"step_up_count", `ALTER TABLE user_risk_summaries ADD COLUMN step_up_count INT NOT NULL DEFAULT 0 AFTER blocked_count`},
-		{"captcha_count", `ALTER TABLE user_risk_summaries ADD COLUMN captcha_count INT NOT NULL DEFAULT 0 AFTER step_up_count`},
-		{"comprehensive_score", `ALTER TABLE user_risk_summaries ADD COLUMN comprehensive_score INT NOT NULL DEFAULT 0 AFTER max_risk_score`},
-		{"last_event_type", `ALTER TABLE user_risk_summaries ADD COLUMN last_event_type VARCHAR(64) NOT NULL DEFAULT '' AFTER last_risk_level`},
-		{"last_ip_region", `ALTER TABLE user_risk_summaries ADD COLUMN last_ip_region VARCHAR(128) NOT NULL DEFAULT '' AFTER last_ip_country`},
-		{"last_client_type", `ALTER TABLE user_risk_summaries ADD COLUMN last_client_type VARCHAR(32) NOT NULL DEFAULT '' AFTER last_ip_city`},
-	} {
-		if err := ensureColumn(db, "user_risk_summaries", col.name, col.query); err != nil {
+	if !createdRiskSummaries {
+		for _, col := range []struct {
+			name  string
+			query string
+		}{
+			{"login_success_count", `ALTER TABLE user_risk_summaries ADD COLUMN login_success_count INT NOT NULL DEFAULT 0 AFTER event_count`},
+			{"step_up_count", `ALTER TABLE user_risk_summaries ADD COLUMN step_up_count INT NOT NULL DEFAULT 0 AFTER blocked_count`},
+			{"captcha_count", `ALTER TABLE user_risk_summaries ADD COLUMN captcha_count INT NOT NULL DEFAULT 0 AFTER step_up_count`},
+			{"comprehensive_score", `ALTER TABLE user_risk_summaries ADD COLUMN comprehensive_score INT NOT NULL DEFAULT 0 AFTER max_risk_score`},
+			{"last_event_type", `ALTER TABLE user_risk_summaries ADD COLUMN last_event_type VARCHAR(64) NOT NULL DEFAULT '' AFTER last_risk_level`},
+			{"last_ip_region", `ALTER TABLE user_risk_summaries ADD COLUMN last_ip_region VARCHAR(128) NOT NULL DEFAULT '' AFTER last_ip_country`},
+			{"last_client_type", `ALTER TABLE user_risk_summaries ADD COLUMN last_client_type VARCHAR(32) NOT NULL DEFAULT '' AFTER last_ip_city`},
+		} {
+			if err := ensureColumn(db, "user_risk_summaries", col.name, col.query); err != nil {
+				return err
+			}
+		}
+		if err := ensureIndex(db, "user_risk_summaries", "idx_user_risk_summaries_event_score", `ALTER TABLE user_risk_summaries ADD INDEX idx_user_risk_summaries_event_score (last_event_at, comprehensive_score)`); err != nil {
 			return err
 		}
-	}
-	if err := ensureIndex(db, "user_risk_summaries", "idx_user_risk_summaries_event_score", `ALTER TABLE user_risk_summaries ADD INDEX idx_user_risk_summaries_event_score (last_event_at, comprehensive_score)`); err != nil {
-		return err
 	}
 
 	if err := ensureColumn(db, "refresh_tokens", "auth_time", `ALTER TABLE refresh_tokens ADD COLUMN auth_time DATETIME NULL AFTER scopes`); err != nil {
@@ -77,6 +80,9 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 	}
 
 	if err := ensureColumn(db, "users", "avatar_url", `ALTER TABLE users ADD COLUMN avatar_url VARCHAR(512) NOT NULL DEFAULT '' AFTER display_name`); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, "users", "security_policy_json", `ALTER TABLE users ADD COLUMN security_policy_json JSON NULL`); err != nil {
 		return err
 	}
 	if err := ensureColumn(db, "users", "announcement_enabled", `ALTER TABLE users ADD COLUMN announcement_enabled TINYINT(1) NOT NULL DEFAULT 0 AFTER security_policy_json`); err != nil {
@@ -110,6 +116,8 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 		{"org_audit_logs", "idx_org_audit_logs_org_deleted_created", `ALTER TABLE org_audit_logs ADD INDEX idx_org_audit_logs_org_deleted_created (org_id, deleted_at, created_at)`},
 		{"audit_logs", "idx_audit_logs_target_created", `ALTER TABLE audit_logs ADD INDEX idx_audit_logs_target_created (target_id, created_at)`},
 		{"audit_logs", "idx_audit_logs_actor_created", `ALTER TABLE audit_logs ADD INDEX idx_audit_logs_actor_created (actor_id, created_at)`},
+		{"org_email_domains", "idx_org_email_domains_status_created", `ALTER TABLE org_email_domains ADD INDEX idx_org_email_domains_status_created (status, created_at)`},
+		{"org_invitations", "idx_org_invitations_status_expires", `ALTER TABLE org_invitations ADD INDEX idx_org_invitations_status_expires (status, expires_at)`},
 		{"role_bindings", "idx_role_bindings_subject_global", `ALTER TABLE role_bindings ADD INDEX idx_role_bindings_subject_global (subject_type, subject_id)`},
 		{"role_bindings", "idx_role_bindings_scope_org_created", `ALTER TABLE role_bindings ADD INDEX idx_role_bindings_scope_org_created (scope, org_id, created_at)`},
 		{"org_members", "idx_org_members_org_joined", `ALTER TABLE org_members ADD INDEX idx_org_members_org_joined (org_id, joined_at)`},
@@ -155,7 +163,7 @@ func ensureTOTPAndMagicLinkSchema(db *sql.DB) error {
 	if err := ensureColumn(db, "users", "totp_last_step", `ALTER TABLE users ADD COLUMN totp_last_step BIGINT NOT NULL DEFAULT 0 AFTER mfa_recovery_codes_json`); err != nil {
 		return err
 	}
-	if _, err := db.Exec(`
+	createdMagicLink, err := ensureTable(db, "magic_link_challenges", `
 		CREATE TABLE IF NOT EXISTS magic_link_challenges (
 			id VARCHAR(64) NOT NULL,
 			token_hash CHAR(64) NOT NULL,
@@ -181,7 +189,8 @@ func ensureTOTPAndMagicLinkSchema(db *sql.DB) error {
 			KEY idx_magic_link_user_id (user_id),
 			KEY idx_magic_link_expires_at (expires_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-	`); err != nil {
+	`)
+	if err != nil || createdMagicLink {
 		return err
 	}
 	magicLinkCols := []struct {
@@ -201,8 +210,5 @@ func ensureTOTPAndMagicLinkSchema(db *sql.DB) error {
 			return err
 		}
 	}
-	if err := ensureIndex(db, "magic_link_challenges", "idx_magic_link_poll_token_hash", `ALTER TABLE magic_link_challenges ADD INDEX idx_magic_link_poll_token_hash (poll_token_hash)`); err != nil {
-		return err
-	}
-	return nil
+	return ensureIndex(db, "magic_link_challenges", "idx_magic_link_poll_token_hash", `ALTER TABLE magic_link_challenges ADD INDEX idx_magic_link_poll_token_hash (poll_token_hash)`)
 }

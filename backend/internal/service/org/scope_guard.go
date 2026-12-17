@@ -81,6 +81,69 @@ func (s *Service) ResolveActorAllowedUserIDs(actor rbac.ActorContext, orgID, per
 	}
 }
 
+func (s *Service) ResolveActorDepartmentSessionScope(actor rbac.ActorContext, orgID, perm string) (scopeAll bool, allowedDepartmentIDs []string, includeSelfUserID string, err error) {
+	if actor.IsOwnerOrSuper {
+		return true, nil, "", nil
+	}
+	switch rbac.EffectiveScopeFor(actor.ScopeMap, perm) {
+	case domain.RoleDataScopeAll:
+		return true, nil, "", nil
+	case domain.RoleDataScopeSelf:
+		return false, nil, actor.UserID, nil
+	case domain.RoleDataScopeDepartmentAndSub:
+		_, subtreeDepts, dErr := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if dErr != nil {
+			return false, nil, "", dErr
+		}
+		deptIDs := make([]string, 0, len(subtreeDepts))
+		for did := range subtreeDepts {
+			deptIDs = append(deptIDs, did)
+		}
+		return false, deptIDs, actor.UserID, nil
+	default:
+		return false, nil, "", nil
+	}
+}
+
+func (s *Service) IsTargetUserInActorScope(actor rbac.ActorContext, orgID, perm, targetUserID string) (bool, error) {
+	if actor.IsOwnerOrSuper {
+		return true, nil
+	}
+	targetUserID = strings.TrimSpace(targetUserID)
+	if targetUserID == "" {
+		return false, nil
+	}
+	switch rbac.EffectiveScopeFor(actor.ScopeMap, perm) {
+	case domain.RoleDataScopeAll:
+		return true, nil
+	case domain.RoleDataScopeSelf:
+		return targetUserID == actor.UserID, nil
+	case domain.RoleDataScopeDepartmentAndSub:
+		if targetUserID == actor.UserID {
+			return true, nil
+		}
+		_, subtreeDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
+		if err != nil {
+			return false, err
+		}
+		if len(subtreeDepts) == 0 {
+			return false, nil
+		}
+		targetDepts, err := s.store.ListOrgMemberDepartments(orgID, targetUserID)
+		if err != nil {
+			return false, err
+		}
+		for _, md := range targetDepts {
+			if _, ok := subtreeDepts[md.DepartmentID]; ok {
+				return true, nil
+			}
+		}
+		return false, nil
+	default:
+		return false, nil
+	}
+}
+
 func (s *Service) validateOrgDepartmentIDs(orgID string, departmentIDs []string) ([]string, error) {
 	if len(departmentIDs) == 0 {
 		return []string{}, nil

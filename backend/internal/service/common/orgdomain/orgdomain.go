@@ -11,20 +11,27 @@ import (
 
 const SettingKeyOrgBlockedEmailDomains = "org_blocked_email_domains"
 
+func ParseBlockedEmailDomains(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	var parsed []string
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
+	return parsed
+}
+
 func LoadBlockedEmailDomains(st store.Store) []string {
+	if st == nil {
+		return domain.DefaultBlockedOrgEmailDomains()
+	}
 	values, err := st.GetSettings(SettingKeyOrgBlockedEmailDomains)
 	if err != nil {
 		return domain.DefaultBlockedOrgEmailDomains()
 	}
-	raw, exists := values[SettingKeyOrgBlockedEmailDomains]
-	if !exists || strings.TrimSpace(raw) == "" {
-		return domain.DefaultBlockedOrgEmailDomains()
-	}
-	var parsed []string
-	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return domain.DefaultBlockedOrgEmailDomains()
-	}
-	return parsed
+	return ParseBlockedEmailDomains(values[SettingKeyOrgBlockedEmailDomains])
 }
 
 func FindActiveOrgByEmailDomain(st store.Store, email string) (domain.Organization, bool) {

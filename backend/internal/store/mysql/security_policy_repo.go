@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MySQLStore) GetUserSecurityPolicy(userID string) (domain.UserSecurityPolicy, error) {
@@ -76,32 +77,11 @@ func (s *MySQLStore) DeleteUserSecurityPolicy(userID string) error {
 }
 
 func (s *MySQLStore) SaveLoginStepUpChallenge(challenge domain.LoginStepUpChallenge) error {
-	payload, err := authChallengePayload(struct {
-		EffectiveMode  string `json:"effective_mode"`
-		EmailTarget    string `json:"email_target"`
-		PhoneTarget    string `json:"phone_target"`
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}{
-		EffectiveMode:  string(challenge.EffectiveMode),
-		EmailTarget:    challenge.EmailTarget,
-		PhoneTarget:    challenge.PhoneTarget,
-		RiskClientJSON: challenge.RiskClientJSON,
-		TargetOrgID:    challenge.TargetOrgID,
-	})
+	encoded, err := store.EncodeLoginStepUpChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeLoginStepUp,
-		UserID:        challenge.UserID,
-		Channel:       challenge.LoginMethod,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpChallenge, error) {
@@ -109,33 +89,7 @@ func (s *MySQLStore) GetLoginStepUpChallenge(token string) (domain.LoginStepUpCh
 	if err != nil {
 		return domain.LoginStepUpChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		EffectiveMode  string `json:"effective_mode"`
-		EmailTarget    string `json:"email_target"`
-		PhoneTarget    string `json:"phone_target"`
-		RiskClientJSON string `json:"risk_client_json,omitempty"`
-		TargetOrgID    string `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.LoginStepUpChallenge{}, err
-	}
-	effectiveMode := domain.LoginStepUpMode(payload.EffectiveMode)
-	if effectiveMode == "" {
-		effectiveMode = domain.LoginStepUpModeNone
-	}
-	return domain.LoginStepUpChallenge{
-		Token:          item.Token,
-		UserID:         item.UserID,
-		TargetOrgID:    payload.TargetOrgID,
-		LoginMethod:    item.Channel,
-		ACR:            item.ACR,
-		EffectiveMode:  effectiveMode,
-		EmailTarget:    payload.EmailTarget,
-		PhoneTarget:    payload.PhoneTarget,
-		RiskClientJSON: payload.RiskClientJSON,
-		ExpiresAt:      item.ExpiresAt,
-		CreatedAt:      item.CreatedAt,
-	}, nil
+	return store.DecodeLoginStepUpChallenge(item)
 }
 
 func (s *MySQLStore) DeleteLoginStepUpChallenge(token string) error {
@@ -147,32 +101,11 @@ func (s *MySQLStore) ConsumeLoginStepUpChallenge(token string, consumedAt time.T
 }
 
 func (s *MySQLStore) SaveLoginMFAEnrollmentChallenge(challenge domain.LoginMFAEnrollmentChallenge) error {
-	payload, err := authChallengePayload(struct {
-		ClientIP            string `json:"client_ip,omitempty"`
-		RiskClientJSON      string `json:"risk_client_json,omitempty"`
-		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
-		TargetOrgID         string `json:"target_org_id,omitempty"`
-	}{
-		ClientIP:            challenge.ClientIP,
-		RiskClientJSON:      challenge.RiskClientJSON,
-		RiskStepUpSatisfied: challenge.RiskStepUpSatisfied,
-		RiskAssessed:        challenge.RiskAssessed,
-		TargetOrgID:         challenge.TargetOrgID,
-	})
+	encoded, err := store.EncodeLoginMFAEnrollmentChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeLoginMFAEnrollment,
-		UserID:        challenge.UserID,
-		Channel:       challenge.LoginMethod,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetLoginMFAEnrollmentChallenge(token string) (domain.LoginMFAEnrollmentChallenge, error) {
@@ -180,29 +113,7 @@ func (s *MySQLStore) GetLoginMFAEnrollmentChallenge(token string) (domain.LoginM
 	if err != nil {
 		return domain.LoginMFAEnrollmentChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		ClientIP            string `json:"client_ip,omitempty"`
-		RiskClientJSON      string `json:"risk_client_json,omitempty"`
-		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
-		TargetOrgID         string `json:"target_org_id,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.LoginMFAEnrollmentChallenge{}, err
-	}
-	return domain.LoginMFAEnrollmentChallenge{
-		Token:               item.Token,
-		UserID:              item.UserID,
-		TargetOrgID:         payload.TargetOrgID,
-		LoginMethod:         item.Channel,
-		ACR:                 item.ACR,
-		ClientIP:            payload.ClientIP,
-		RiskClientJSON:      payload.RiskClientJSON,
-		RiskStepUpSatisfied: payload.RiskStepUpSatisfied,
-		RiskAssessed:        payload.RiskAssessed,
-		ExpiresAt:           item.ExpiresAt,
-		CreatedAt:           item.CreatedAt,
-	}, nil
+	return store.DecodeLoginMFAEnrollmentChallenge(item)
 }
 
 func (s *MySQLStore) DeleteLoginMFAEnrollmentChallenge(token string) error {
@@ -214,40 +125,11 @@ func (s *MySQLStore) ConsumeLoginMFAEnrollmentChallenge(token string, consumedAt
 }
 
 func (s *MySQLStore) SaveLoginPasswordChangeChallenge(challenge domain.LoginPasswordChangeChallenge) error {
-	payload, err := authChallengePayload(struct {
-		TargetOrgID         string `json:"target_org_id,omitempty"`
-		ForceOrgMFA         bool   `json:"force_org_mfa,omitempty"`
-		Reason              string `json:"reason,omitempty"`
-		PasswordAgeDays     int    `json:"password_age_days,omitempty"`
-		MaxAgeDays          int    `json:"max_age_days,omitempty"`
-		ClientIP            string `json:"client_ip,omitempty"`
-		RiskClientJSON      string `json:"risk_client_json,omitempty"`
-		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
-	}{
-		TargetOrgID:         challenge.TargetOrgID,
-		ForceOrgMFA:         challenge.ForceOrgMFA,
-		Reason:              challenge.Reason,
-		PasswordAgeDays:     challenge.PasswordAgeDays,
-		MaxAgeDays:          challenge.MaxAgeDays,
-		ClientIP:            challenge.ClientIP,
-		RiskClientJSON:      challenge.RiskClientJSON,
-		RiskStepUpSatisfied: challenge.RiskStepUpSatisfied,
-		RiskAssessed:        challenge.RiskAssessed,
-	})
+	encoded, err := store.EncodeLoginPasswordChangeChallenge(challenge)
 	if err != nil {
 		return err
 	}
-	return s.saveAuthChallenge(domain.AuthChallenge{
-		Token:         challenge.Token,
-		ChallengeType: authChallengeTypeLoginPasswordChange,
-		UserID:        challenge.UserID,
-		Channel:       challenge.LoginMethod,
-		ACR:           challenge.ACR,
-		PayloadJSON:   payload,
-		ExpiresAt:     challenge.ExpiresAt,
-		CreatedAt:     challenge.CreatedAt,
-	})
+	return s.saveAuthChallenge(encoded)
 }
 
 func (s *MySQLStore) GetLoginPasswordChangeChallenge(token string) (domain.LoginPasswordChangeChallenge, error) {
@@ -255,37 +137,7 @@ func (s *MySQLStore) GetLoginPasswordChangeChallenge(token string) (domain.Login
 	if err != nil {
 		return domain.LoginPasswordChangeChallenge{}, err
 	}
-	payload, err := parseAuthChallengePayload[struct {
-		TargetOrgID         string `json:"target_org_id,omitempty"`
-		ForceOrgMFA         bool   `json:"force_org_mfa,omitempty"`
-		Reason              string `json:"reason,omitempty"`
-		PasswordAgeDays     int    `json:"password_age_days,omitempty"`
-		MaxAgeDays          int    `json:"max_age_days,omitempty"`
-		ClientIP            string `json:"client_ip,omitempty"`
-		RiskClientJSON      string `json:"risk_client_json,omitempty"`
-		RiskStepUpSatisfied bool   `json:"risk_step_up_satisfied,omitempty"`
-		RiskAssessed        bool   `json:"risk_assessed,omitempty"`
-	}](item.PayloadJSON)
-	if err != nil {
-		return domain.LoginPasswordChangeChallenge{}, err
-	}
-	return domain.LoginPasswordChangeChallenge{
-		Token:               item.Token,
-		UserID:              item.UserID,
-		TargetOrgID:         payload.TargetOrgID,
-		ForceOrgMFA:         payload.ForceOrgMFA,
-		LoginMethod:         item.Channel,
-		ACR:                 item.ACR,
-		Reason:              payload.Reason,
-		PasswordAgeDays:     payload.PasswordAgeDays,
-		MaxAgeDays:          payload.MaxAgeDays,
-		ClientIP:            payload.ClientIP,
-		RiskClientJSON:      payload.RiskClientJSON,
-		RiskStepUpSatisfied: payload.RiskStepUpSatisfied,
-		RiskAssessed:        payload.RiskAssessed,
-		ExpiresAt:           item.ExpiresAt,
-		CreatedAt:           item.CreatedAt,
-	}, nil
+	return store.DecodeLoginPasswordChangeChallenge(item)
 }
 
 func (s *MySQLStore) DeleteLoginPasswordChangeChallenge(token string) error {

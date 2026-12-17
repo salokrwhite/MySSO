@@ -348,9 +348,17 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 	}
 	for appID, app := range s.apps {
 		if app.OrgID == id {
-			delete(s.apps, appID)
-			delete(s.appsByClientID, app.ClientID)
-			delete(s.appGroupBindings, appID)
+			s.deleteAppCascadeLocked(appID, app.ClientID)
+		}
+	}
+	for resID, res := range s.apiResources {
+		if res.OrgID == id {
+			delete(s.apiResources, resID)
+		}
+	}
+	for dk, d := range s.orgDelegations {
+		if d.OrgID == id {
+			delete(s.orgDelegations, dk)
 		}
 	}
 	filteredAccessLogs := s.developerAccessLogs[:0]

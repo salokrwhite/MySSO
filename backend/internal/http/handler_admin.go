@@ -1,7 +1,6 @@
 package http
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -536,13 +535,8 @@ func (s *Server) handleUploadAdminAppIcon(c *gin.Context) {
 	if !s.allowRateLimited(c, "app_icon_upload:"+admin.ID, 20, 10*time.Minute) {
 		return
 	}
-	url, err := s.storeUploadedImage(c, "file", "app-icons", "app-icon-admin__")
-	if err != nil {
-		if errors.Is(err, http.ErrMissingFile) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing icon file"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	url, ok := s.storeUploadedImageOrRespond(c, "file", "app-icons", "app-icon-admin__", "missing icon file")
+	if !ok {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": uploadSiteLogoResponse{URL: url}})
@@ -587,7 +581,7 @@ func (s *Server) handleAuditLogs(c *gin.Context) {
 }
 
 func (s *Server) handleAppAuditLogs(c *gin.Context) {
-	page, pageSize := parsePageParams(c, 200)
+	page, pageSize := parsePageParamsWithMax(c, 200, logListMaxPageSize)
 	res, err := s.services.Admin.ListAppAuditLogsPaginated(c.Param("id"), page, pageSize)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
@@ -634,7 +628,7 @@ func (s *Server) handleEmailSendLogs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": curPage, "page_size": curSize})
+	writePagedJSON(c, items, total, curPage, curSize)
 }
 
 func (s *Server) handlePhoneSendLogs(c *gin.Context) {
@@ -645,49 +639,19 @@ func (s *Server) handlePhoneSendLogs(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": curPage, "page_size": curSize})
+	writePagedJSON(c, items, total, curPage, curSize)
 }
 
 func (s *Server) handleBatchDeleteEmailSendLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeleteEmailSendLogs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.DeleteEmailSendLogs)
 }
 
 func (s *Server) handleBatchDeletePhoneSendLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeletePhoneSendLogs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.DeletePhoneSendLogs)
 }
 
 func (s *Server) handleBatchDeleteAuditLogs(c *gin.Context) {
-	admin := c.MustGet("user").(domain.User)
-	var req batchLogIDsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	if err := s.services.Admin.DeleteAuditLogs(admin.ID, req.LogIDs); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"deleted": true})
+	s.handleAdminBatchDeleteLogs(c, s.services.Admin.DeleteAuditLogs)
 }
 
 func (s *Server) handleGatewayPolicies(c *gin.Context) {

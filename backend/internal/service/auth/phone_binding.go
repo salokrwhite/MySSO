@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/service/common/verification"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
 )
@@ -149,15 +150,9 @@ func (s *AuthService) CompletePhoneBinding(challengeToken, phone, code, ip, devi
 	if err := s.checkAuthAttempt(attempt); err != nil {
 		return PasswordLoginResult{}, err
 	}
-	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "risk_phone_binding", code)
-	if err != nil {
-		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "risk_phone_binding", 5)
-		if limitErr := s.failAuthAttempt(attempt, "invalid_code"); limitErr != nil {
-			return PasswordLoginResult{}, limitErr
-		}
-		return PasswordLoginResult{}, fmt.Errorf("invalid or expired phone verification code")
-	}
-	if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+	if _, err := verification.VerifyAndConsumeSMS(s.deps.Store, phone, "risk_phone_binding", code, "invalid or expired phone verification code", func() error {
+		return s.failAuthAttempt(attempt, "invalid_code")
+	}); err != nil {
 		return PasswordLoginResult{}, err
 	}
 	if err := s.deps.Store.ConsumePhoneBindingChallenge(challenge.Token, time.Now().UTC()); err != nil {

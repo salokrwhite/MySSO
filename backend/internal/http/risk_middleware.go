@@ -118,15 +118,5 @@ func sanitizeRiskSignal(raw string) string {
 }
 
 func knownClientRiskSignal(signal string) bool {
-	switch signal {
-	case "root_detected", "debugger_attached",
-		"emulator_detected",
-		"package_mismatch", "signature_mismatch",
-		"unknown_installer", "native_lib_missing", "native_lib_unexpected_path",
-		"vpn_active", "proxy_set", "selinux_permissive", "mock_location",
-		"dev_mode_on", "usb_debug_on", "custom_rom":
-		return true
-	default:
-		return false
-	}
+	return riskservice.IsKnownClientSignal(signal)
 }

@@ -309,16 +309,15 @@ type AdminAppAccessControlView struct {
 
 func (s *AdminService) ResolveOrgNames(orgIDs []string) map[string]string {
 	out := make(map[string]string)
-	for _, rawID := range orgIDs {
-		orgID := strings.TrimSpace(rawID)
-		if orgID == "" {
-			continue
-		}
-		if _, exists := out[orgID]; exists {
-			continue
-		}
-		org, err := s.deps.Store.GetOrganization(orgID)
-		if err == nil && strings.TrimSpace(org.Name) != "" {
+	if len(orgIDs) == 0 {
+		return out
+	}
+	orgsByID, err := s.deps.Store.GetOrganizationsByIDs(orgIDs)
+	if err != nil {
+		return out
+	}
+	for orgID, org := range orgsByID {
+		if strings.TrimSpace(org.Name) != "" {
 			out[orgID] = org.Name
 		}
 	}

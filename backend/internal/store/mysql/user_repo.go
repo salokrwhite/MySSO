@@ -96,7 +96,7 @@ func (s *MySQLStore) GetUsersByIDs(ids []string) (map[string]domain.User, error)
 			return nil, err
 		}
 		for rows.Next() {
-			u, scanErr := scanUserFromRows(rows)
+			u, scanErr := scanUser(rows)
 			if scanErr != nil {
 				_ = rows.Close()
 				return nil, scanErr
@@ -117,7 +117,7 @@ func (s *MySQLStore) ListUsers() []domain.User {
 
 	items := []domain.User{}
 	for rows.Next() {
-		user, err := scanUserFromRows(rows)
+		user, err := scanUser(rows)
 		if err == nil {
 			items = append(items, user)
 		}
@@ -193,7 +193,7 @@ func (s *MySQLStore) ListUsersPaginated(page, pageSize int, emailKeyword, status
 
 	items := make([]domain.User, 0, pageSize)
 	for rows.Next() {
-		user, scanErr := scanUserFromRows(rows)
+		user, scanErr := scanUser(rows)
 		if scanErr != nil {
 			return nil, 0, scanErr
 		}
@@ -582,43 +582,16 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		appIDs = append(appIDs, appID)
 		clientIDs = append(clientIDs, clientID)
 	}
+	if err := appRows.Err(); err != nil {
+		_ = appRows.Close()
+		return err
+	}
 	if err := appRows.Close(); err != nil {
 		return err
 	}
 
-	for _, appID := range appIDs {
-		if _, err := tx.Exec(`DELETE FROM app_role_bindings WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE rr FROM app_role_resources rr INNER JOIN app_roles r ON r.id = rr.role_id WHERE r.app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM app_roles WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM app_resources WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM app_group_bindings WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM app_user_access_states WHERE app_id = ?`, appID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM client_apps WHERE id = ?`, appID); err != nil {
-			return err
-		}
-	}
-	for _, clientID := range clientIDs {
-		if _, err := tx.Exec(`DELETE FROM authorization_codes WHERE client_id = ?`, clientID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM refresh_tokens WHERE client_id = ?`, clientID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(`DELETE FROM consents WHERE client_id = ?`, clientID); err != nil {
-			return err
-		}
+	if err := deleteAppsCascadeTx(tx, appIDs, clientIDs); err != nil {
+		return err
 	}
 
 	statements := []struct {
@@ -640,8 +613,10 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		{query: `DELETE FROM user_risk_summaries WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE gm FROM org_group_members gm INNER JOIN org_groups g ON g.id = gm.group_id WHERE g.owner_user_id = ? AND g.org_id = ''`, args: []any{id}},
 		{query: `DELETE b FROM app_group_bindings b INNER JOIN org_groups g ON g.id = b.group_id WHERE g.owner_user_id = ? AND g.org_id = ''`, args: []any{id}},
+		{query: `DELETE arb FROM app_role_bindings arb INNER JOIN org_groups g ON g.id = arb.subject_id WHERE arb.subject_type = 'group' AND g.owner_user_id = ? AND g.org_id = ''`, args: []any{id}},
 		{query: `DELETE FROM org_groups WHERE owner_user_id = ? AND org_id = ''`, args: []any{id}},
 		{query: `DELETE FROM org_audit_logs WHERE owner_user_id = ? AND org_id = ''`, args: []any{id}},
+		{query: `DELETE FROM org_resource_delegations WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_member_departments WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_group_members WHERE user_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_members WHERE user_id = ?`, args: []any{id}},
@@ -690,7 +665,7 @@ func (s *MySQLStore) ListOrgCreationApplications(statusFilter string) ([]domain.
 
 	items := make([]domain.User, 0)
 	for rows.Next() {
-		user, scanErr := scanUserFromRows(rows)
+		user, scanErr := scanUser(rows)
 		if scanErr != nil || user.OrgCreationApplication == nil {
 			continue
 		}
@@ -722,7 +697,7 @@ func (s *MySQLStore) ListUsersPendingDeletionLimited(before time.Time, limit int
 
 	items := make([]domain.User, 0)
 	for rows.Next() {
-		user, scanErr := scanUserFromRows(rows)
+		user, scanErr := scanUser(rows)
 		if scanErr != nil {
 			return nil, scanErr
 		}

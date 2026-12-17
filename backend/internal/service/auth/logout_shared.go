@@ -9,20 +9,7 @@ import (
 )
 
 func resolveFirstPartyClientID(dependencies *deps.Deps) string {
-	if dependencies == nil {
-		return ""
-	}
-	if dependencies.Store != nil {
-		if values, err := dependencies.Store.GetSettings("oidc_first_party_client_id"); err == nil {
-			if configured := strings.TrimSpace(values["oidc_first_party_client_id"]); configured != "" {
-				return configured
-			}
-		}
-	}
-	if dependencies.Cfg != nil {
-		return strings.TrimSpace(dependencies.Cfg.OIDC.FirstPartyClientID)
-	}
-	return ""
+	return dependencies.ResolveFirstPartyClientID()
 }
 
 // InvalidateSessionAuthStateForClients deletes the browser session cookie record and revokes

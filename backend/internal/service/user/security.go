@@ -8,7 +8,7 @@ import (
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/authutil"
-	riskservice "mysso/backend/internal/service/risk"
+	"mysso/backend/internal/service/common/verification"
 )
 
 func (s *UserService) VerifyCurrentPassword(user domain.User, currentPassword, ip, deviceID string) error {
@@ -64,22 +64,14 @@ func (s *UserService) VerifyCurrentMFA(user domain.User, currentMFACode, ip, dev
 	}
 	switch effectiveMethod {
 	case "email":
-		target := strings.TrimSpace(user.Email)
-		var verification domain.EmailVerificationCode
-		verification, err = s.deps.Store.GetEmailVerificationCode(target, "mfa_login", currentMFACode)
-		if err != nil {
-			_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "mfa_login", 5)
-		} else {
-			err = s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
+		var rec domain.EmailVerificationCode
+		if rec, err = verification.LookupEmail(s.deps.Store, user.Email, "mfa_login", currentMFACode, "invalid current mfa code", nil); err == nil {
+			err = s.deps.Store.ConsumeEmailVerificationCode(rec.ID)
 		}
 	case "sms":
-		target := strings.TrimSpace(user.Phone)
-		var verification domain.SMSVerificationCode
-		verification, err = s.deps.Store.GetSMSVerificationCode(target, "mfa_login", currentMFACode)
-		if err != nil {
-			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "mfa_login", 5)
-		} else {
-			err = s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
+		var rec domain.SMSVerificationCode
+		if rec, err = verification.LookupSMS(s.deps.Store, user.Phone, "mfa_login", currentMFACode, "invalid current mfa code", nil); err == nil {
+			err = s.deps.Store.ConsumeSMSVerificationCode(rec.ID)
 		}
 	case "totp":
 		err = s.verifyUserTOTPOrRecoveryCode(user, currentMFACode)
@@ -120,22 +112,14 @@ func (s *UserService) VerifyTargetMFAChannel(user domain.User, method, code, ip,
 	var err error
 	switch method {
 	case "email":
-		target := strings.TrimSpace(user.Email)
-		verification, getErr := s.deps.Store.GetEmailVerificationCode(target, "mfa_login", code)
-		if getErr != nil {
-			_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(target, "mfa_login", 5)
-			err = getErr
-		} else {
-			err = s.deps.Store.ConsumeEmailVerificationCode(verification.ID)
+		var rec domain.EmailVerificationCode
+		if rec, err = verification.LookupEmail(s.deps.Store, user.Email, "mfa_login", code, "invalid or expired mfa verification code", nil); err == nil {
+			err = s.deps.Store.ConsumeEmailVerificationCode(rec.ID)
 		}
 	case "sms":
-		target := strings.TrimSpace(user.Phone)
-		verification, getErr := s.deps.Store.GetSMSVerificationCode(target, "mfa_login", code)
-		if getErr != nil {
-			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(target, "mfa_login", 5)
-			err = getErr
-		} else {
-			err = s.deps.Store.ConsumeSMSVerificationCode(verification.ID)
+		var rec domain.SMSVerificationCode
+		if rec, err = verification.LookupSMS(s.deps.Store, user.Phone, "mfa_login", code, "invalid or expired mfa verification code", nil); err == nil {
+			err = s.deps.Store.ConsumeSMSVerificationCode(rec.ID)
 		}
 	default:
 		return fmt.Errorf("unsupported mfa method")
@@ -182,16 +166,5 @@ func (s *UserService) RevokeOtherSessionsForSecurityEvent(user *domain.User, kee
 }
 
 func (s *UserService) enforceSecurityOperationRisk(user domain.User, ip, deviceID, operation string) error {
-	if s.risk == nil || user.Role == domain.RoleAdmin {
-		return nil
-	}
-	assessment, err := s.risk.AssessSecurityOperation(user, ip, deviceID, operation)
-	if err != nil {
-		return err
-	}
-	if assessment.Action != riskservice.ActionAllow {
-		s.risk.RecordLogin(user.ID, ip, "", riskservice.ClientInfo{ClientType: "web", Fingerprint: strings.TrimSpace(deviceID), Signals: []string{operation}}, assessment, false)
-		return fmt.Errorf("access_denied")
-	}
-	return nil
+	return s.risk.EnforceSecurityOperation(user, ip, deviceID, operation)
 }

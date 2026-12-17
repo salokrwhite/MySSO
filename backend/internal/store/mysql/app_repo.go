@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/security"
+	"mysso/backend/internal/store"
 )
 
 const appSelectColumns = `id, owner_user_id, COALESCE(org_id, ''), name, icon_url, client_id, client_secret, description, frontchannel_logout_uri, allow_get_session_logout, redirect_uris_json, post_logout_redirect_uris_json, scopes_json, grant_types_json, allowed_audiences_json, status, COALESCE(access_scope, 'all_users'), COALESCE(access_epoch, 1), review_comment, created_at, updated_at`
@@ -196,15 +196,7 @@ func (s *MySQLStore) FindAllowedGetLogoutClientsByURI(postLogoutURI string) ([]d
 }
 
 func normalizeAppClientSecret(secret string) (string, error) {
-	secret = strings.TrimSpace(secret)
-	if secret == "" || security.LooksLikeBcryptHash(secret) {
-		return secret, nil
-	}
-	hashedSecret, err := security.HashPassword(secret)
-	if err != nil {
-		return "", err
-	}
-	return hashedSecret, nil
+	return store.NormalizeAppClientSecret(secret)
 }
 
 func (s *MySQLStore) DeleteApp(id string) error {
@@ -222,25 +214,8 @@ func (s *MySQLStore) DeleteApp(id string) error {
 		return err
 	}
 
-	statements := []struct {
-		query string
-		args  []any
-	}{
-		{query: `DELETE FROM app_group_bindings WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM app_user_access_states WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM app_role_bindings WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM app_role_resources WHERE role_id IN (SELECT id FROM app_roles WHERE app_id = ?)`, args: []any{id}},
-		{query: `DELETE FROM app_roles WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM app_resources WHERE app_id = ?`, args: []any{id}},
-		{query: `DELETE FROM authorization_codes WHERE client_id = ?`, args: []any{clientID}},
-		{query: `DELETE FROM refresh_tokens WHERE client_id = ?`, args: []any{clientID}},
-		{query: `DELETE FROM consents WHERE client_id = ?`, args: []any{clientID}},
-		{query: `DELETE FROM client_apps WHERE id = ?`, args: []any{id}},
-	}
-	for _, stmt := range statements {
-		if _, err := tx.Exec(stmt.query, stmt.args...); err != nil {
-			return err
-		}
+	if err := deleteAppsCascadeTx(tx, []string{id}, []string{clientID}); err != nil {
+		return err
 	}
 
 	return tx.Commit()

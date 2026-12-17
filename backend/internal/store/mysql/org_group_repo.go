@@ -8,17 +8,7 @@ import (
 	"time"
 )
 
-func (s *MySQLStore) ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error) {
-	// #nosec G202 -- app/email/group SQL fragments are fixed predicates; all values are bound parameters.
-	rows, err := s.db.Query(`
-		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
-		FROM org_groups
-		WHERE owner_user_id = ?
-		ORDER BY name ASC, created_at ASC
-	`, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
+func scanOrgGroups(rows *sql.Rows) ([]domain.OrgGroup, error) {
 	defer rows.Close()
 	items := make([]domain.OrgGroup, 0)
 	for rows.Next() {
@@ -28,7 +18,20 @@ func (s *MySQLStore) ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error
 		}
 		items = append(items, item)
 	}
-	return items, nil
+	return items, rows.Err()
+}
+
+func (s *MySQLStore) ListOrgGroups(ownerUserID string) ([]domain.OrgGroup, error) {
+	rows, err := s.db.Query(`
+		SELECT id, owner_user_id, COALESCE(org_id, ''), name, description, created_at, updated_at
+		FROM org_groups
+		WHERE owner_user_id = ?
+		ORDER BY name ASC, created_at ASC
+	`, ownerUserID)
+	if err != nil {
+		return nil, err
+	}
+	return scanOrgGroups(rows)
 }
 
 func (s *MySQLStore) ListOrgGroupsByOrg(orgID string) ([]domain.OrgGroup, error) {
@@ -41,16 +44,7 @@ func (s *MySQLStore) ListOrgGroupsByOrg(orgID string) ([]domain.OrgGroup, error)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make([]domain.OrgGroup, 0)
-	for rows.Next() {
-		var item domain.OrgGroup
-		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
+	return scanOrgGroups(rows)
 }
 
 func (s *MySQLStore) GetOrgGroup(id string) (domain.OrgGroup, error) {
@@ -96,6 +90,8 @@ func (s *MySQLStore) DeleteOrgGroup(id string) error {
 		query string
 		args  []any
 	}{
+		{query: `DELETE FROM org_resource_delegations WHERE resource_type = 'group' AND resource_id = ?`, args: []any{id}},
+		{query: `DELETE FROM app_role_bindings WHERE subject_type = 'group' AND subject_id = ?`, args: []any{id}},
 		{query: `DELETE FROM org_group_members WHERE group_id = ?`, args: []any{id}},
 		{query: `DELETE FROM app_group_bindings WHERE group_id = ?`, args: []any{id}},
 		{query: `DELETE FROM role_bindings WHERE subject_type = 'group' AND subject_id = ?`, args: []any{id}},
@@ -142,16 +138,7 @@ func (s *MySQLStore) ListUserGroupsByOwner(ownerUserID, userID string) ([]domain
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make([]domain.OrgGroup, 0)
-	for rows.Next() {
-		var item domain.OrgGroup
-		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
+	return scanOrgGroups(rows)
 }
 
 func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGroup, error) {
@@ -165,16 +152,7 @@ func (s *MySQLStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGrou
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	items := make([]domain.OrgGroup, 0)
-	for rows.Next() {
-		var item domain.OrgGroup
-		if err := rows.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
+	return scanOrgGroups(rows)
 }
 
 func (s *MySQLStore) ListAppGroupBindings(appID string) ([]domain.AppGroupBinding, error) {

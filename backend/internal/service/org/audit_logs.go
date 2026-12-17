@@ -23,20 +23,36 @@ type OrgAuditLogView struct {
 }
 
 func (s *Service) RecordOrgAuditLog(orgID, actorUserID, action, targetType, targetID string, detail map[string]any) {
+	s.RecordOrgAppUserAuditLog(orgID, actorUserID, actorUserID, action, targetType, targetID, "", "", detail, time.Now().UTC())
+}
+
+func (s *Service) RecordOrgAppUserAuditLog(
+	orgID, ownerUserID, actorUserID, action, targetType, targetID, appID, userID string,
+	detail map[string]any,
+	createdAt time.Time,
+) {
 	orgID = strings.TrimSpace(orgID)
 	if orgID == "" {
 		return
 	}
+	if strings.TrimSpace(ownerUserID) == "" {
+		ownerUserID = actorUserID
+	}
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
 	_ = s.store.AppendOrgAccessLog(domain.OrgAccessLog{
 		ID:          "oal_" + uuid.NewString(),
-		OwnerUserID: actorUserID,
+		OwnerUserID: ownerUserID,
 		OrgID:       orgID,
 		ActorID:     actorUserID,
 		Action:      action,
 		TargetType:  targetType,
 		TargetID:    targetID,
+		AppID:       strings.TrimSpace(appID),
+		UserID:      strings.TrimSpace(userID),
 		Detail:      detail,
-		CreatedAt:   time.Now().UTC(),
+		CreatedAt:   createdAt,
 	})
 }
 

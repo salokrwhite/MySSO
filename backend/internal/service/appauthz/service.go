@@ -10,6 +10,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/accesscontrol"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/rbac"
 	"mysso/backend/internal/store"
 )
@@ -136,18 +137,5 @@ func (s *Service) verifyAppScope(orgID, appID string) (domain.ClientApp, error) 
 }
 
 func dedupeNonEmpty(items []string) []string {
-	seen := make(map[string]struct{}, len(items))
-	out := make([]string, 0, len(items))
-	for _, raw := range items {
-		t := strings.TrimSpace(raw)
-		if t == "" {
-			continue
-		}
-		if _, dup := seen[t]; dup {
-			continue
-		}
-		seen[t] = struct{}{}
-		out = append(out, t)
-	}
-	return out
+	return authutil.UniqueNonEmptyStrings(items)
 }

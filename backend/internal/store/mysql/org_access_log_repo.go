@@ -2,7 +2,6 @@ package mysql
 
 import (
 	"database/sql"
-	"fmt"
 	"mysso/backend/internal/domain"
 	"strings"
 	"time"
@@ -251,7 +250,7 @@ func (s *MySQLStore) AppendOrgAccessLog(log domain.OrgAccessLog) error {
 
 func scanOrgAccessLog(scanner interface{ Scan(dest ...any) error }) (domain.OrgAccessLog, error) {
 	var item domain.OrgAccessLog
-	var detail string
+	var detail sql.NullString
 	var deletedAt sql.NullTime
 	if err := scanner.Scan(&item.ID, &item.OwnerUserID, &item.OrgID, &item.ActorID, &item.Action, &item.TargetType, &item.TargetID, &item.AppID, &item.UserID, &item.GroupID, &detail, &item.CreatedAt, &deletedAt); err != nil {
 		if err == sql.ErrNoRows {
@@ -259,7 +258,9 @@ func scanOrgAccessLog(scanner interface{ Scan(dest ...any) error }) (domain.OrgA
 		}
 		return domain.OrgAccessLog{}, err
 	}
-	item.Detail = parseMap(detail)
+	if detail.Valid {
+		item.Detail = parseMap(detail.String)
+	}
 	if deletedAt.Valid {
 		t := deletedAt.Time
 		item.DeletedAt = &t
@@ -310,7 +311,7 @@ func (s *MySQLStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDelete
 		}
 		items = append(items, item)
 	}
-	return items, total, nil
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
@@ -358,20 +359,5 @@ func (s *MySQLStore) ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pa
 }
 
 func (s *MySQLStore) HardDeleteOrgAccessLogs(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk))
-		for index, id := range chunk {
-			placeholders[index] = "?"
-			args = append(args, id)
-		}
-		// #nosec G201 -- placeholder list contains only fixed '?' tokens
-		if _, err := s.db.Exec(fmt.Sprintf(
-			`DELETE FROM org_audit_logs WHERE id IN (%s)`,
-			strings.Join(placeholders, ","),
-		), args...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("org_audit_logs", "id", ids)
 }

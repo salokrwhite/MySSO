@@ -12,6 +12,26 @@ import (
 	"mysso/backend/internal/store"
 )
 
+const (
+	riskSummaryUserBaseCols = `u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at`
+	riskSummaryCounterCols  = `
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.event_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.login_success_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.failed_login_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.blocked_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.step_up_count, 0) ELSE 0 END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.captcha_count, 0) ELSE 0 END`
+	riskSummaryLastEventCols = `
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_event_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_action_taken, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_country, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_region, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_city, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_client_type, '') ELSE '' END,
+			CASE WHEN urs.last_event_at >= ? THEN urs.last_event_at ELSE NULL END`
+)
+
 func (s *MySQLStore) InsertRiskEvent(event domain.RiskEvent) error {
 	if event.ID == "" {
 		event.ID = uuid.NewString()
@@ -187,7 +207,7 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 	windowStart := time.Now().UTC().AddDate(0, 0, -scoreWindowDays)
 
 	scoreExpr := `CASE WHEN urs.last_event_at IS NOT NULL AND urs.last_event_at >= ?
-		THEN CAST(GREATEST(urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?)) AS SIGNED)
+		THEN CAST(GREATEST(COALESCE(urs.comprehensive_score, 0), urs.max_risk_score, LEAST(urs.failed_login_count * ?, ?)) AS SIGNED)
 		ELSE 0 END`
 	levelExpr := `CASE
 		WHEN (` + scoreExpr + `) >= ? THEN 'critical'
@@ -374,24 +394,10 @@ func (s *MySQLStore) ListRiskAccountSummaries(page, pageSize int, userID, level 
 	// #nosec G202 -- fixed internal SQL fragments; user inputs are strictly parameterized.
 	rows, err := s.db.Query(`
 		SELECT
-			u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at,
+			`+riskSummaryUserBaseCols+`,
 			`+scoreExpr+` AS comprehensive_score,
-			`+levelExpr+` AS risk_level,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.event_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.login_success_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.failed_login_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.blocked_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.step_up_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.captcha_count, 0) ELSE 0 END,
-			(SELECT COUNT(*) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_event_type, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_action_taken, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_country, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_region, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_city, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_client_type, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN urs.last_event_at ELSE NULL END,
+			`+levelExpr+` AS risk_level,`+riskSummaryCounterCols+`,
+			(SELECT COUNT(*) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),`+riskSummaryLastEventCols+`,
 			(SELECT MAX(dp.trusted_until) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
 			(SELECT MAX(dp.mitigated_until) FROM device_profiles dp WHERE dp.user_id = u.id AND dp.device_fingerprint <> '__account__'),
 			account_trust.mitigated_until,
@@ -503,25 +509,11 @@ func (s *MySQLStore) loadRiskAccountSummariesByUserIDs(
 	qArgs = append(qArgs, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart, windowStart)
 	qArgs = append(qArgs, inArgs...)
 
-	// #nosec G202 -- inClause and scoreExpr are fixed internal SQL fragments.
+	// #nosec G202 -- inClause, scoreExpr, and column lists are fixed internal SQL fragments.
 	rows, err := s.db.Query(`
 		SELECT
-			u.id, u.email, u.display_name, u.role, u.status, u.phone, u.mfa_enabled, u.last_login_at, u.last_device_ip, u.created_at,
-			`+scoreExpr+` AS comp_score,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.event_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.login_success_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.failed_login_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.blocked_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.step_up_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.captcha_count, 0) ELSE 0 END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_event_type, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_action_taken, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_country, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_region, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_ip_city, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN COALESCE(urs.last_client_type, '') ELSE '' END,
-			CASE WHEN urs.last_event_at >= ? THEN urs.last_event_at ELSE NULL END,
+			`+riskSummaryUserBaseCols+`,
+			`+scoreExpr+` AS comp_score,`+riskSummaryCounterCols+`,`+riskSummaryLastEventCols+`,
 			account_trust.mitigated_until,
 			COALESCE(account_trust.trust_reason, '')
 		FROM users u
@@ -601,32 +593,22 @@ func (s *MySQLStore) DeleteRiskEvents(startAt, endAt *time.Time) (int64, error) 
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
 	query += " LIMIT 5000"
-	var total int64
-	for {
-		result, err := s.db.Exec(query, args...)
-		if err != nil {
-			return total, err
-		}
-		affected, err := result.RowsAffected()
-		total += affected
-		if err != nil || affected < 5000 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	return total, nil
+	return s.execChunkedDelete(query, args, adminLogHardDeleteChunkSize, 0, 5*time.Millisecond)
 }
 
 func scanRiskEvent(scanner interface{ Scan(dest ...any) error }) (domain.RiskEvent, error) {
 	var event domain.RiskEvent
-	var raw string
+	var userAgent, raw sql.NullString
 	err := scanner.Scan(&event.ID, &event.UserID, &event.Email, &event.DisplayName, &event.EventType, &event.IdentifierHash, &event.FailureReason, &event.RiskScore, &event.RiskLevel, &event.ActionTaken,
 		&event.IPAddress, &event.IPCountry, &event.IPRegion, &event.IPCity, &event.DeviceFingerprint, &event.DeviceKeyID,
-		&event.ClientType, &event.UserAgent, &raw, &event.CreatedAt)
+		&event.ClientType, &userAgent, &raw, &event.CreatedAt)
 	if err != nil {
 		return domain.RiskEvent{}, err
 	}
-	_ = json.Unmarshal([]byte(raw), &event.Signals)
+	event.UserAgent = userAgent.String
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		_ = json.Unmarshal([]byte(raw.String), &event.Signals)
+	}
 	return event, nil
 }
 

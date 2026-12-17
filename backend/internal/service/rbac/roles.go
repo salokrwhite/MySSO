@@ -374,9 +374,6 @@ func (s *Service) syncUserLegacyAdminRole(userID string) {
 	}
 	if hasSuper && user.Role != domain.RoleAdmin {
 		user.Role = domain.RoleAdmin
-		user.MFAEnabled = false
-		user.MFAMethod = ""
-		user.MFASecret = ""
 		user.AuthVersion++
 		_ = s.store.UpdateUserAndInvalidateAuth(user)
 		runtimekv.Default().PublishUserEvent(userID, "auth_invalidated", nil)
@@ -458,13 +455,8 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 			return fmt.Errorf("forbidden: only owner or super administrator can revoke %s", target.RoleCode)
 		}
 	}
-	if isSelfUser && (target.RoleCode == domain.RoleCodePlatformSuperAdmin || target.RoleCode == domain.RoleCodeOrgOwner) {
-		return fmt.Errorf("cannot remove super administrator or organization owner role from your own account")
-	}
-	if scope == domain.RoleScopeOrg && target.RoleCode == domain.RoleCodeOrgOwner && target.SubjectType == domain.RoleSubjectUser {
-		if org, orgErr := s.store.GetOrganization(orgID); orgErr == nil && org.OwnerUserID == target.SubjectID {
-			return fmt.Errorf("cannot remove organization owner role from primary organization owner")
-		}
+	if err := s.validateProtectedRoleRemoval(scope, orgID, target.RoleCode, target.SubjectType, target.SubjectID, isSelfUser); err != nil {
+		return err
 	}
 	protectLastSuperOrOwner := target.RoleCode == domain.RoleCodePlatformSuperAdmin || target.RoleCode == domain.RoleCodeOrgOwner
 	if err := s.store.DeleteRoleBindingProtected(bindingID, protectLastSuperOrOwner); err != nil {
@@ -474,6 +466,18 @@ func (s *Service) UnbindRole(actor ActorContext, scope domain.RoleScope, orgID, 
 		s.syncUserLegacyAdminRole(target.SubjectID)
 	}
 	s.publishBindingMutationInvalidation(scope, orgID, target.SubjectType, target.SubjectID)
+	return nil
+}
+
+func (s *Service) validateProtectedRoleRemoval(scope domain.RoleScope, orgID, roleCode string, subjectType domain.RoleSubjectType, subjectID string, isSelfUser bool) error {
+	if isSelfUser && (roleCode == domain.RoleCodePlatformSuperAdmin || roleCode == domain.RoleCodeOrgOwner) {
+		return fmt.Errorf("cannot remove super administrator or organization owner role from your own account")
+	}
+	if scope == domain.RoleScopeOrg && roleCode == domain.RoleCodeOrgOwner && subjectType == domain.RoleSubjectUser {
+		if org, orgErr := s.store.GetOrganization(orgID); orgErr == nil && org.OwnerUserID == subjectID {
+			return fmt.Errorf("cannot remove organization owner role from primary organization owner")
+		}
+	}
 	return nil
 }
 
@@ -552,12 +556,9 @@ func (s *Service) ReplaceSubjectRoles(actor ActorContext, scope domain.RoleScope
 	if protectedRole, err := s.store.FindRoleByCode(scope, orgID, protectedCode); err == nil {
 		keepingProtected := slices.Contains(cleanRoleIDs, protectedRole.ID)
 		_, hadProtected := currentRoleSet[protectedRole.ID]
-		if isSelfUser && hadProtected && !keepingProtected {
-			return fmt.Errorf("cannot remove super administrator or organization owner role from your own account")
-		}
-		if scope == domain.RoleScopeOrg && subjectType == domain.RoleSubjectUser && !keepingProtected {
-			if org, orgErr := s.store.GetOrganization(orgID); orgErr == nil && org.OwnerUserID == subjectID {
-				return fmt.Errorf("cannot remove organization owner role from primary organization owner")
+		if !keepingProtected {
+			if err := s.validateProtectedRoleRemoval(scope, orgID, protectedCode, subjectType, subjectID, isSelfUser && hadProtected); err != nil {
+				return err
 			}
 		}
 	}

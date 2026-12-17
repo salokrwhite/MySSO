@@ -41,11 +41,13 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 	items := make([]domain.AuditLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.AuditLog
-		var detail string
+		var detail sql.NullString
 		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
-		item.Detail = parseMap(detail)
+		if detail.Valid {
+			item.Detail = parseMap(detail.String)
+		}
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -86,11 +88,13 @@ func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize 
 	items := make([]domain.AuditLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.AuditLog
-		var detail string
+		var detail sql.NullString
 		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
-		item.Detail = parseMap(detail)
+		if detail.Valid {
+			item.Detail = parseMap(detail.String)
+		}
 		items = append(items, item)
 	}
 	return items, total, rows.Err()
@@ -105,22 +109,7 @@ func (s *MySQLStore) CountAuditLogs() (int, error) {
 }
 
 func (s *MySQLStore) DeleteAuditLogs(ids []string) error {
-	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
-		placeholders := make([]string, len(chunk))
-		args := make([]any, 0, len(chunk))
-		for i, id := range chunk {
-			placeholders[i] = "?"
-			args = append(args, id)
-		}
-		// #nosec G202 -- placeholders are fixed '?' markers.
-		if _, err := s.db.Exec(
-			fmt.Sprintf("DELETE FROM audit_logs WHERE id IN (%s)", strings.Join(placeholders, ",")),
-			args...,
-		); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.deleteRowsByIDs("audit_logs", "id", ids)
 }
 
 func (s *MySQLStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *time.Time) (int64, error) {
@@ -135,20 +124,7 @@ func (s *MySQLStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *ti
 		args = append(args, *endAt)
 	}
 	query += ` LIMIT 5000`
-	var total int64
-	for {
-		result, err := s.db.Exec(query, args...)
-		if err != nil {
-			return total, err
-		}
-		affected, err := result.RowsAffected()
-		total += affected
-		if err != nil || affected < 5000 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	return total, nil
+	return s.execChunkedDelete(query, args, adminLogHardDeleteChunkSize, 0, 5*time.Millisecond)
 }
 
 func (s *MySQLStore) AppendUserOperationLog(log domain.UserOperationLog) {
@@ -195,7 +171,7 @@ func (s *MySQLStore) ListUserOperationLogs(userID string, page, pageSize int) ([
 		}
 		items = append(items, item)
 	}
-	return items, total, nil
+	return items, total, rows.Err()
 }
 
 func (s *MySQLStore) DeleteUserOperationLogs(userID string, startAt, endAt *time.Time) (int64, error) {
@@ -223,15 +199,10 @@ func (s *MySQLStore) AppendEmailSendLog(log domain.EmailSendLog) {
 	`, log.ID, log.TargetEmail, log.Content, log.AccountEmail, log.CreatedAt)
 }
 
-func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 || pageSize > 200 {
-		pageSize = 20
-	}
-	where := `WHERE channel = 'email'`
-	args := []any{}
+func (s *MySQLStore) querySendLogsByChannelPaginated(channel string, page, pageSize int, keyword string) (*sql.Rows, int, error) {
+	page, pageSize = normalizePage(page, pageSize, 20, 200)
+	where := `WHERE channel = ?`
+	args := []any{channel}
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		like := "%" + escapeLikePattern(kw) + "%"
 		where += ` AND (target LIKE ? ESCAPE '\\' OR account_email LIKE ? ESCAPE '\\')`
@@ -244,7 +215,7 @@ func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword stri
 		return nil, 0, err
 	}
 	if total == 0 {
-		return []domain.EmailSendLog{}, 0, nil
+		return nil, 0, nil
 	}
 	listArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
 	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
@@ -258,9 +229,17 @@ func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword stri
 	if err != nil {
 		return nil, 0, err
 	}
+	return rows, total, nil
+}
+
+func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword string) ([]domain.EmailSendLog, int, error) {
+	rows, total, err := s.querySendLogsByChannelPaginated("email", page, pageSize, keyword)
+	if err != nil || total == 0 {
+		return []domain.EmailSendLog{}, total, err
+	}
 	defer rows.Close()
 
-	items := make([]domain.EmailSendLog, 0, pageSize)
+	items := make([]domain.EmailSendLog, 0)
 	for rows.Next() {
 		var item domain.EmailSendLog
 		if err := rows.Scan(&item.ID, &item.TargetEmail, &item.Content, &item.AccountEmail, &item.CreatedAt); err != nil {
@@ -271,21 +250,28 @@ func (s *MySQLStore) ListEmailSendLogsPaginated(page, pageSize int, keyword stri
 	return items, total, rows.Err()
 }
 
+func (s *MySQLStore) deleteSendLogsByChannel(channel string, ids []string) error {
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, channel)
+		for i, id := range chunk {
+			placeholders[i] = "?"
+			args = append(args, id)
+		}
+		// #nosec G201 -- placeholder list contains only fixed '?' tokens
+		if _, err := s.db.Exec(
+			fmt.Sprintf("DELETE FROM send_logs WHERE channel = ? AND id IN (%s)", strings.Join(placeholders, ",")),
+			args...,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *MySQLStore) DeleteEmailSendLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM send_logs WHERE channel = 'email' AND id IN (%s)", strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
+	return s.deleteSendLogsByChannel("email", ids)
 }
 
 func (s *MySQLStore) AppendPhoneSendLog(log domain.PhoneSendLog) {
@@ -296,43 +282,13 @@ func (s *MySQLStore) AppendPhoneSendLog(log domain.PhoneSendLog) {
 }
 
 func (s *MySQLStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword string) ([]domain.PhoneSendLog, int, error) {
-	if page <= 0 {
-		page = 1
-	}
-	if pageSize <= 0 || pageSize > 200 {
-		pageSize = 20
-	}
-	where := `WHERE channel = 'sms'`
-	args := []any{}
-	if kw := strings.TrimSpace(keyword); kw != "" {
-		like := "%" + escapeLikePattern(kw) + "%"
-		where += ` AND (target LIKE ? ESCAPE '\\' OR account_email LIKE ? ESCAPE '\\')`
-		args = append(args, like, like)
-	}
-	var total int
-	countArgs := append(append([]any{}, args...), adminLogsBoundedCountLimit)
-	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM send_logs `+where+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	if total == 0 {
-		return []domain.PhoneSendLog{}, 0, nil
-	}
-	listArgs := append(append([]any{}, args...), pageSize, (page-1)*pageSize)
-	// #nosec G202 -- where consists of fixed parameterized SQL predicates.
-	rows, err := s.db.Query(`
-		SELECT id, target, content, account_email, created_at
-		FROM send_logs
-		`+where+`
-		ORDER BY created_at DESC
-		LIMIT ? OFFSET ?
-	`, listArgs...)
-	if err != nil {
-		return nil, 0, err
+	rows, total, err := s.querySendLogsByChannelPaginated("sms", page, pageSize, keyword)
+	if err != nil || total == 0 {
+		return []domain.PhoneSendLog{}, total, err
 	}
 	defer rows.Close()
 
-	items := make([]domain.PhoneSendLog, 0, pageSize)
+	items := make([]domain.PhoneSendLog, 0)
 	for rows.Next() {
 		var item domain.PhoneSendLog
 		if err := rows.Scan(&item.ID, &item.TargetPhone, &item.Content, &item.AccountEmail, &item.CreatedAt); err != nil {
@@ -344,20 +300,7 @@ func (s *MySQLStore) ListPhoneSendLogsPaginated(page, pageSize int, keyword stri
 }
 
 func (s *MySQLStore) DeletePhoneSendLogs(ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for i, id := range ids {
-		placeholders[i] = "?"
-		args = append(args, id)
-	}
-	_, err := s.db.Exec(
-		fmt.Sprintf("DELETE FROM send_logs WHERE channel = 'sms' AND id IN (%s)", strings.Join(placeholders, ",")),
-		args...,
-	)
-	return err
+	return s.deleteSendLogsByChannel("sms", ids)
 }
 
 func (s *MySQLStore) ListPolicies() []domain.GatewayPolicy {
@@ -503,6 +446,9 @@ func (s *MySQLStore) GetSettings(keys ...string) (map[string]string, error) {
 			return nil, err
 		}
 		result[key] = value
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return result, nil
 }

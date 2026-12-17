@@ -128,13 +128,7 @@ func (s *Service) computeUserAppPermissions(app domain.ClientApp, userID string)
 				for _, md := range mDepts {
 					directDeptSet[md.DepartmentID] = struct{}{}
 					ancestorDeptSet[md.DepartmentID] = struct{}{}
-					if d, ok := deptByID[md.DepartmentID]; ok {
-						for _, seg := range strings.Split(strings.Trim(d.Path, "/"), "/") {
-							if seg != "" {
-								ancestorDeptSet[seg] = struct{}{}
-							}
-						}
-					}
+					domain.ExpandDepartmentAndAncestors(md.DepartmentID, deptByID, ancestorDeptSet)
 				}
 			}
 		}

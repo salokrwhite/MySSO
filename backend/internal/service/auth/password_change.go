@@ -10,6 +10,7 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/passwordpolicy"
 	riskservice "mysso/backend/internal/service/risk"
 	"mysso/backend/internal/service/settings"
@@ -204,13 +205,5 @@ func (s *AuthService) CompletePasswordChangeChallenge(
 }
 
 func (s *AuthService) clearForcePasswordChangePolicy(userID string) error {
-	policy, err := s.getUserSecurityPolicy(userID)
-	if err != nil {
-		return err
-	}
-	if !policy.ForcePasswordChangeNextLogin {
-		return nil
-	}
-	policy.ForcePasswordChangeNextLogin = false
-	return s.saveUserSecurityPolicy(policy)
+	return authutil.ClearUserSecurityPolicyFlags(s.deps.Store, userID, false, false, false, true)
 }

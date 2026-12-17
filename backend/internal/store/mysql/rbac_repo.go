@@ -273,25 +273,20 @@ func (s *MySQLStore) ReplaceRoleBindingsBySubjectProtected(scope domain.RoleScop
 	}
 	for rows.Next() {
 		var pr protectedRole
-		if scanErr := rows.Scan(&pr.id, &pr.code, &pr.scope, &pr.orgID); scanErr == nil {
-			toCheck = append(toCheck, pr)
+		if scanErr := rows.Scan(&pr.id, &pr.code, &pr.scope, &pr.orgID); scanErr != nil {
+			_ = rows.Close()
+			return scanErr
 		}
+		toCheck = append(toCheck, pr)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
 	}
 	_ = rows.Close()
 
-	if _, err := tx.Exec(`
-		DELETE FROM role_bindings
-		WHERE scope = ? AND org_id = ? AND subject_type = ? AND subject_id = ?
-	`, scope, orgID, subjectType, subjectID); err != nil {
+	if err := replaceSubjectRoleBindingsTx(tx, scope, orgID, subjectType, subjectID, bindings); err != nil {
 		return err
-	}
-	for _, binding := range bindings {
-		if _, err := tx.Exec(`
-			INSERT IGNORE INTO role_bindings (id, scope, org_id, subject_type, subject_id, role_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
-		`, binding.ID, scope, orgID, subjectType, subjectID, binding.RoleID, binding.CreatedAt); err != nil {
-			return err
-		}
 	}
 	for _, pr := range toCheck {
 		if err := verifyRemainingActiveProtectedRoleHoldersTx(tx, pr.id, pr.code, pr.scope, pr.orgID); err != nil {
@@ -307,7 +302,13 @@ func (s *MySQLStore) ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := replaceSubjectRoleBindingsTx(tx, scope, orgID, subjectType, subjectID, bindings); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+func replaceSubjectRoleBindingsTx(tx *sql.Tx, scope domain.RoleScope, orgID string, subjectType domain.RoleSubjectType, subjectID string, bindings []domain.RoleBinding) error {
 	if _, err := tx.Exec(`
 		DELETE FROM role_bindings
 		WHERE scope = ? AND org_id = ? AND subject_type = ? AND subject_id = ?
@@ -322,7 +323,7 @@ func (s *MySQLStore) ReplaceRoleBindingsBySubject(scope domain.RoleScope, orgID 
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *MySQLStore) ListRoleBindings(scope domain.RoleScope, orgID string) ([]domain.RoleBinding, error) {

@@ -8,6 +8,11 @@ import (
 	"mysso/backend/internal/domain"
 )
 
+const (
+	authorizationCodeSelectCols = `code, user_id, COALESCE(org_id, ''), client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used`
+	refreshTokenSelectCols      = `token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at`
+)
+
 type sqlRowQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
@@ -63,7 +68,7 @@ func (s *MySQLStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expe
 	}
 	if rowsAffected != 1 {
 		code, err := getAuthorizationCode(tx, `
-			SELECT code, user_id, COALESCE(org_id, ''), client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
+			SELECT `+authorizationCodeSelectCols+`
 			FROM authorization_codes WHERE code = ?
 		`, value)
 		if err != nil {
@@ -85,7 +90,7 @@ func (s *MySQLStore) ConsumeAuthorizationCode(value, clientID, redirectURI, expe
 	}
 
 	code, err := getAuthorizationCode(tx, `
-		SELECT code, user_id, COALESCE(org_id, ''), client_id, redirect_uri, scopes, code_challenge, code_challenge_method, nonce, state, auth_time, acr, expires_at, used
+		SELECT `+authorizationCodeSelectCols+`
 		FROM authorization_codes WHERE code = ?
 	`, value)
 	if err != nil {
@@ -105,6 +110,23 @@ func (s *MySQLStore) SaveConsent(consent domain.Consent) error {
 	return err
 }
 
+func scanConsentRow(scanner interface{ Scan(dest ...any) error }) (domain.Consent, error) {
+	var item domain.Consent
+	var appName, iconURL sql.NullString
+	var scopes string
+	var revokedAt sql.NullTime
+	if err := scanner.Scan(&item.ID, &item.UserID, &item.ClientID, &appName, &iconURL, &scopes, &item.CreatedAt, &revokedAt); err != nil {
+		return domain.Consent{}, err
+	}
+	item.AppName = appName.String
+	item.IconURL = iconURL.String
+	item.Scopes = parseStringSlice(scopes)
+	if revokedAt.Valid {
+		item.RevokedAt = revokedAt.Time
+	}
+	return item, nil
+}
+
 func (s *MySQLStore) ListConsentsByUser(userID string) []domain.Consent {
 	rows, err := s.db.Query(`
 		SELECT c.id, c.user_id, c.client_id, a.name, a.icon_url, c.scopes, c.created_at, c.revoked_at
@@ -119,14 +141,7 @@ func (s *MySQLStore) ListConsentsByUser(userID string) []domain.Consent {
 
 	items := []domain.Consent{}
 	for rows.Next() {
-		var item domain.Consent
-		var scopes string
-		var revokedAt sql.NullTime
-		if err := rows.Scan(&item.ID, &item.UserID, &item.ClientID, &item.AppName, &item.IconURL, &scopes, &item.CreatedAt, &revokedAt); err == nil {
-			item.Scopes = parseStringSlice(scopes)
-			if revokedAt.Valid {
-				item.RevokedAt = revokedAt.Time
-			}
+		if item, err := scanConsentRow(rows); err == nil {
 			items = append(items, item)
 		}
 	}
@@ -157,18 +172,16 @@ func (s *MySQLStore) ListConsentsByUsers(userIDs []string) (map[string][]domain.
 			return nil, err
 		}
 		for rows.Next() {
-			var item domain.Consent
-			var scopes string
-			var revokedAt sql.NullTime
-			if scanErr := rows.Scan(&item.ID, &item.UserID, &item.ClientID, &item.AppName, &item.IconURL, &scopes, &item.CreatedAt, &revokedAt); scanErr != nil {
+			item, scanErr := scanConsentRow(rows)
+			if scanErr != nil {
 				_ = rows.Close()
 				return nil, scanErr
 			}
-			item.Scopes = parseStringSlice(scopes)
-			if revokedAt.Valid {
-				item.RevokedAt = revokedAt.Time
-			}
 			out[item.UserID] = append(out[item.UserID], item)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
 		}
 		_ = rows.Close()
 	}
@@ -194,19 +207,13 @@ func (s *MySQLStore) ListConsentsByClientID(clientID string, includeRevoked bool
 	defer rows.Close()
 	items := make([]domain.Consent, 0)
 	for rows.Next() {
-		var item domain.Consent
-		var scopes string
-		var revokedAt sql.NullTime
-		if err := rows.Scan(&item.ID, &item.UserID, &item.ClientID, &item.AppName, &item.IconURL, &scopes, &item.CreatedAt, &revokedAt); err != nil {
+		item, err := scanConsentRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		item.Scopes = parseStringSlice(scopes)
-		if revokedAt.Valid {
-			item.RevokedAt = revokedAt.Time
 		}
 		items = append(items, item)
 	}
-	return items, nil
+	return items, rows.Err()
 }
 
 func (s *MySQLStore) RevokeConsent(id string) error {
@@ -235,13 +242,15 @@ func (s *MySQLStore) SaveRefreshToken(token domain.RefreshToken) error {
 func scanRefreshToken(scanner interface{ Scan(dest ...any) error }) (domain.RefreshToken, error) {
 	var item domain.RefreshToken
 	var scopes string
-	var authTime sql.NullTime
-	var revokedAt sql.NullTime
-	if err := scanner.Scan(&item.Token, &item.UserID, &item.OrgID, &item.ClientID, &scopes, &authTime, &item.ACR, &item.RotatedFrom, &item.ReplacedByToken, &item.CreatedAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
+	var authTime, createdAt, revokedAt sql.NullTime
+	if err := scanner.Scan(&item.Token, &item.UserID, &item.OrgID, &item.ClientID, &scopes, &authTime, &item.ACR, &item.RotatedFrom, &item.ReplacedByToken, &createdAt, &item.ExpiresAt, &item.Revoked, &revokedAt); err != nil {
 		if err == sql.ErrNoRows {
 			return domain.RefreshToken{}, ErrNotFound
 		}
 		return domain.RefreshToken{}, err
+	}
+	if createdAt.Valid {
+		item.CreatedAt = createdAt.Time
 	}
 	item.Scopes = parseStringSlice(scopes)
 	if authTime.Valid {
@@ -269,7 +278,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	defer func() { _ = tx.Rollback() }()
 
 	current, err := getRefreshToken(tx, `
-		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT `+refreshTokenSelectCols+`
 		FROM refresh_tokens WHERE token = ? FOR UPDATE
 	`, oldToken)
 	if err != nil {
@@ -309,7 +318,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 	}
 	if rowsAffected != 1 {
 		latest, err := getRefreshToken(tx, `
-			SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+			SELECT `+refreshTokenSelectCols+`
 			FROM refresh_tokens WHERE token = ? FOR UPDATE
 		`, oldToken)
 		if err != nil {
@@ -346,7 +355,7 @@ func (s *MySQLStore) RotateRefreshToken(oldToken, expectedClientID string, next 
 
 func (s *MySQLStore) GetRefreshToken(value string) (domain.RefreshToken, error) {
 	return getRefreshToken(s.db, `
-		SELECT token, user_id, COALESCE(org_id, ''), client_id, scopes, auth_time, COALESCE(acr, ''), rotated_from_token, replaced_by_token, created_at, expires_at, revoked, revoked_at
+		SELECT `+refreshTokenSelectCols+`
 		FROM refresh_tokens WHERE token = ?
 	`, value)
 }

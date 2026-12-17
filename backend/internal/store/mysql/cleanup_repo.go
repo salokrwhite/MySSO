@@ -9,20 +9,8 @@ const (
 )
 
 func (s *MySQLStore) execBatchedDelete(query string, args ...any) error {
-	for i := 0; i < cleanupMaxBatchesPerTick; i++ {
-		res, err := s.db.Exec(query, args...)
-		if err != nil {
-			return err
-		}
-		affected, err := res.RowsAffected()
-		if err != nil || affected < cleanupBatchSize {
-			break
-		}
-		if i+1 < cleanupMaxBatchesPerTick {
-			time.Sleep(cleanupBatchPause)
-		}
-	}
-	return nil
+	_, err := s.execChunkedDelete(query, args, cleanupBatchSize, cleanupMaxBatchesPerTick, cleanupBatchPause)
+	return err
 }
 
 func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {

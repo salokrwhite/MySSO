@@ -1,7 +1,6 @@
 package http
 
 import (
-	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -138,13 +137,8 @@ func (s *Server) handleUploadOrgAvatar(c *gin.Context) {
 		return
 	}
 	prefix := "org-avatar-" + appurl.UploadOwnerScopeToken(orgItem.ID) + "__"
-	logoURL, err := s.storeUploadedImage(c, "file", "org-avatars", prefix)
-	if err != nil {
-		if errors.Is(err, http.ErrMissingFile) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing avatar file"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	logoURL, ok := s.storeUploadedImageOrRespond(c, "file", "org-avatars", prefix, "missing avatar file")
+	if !ok {
 		return
 	}
 	targetPath := strings.TrimPrefix(logoURL, "/")

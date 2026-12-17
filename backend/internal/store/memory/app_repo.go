@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/security"
+	"mysso/backend/internal/store"
 )
 
 func (s *MemoryStore) listApps() []domain.ClientApp {
@@ -179,15 +179,65 @@ func (s *MemoryStore) FindAllowedGetLogoutClientsByURI(postLogoutURI string) ([]
 }
 
 func normalizeAppClientSecret(secret string) (string, error) {
-	secret = strings.TrimSpace(secret)
-	if secret == "" || security.LooksLikeBcryptHash(secret) {
-		return secret, nil
+	return store.NormalizeAppClientSecret(secret)
+}
+
+func (s *MemoryStore) deleteAppCascadeLocked(id, clientID string) {
+	delete(s.appsByClientID, clientID)
+	delete(s.apps, id)
+	delete(s.appGroupBindings, id)
+
+	for dk, d := range s.orgDelegations {
+		if d.ResourceType == domain.OrgResourceTypeApp && d.ResourceID == id {
+			delete(s.orgDelegations, dk)
+		}
 	}
-	hashedSecret, err := security.HashPassword(secret)
-	if err != nil {
-		return "", err
+	for rk, role := range s.appRoles {
+		if role.AppID == id {
+			delete(s.appRoleResources, role.ID)
+			delete(s.appRoles, rk)
+		}
 	}
-	return hashedSecret, nil
+	for rk, res := range s.appResources {
+		if res.AppID == id {
+			delete(s.appResources, rk)
+		}
+	}
+	for bk, binding := range s.appRoleBindings {
+		if binding.AppID == id {
+			delete(s.appRoleBindings, bk)
+		}
+	}
+	for k, acl := range s.appUserACLs {
+		if acl.AppID == id {
+			delete(s.appUserACLs, k)
+		}
+	}
+	for k, ban := range s.appUserBans {
+		if ban.AppID == id {
+			delete(s.appUserBans, k)
+		}
+	}
+	for k, ver := range s.appUserAccessVersions {
+		if ver.AppID == id {
+			delete(s.appUserAccessVersions, k)
+		}
+	}
+	for codeValue, code := range s.authCodes {
+		if code.ClientID == clientID {
+			delete(s.authCodes, codeValue)
+		}
+	}
+	for consentID, consent := range s.consents {
+		if consent.ClientID == clientID {
+			delete(s.consents, consentID)
+		}
+	}
+	for tokenValue, token := range s.refreshTokens {
+		if token.ClientID == clientID {
+			delete(s.refreshTokens, tokenValue)
+		}
+	}
 }
 
 func (s *MemoryStore) DeleteApp(id string) error {
@@ -198,26 +248,7 @@ func (s *MemoryStore) DeleteApp(id string) error {
 	if !ok {
 		return ErrNotFound
 	}
-
-	delete(s.appsByClientID, app.ClientID)
-	delete(s.apps, id)
-	delete(s.appGroupBindings, id)
-
-	for codeValue, code := range s.authCodes {
-		if code.ClientID == app.ClientID {
-			delete(s.authCodes, codeValue)
-		}
-	}
-	for consentID, consent := range s.consents {
-		if consent.ClientID == app.ClientID {
-			delete(s.consents, consentID)
-		}
-	}
-	for tokenValue, token := range s.refreshTokens {
-		if token.ClientID == app.ClientID {
-			delete(s.refreshTokens, tokenValue)
-		}
-	}
+	s.deleteAppCascadeLocked(id, app.ClientID)
 
 	filteredAuditLogs := s.auditLogs[:0]
 	for _, log := range s.auditLogs {

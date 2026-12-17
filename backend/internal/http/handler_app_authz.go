@@ -1,7 +1,6 @@
 package http
 
 import (
-	"encoding/base64"
 	"net/http"
 	"strings"
 
@@ -15,13 +14,8 @@ func (s *Server) handleAppUserPermissions(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
-	if !strings.HasPrefix(authHeader, "Bearer ") {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
-		return
-	}
-	token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
-	if token == "" {
+	token, ok := extractBearerToken(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing bearer token"})
 		return
 	}
@@ -62,34 +56,25 @@ func (s *Server) handleAppM2MUserPermissions(c *gin.Context) {
 	}
 
 	var resolvedClientID string
-	authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
-	switch {
-	case strings.HasPrefix(authHeader, "Bearer "):
-		token := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+	if token, ok := extractBearerToken(c); ok {
 		clientID, err := s.services.OAuth.ValidateSelfAppM2MToken(token)
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 			return
 		}
 		resolvedClientID = clientID
-	case strings.HasPrefix(authHeader, "Basic "):
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(authHeader, "Basic ")))
-		if err != nil {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid basic authorization header"})
+	} else if basicClientID, basicSecret, basicErr, isBasic := decodeBasicAuthHeader(c.GetHeader("Authorization")); isBasic {
+		if basicErr != "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": basicErr})
 			return
 		}
-		parts := strings.SplitN(string(raw), ":", 2)
-		if len(parts) != 2 {
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid basic credentials"})
-			return
-		}
-		app, err := s.services.OAuth.AuthenticateConfidentialClientWithIP(parts[0], parts[1], c.ClientIP())
+		app, err := s.services.OAuth.AuthenticateConfidentialClientWithIP(basicClientID, basicSecret, c.ClientIP())
 		if err != nil {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid client credentials"})
 			return
 		}
 		resolvedClientID = app.ClientID
-	default:
+	} else {
 		clientID := strings.TrimSpace(c.GetHeader("X-Client-Id"))
 		clientSecret := strings.TrimSpace(c.GetHeader("X-Client-Secret"))
 		if clientID == "" || clientSecret == "" {

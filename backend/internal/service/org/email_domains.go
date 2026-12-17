@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/service/common/orgdomain"
 )
 
 const (
@@ -192,7 +191,7 @@ func (s *Service) AddOrgEmailDomain(orgID, rawDomain string) (domain.OrgEmailDom
 	}
 	normalizedList, err := domain.NormalizeAndValidateOrgEmailDomainsWithBlacklist(
 		[]string{rawDomain},
-		orgdomain.LoadBlockedEmailDomains(s.store),
+		s.getBlockedEmailDomains(),
 	)
 	if err != nil {
 		return domain.OrgEmailDomain{}, err
@@ -315,7 +314,7 @@ func (s *Service) AdminReplaceOrgEmailDomains(orgID string, rawDomains []string,
 	}
 	normalizedDomains, err := domain.NormalizeAndValidateOrgEmailDomainsWithBlacklist(
 		rawDomains,
-		orgdomain.LoadBlockedEmailDomains(s.store),
+		s.getBlockedEmailDomains(),
 	)
 	if err != nil {
 		return domain.Organization{}, err

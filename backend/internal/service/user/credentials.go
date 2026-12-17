@@ -2,16 +2,13 @@ package user
 
 import (
 	"fmt"
-	"github.com/google/uuid"
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
-	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
-	"mysso/backend/internal/service/auth"
 	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/passwordpolicy"
-	"mysso/backend/internal/service/settings"
+	"mysso/backend/internal/service/common/verification"
 	"mysso/backend/internal/store"
 	"strings"
 	"time"
@@ -152,13 +149,7 @@ func (s *UserService) UpgradeSessionACRToMFA(sessionToken string) {
 }
 
 func (s *UserService) clearForceMFAEnrollmentIfSet(userID string) {
-	policy, err := s.deps.Store.GetUserSecurityPolicy(strings.TrimSpace(userID))
-	if err != nil || !policy.ForceMFAEnrollmentNextLogin {
-		return
-	}
-	policy.ForceMFAEnrollmentNextLogin = false
-	policy.UpdatedAt = time.Now().UTC()
-	_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+	_ = authutil.ClearUserSecurityPolicyFlags(s.deps.Store, userID, false, false, true, false)
 }
 
 func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID string, requestedMethod ...string) (int, string, error) {
@@ -191,8 +182,6 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 			return 0, "", fmt.Errorf("phone verification is disabled")
 		}
 	}
-	authService := auth.New(s.deps, s.audit, s.settings, s)
-
 	switch targetMethod {
 	case "email":
 		if strings.TrimSpace(user.Email) == "" {
@@ -203,7 +192,7 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 				return 0, "", fmt.Errorf("email must be verified before enabling email mfa")
 			}
 		}
-		cooldownSeconds, err := authService.SendEmailVerificationCode(strings.TrimSpace(user.Email), "", "mfa_login")
+		cooldownSeconds, err := verification.SendEmailCode(s.deps, s.settings, user.Email, user.Country, "mfa_login", user.Email)
 		return cooldownSeconds, "email", err
 	case "sms":
 		if !phoneEnabled {
@@ -212,7 +201,7 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 		if strings.TrimSpace(user.Phone) == "" {
 			return 0, "", fmt.Errorf("phone is not bound")
 		}
-		cooldownSeconds, err := authService.SendSMSVerificationCode(strings.TrimSpace(user.Phone), "mfa_login")
+		cooldownSeconds, err := verification.SendSMSCode(s.deps, s.settings, user.Phone, "mfa_login", user.Email)
 		return cooldownSeconds, "sms", err
 	default:
 		return 0, "", fmt.Errorf("current account uses a manual mfa code")
@@ -268,18 +257,16 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 	if err := s.checkUserAttempt(attempt); err != nil {
 		return domain.User{}, err
 	}
-	verification, err := s.deps.Store.GetEmailVerificationCode(email, "change_email", code)
+	codeRecord, err := verification.LookupEmail(s.deps.Store, email, "change_email", code, "invalid or expired verification code", func() error {
+		return s.failUserAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "change_email", 5)
-		if limitErr := s.failUserAttempt(attempt, "invalid_code"); limitErr != nil {
-			return domain.User{}, limitErr
-		}
-		return domain.User{}, fmt.Errorf("invalid or expired verification code")
+		return domain.User{}, err
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "change_email"); err != nil {
 		return domain.User{}, err
 	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeEmailVerificationCode(codeRecord.ID); err != nil {
 		return domain.User{}, err
 	}
 	s.resetUserAttempt(attempt)
@@ -349,24 +336,20 @@ func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPho
 		if currentPhoneCode == "" {
 			return domain.User{}, fmt.Errorf("current phone verification code is required")
 		}
-		currentVerification, err := s.deps.Store.GetSMSVerificationCode(currentPhone, "verify_current_phone", currentPhoneCode)
+		currentVerification, err := verification.LookupSMS(s.deps.Store, currentPhone, "verify_current_phone", currentPhoneCode, "invalid or expired current phone verification code", func() error {
+			return s.failUserAttempt(attempt, "invalid_current_phone_code")
+		})
 		if err != nil {
-			_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(currentPhone, "verify_current_phone", 5)
-			if limitErr := s.failUserAttempt(attempt, "invalid_current_phone_code"); limitErr != nil {
-				return domain.User{}, limitErr
-			}
-			return domain.User{}, fmt.Errorf("invalid or expired current phone verification code")
+			return domain.User{}, err
 		}
 		currentVerificationID = currentVerification.ID
 	}
 
-	verification, err := s.deps.Store.GetSMSVerificationCode(phone, "change_phone", code)
+	codeRecord, err := verification.LookupSMS(s.deps.Store, phone, "change_phone", code, "invalid or expired new phone verification code", func() error {
+		return s.failUserAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementSMSVerificationCodeAttempt(phone, "change_phone", 5)
-		if limitErr := s.failUserAttempt(attempt, "invalid_code"); limitErr != nil {
-			return domain.User{}, limitErr
-		}
-		return domain.User{}, fmt.Errorf("invalid or expired new phone verification code")
+		return domain.User{}, err
 	}
 	if err := s.enforceSecurityOperationRisk(user, ip, deviceID, "change_phone"); err != nil {
 		return domain.User{}, err
@@ -380,7 +363,7 @@ func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPho
 			return domain.User{}, err
 		}
 	}
-	if err := s.deps.Store.ConsumeSMSVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeSMSVerificationCode(codeRecord.ID); err != nil {
 		return domain.User{}, err
 	}
 	s.resetUserAttempt(attempt)
@@ -390,9 +373,7 @@ func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPho
 	if policy.ForcePhoneBindingNextLogin || user.Status == domain.UserPending {
 		user.Status = domain.UserActive
 		if policy.ForcePhoneBindingNextLogin {
-			policy.ForcePhoneBindingNextLogin = false
-			policy.UpdatedAt = time.Now().UTC()
-			_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+			_ = authutil.ClearUserSecurityPolicyFlags(s.deps.Store, user.ID, true, false, false, false)
 		}
 	}
 	if strings.TrimSpace(previousPhone) == "" {
@@ -459,86 +440,7 @@ func (s *UserService) SendPhoneVerificationCode(userID, phone, purpose string) (
 			return 0, fmt.Errorf("phone does not match current bound phone")
 		}
 	}
-	if !s.deps.SMS.Enabled() {
-		return 0, fmt.Errorf("sms not configured")
-	}
-
-	cooldownSeconds := s.settings.GetVerificationCodeCooldownSeconds()
-	now := time.Now().UTC()
-	dailyLimit := s.settings.GetVerificationCodeDailyLimit()
-	if dailyLimit.SMS > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		count, err := s.deps.Store.CountSMSVerificationCodes(phone, startAt, endAt)
-		if err != nil {
-			return 0, err
-		}
-		if count >= dailyLimit.SMS {
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	}
-	if cooldownSeconds > 0 {
-		if latest, err := s.deps.Store.GetLatestSMSVerificationCode(phone, purpose); err == nil {
-			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
-			if nextAvailableAt.After(now) {
-				remaining := int(nextAvailableAt.Sub(now).Seconds())
-				if remaining < 1 {
-					remaining = 1
-				}
-				return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: remaining}
-			}
-		}
-		if ok, rem := authutil.DefaultAttemptLimiter.ReserveCooldown("sms", phone, purpose, cooldownSeconds); !ok {
-			return cooldownSeconds, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
-		}
-	}
-	clearSMSCooldown := func() {
-		if cooldownSeconds > 0 {
-			authutil.DefaultAttemptLimiter.ClearCooldown("sms", phone, purpose)
-		}
-	}
-
-	code, err := authutil.GenerateNumericCode(6)
-	if err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-	ttl := s.deps.VerificationCodeTTL()
-	record := domain.SMSVerificationCode{
-		ID:        uuid.NewString(),
-		Phone:     phone,
-		Purpose:   purpose,
-		Code:      code,
-		ExpiresAt: now.Add(ttl),
-		Consumed:  false,
-		CreatedAt: now,
-	}
-	_ = s.deps.Store.InvalidateSMSVerificationCodes(phone, purpose)
-	if dailyLimit.SMS > 0 {
-		startAt, endAt := settings.ChinaDayRange(now)
-		saved, err := s.deps.Store.SaveSMSVerificationCodeWithinDailyLimit(record, startAt, endAt, dailyLimit.SMS)
-		if err != nil {
-			clearSMSCooldown()
-			return 0, err
-		}
-		if !saved {
-			clearSMSCooldown()
-			return cooldownSeconds, settings.VerificationDailyLimitError(now)
-		}
-	} else if err := s.deps.Store.SaveSMSVerificationCode(record); err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-
-	content := s.settings.BuildSMSVerificationContent(purpose, phone, code)
-	if err := s.deps.SMS.Send(phone, purpose, content, notify.SendOptions{
-		Code:    code,
-		Minutes: int(ttl.Minutes()),
-	}); err != nil {
-		clearSMSCooldown()
-		return 0, err
-	}
-	s.deps.AppendPhoneSendLog(phone, content, strings.TrimSpace(user.Email))
-	return cooldownSeconds, nil
+	return verification.SendSMSCode(s.deps, s.settings, phone, purpose, user.Email)
 }
 
 func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, ip, deviceID string, currentMFACode ...string) error {
@@ -594,13 +496,7 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 }
 
 func (s *UserService) clearForcePasswordChangePolicy(userID string) {
-	policy, err := s.deps.Store.GetUserSecurityPolicy(userID)
-	if err != nil || !policy.ForcePasswordChangeNextLogin {
-		return
-	}
-	policy.ForcePasswordChangeNextLogin = false
-	policy.UpdatedAt = time.Now().UTC()
-	_ = s.deps.Store.UpsertUserSecurityPolicy(policy)
+	_ = authutil.ClearUserSecurityPolicyFlags(s.deps.Store, userID, false, false, false, true)
 }
 
 func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, deviceID string) error {
@@ -641,13 +537,11 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 		return fmt.Errorf("administrator password cannot be reset via public email verification")
 	}
 	attempt.User = &user
-	verification, err := s.deps.Store.GetEmailVerificationCode(email, "reset_password", code)
+	codeRecord, err := verification.LookupEmail(s.deps.Store, email, "reset_password", code, "invalid or expired verification code", func() error {
+		return s.failUserAttempt(attempt, "invalid_code")
+	})
 	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "reset_password", 5)
-		if limitErr := s.failUserAttempt(attempt, "invalid_code"); limitErr != nil {
-			return limitErr
-		}
-		return fmt.Errorf("invalid or expired verification code")
+		return err
 	}
 	if err := passwordpolicy.CheckPasswordHistory(s.deps.Store, user.ID, newPassword, user.Password, pwdPolicy.HistoryCount); err != nil {
 		return err
@@ -659,7 +553,7 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 	if err != nil {
 		return err
 	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+	if err := s.deps.Store.ConsumeEmailVerificationCode(codeRecord.ID); err != nil {
 		return err
 	}
 
@@ -692,8 +586,7 @@ func (s *UserService) SendCurrentEmailVerificationCode(userID string) (int, erro
 	if strings.TrimSpace(user.Email) == "" {
 		return 0, fmt.Errorf("email is not bound")
 	}
-	authService := auth.New(s.deps, s.audit, s.settings, s)
-	return authService.SendEmailVerificationCode(strings.TrimSpace(user.Email), user.Country, "verify_email")
+	return verification.SendEmailCode(s.deps, s.settings, user.Email, user.Country, "verify_email", user.Email)
 }
 
 func (s *UserService) ConfirmCurrentEmailVerification(userID, code, ip, deviceID string) (domain.User, error) {
@@ -722,15 +615,9 @@ func (s *UserService) ConfirmCurrentEmailVerification(userID, code, ip, deviceID
 	if err := s.checkUserAttempt(attempt); err != nil {
 		return domain.User{}, err
 	}
-	verification, err := s.deps.Store.GetEmailVerificationCode(email, "verify_email", code)
-	if err != nil {
-		_ = s.deps.Store.IncrementEmailVerificationCodeAttempt(email, "verify_email", 5)
-		if limitErr := s.failUserAttempt(attempt, "invalid_code"); limitErr != nil {
-			return domain.User{}, limitErr
-		}
-		return domain.User{}, fmt.Errorf("invalid or expired verification code")
-	}
-	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
+	if _, err := verification.VerifyAndConsumeEmail(s.deps.Store, email, "verify_email", code, "invalid or expired verification code", func() error {
+		return s.failUserAttempt(attempt, "invalid_code")
+	}); err != nil {
 		return domain.User{}, err
 	}
 	s.resetUserAttempt(attempt)
