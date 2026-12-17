@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { isBrowserLocaleInitialAuthRoute } from "../routes/authRouteMeta";
 import { remoteLocaleMap } from "./localeRemoteMap.generated";
 
 type LocaleModule = {
@@ -45,7 +46,13 @@ export function applyDocumentLocaleAttributes(locale: AccountLocale) {
   if (typeof document === "undefined") {
     return;
   }
-  const direction = getLocaleDirection(locale);
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
+  const isTwoLocaleConsole =
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/") ||
+    pathname === "/developer" ||
+    pathname.startsWith("/developer/");
+  const direction = isTwoLocaleConsole ? "ltr" : getLocaleDirection(locale);
   document.documentElement.lang = locale;
   document.documentElement.dir = direction;
   document.body?.setAttribute("dir", direction);
@@ -230,24 +237,6 @@ export function getBrowserAccountLocale(): AccountLocale {
   return detectBrowserAccountLocale();
 }
 
-function isAuthenticationRoute(pathname: string) {
-  return [
-    "/",
-    "/login",
-    "/login/magic",
-    "/register",
-    "/forgot-password",
-    "/authorize",
-    "/login-mfa",
-    "/login-step-up",
-    "/forced-mfa-enrollment",
-    "/phone-binding-required",
-    "/login-deletion-confirm",
-    "/logout-complete",
-    "/account-session-conflict"
-  ].includes(pathname);
-}
-
 function getRequestedInitialLocale(): AccountLocale {
   if (typeof window === "undefined") {
     return "en-US";
@@ -259,7 +248,7 @@ function getRequestedInitialLocale(): AccountLocale {
     return normalizeAccountLocale(localeFromQuery);
   }
 
-  if (isAuthenticationRoute(window.location.pathname)) {
+  if (isBrowserLocaleInitialAuthRoute(window.location.pathname)) {
     return detectBrowserAccountLocale();
   }
 

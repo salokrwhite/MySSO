@@ -1,4 +1,6 @@
 import i18n from "i18next";
+import { performUnauthorizedLocalCleanup } from "../auth/sessionCleanup";
+import { isPublicOrChallengeAuthPath } from "../routes/authRouteMeta";
 import { buildRiskHeaders } from "../utils/riskHeaders";
 import { formatMissingPermissionError } from "../utils/roleDisplay";
 
@@ -40,69 +42,17 @@ function resolveDefaultTimeoutMs(path: string): number {
 
 let sessionExpiredRedirectInFlight = false;
 
-const PUBLIC_AUTH_ROUTE_PREFIXES = [
-  "/login",
-  "/register",
-  "/forgot-password",
-  "/callback",
-  "/authorize",
-  "/logout-complete",
-  "/account-session-conflict",
-  "/install",
-  "/legal",
-  "/phone-binding-required",
-  "/forced-mfa-enrollment",
-];
-
 function isProtectedApiPath(path: string): boolean {
   const normalizedPath = path.split("?")[0];
   return (
     normalizedPath.startsWith("/me") ||
     normalizedPath.startsWith("/admin") ||
     normalizedPath.startsWith("/orgs") ||
+    normalizedPath.startsWith("/org-creation-applications") ||
     normalizedPath.startsWith("/consents") ||
     normalizedPath.startsWith("/invitations") ||
     normalizedPath.startsWith("/rbac")
   );
-}
-
-function isPublicAuthPage(pathname: string): boolean {
-  return PUBLIC_AUTH_ROUTE_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-}
-
-function clearLocalSessionStateOnUnauthorized() {
-  let prevUserId = "";
-  try {
-    const rawMeta = window.localStorage.getItem("browser_session_meta");
-    if (rawMeta) {
-      prevUserId = ((JSON.parse(rawMeta) as { userId?: string })?.userId || "").trim();
-    }
-  } catch {
-    // ignore parse errors
-  }
-  try {
-    window.localStorage.removeItem("user_role");
-    window.localStorage.removeItem("session_authenticated_at");
-    window.localStorage.removeItem("browser_session_meta");
-    window.localStorage.removeItem("first_party_session_context");
-    window.sessionStorage.removeItem("session_runtime_marker");
-    window.sessionStorage.removeItem("tab_session_meta");
-    window.sessionStorage.removeItem("mysso_identity_context");
-    const clearMsg = { type: "identity_cleared", userId: prevUserId, ts: Date.now() };
-    window.localStorage.setItem("mysso_active_org_sync", JSON.stringify(clearMsg));
-    if (typeof BroadcastChannel !== "undefined") {
-      const idCh = new BroadcastChannel("mysso_identity_sync");
-      idCh.postMessage(clearMsg);
-      idCh.close();
-      const notifCh = new BroadcastChannel("mysso_notifications");
-      notifCh.postMessage({ type: "auth_invalidated", userId: prevUserId, sender: "api_401" });
-      notifCh.close();
-    }
-  } catch {
-    // Ignore storage access errors
-  }
 }
 
 export function forceLocalLogoutToLogin() {
@@ -110,10 +60,10 @@ export function forceLocalLogoutToLogin() {
     return;
   }
   const currentPathname = window.location.pathname || "/";
-  if (isPublicAuthPage(currentPathname)) {
+  if (isPublicOrChallengeAuthPath(currentPathname)) {
     return;
   }
-  clearLocalSessionStateOnUnauthorized();
+  performUnauthorizedLocalCleanup();
   if (sessionExpiredRedirectInFlight) {
     return;
   }
@@ -160,8 +110,10 @@ function assertNoCrossTabAccountConflict(path: string, method?: string) {
     normalizedPath.startsWith("/me") ||
     normalizedPath.startsWith("/admin") ||
     normalizedPath.startsWith("/orgs") ||
+    normalizedPath.startsWith("/org-creation-applications") ||
     normalizedPath.startsWith("/consents") ||
-    normalizedPath.startsWith("/invitations");
+    normalizedPath.startsWith("/invitations") ||
+    normalizedPath.startsWith("/rbac");
   if (!isProtectedMutation) {
     return;
   }
@@ -321,112 +273,10 @@ async function fetchWithTimeout(input: string, init: ApiRequestInit) {
   }
 }
 
-export async function api<T>(path: string, init?: ApiRequestInit): Promise<T> {
-  assertNoCrossTabAccountConflict(path, init?.method);
-  const headers = new Headers(init?.headers || {});
-  Object.entries(buildRiskHeaders()).forEach(([key, value]) => {
-    if (!headers.has(key)) {
-      headers.set(key, value);
-    }
-  });
-  if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  let response: Response | undefined;
-  let responseBase = "";
-  let lastNetworkError: unknown;
-  for (const base of API_BASE_CANDIDATES) {
-    try {
-      const candidateResponse = await fetchWithTimeout(`${base}${path}`, {
-        ...init,
-        timeout_ms: init?.timeout_ms ?? resolveDefaultTimeoutMs(path),
-        headers
-      });
-      const contentType = (candidateResponse.headers.get("Content-Type") || "").toLowerCase();
-      if (candidateResponse.status !== 204 && contentType.includes("text/html")) {
-        lastNetworkError = new ApiError(
-          `api endpoint returned HTML instead of JSON for ${base}${path}`,
-          candidateResponse.status,
-          { base, path, content_type: contentType }
-        );
-        continue;
-      }
-      response = candidateResponse;
-      responseBase = base;
-      break
-    } catch (error) {
-      lastNetworkError = error;
-    }
-  }
-
-  if (!response) {
-    throw new ApiError(
-      lastNetworkError instanceof Error ? lastNetworkError.message : "network request failed",
-      0,
-      {}
-    );
-  }
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => ({ error: response.statusText }))) as Record<string, unknown>;
-    handleProtectedUnauthorized(path, response.status);
-    let errorMessage = String(payload.error || "request failed");
-    if (
-      response.status === 403 &&
-      payload.code === "missing_permission" &&
-      Array.isArray(payload.required_permissions)
-    ) {
-      const requiredPerms = payload.required_permissions.filter(
-        (item): item is string => typeof item === "string" && item.trim().length > 0,
-      );
-      if (requiredPerms.length > 0) {
-        errorMessage = formatMissingPermissionError(i18n.t.bind(i18n), requiredPerms);
-      }
-    }
-    throw new ApiError(errorMessage, response.status, payload);
-  }
-
-  if (response.status === 204) {
-    if (responseBase) {
-      rememberSuccessfulApiBase(responseBase);
-    }
-    return undefined as T;
-  }
-
-  const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
-  const text = await response.text();
-  if (!text) {
-    if (responseBase) {
-      rememberSuccessfulApiBase(responseBase);
-    }
-    return undefined as T;
-  }
-  if (contentType.includes("text/html") || /^\s*</.test(text)) {
-    throw new ApiError(
-      "api endpoint returned HTML instead of JSON; please check VITE_API_ORIGIN or reverse proxy routing",
-      response.status,
-      {
-        base: responseBase,
-        path,
-        content_type: contentType || "unknown"
-      }
-    );
-  }
-  if (responseBase) {
-    rememberSuccessfulApiBase(responseBase);
-  }
-  return JSON.parse(text) as T;
-}
-
-export async function apiBlob(
+async function requestRaw(
   path: string,
   init?: ApiRequestInit,
-): Promise<{
-  blob: Blob;
-  contentType: string;
-  contentDisposition: string;
-}> {
+): Promise<{ response: Response; responseBase: string }> {
   assertNoCrossTabAccountConflict(path, init?.method);
   const headers = new Headers(init?.headers || {});
   Object.entries(buildRiskHeaders()).forEach(([key, value]) => {
@@ -452,6 +302,20 @@ export async function apiBlob(
         timeout_ms: init?.timeout_ms ?? resolveDefaultTimeoutMs(path),
         headers,
       });
+      const contentType = (
+        candidateResponse.headers.get("Content-Type") || ""
+      ).toLowerCase();
+      if (
+        candidateResponse.status !== 204 &&
+        contentType.includes("text/html")
+      ) {
+        lastNetworkError = new ApiError(
+          `api endpoint returned HTML instead of expected payload for ${base}${path}`,
+          candidateResponse.status,
+          { base, path, content_type: contentType },
+        );
+        continue;
+      }
       response = candidateResponse;
       responseBase = base;
       break;
@@ -478,12 +342,75 @@ export async function apiBlob(
       unknown
     >;
     handleProtectedUnauthorized(path, response.status);
+    let errorMessage = String(payload.error || "request failed");
+    if (
+      response.status === 403 &&
+      payload.code === "missing_permission" &&
+      Array.isArray(payload.required_permissions)
+    ) {
+      const requiredPerms = payload.required_permissions.filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim().length > 0,
+      );
+      if (requiredPerms.length > 0) {
+        errorMessage = formatMissingPermissionError(
+          i18n.t.bind(i18n),
+          requiredPerms,
+        );
+      }
+    }
+    throw new ApiError(errorMessage, response.status, payload);
+  }
+
+  return { response, responseBase };
+}
+
+export async function api<T>(path: string, init?: ApiRequestInit): Promise<T> {
+  const { response, responseBase } = await requestRaw(path, init);
+
+  if (response.status === 204) {
+    if (responseBase) {
+      rememberSuccessfulApiBase(responseBase);
+    }
+    return undefined as T;
+  }
+
+  const contentType = (
+    response.headers.get("Content-Type") || ""
+  ).toLowerCase();
+  const text = await response.text();
+  if (!text) {
+    if (responseBase) {
+      rememberSuccessfulApiBase(responseBase);
+    }
+    return undefined as T;
+  }
+  if (contentType.includes("text/html") || /^\s*</.test(text)) {
     throw new ApiError(
-      String(payload.error || "request failed"),
+      "api endpoint returned HTML instead of JSON; please check VITE_API_ORIGIN or reverse proxy routing",
       response.status,
-      payload,
+      {
+        base: responseBase,
+        path,
+        content_type: contentType || "unknown",
+      },
     );
   }
+  if (responseBase) {
+    rememberSuccessfulApiBase(responseBase);
+  }
+  return JSON.parse(text) as T;
+}
+
+export async function apiBlob(
+  path: string,
+  init?: ApiRequestInit,
+): Promise<{
+  blob: Blob;
+  contentType: string;
+  contentDisposition: string;
+}> {
+  const { response, responseBase } = await requestRaw(path, init);
 
   if (responseBase) {
     rememberSuccessfulApiBase(responseBase);

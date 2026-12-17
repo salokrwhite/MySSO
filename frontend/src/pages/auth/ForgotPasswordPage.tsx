@@ -7,21 +7,17 @@ import {
   buildSearchString,
   getSafeRedirect,
   pickAllowedSearchParams,
-  withUpdatedSearch,
 } from "../../utils/urlState";
 import { useTranslation } from "react-i18next";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
+import { fetchPublicSettings } from "../../publicSettings";
 import { buildFirstPartyForgotPasswordPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 
 export function ForgotPasswordPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -29,46 +25,37 @@ export function ForgotPasswordPage() {
   const location = useLocation();
   const searchParams = pickAllowedSearchParams(location.search);
   const authSearch = buildSearchString(location.search);
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [siteFooterText, setSiteFooterText] = useState(
     localStorage.getItem("site_footer_text") || "",
   );
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [form] = Form.useForm();
   const email = Form.useWatch("email", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(
     email,
     "reset_password",
   );
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
+  const translateSecurityError = useAuthErrorTranslator();
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const { requestCaptcha, captchaModal } = useCaptchaGate();
-
-  function translateSecurityError(rawMessage: string) {
-    return translateAuthError(rawMessage, t, rawMessage);
-  }
-
-  useEffect(() => {
-    const locale = new URLSearchParams(location.search).get("locale");
-    if (locale) {
-      const normalizedLocale = normalizeAccountLocale(locale);
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-      if (normalizedLocale !== accountLocale) {
-        void i18n.changeLanguage(normalizedLocale);
-      }
-    }
-  }, [accountLocale, i18n, location.search]);
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   useEffect(() => {
     let active = true;
-    void api<{ data?: { site_footer_text?: string } }>("/public/settings")
-      .then((result) => {
+    void fetchPublicSettings()
+      .then((settings) => {
         if (!active) {
           return;
         }
-        const nextSiteFooterText = result.data?.site_footer_text || "";
+        const nextSiteFooterText = settings.site_footer_text || "";
         setSiteFooterText(nextSiteFooterText);
         localStorage.setItem("site_footer_text", nextSiteFooterText);
       })
@@ -104,9 +91,8 @@ export function ForgotPasswordPage() {
           return;
         }
         messageApi.error(
-          translateAuthError(
+          translateSecurityError(
             err instanceof Error ? err.message : "",
-            t,
             t("auth.resetPasswordFailed"),
           ),
         );
@@ -123,52 +109,43 @@ export function ForgotPasswordPage() {
     t,
   ]);
 
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
-  }
-
   async function sendCode() {
+    let values: { email: string };
     try {
-      setSendingCode(true);
-      const values = await form.validateFields(["email"]);
-      const captchaPayload = await requestCaptcha({
+      values = await form.validateFields(["email"]);
+    } catch {
+      return;
+    }
+    await sendVerificationCode({
+      setSending: setSendingCode,
+      captchaContext: {
         flow: "email_code",
         purpose: "reset_password",
         target: values.email,
-      });
-      const result = await api<{ cooldown_seconds?: number }>(
-        "/auth/email-code",
-        {
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/email-code", {
           method: "POST",
           body: JSON.stringify({
             email: values.email,
             purpose: "reset_password",
             ...captchaPayload,
           }),
-        },
-      );
-      startCooldown(Number(result.cooldown_seconds || 0), values.email);
-      messageApi.success(t("auth.sendResetCodeSuccess"));
-    } catch (err) {
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(
-        err instanceof Error
-          ? translateSecurityError(err.message)
-          : t("auth.sendResetCodeFailed"),
-      );
-    } finally {
-      setSendingCode(false);
-    }
+        }),
+      onCooldown: (seconds) => {
+        startCooldown(seconds, values.email);
+      },
+      onSuccess: () => {
+        messageApi.success(t("auth.sendResetCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          err instanceof Error
+            ? translateSecurityError(err.message)
+            : t("auth.sendResetCodeFailed"),
+        );
+      },
+    });
   }
 
   async function submit(values: Record<string, string>) {
@@ -299,7 +276,7 @@ export function ForgotPasswordPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

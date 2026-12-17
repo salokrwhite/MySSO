@@ -203,7 +203,10 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 				assessment.Message = "Additional verification is required"
 			} else {
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, ErrCaptchaRequired
+				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, &CaptchaRequiredError{
+					Flow:    "password_login_risk",
+					Purpose: "risk_login",
+				}
 			}
 		}
 		if assessment.Action == riskservice.ActionStepUp {

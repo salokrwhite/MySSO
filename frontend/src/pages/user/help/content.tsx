@@ -1,47 +1,10 @@
-import React from "react";
 import { Alert, Card, Space, Table, Typography } from "antd";
 import type { TFunction } from "i18next";
+import { IC, P, QA, UL } from "./DocTypography";
 import type { HelpDocItem, HelpDocsLang } from "./types";
 import { getOrgHelpDocs } from "./orgDocs";
 
-const { Text, Paragraph, Title } = Typography;
-
-const IC = ({ children }: { children: React.ReactNode }) => (
-  <span
-    style={{
-      fontFamily: "Consolas, Menlo, Monaco, monospace",
-      background: "#f0f0f0",
-      padding: "1px 5px",
-      borderRadius: 3,
-      fontSize: "0.92em",
-    }}
-  >
-    {children}
-  </span>
-);
-
-const QA = ({ q, children }: { q: string; children: React.ReactNode }) => (
-  <div>
-    <Text strong>{q}</Text>
-    <Paragraph style={{ color: "#4b5563", lineHeight: 1.8, marginTop: 4, marginBottom: 0 }}>
-      {children}
-    </Paragraph>
-  </div>
-);
-
-const P = ({ children }: { children: React.ReactNode }) => (
-  <Paragraph style={{ color: "#4b5563", lineHeight: 1.8, marginBottom: 0 }}>
-    {children}
-  </Paragraph>
-);
-
-const UL = ({ items }: { items: React.ReactNode[] }) => (
-  <ul style={{ margin: 0, paddingLeft: 20, color: "#4b5563", lineHeight: 1.85 }}>
-    {items.map((item, idx) => (
-      <li key={idx}>{item}</li>
-    ))}
-  </ul>
-);
+const { Text, Title } = Typography;
 
 function buildContactDoc(t: TFunction): HelpDocItem {
   const mainlandTitle = t("help.contactMainlandTitle");

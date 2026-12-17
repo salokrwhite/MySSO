@@ -2,13 +2,11 @@ import {
   ApartmentOutlined,
   CheckCircleOutlined,
   CloseOutlined,
-  CopyOutlined,
   DownloadOutlined,
   InboxOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import {
-  Alert,
   Button,
   Checkbox,
   Empty,
@@ -29,22 +27,26 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { formatOrgApiError } from "../../../utils/orgErrorMessage";
 import { orgApi } from "../services/orgApi";
 import type {
   OrgDepartmentItem,
   OrgGroupItem,
-  OrgGroupResolveItem,
   OrgMemberItem,
 } from "../types";
-import { buildDeptPathMap, buildDeptTreeSelectData } from "./deptTreeUtils";
 import {
   CSV_TEMPLATE_FILENAME,
   CSV_TEMPLATE_URL,
   MAX_CSV_FILE_BYTES,
   parseGroupMembersCsv,
 } from "./csvImport";
+import { buildDeptPathMap, buildDeptTreeSelectData } from "./deptTreeUtils";
 import { MemberIdentityCell } from "./MemberIdentityCell";
+import {
+  ResolvedIdentifierResultList,
+  useResolvedIdentifierSelection,
+} from "./useResolvedIdentifierSelection";
 
 type GroupMemberPickerModalProps = {
   open: boolean;
@@ -67,11 +69,14 @@ export function GroupMemberPickerModal({
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
-  const [activeTab, setActiveTab] = useState<"browse" | "paste" | "csv">("browse");
+  const [activeTab, setActiveTab] = useState<"browse" | "paste" | "csv">(
+    "browse",
+  );
 
   // Browse tab state
   const [keywordInput, setKeywordInput] = useState("");
-  const [keyword, setKeyword] = useState("");
+  const keyword = useDebouncedValue(keywordInput.trim(), 300);
+  const [appliedKeyword, setAppliedKeyword] = useState("");
   const [departmentId, setDepartmentId] = useState<string>("");
   const [accountTypeFilter, setAccountTypeFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
@@ -85,27 +90,31 @@ export function GroupMemberPickerModal({
   );
   const [addingDept, setAddingDept] = useState(false);
 
-  // Paste tab state
+  // Paste & CSV shared resolution hooks
   const [pasteText, setPasteText] = useState("");
-  const [resolving, setResolving] = useState(false);
-  const [resolvedMatched, setResolvedMatched] = useState<OrgGroupResolveItem[]>(
-    [],
+  const pasteResolution = useResolvedIdentifierSelection(
+    orgId,
+    group?.id,
+    messageApi,
   );
-  const [resolvedNotFound, setResolvedNotFound] = useState<string[]>([]);
-  const [pasteSelectedIds, setPasteSelectedIds] = useState<string[]>([]);
-  const [hasResolved, setHasResolved] = useState(false);
 
-  // CSV tab state
   const [csvFileName, setCsvFileName] = useState("");
   const [csvParsedCount, setCsvParsedCount] = useState(0);
-  const [csvResolving, setCsvResolving] = useState(false);
-  const [csvMatched, setCsvMatched] = useState<OrgGroupResolveItem[]>([]);
-  const [csvNotFound, setCsvNotFound] = useState<string[]>([]);
-  const [csvSelectedIds, setCsvSelectedIds] = useState<string[]>([]);
-  const [csvHasResolved, setCsvHasResolved] = useState(false);
+  const csvResolution = useResolvedIdentifierSelection(
+    orgId,
+    group?.id,
+    messageApi,
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const reqSeqRef = useRef(0);
+
+  if (keyword !== appliedKeyword) {
+    setAppliedKeyword(keyword);
+    if (page !== 1) {
+      setPage(1);
+    }
+  }
 
   const deptTreeData = useMemo(
     () => buildDeptTreeSelectData(departments),
@@ -116,37 +125,32 @@ export function GroupMemberPickerModal({
     [departments],
   );
 
-  // Reset modal state on open/group change
+  const resetPaste = pasteResolution.reset;
+  const resetCsv = csvResolution.reset;
+
+  const sessionKey = open && group ? `${orgId}:${group.id}` : "";
+  const [appliedSessionKey, setAppliedSessionKey] = useState(sessionKey);
+  if (sessionKey !== appliedSessionKey) {
+    setAppliedSessionKey(sessionKey);
+    if (sessionKey) {
+      setActiveTab("browse");
+      setKeywordInput("");
+      setAppliedKeyword("");
+      setDepartmentId("");
+      setAccountTypeFilter("all");
+      setPage(1);
+      setSelectedMap(new Map());
+      setPasteText("");
+      setCsvFileName("");
+      setCsvParsedCount(0);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setActiveTab("browse");
-    setKeywordInput("");
-    setKeyword("");
-    setDepartmentId("");
-    setAccountTypeFilter("all");
-    setPage(1);
-    setSelectedMap(new Map());
-    setPasteText("");
-    setResolvedMatched([]);
-    setResolvedNotFound([]);
-    setPasteSelectedIds([]);
-    setHasResolved(false);
-    setCsvFileName("");
-    setCsvParsedCount(0);
-    setCsvMatched([]);
-    setCsvNotFound([]);
-    setCsvSelectedIds([]);
-    setCsvHasResolved(false);
-  }, [open, group?.id]);
-
-  // Debounce keyword search
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setKeyword(keywordInput.trim());
-      setPage(1);
-    }, 280);
-    return () => window.clearTimeout(timer);
-  }, [keywordInput]);
+    resetPaste();
+    resetCsv();
+  }, [open, group?.id, resetCsv, resetPaste]);
 
   const loadCandidates = useCallback(async () => {
     if (!open || !group) return;
@@ -159,6 +163,8 @@ export function GroupMemberPickerModal({
         pageSize,
         keyword,
         departmentId,
+        "",
+        accountTypeFilter === "all" ? "" : accountTypeFilter,
       );
       if (seq !== reqSeqRef.current) return;
       const items = res.items || [];
@@ -183,24 +189,26 @@ export function GroupMemberPickerModal({
         setLoadingCandidates(false);
       }
     }
-  }, [departmentId, group, keyword, messageApi, open, orgId, page, pageSize, t]);
+  }, [
+    accountTypeFilter,
+    departmentId,
+    group,
+    keyword,
+    messageApi,
+    open,
+    orgId,
+    page,
+    pageSize,
+    t,
+  ]);
 
   useEffect(() => {
     void loadCandidates();
   }, [loadCandidates]);
 
-  const visibleCandidates = useMemo(() => {
-    if (accountTypeFilter === "all") return candidates;
-    return candidates.filter((m) =>
-      accountTypeFilter === "managed"
-        ? m.account_type === "managed"
-        : m.account_type !== "managed",
-    );
-  }, [accountTypeFilter, candidates]);
-
   const selectableOnPage = useMemo(
-    () => visibleCandidates.filter((m) => !existingSet.has(m.user_id)),
-    [existingSet, visibleCandidates],
+    () => candidates.filter((m) => !existingSet.has(m.user_id)),
+    [candidates, existingSet],
   );
 
   const allPageSelected =
@@ -279,25 +287,7 @@ export function GroupMemberPickerModal({
       messageApi.warning(t("orgWorkspace.groupCsvTooManyRows", { max: 1000 }));
       return;
     }
-    setResolving(true);
-    try {
-      const res = await orgApi.resolveGroupMemberIdentifiers(
-        orgId,
-        group.id,
-        rawList,
-      );
-      const matched = res.matched || [];
-      setResolvedMatched(matched);
-      setResolvedNotFound(res.not_found || []);
-      setPasteSelectedIds(
-        matched.filter((item) => !item.already_in_group).map((item) => item.member.user_id),
-      );
-      setHasResolved(true);
-    } catch (err) {
-      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
-    } finally {
-      setResolving(false);
-    }
+    await pasteResolution.resolveIdentifiers(rawList);
   }
 
   async function handleCsvFile(file: File) {
@@ -306,7 +296,6 @@ export function GroupMemberPickerModal({
       messageApi.warning(t("orgWorkspace.csvFileTooLarge"));
       return false;
     }
-    setCsvResolving(true);
     try {
       const text = await file.text();
       const parsed = parseGroupMembersCsv(text);
@@ -314,10 +303,7 @@ export function GroupMemberPickerModal({
         messageApi.warning(t("orgWorkspace.groupCsvEmptyError"));
         setCsvFileName(file.name);
         setCsvParsedCount(0);
-        setCsvMatched([]);
-        setCsvNotFound([]);
-        setCsvSelectedIds([]);
-        setCsvHasResolved(false);
+        csvResolution.reset();
         return false;
       }
       if (parsed.identifiers.length > 1000) {
@@ -326,24 +312,9 @@ export function GroupMemberPickerModal({
       }
       setCsvFileName(file.name);
       setCsvParsedCount(parsed.identifiers.length);
-      const res = await orgApi.resolveGroupMemberIdentifiers(
-        orgId,
-        group.id,
-        parsed.identifiers,
-      );
-      const matched = res.matched || [];
-      setCsvMatched(matched);
-      setCsvNotFound(res.not_found || []);
-      setCsvSelectedIds(
-        matched
-          .filter((item) => !item.already_in_group)
-          .map((item) => item.member.user_id),
-      );
-      setCsvHasResolved(true);
+      await csvResolution.resolveIdentifiers(parsed.identifiers);
     } catch (err) {
       messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
-    } finally {
-      setCsvResolving(false);
     }
     return false;
   }
@@ -354,8 +325,8 @@ export function GroupMemberPickerModal({
       activeTab === "browse"
         ? Array.from(selectedMap.keys())
         : activeTab === "paste"
-          ? pasteSelectedIds
-          : csvSelectedIds;
+          ? pasteResolution.selectedIds
+          : csvResolution.selectedIds;
     if (targetUserIds.length === 0) return;
 
     setSubmitting(true);
@@ -382,110 +353,8 @@ export function GroupMemberPickerModal({
     activeTab === "browse"
       ? selectedList.length
       : activeTab === "paste"
-        ? pasteSelectedIds.length
-        : csvSelectedIds.length;
-
-  const newResolvedItems = useMemo(
-    () => resolvedMatched.filter((i) => !i.already_in_group),
-    [resolvedMatched],
-  );
-  const existingResolvedItems = useMemo(
-    () => resolvedMatched.filter((i) => i.already_in_group),
-    [resolvedMatched],
-  );
-  const newCsvItems = useMemo(
-    () => csvMatched.filter((i) => !i.already_in_group),
-    [csvMatched],
-  );
-  const existingCsvItems = useMemo(
-    () => csvMatched.filter((i) => i.already_in_group),
-    [csvMatched],
-  );
-
-  function renderResolvedResult(
-    readyItems: OrgGroupResolveItem[],
-    notFoundItems: string[],
-    selectedIds: string[],
-    onSelectIds: (ids: string[]) => void,
-  ) {
-    return (
-      <Space direction="vertical" size={10} style={{ width: "100%" }}>
-        {notFoundItems.length > 0 ? (
-          <Alert
-            type="warning"
-            showIcon
-            title={t("orgWorkspace.groupPasteNotFoundTitle", {
-              count: notFoundItems.length,
-            })}
-            description={
-              <Space direction="vertical" size={6} style={{ width: "100%" }}>
-                <Typography.Text style={{ wordBreak: "break-all" }}>
-                  {notFoundItems.slice(0, 20).join(", ")}
-                  {notFoundItems.length > 20 ? " ..." : ""}
-                </Typography.Text>
-                <div>
-                  <Button
-                    size="small"
-                    icon={<CopyOutlined />}
-                    onClick={() => {
-                      const escaped = notFoundItems.map((cell) => {
-                        const s = String(cell ?? "");
-                        return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-                      });
-                      void navigator.clipboard.writeText(escaped.join("\n"));
-                      messageApi.success(t("orgWorkspace.copied"));
-                    }}
-                  >
-                    {t("orgWorkspace.groupCopyNotFound")}
-                  </Button>
-                </div>
-              </Space>
-            }
-          />
-        ) : null}
-
-        {readyItems.length > 0 ? (
-          <div
-            style={{
-              border: "1px solid #f0f0f0",
-              borderRadius: 10,
-              padding: 10,
-              maxHeight: 220,
-              overflowY: "auto",
-            }}
-          >
-            <Checkbox.Group
-              value={selectedIds}
-              onChange={(vals) => onSelectIds(vals as string[])}
-              style={{ width: "100%" }}
-            >
-              <Space direction="vertical" size={8} style={{ width: "100%" }}>
-                {readyItems.map((item) => (
-                  <Checkbox key={item.member.user_id} value={item.member.user_id}>
-                    <MemberIdentityCell
-                      displayName={item.member.display_name}
-                      email={item.member.email}
-                      userId={item.member.user_id}
-                      employeeNo={item.member.employee_no}
-                      accountType={item.member.account_type}
-                      status={item.member.status}
-                      compact
-                    />
-                  </Checkbox>
-                ))}
-              </Space>
-            </Checkbox.Group>
-          </div>
-        ) : (
-          <Alert
-            type="info"
-            showIcon
-            title={t("orgWorkspace.groupPasteNoNewMembers")}
-          />
-        )}
-      </Space>
-    );
-  }
+        ? pasteResolution.selectedIds.length
+        : csvResolution.selectedIds.length;
 
   return (
     <Modal
@@ -588,15 +457,27 @@ export function GroupMemberPickerModal({
                     />
                     <Select
                       value={accountTypeFilter}
-                      onChange={setAccountTypeFilter}
+                      onChange={(v) => {
+                        setAccountTypeFilter(v);
+                        setPage(1);
+                      }}
                       style={{
                         flex: isMobile ? "1 1 calc(50% - 4px)" : "0 0 132px",
                         minWidth: isMobile ? 120 : 132,
                       }}
                       options={[
-                        { value: "all", label: t("orgWorkspace.allAccountTypes") },
-                        { value: "managed", label: t("orgWorkspace.managedAccount") },
-                        { value: "personal", label: t("orgWorkspace.personalAccount") },
+                        {
+                          value: "all",
+                          label: t("orgWorkspace.allAccountTypes"),
+                        },
+                        {
+                          value: "managed",
+                          label: t("orgWorkspace.managedAccount"),
+                        },
+                        {
+                          value: "personal",
+                          label: t("orgWorkspace.personalAccount"),
+                        },
                       ]}
                     />
                   </div>
@@ -645,8 +526,9 @@ export function GroupMemberPickerModal({
                     <Checkbox
                       checked={allPageSelected}
                       indeterminate={
-                        selectableOnPage.some((m) => selectedMap.has(m.user_id)) &&
-                        !allPageSelected
+                        selectableOnPage.some((m) =>
+                          selectedMap.has(m.user_id),
+                        ) && !allPageSelected
                       }
                       disabled={selectableOnPage.length === 0}
                       onChange={(e) => toggleSelectPage(e.target.checked)}
@@ -658,18 +540,31 @@ export function GroupMemberPickerModal({
                     </Typography.Text>
                   </div>
 
-                  <div style={{ flex: 1, overflowY: "auto", maxHeight: isMobile ? 240 : 340 }}>
+                  <div
+                    style={{
+                      flex: 1,
+                      overflowY: "auto",
+                      maxHeight: isMobile ? 240 : 340,
+                    }}
+                  >
                     <Spin spinning={loadingCandidates}>
-                      {visibleCandidates.length === 0 ? (
+                      {candidates.length === 0 ? (
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
                           style={{ margin: "32px 0" }}
                         />
                       ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                          {visibleCandidates.map((m) => {
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 6,
+                          }}
+                        >
+                          {candidates.map((m) => {
                             const alreadyIn = existingSet.has(m.user_id);
-                            const checked = alreadyIn || selectedMap.has(m.user_id);
+                            const checked =
+                              alreadyIn || selectedMap.has(m.user_id);
                             return (
                               <div
                                 key={m.user_id}
@@ -714,7 +609,10 @@ export function GroupMemberPickerModal({
                                   <Tag
                                     icon={<CheckCircleOutlined />}
                                     color="default"
-                                    style={{ marginInlineEnd: 0, flexShrink: 0 }}
+                                    style={{
+                                      marginInlineEnd: 0,
+                                      flexShrink: 0,
+                                    }}
                                   >
                                     {t("orgWorkspace.groupAlreadyMember")}
                                   </Tag>
@@ -727,7 +625,13 @@ export function GroupMemberPickerModal({
                     </Spin>
                   </div>
 
-                  <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 6 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      paddingTop: 6,
+                    }}
+                  >
                     <Pagination
                       size="small"
                       simple={isMobile}
@@ -765,11 +669,17 @@ export function GroupMemberPickerModal({
                   >
                     <Space size={6}>
                       <Typography.Text strong>
-                        {t("orgWorkspace.selectedCount", { count: selectedList.length })}
+                        {t("orgWorkspace.selectedCount", {
+                          count: selectedList.length,
+                        })}
                       </Typography.Text>
                       {selectedList.length > 0 ? (
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          ({t("orgWorkspace.managedAccount")} {selectedManagedCount} /{" "}
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12 }}
+                        >
+                          ({t("orgWorkspace.managedAccount")}{" "}
+                          {selectedManagedCount} /{" "}
                           {t("orgWorkspace.personalAccount")}{" "}
                           {selectedList.length - selectedManagedCount})
                         </Typography.Text>
@@ -786,7 +696,13 @@ export function GroupMemberPickerModal({
                     ) : null}
                   </div>
 
-                  <div style={{ flex: 1, overflowY: "auto", maxHeight: isMobile ? 180 : 410 }}>
+                  <div
+                    style={{
+                      flex: 1,
+                      overflowY: "auto",
+                      maxHeight: isMobile ? 180 : 410,
+                    }}
+                  >
                     {selectedList.length === 0 ? (
                       <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -794,7 +710,13 @@ export function GroupMemberPickerModal({
                         style={{ margin: "48px 0" }}
                       />
                     ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                        }}
+                      >
                         {selectedList.map((m) => (
                           <div
                             key={m.user_id}
@@ -845,37 +767,41 @@ export function GroupMemberPickerModal({
                 <Input.TextArea
                   rows={5}
                   value={pasteText}
-                  onChange={(e) => setPasteText(e.target.value)}
+                  onChange={(e) => {
+                    setPasteText(e.target.value);
+                    pasteResolution.reset();
+                  }}
                   placeholder={t("orgWorkspace.groupPastePlaceholder")}
                 />
                 <Space>
                   <Button
                     type="primary"
                     ghost
-                    loading={resolving}
+                    loading={pasteResolution.resolving}
                     onClick={() => void handleResolveIdentifiers()}
                   >
                     {t("orgWorkspace.groupPasteResolveBtn")}
                   </Button>
-                  {hasResolved ? (
+                  {pasteResolution.hasResolved ? (
                     <Typography.Text type="secondary">
                       {t("orgWorkspace.groupPasteSummary", {
-                        ready: newResolvedItems.length,
-                        existing: existingResolvedItems.length,
-                        missing: resolvedNotFound.length,
+                        ready: pasteResolution.newItems.length,
+                        existing: pasteResolution.existingItems.length,
+                        missing: pasteResolution.notFound.length,
                       })}
                     </Typography.Text>
                   ) : null}
                 </Space>
 
-                {hasResolved
-                  ? renderResolvedResult(
-                      newResolvedItems,
-                      resolvedNotFound,
-                      pasteSelectedIds,
-                      setPasteSelectedIds,
-                    )
-                  : null}
+                {pasteResolution.hasResolved ? (
+                  <ResolvedIdentifierResultList
+                    readyItems={pasteResolution.newItems}
+                    notFoundItems={pasteResolution.notFound}
+                    selectedIds={pasteResolution.selectedIds}
+                    onSelectIds={pasteResolution.setSelectedIds}
+                    messageApi={messageApi}
+                  />
+                ) : null}
               </Space>
             ),
           },
@@ -909,7 +835,7 @@ export function GroupMemberPickerModal({
                   accept=".csv,text/csv"
                   maxCount={1}
                   showUploadList={false}
-                  disabled={csvResolving}
+                  disabled={csvResolution.resolving}
                   beforeUpload={(file) => handleCsvFile(file)}
                 >
                   <p className="ant-upload-drag-icon">
@@ -923,7 +849,7 @@ export function GroupMemberPickerModal({
                   </p>
                 </Upload.Dragger>
 
-                <Spin spinning={csvResolving}>
+                <Spin spinning={csvResolution.resolving}>
                   {csvFileName ? (
                     <Space wrap>
                       <Tag color="blue">{csvFileName}</Tag>
@@ -932,26 +858,27 @@ export function GroupMemberPickerModal({
                           count: csvParsedCount,
                         })}
                       </Typography.Text>
-                      {csvHasResolved ? (
+                      {csvResolution.hasResolved ? (
                         <Typography.Text type="secondary">
                           {t("orgWorkspace.groupPasteSummary", {
-                            ready: newCsvItems.length,
-                            existing: existingCsvItems.length,
-                            missing: csvNotFound.length,
+                            ready: csvResolution.newItems.length,
+                            existing: csvResolution.existingItems.length,
+                            missing: csvResolution.notFound.length,
                           })}
                         </Typography.Text>
                       ) : null}
                     </Space>
                   ) : null}
 
-                  {csvHasResolved ? (
+                  {csvResolution.hasResolved ? (
                     <div style={{ marginTop: 12 }}>
-                      {renderResolvedResult(
-                        newCsvItems,
-                        csvNotFound,
-                        csvSelectedIds,
-                        setCsvSelectedIds,
-                      )}
+                      <ResolvedIdentifierResultList
+                        readyItems={csvResolution.newItems}
+                        notFoundItems={csvResolution.notFound}
+                        selectedIds={csvResolution.selectedIds}
+                        onSelectIds={csvResolution.setSelectedIds}
+                        messageApi={messageApi}
+                      />
                     </div>
                   ) : null}
                 </Spin>

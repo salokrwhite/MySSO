@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Typography } from "antd";
 import { fetchPublicSettings } from "../publicSettings";
+import { SITE_BRANDING_UPDATED_EVENT } from "../siteBranding";
 
 type AuthPageFooterProps = {
   text?: string;
@@ -45,10 +46,10 @@ export function AuthPageFooter({ text }: AuthPageFooterProps) {
       }
     }
 
-    window.addEventListener("site-name-updated", handleSiteUpdated);
+    window.addEventListener(SITE_BRANDING_UPDATED_EVENT, handleSiteUpdated);
     return () => {
       active = false;
-      window.removeEventListener("site-name-updated", handleSiteUpdated);
+      window.removeEventListener(SITE_BRANDING_UPDATED_EVENT, handleSiteUpdated);
     };
   }, []);
 

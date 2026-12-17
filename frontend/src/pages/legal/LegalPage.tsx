@@ -3,7 +3,7 @@ import { Button, Card, Space, Typography } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { api } from "../../api/client";
+import { fetchPublicSettings } from "../../publicSettings";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { sanitizeInternalPath } from "../../utils/safeRedirect";
 
@@ -26,15 +26,26 @@ export function LegalPage() {
   }, [i18n.language]);
 
   useEffect(() => {
-    void api<{ data?: { site_name?: string; site_name_en?: string } }>("/public/settings")
-      .then((result) => {
-        const nextSiteName = resolveSiteNameForLocale(i18n.language, result.data?.site_name, result.data?.site_name_en);
-        persistSiteBranding(result.data);
+    let active = true;
+    void fetchPublicSettings()
+      .then((settings) => {
+        if (!active) {
+          return;
+        }
+        const nextSiteName = resolveSiteNameForLocale(
+          i18n.language,
+          settings.site_name,
+          settings.site_name_en,
+        );
+        persistSiteBranding(settings);
         setSiteName(nextSiteName);
       })
       .catch(() => {
         // Keep the cached site name when public settings are unavailable.
       });
+    return () => {
+      active = false;
+    };
   }, [i18n.language]);
 
   const content = useMemo(() => {

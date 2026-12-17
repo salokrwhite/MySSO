@@ -6,30 +6,14 @@ import { api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { translateAuthError } from "../../utils/authErrors";
-
-function formatDateTime(value: string) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value.replace("T", " ").replace(/Z$/, "");
-  }
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const hours = `${date.getHours()}`.padStart(2, "0");
-  const minutes = `${date.getMinutes()}`.padStart(2, "0");
-  const seconds = `${date.getSeconds()}`.padStart(2, "0");
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
-}
+import { formatDateTime } from "../../utils/dateTime";
 
 export function LoginDeletionConfirmPage() {
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [challengeState] = useState(() =>
     readAndStripAuthChallenge<{
       challengeToken: string;
@@ -42,7 +26,10 @@ export function LoginDeletionConfirmPage() {
   const challengeToken = challengeState.challengeToken;
   const deletionScheduledAt = challengeState.deletionScheduledAt;
 
-  const scheduledTimeLabel = useMemo(() => formatDateTime(deletionScheduledAt), [deletionScheduledAt]);
+  const scheduledTimeLabel = useMemo(
+    () => formatDateTime(deletionScheduledAt, i18n.language),
+    [deletionScheduledAt, i18n.language],
+  );
 
   async function confirmLogin() {
     if (!challengeToken) {

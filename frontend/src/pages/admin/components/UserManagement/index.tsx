@@ -1,6 +1,7 @@
 import { Button, Card, Grid } from "antd";
 import { useMemo, useState } from "react";
 import type { TablePaginationConfig } from "antd";
+import type { BatchUserActionType } from "../../hooks/useBatchUserActions";
 import type {
   CreateUserInput,
   UpdateUserInput,
@@ -36,6 +37,7 @@ type UserManagementProps = {
   selectedUserIds: string[];
   setSelectedUserIds: (value: string[]) => void;
   loading: boolean;
+  activeBatchAction?: BatchUserActionType | null;
   refreshing: boolean;
   creatingUser: boolean;
   onRefresh: () => void;
@@ -67,13 +69,12 @@ type UserManagementProps = {
     userId: string,
     requireReenrollNextLogin?: boolean,
   ) => Promise<void>;
-  sessionToken: string;
 };
 
 export function UserManagement(props: UserManagementProps) {
   const { t } = useAdminI18n();
   const screens = Grid.useBreakpoint();
-  const isMobile = !screens.md;
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [announcementUser, setAnnouncementUser] = useState<User>();
   const [authorizedAppsUser, setAuthorizedAppsUser] = useState<User>();
@@ -112,6 +113,7 @@ export function UserManagement(props: UserManagementProps) {
       <BatchActions
         selectedCount={props.selectedUserIds.length}
         loading={props.loading}
+        activeAction={props.activeBatchAction}
         refreshing={props.refreshing}
         statusFilter={props.statusFilter}
         onStatusFilterChange={props.onStatusFilterChange}
@@ -170,7 +172,6 @@ export function UserManagement(props: UserManagementProps) {
       />
       <UserOperationLogsModal
         open={Boolean(operationLogsUser)}
-        sessionToken={props.sessionToken}
         user={operationLogsUser}
         isMobile={isMobile}
         onCancel={() => setOperationLogsUser(undefined)}

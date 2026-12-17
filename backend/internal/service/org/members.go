@@ -199,15 +199,15 @@ func (s *Service) CountMembers(orgID string) int {
 	return total
 }
 
-func (s *Service) ListMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
-	members, total, err := s.store.ListOrgMembers(orgID, page, pageSize, keyword, statusFilter, departmentID)
+func (s *Service) ListMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
+	members, total, err := s.store.ListOrgMembers(orgID, page, pageSize, keyword, statusFilter, departmentID, accountTypeFilter...)
 	if err != nil {
 		return nil, 0, err
 	}
 	return s.decorateMembers(orgID, members), total, nil
 }
 
-func (s *Service) ListMembersForActor(actor rbac.ActorContext, orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
+func (s *Service) ListMembersForActor(actor rbac.ActorContext, orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -215,47 +215,59 @@ func (s *Service) ListMembersForActor(actor rbac.ActorContext, orgID string, pag
 		pageSize = 20
 	}
 	if actor.IsOwnerOrSuper {
-		return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, departmentID)
+		return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, departmentID, accountTypeFilter...)
 	}
 	eff := rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgMembersRead, domain.PermOrgMembersWrite)
 	switch eff {
 	case domain.RoleDataScopeAll:
-		return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, departmentID)
+		return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, departmentID, accountTypeFilter...)
 	case domain.RoleDataScopeDepartmentAndSub:
 		_, allowedDepts, err := s.ResolveActorAllowedDepartments(orgID, actor.UserID)
 		if err != nil {
 			return nil, 0, err
 		}
 		if len(allowedDepts) == 0 {
-			return s.listSelfMemberOnly(actor.UserID, orgID, page, pageSize, keyword, statusFilter, departmentID)
+			return s.listSelfMemberOnly(actor.UserID, orgID, page, pageSize, keyword, statusFilter, departmentID, accountTypeFilter...)
 		}
 		trimmedDept := strings.TrimSpace(departmentID)
 		if trimmedDept != "" {
 			if _, ok := allowedDepts[trimmedDept]; !ok {
 				return []domain.OrgMember{}, 0, nil
 			}
-			return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, trimmedDept)
+			return s.ListMembers(orgID, page, pageSize, keyword, statusFilter, trimmedDept, accountTypeFilter...)
 		}
 		allowedDeptIDs := make([]string, 0, len(allowedDepts))
 		for did := range allowedDepts {
 			allowedDeptIDs = append(allowedDeptIDs, did)
 		}
-		members, total, err := s.store.ListOrgMembersByAllowedDepartments(orgID, allowedDeptIDs, actor.UserID, page, pageSize, keyword, statusFilter)
+		members, total, err := s.store.ListOrgMembersByAllowedDepartments(orgID, allowedDeptIDs, actor.UserID, page, pageSize, keyword, statusFilter, accountTypeFilter...)
 		if err != nil {
 			return nil, 0, err
 		}
 		return s.decorateMembers(orgID, members), total, nil
 	case domain.RoleDataScopeSelf:
-		return s.listSelfMemberOnly(actor.UserID, orgID, page, pageSize, keyword, statusFilter, departmentID)
+		return s.listSelfMemberOnly(actor.UserID, orgID, page, pageSize, keyword, statusFilter, departmentID, accountTypeFilter...)
 	default:
 		return []domain.OrgMember{}, 0, nil
 	}
 }
 
-func (s *Service) listSelfMemberOnly(userID, orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
+func (s *Service) listSelfMemberOnly(userID, orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	member, err := s.store.GetOrgMember(orgID, userID)
 	if err != nil {
 		return []domain.OrgMember{}, 0, nil
+	}
+	if len(accountTypeFilter) > 0 {
+		switch acct := strings.ToLower(strings.TrimSpace(accountTypeFilter[0])); acct {
+		case string(domain.AccountTypeManaged), string(domain.AccountTypePersonal):
+			effAcct := string(member.AccountType)
+			if effAcct == "" {
+				effAcct = string(domain.AccountTypePersonal)
+			}
+			if effAcct != acct {
+				return []domain.OrgMember{}, 0, nil
+			}
+		}
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" && string(member.Status) != st {
 		return []domain.OrgMember{}, 0, nil

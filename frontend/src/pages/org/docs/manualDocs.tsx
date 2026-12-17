@@ -1,13 +1,18 @@
 import { Alert, Descriptions, Space, Table, Typography } from "antd";
 import type { TFunction } from "i18next";
-import { API_BASE } from "../../../api/client";
+import { getPreferredBackendOrigin } from "../../../api/client";
 import { CodePanel } from "../../developer/components/common/CodePanel";
 import {
   getAvailableScopes,
   getScopeDisplayMeta,
 } from "../../developer/components/DocsManual/manualMarkdown";
-import type { ScopeDefinition } from "../../developer/types";
+import type { ScopeDefinition } from "../../../types/rbac";
 import type { HelpDocItem } from "../../user/help/types";
+
+export type OrgManualScopeItem = ScopeDefinition & {
+  enabled: boolean;
+  developer_selectable: boolean;
+};
 
 function renderParagraphs(items: string[]) {
   return (
@@ -48,7 +53,7 @@ function mdTable(headers: string[], rows: string[][]) {
 }
 
 export function buildOrgManualDocs(
-  scopes: ScopeDefinition[],
+  scopes: OrgManualScopeItem[],
   t: TFunction,
 ): HelpDocItem[] {
   const availableScopes = getAvailableScopes(scopes);
@@ -57,7 +62,7 @@ export function buildOrgManualDocs(
     .map((item) => item.key)
     .join(" ");
 
-  const issuer = API_BASE.replace(/\/api$/, "");
+  const issuer = getPreferredBackendOrigin();
   const discoveryURL = `${issuer}/.well-known/openid-configuration`;
   const jwksURL = `${issuer}/.well-known/jwks.json`;
   const tokenURL = `${issuer}/oauth2/token`;

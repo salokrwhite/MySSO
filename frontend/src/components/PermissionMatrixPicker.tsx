@@ -5,7 +5,7 @@ import {
   formatPermissionGroupLabel,
   formatPermissionLabel,
 } from "../utils/roleDisplay";
-import type { PermissionMetaItem } from "../pages/org/types";
+import type { PermissionMetaItem } from "../types/rbac";
 
 type PermissionMatrixPickerProps = {
   catalog: PermissionMetaItem[];

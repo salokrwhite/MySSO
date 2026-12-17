@@ -23,6 +23,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { orgApi } from "./services/orgApi";
+import { formatDateTime } from "../../utils/dateTime";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import type { OrganizationItem, OrgDeletionCheck } from "./types";
 
@@ -74,7 +75,7 @@ export function OrgDeletionSection({
   const scheduledAt =
     check?.deletion_scheduled_at || organization?.deletion_scheduled_at || "";
   const formattedScheduledTime = scheduledAt
-    ? new Date(scheduledAt).toLocaleString()
+    ? formatDateTime(scheduledAt)
     : "";
 
   const confirmMatches =

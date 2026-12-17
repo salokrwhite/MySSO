@@ -329,29 +329,33 @@ type OrgResourceDelegation struct {
 }
 
 type UserOrgSummary struct {
-	OrgID        string           `json:"org_id"`
-	Slug         string           `json:"slug"`
-	Name         string           `json:"name"`
-	LogoURL      string           `json:"logo_url"`
-	OrgType      OrganizationType `json:"org_type"`
-	MemberStatus OrgMemberStatus  `json:"member_status,omitempty"`
-	MemberTitle  string           `json:"member_title,omitempty"`
-	Roles        []string         `json:"roles"`
-	RoleNames    []string         `json:"role_names"`
-	Permissions  []string         `json:"permissions"`
+	OrgID              string           `json:"org_id"`
+	Slug               string           `json:"slug"`
+	Name               string           `json:"name"`
+	LogoURL            string           `json:"logo_url"`
+	OrgType            OrganizationType `json:"org_type"`
+	MemberStatus       OrgMemberStatus  `json:"member_status,omitempty"`
+	MemberTitle        string           `json:"member_title,omitempty"`
+	Roles              []string         `json:"roles"`
+	RoleNames          []string         `json:"role_names"`
+	Permissions        []string         `json:"permissions"`
+	HasDelegatedApps   bool             `json:"has_delegated_apps,omitempty"`
+	HasDelegatedGroups bool             `json:"has_delegated_groups,omitempty"`
 }
 
 type IdentityOption struct {
-	Type        string           `json:"type"` // "personal" | "org" | "platform_admin"
-	OrgID       string           `json:"org_id,omitempty"`
-	OrgSlug     string           `json:"org_slug,omitempty"`
-	Name        string           `json:"name"`
-	LogoURL     string           `json:"logo_url,omitempty"`
-	OrgType     OrganizationType `json:"org_type,omitempty"`
-	Roles       []string         `json:"roles,omitempty"`
-	RoleNames   []string         `json:"role_names,omitempty"`
-	Permissions []string         `json:"permissions,omitempty"`
-	EntryPath   string           `json:"entry_path"`
+	Type               string           `json:"type"` // "personal" | "org" | "platform_admin"
+	OrgID              string           `json:"org_id,omitempty"`
+	OrgSlug            string           `json:"org_slug,omitempty"`
+	Name               string           `json:"name"`
+	LogoURL            string           `json:"logo_url,omitempty"`
+	OrgType            OrganizationType `json:"org_type,omitempty"`
+	Roles              []string         `json:"roles,omitempty"`
+	RoleNames          []string         `json:"role_names,omitempty"`
+	Permissions        []string         `json:"permissions,omitempty"`
+	HasDelegatedApps   bool             `json:"has_delegated_apps,omitempty"`
+	HasDelegatedGroups bool             `json:"has_delegated_groups,omitempty"`
+	EntryPath          string           `json:"entry_path"`
 }
 
 // ExpandDepartmentAndAncestors adds deptID and all surviving ancestor department IDs from its "/" path into dst.

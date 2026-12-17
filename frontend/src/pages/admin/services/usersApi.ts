@@ -8,19 +8,20 @@ import type {
   UserOperationLogListResponse,
   UserSecurityPolicy,
 } from "../types";
-import { dashboardSummaryCache, loadCachedResource } from "./cache";
+import {
+  dashboardSummaryCache,
+  loadCachedResource,
+  resetSessionScopedCache,
+} from "./cache";
 
-export async function fetchAdminUsers(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    emailKeyword?: string;
-    status?: string;
-    userID?: string;
-    accountType?: string;
-  },
-) {
+export async function fetchAdminUsers(query?: {
+  page?: number;
+  pageSize?: number;
+  emailKeyword?: string;
+  status?: string;
+  userID?: string;
+  accountType?: string;
+}) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {
     params.set("page", String(query.page));
@@ -67,48 +68,49 @@ export async function fetchAdminDashboardSummary(
 
 
 export async function freezeUser(
-  sessionToken: string,
   id: string,
   frozen: boolean,
   reason?: string,
 ) {
-  return api(
+  const res = await api(
     `/admin/users/${id}/freeze`,
     {
       method: "POST",
       body: JSON.stringify({ frozen, reason }),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function createUser(sessionToken: string, input: CreateUserInput) {
-  return api(
+export async function createUser(input: CreateUserInput) {
+  const res = await api(
     "/admin/users",
     {
       method: "POST",
       body: JSON.stringify(input),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
 export async function updateUser(
-  sessionToken: string,
   id: string,
   input: UpdateUserInput,
 ) {
-  return api(
+  const res = await api(
     `/admin/users/${id}`,
     {
       method: "PUT",
       body: JSON.stringify(input),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function getUserSecurityPolicy(
-  sessionToken: string,
-  id: string,
-) {
+export async function getUserSecurityPolicy(id: string) {
   return api<UserSecurityPolicy>(
     `/admin/users/${id}/security-policy`,
     undefined,
@@ -116,7 +118,6 @@ export async function getUserSecurityPolicy(
 }
 
 export async function updateUserSecurityPolicy(
-  sessionToken: string,
   id: string,
   input: UpdateUserSecurityPolicyInput,
 ) {
@@ -130,7 +131,6 @@ export async function updateUserSecurityPolicy(
 }
 
 export async function disableUserMFA(
-  sessionToken: string,
   id: string,
   requireReenrollNextLogin = false,
 ) {
@@ -146,35 +146,34 @@ export async function disableUserMFA(
 }
 
 export async function batchFreezeUsers(
-  sessionToken: string,
   userIds: string[],
   frozen: boolean,
   reason?: string,
 ) {
-  return api(
+  const res = await api(
     "/admin/users/batch-freeze",
     {
       method: "POST",
       body: JSON.stringify({ user_ids: userIds, frozen, reason }),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function batchDeleteUsers(
-  sessionToken: string,
-  userIds: string[],
-) {
-  return api(
+export async function batchDeleteUsers(userIds: string[]) {
+  const res = await api(
     "/admin/users/batch-delete",
     {
       method: "POST",
       body: JSON.stringify({ user_ids: userIds }),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
 export async function updateUserAnnouncement(
-  sessionToken: string,
   userId: string,
   enabled: boolean,
   content: string,
@@ -189,7 +188,6 @@ export async function updateUserAnnouncement(
 }
 
 export async function listUserOperationLogs(
-  sessionToken: string,
   userId: string,
   page: number,
   pageSize: number,
@@ -205,7 +203,6 @@ export async function listUserOperationLogs(
 }
 
 export async function deleteUserOperationLogs(
-  sessionToken: string,
   userId: string,
   input: { delete_all?: boolean; start_at?: string; end_at?: string },
 ) {

@@ -107,6 +107,39 @@ import type { AdminPageType, ScopeDefinition, SettingsTabKey } from "./types";
 import { readSessionToken } from "../../authSession";
 import { useAdminI18n } from "./i18n";
 
+function useResetSelectionOnDeps(
+  active: boolean,
+  setSelectedIds: (ids: string[]) => void,
+  deps: readonly unknown[],
+) {
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    setSelectedIds([]);
+  }, [active, setSelectedIds, ...deps]);
+}
+
+function useClampPage(
+  active: boolean,
+  loading: boolean,
+  page: number,
+  pageSize: number,
+  itemCount: number,
+  total: number,
+  setPage: (page: number) => void,
+) {
+  useEffect(() => {
+    if (!active || loading || page <= 1 || itemCount > 0) {
+      return;
+    }
+    const lastPage = Math.max(1, Math.ceil(total / pageSize));
+    if (page > lastPage) {
+      setPage(lastPage);
+    }
+  }, [active, itemCount, loading, page, pageSize, setPage, total]);
+}
+
 export function AdminPage() {
   const { t } = useAdminI18n();
   const location = useLocation();
@@ -350,7 +383,6 @@ export function AdminPage() {
   );
 
   const systemSettings = useSystemSettings(
-    sessionToken,
     settings,
     setSettings,
     reloadCurrentPage,
@@ -360,12 +392,10 @@ export function AdminPage() {
   );
 
   const { createApp, reviewApp, deleteApp, updateApp, resetSecret, setDisabled } = useAppReview(
-    sessionToken,
     reloadCurrentPage,
     setError,
   );
   const { deletingApps, confirmBatchDeleteApps } = useBatchAppActions(
-    sessionToken,
     selectedAppIds,
     setSelectedAppIds,
     reloadCurrentPage,
@@ -373,13 +403,13 @@ export function AdminPage() {
     systemSettings.messageApi,
   );
   const { creatingUser, createUser } = useUserCreateActions(
-    sessionToken,
     reloadCurrentPage,
     setError,
     systemSettings.messageApi,
   );
   const {
     batchActingUsers,
+    activeBatchUserAction,
     announcingUser,
     editingUser,
     securityPolicyUser,
@@ -397,7 +427,6 @@ export function AdminPage() {
     updateUserSecurityPolicy,
     disableUserMFA,
   } = useBatchUserActions(
-    sessionToken,
     selectedUserIds,
     setSelectedUserIds,
     reloadCurrentPage,
@@ -410,12 +439,13 @@ export function AdminPage() {
     deletingAllAuditLogs,
     confirmDeleteAllAuditLogs,
   } = useAuditLogActions(
-    sessionToken,
     selectedAuditLogIds,
     setSelectedAuditLogIds,
     reloadCurrentPage,
     setError,
     systemSettings.messageApi,
+    setAuditLogPage,
+    auditLogPage,
   );
   const {
     deletingDeveloperAccessLogs,
@@ -423,12 +453,13 @@ export function AdminPage() {
     deletingAllDeveloperAccessLogs,
     confirmDeleteAllDeveloperAccessLogs,
   } = useDeveloperAccessLogActions(
-    sessionToken,
     selectedDeveloperAccessLogIds,
     setSelectedDeveloperAccessLogIds,
     reloadCurrentPage,
     setError,
     systemSettings.messageApi,
+    setDeveloperAccessLogPage,
+    developerAccessLogPage,
   );
   const {
     deletingEmailSendLogs,
@@ -437,12 +468,13 @@ export function AdminPage() {
     confirmDeleteAllEmailSendLogs,
   } =
     useEmailSendLogActions(
-      sessionToken,
       selectedEmailSendLogIds,
       setSelectedEmailSendLogIds,
       reloadCurrentPage,
       setError,
       systemSettings.messageApi,
+      setEmailSendLogPage,
+      emailSendLogPage,
     );
   const {
     deletingPhoneSendLogs,
@@ -451,12 +483,13 @@ export function AdminPage() {
     confirmDeleteAllPhoneSendLogs,
   } =
     usePhoneSendLogActions(
-      sessionToken,
       selectedPhoneSendLogIds,
       setSelectedPhoneSendLogIds,
       reloadCurrentPage,
       setError,
       systemSettings.messageApi,
+      setPhoneSendLogPage,
+      phoneSendLogPage,
     );
   const [savingScopeKey, setSavingScopeKey] = useState<string>();
   const [deletingScopeKey, setDeletingScopeKey] = useState<string>();
@@ -465,7 +498,7 @@ export function AdminPage() {
     async (input: ScopeDefinition) => {
       setSavingScopeKey(input.key || "__new__");
       try {
-        await upsertScopeRequest(sessionToken, input);
+        await upsertScopeRequest(input);
         await reloadCurrentPage();
         systemSettings.messageApi.success(t("admin.scopeSettingsSaved"));
       } catch (err) {
@@ -474,14 +507,14 @@ export function AdminPage() {
         setSavingScopeKey(undefined);
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const deleteScope = useCallback(
     async (key: string) => {
       setDeletingScopeKey(key);
       try {
-        await deleteScopeRequest(sessionToken, key);
+        await deleteScopeRequest(key);
         await reloadCurrentPage();
         systemSettings.messageApi.success(t("admin.scopeDeleted"));
       } catch (err) {
@@ -490,40 +523,40 @@ export function AdminPage() {
         setDeletingScopeKey(undefined);
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const clearRiskProfile = useCallback(
     async (userID: string) => {
       try {
-        await clearAdminUserRiskProfile(sessionToken, userID);
+        await clearAdminUserRiskProfile(userID);
         await reloadCurrentPage();
         systemSettings.messageApi.success(t("admin.riskProfileCleared"));
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToClearRiskProfile"));
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const markRiskFalsePositive = useCallback(
     async (userID: string, input: { note: string; hours: number }) => {
       try {
-        await markAdminUserRiskFalsePositive(sessionToken, userID, input);
+        await markAdminUserRiskFalsePositive(userID, input);
         await reloadCurrentPage();
         systemSettings.messageApi.success(t("admin.markedAsFalsePositive"));
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToMarkFalsePositive"));
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const deleteRiskEvents = useCallback(
     async (input: { startAt: string; endAt: string }) => {
       setDeletingRiskEvents(true);
       try {
-        const result = await deleteAdminRiskEvents(sessionToken, {
+        const result = await deleteAdminRiskEvents({
           delete_all: false,
           start_at: input.startAt,
           end_at: input.endAt,
@@ -538,13 +571,13 @@ export function AdminPage() {
         setDeletingRiskEvents(false);
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const blockRiskIP = useCallback(
     async (ipAddress: string, reason: string, expiresAt?: string) => {
       try {
-        await addAdminRiskIPBlacklist(sessionToken, {
+        await addAdminRiskIPBlacklist({
           ip_address: ipAddress,
           reason,
           ...(expiresAt ? { expires_at: expiresAt } : {}),
@@ -556,34 +589,34 @@ export function AdminPage() {
         throw err;
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   const fetchUserRiskEvents = useCallback(
     async (query: { userID: string; page: number; pageSize: number; eventType: string }) => {
       try {
-        return await fetchAdminRiskEvents(sessionToken, query);
+        return await fetchAdminRiskEvents(query);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToLoadRiskEvents"));
         return { items: [], total: 0, page: query.page, page_size: query.pageSize };
       }
     },
-    [sessionToken, setError, t],
+    [setError, t],
   );
 
   const loadRiskIPBlacklist = useCallback(async () => {
     try {
-      return await fetchAdminRiskIPBlacklist(sessionToken);
+      return await fetchAdminRiskIPBlacklist();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("admin.failedToLoadIpBlacklist"));
       return [];
     }
-  }, [sessionToken, setError, t]);
+  }, [setError, t]);
 
   const unblockRiskIP = useCallback(
     async (ipAddress: string) => {
       try {
-        await removeAdminRiskIPBlacklist(sessionToken, ipAddress);
+        await removeAdminRiskIPBlacklist(ipAddress);
         await reloadCurrentPage();
         systemSettings.messageApi.success(t("admin.removedFromIpBlacklist", { ip: ipAddress }));
       } catch (err) {
@@ -591,7 +624,7 @@ export function AdminPage() {
         throw err;
       }
     },
-    [reloadCurrentPage, sessionToken, setError, systemSettings.messageApi, t],
+    [reloadCurrentPage, setError, systemSettings.messageApi, t],
   );
 
   useEffect(() => {
@@ -606,78 +639,99 @@ export function AdminPage() {
     void ensureCurrentPageLoaded();
   }, [activeSettingsTab, ensureCurrentPageLoaded, location.pathname]);
 
-  useEffect(() => {
-    if (pageType !== "users") {
-      return;
-    }
-    setSelectedUserIds([]);
-  }, [pageType, userAccountTypeFilter, userEmailKeyword, userIDKeyword, userStatusFilter, userPage, userPageSize]);
+  useResetSelectionOnDeps(pageType === "users", setSelectedUserIds, [
+    userAccountTypeFilter,
+    userEmailKeyword,
+    userIDKeyword,
+    userStatusFilter,
+    userPage,
+    userPageSize,
+  ]);
+  useClampPage(
+    pageType === "users",
+    loading,
+    userPage,
+    userPageSize,
+    users.length,
+    usersTotal,
+    setUserPage,
+  );
 
-  useEffect(() => {
-    if (pageType !== "apps") {
-      return;
-    }
-    setSelectedAppIds([]);
-  }, [pageType, appNameKeyword, appPage, appPageSize, appStatusFilter]);
+  useResetSelectionOnDeps(pageType === "apps", setSelectedAppIds, [
+    appNameKeyword,
+    appOwnerTypeFilter,
+    appPage,
+    appPageSize,
+    appStatusFilter,
+  ]);
+  useClampPage(
+    pageType === "apps",
+    loading,
+    appPage,
+    appPageSize,
+    apps.length,
+    appsTotal,
+    setAppPage,
+  );
 
-  useEffect(() => {
-    if (pageType !== "apps" || loading || appPage <= 1 || apps.length > 0) {
-      return;
-    }
-    const lastPage = Math.max(1, Math.ceil(appsTotal / appPageSize));
-    if (appPage > lastPage) {
-      setAppPage(lastPage);
-    }
-  }, [appPage, appPageSize, apps.length, appsTotal, loading, pageType]);
+  useResetSelectionOnDeps(pageType === "auditLogs", setSelectedAuditLogIds, [
+    auditLogPage,
+    auditLogPageSize,
+  ]);
+  useClampPage(
+    pageType === "auditLogs",
+    loading,
+    auditLogPage,
+    auditLogPageSize,
+    logs.length,
+    logsTotal,
+    setAuditLogPage,
+  );
 
-  useEffect(() => {
-    if (pageType !== "auditLogs") {
-      return;
-    }
-    setSelectedAuditLogIds([]);
-  }, [auditLogPage, auditLogPageSize, pageType]);
-
-  useEffect(() => {
-    if (pageType !== "auditLogs" || loading || auditLogPage <= 1 || logs.length > 0) {
-      return;
-    }
-    const lastPage = Math.max(1, Math.ceil(logsTotal / auditLogPageSize));
-    if (auditLogPage > lastPage) {
-      setAuditLogPage(lastPage);
-    }
-  }, [auditLogPage, auditLogPageSize, loading, logs.length, logsTotal, pageType]);
-
-  useEffect(() => {
-    if (pageType !== "developerAccessLogs") {
-      return;
-    }
-    setSelectedDeveloperAccessLogIds([]);
-  }, [developerAccessLogPage, developerAccessLogPageSize, pageType]);
-
-  useEffect(() => {
-    if (
-      pageType !== "developerAccessLogs" ||
-      loading ||
-      developerAccessLogPage <= 1 ||
-      developerAccessLogs.length > 0
-    ) {
-      return;
-    }
-    const lastPage = Math.max(
-      1,
-      Math.ceil(developerAccessLogsTotal / developerAccessLogPageSize),
-    );
-    if (developerAccessLogPage > lastPage) {
-      setDeveloperAccessLogPage(lastPage);
-    }
-  }, [
+  useResetSelectionOnDeps(
+    pageType === "developerAccessLogs",
+    setSelectedDeveloperAccessLogIds,
+    [developerAccessLogPage, developerAccessLogPageSize],
+  );
+  useClampPage(
+    pageType === "developerAccessLogs",
+    loading,
     developerAccessLogPage,
     developerAccessLogPageSize,
     developerAccessLogs.length,
     developerAccessLogsTotal,
+    setDeveloperAccessLogPage,
+  );
+
+  useResetSelectionOnDeps(
+    pageType === "emailSendLogs",
+    setSelectedEmailSendLogIds,
+    [emailSendLogKeyword, emailSendLogPage, emailSendLogPageSize],
+  );
+  useClampPage(
+    pageType === "emailSendLogs",
     loading,
-    pageType,
-  ]);
+    emailSendLogPage,
+    emailSendLogPageSize,
+    emailSendLogs.length,
+    emailSendLogsTotal,
+    setEmailSendLogPage,
+  );
+
+  useResetSelectionOnDeps(
+    pageType === "phoneSendLogs",
+    setSelectedPhoneSendLogIds,
+    [phoneSendLogKeyword, phoneSendLogPage, phoneSendLogPageSize],
+  );
+  useClampPage(
+    pageType === "phoneSendLogs",
+    loading,
+    phoneSendLogPage,
+    phoneSendLogPageSize,
+    phoneSendLogs.length,
+    phoneSendLogsTotal,
+    setPhoneSendLogPage,
+  );
 
   return (
     <Space direction="vertical" size={20} style={{ width: "100%" }}>
@@ -704,7 +758,6 @@ export function AdminPage() {
 
       {pageType === "users" ? (
         <UserManagement
-          sessionToken={sessionToken}
           users={users}
           usersTotal={usersTotal}
           currentPage={userPage}
@@ -736,6 +789,7 @@ export function AdminPage() {
           selectedUserIds={selectedUserIds}
           setSelectedUserIds={setSelectedUserIds}
           loading={batchActingUsers}
+          activeBatchAction={activeBatchUserAction}
           refreshing={loading}
           creatingUser={creatingUser}
           announcingUser={announcingUser}
@@ -770,7 +824,6 @@ export function AdminPage() {
 
       {pageType === "apps" ? (
         <AppReview
-          sessionToken={sessionToken}
           apps={apps}
           appsTotal={appsTotal}
           currentPage={appPage}
@@ -799,7 +852,7 @@ export function AdminPage() {
             setAppNameKeyword(value);
             setAppPage(1);
           }}
-          onLoadHistory={(appID) => fetchAdminAppAuditLogs(sessionToken, appID)}
+          onLoadHistory={(appID) => fetchAdminAppAuditLogs(appID)}
           onCreate={(values) => void createApp(values)}
           onReview={(id, approved, comment) =>
             void reviewApp(id, approved, comment)
@@ -855,7 +908,6 @@ export function AdminPage() {
 
       {pageType === "userOperationLogs" ? (
         <UserOperationLogsPanel
-          sessionToken={sessionToken}
           messageApi={systemSettings.messageApi}
           setError={setError}
         />
@@ -863,7 +915,6 @@ export function AdminPage() {
 
       {pageType === "loginHistory" ? (
         <LoginHistoryPanel
-          sessionToken={sessionToken}
           messageApi={systemSettings.messageApi}
           setError={setError}
         />
@@ -871,7 +922,6 @@ export function AdminPage() {
 
       {pageType === "notificationLogs" ? (
         <NotificationLogsPanel
-          sessionToken={sessionToken}
           messageApi={systemSettings.messageApi}
           setError={setError}
         />

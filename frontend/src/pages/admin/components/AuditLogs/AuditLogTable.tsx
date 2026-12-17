@@ -3,7 +3,7 @@ import type { TablePaginationConfig, TableRowSelection } from "antd/es/table/int
 import { useState } from "react";
 import type { AuditLog } from "../../types";
 import { getRoleLabel } from "../../utils/roleLabel";
-import { formatAdminDateTime } from "../../utils/time";
+import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 import {
   formatDetailFieldLabel,
   formatDetailValue,
@@ -26,7 +26,7 @@ export function AuditLogTable({
   rowSelection,
   loading = false
 }: AuditLogTableProps) {
-  const { t, tDynamic } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
@@ -109,7 +109,7 @@ export function AuditLogTable({
                       </Button>
                     </div>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatAdminDateTime(record.created_at)}
+                      {formatAdminDateTime(record.created_at, locale)}
                     </Typography.Text>
                     {record.actor_id ? (
                       <div style={{ fontSize: 12 }}>
@@ -142,7 +142,7 @@ export function AuditLogTable({
               dataIndex: "created_at",
               width: 195,
               render: (value: string) => (
-                <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value)}</span>
+                <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value, locale)}</span>
               )
             },
             {
@@ -214,7 +214,7 @@ export function AuditLogTable({
                 </Typography.Text>
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.time")}>
-                {formatAdminDateTime(selectedLog.created_at)}
+                {formatAdminDateTime(selectedLog.created_at, locale)}
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.action2")}>
                 <Space wrap size={8}>

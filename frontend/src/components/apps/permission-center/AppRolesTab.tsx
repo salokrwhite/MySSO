@@ -21,18 +21,20 @@ import {
   Typography,
   message,
 } from "antd";
-import type { DataNode } from "antd/es/tree";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api/client";
+import { toTreeData } from "./permissionCenterUtils";
 import type { AppResourceNode, AppRoleItem } from "./types";
 
 type AppRolesTabProps = {
   apiBase: string;
   canWrite: boolean;
   resourceTree: AppResourceNode[];
-  onRolesChange?: (roles: AppRoleItem[]) => void;
+  roles: AppRoleItem[];
+  rolesLoading: boolean;
+  onReloadRoles: () => Promise<void>;
 };
 
 type RoleFormValues = {
@@ -42,27 +44,19 @@ type RoleFormValues = {
   enabled: boolean;
 };
 
-function toTreeData(nodes: AppResourceNode[]): DataNode[] {
-  return nodes.map((node) => ({
-    key: node.id,
-    title: `${node.name} (${node.code})`,
-    children: node.children ? toTreeData(node.children) : undefined,
-  }));
-}
-
 export function AppRolesTab({
   apiBase,
   canWrite,
   resourceTree,
-  onRolesChange,
+  roles,
+  rolesLoading,
+  onReloadRoles,
 }: AppRolesTabProps) {
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
 
-  const [roles, setRoles] = useState<AppRoleItem[]>([]);
-  const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<AppRoleItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -73,28 +67,6 @@ export function AppRolesTab({
   const [savingAssign, setSavingAssign] = useState(false);
 
   const treeData = useMemo(() => toTreeData(resourceTree), [resourceTree]);
-  const onRolesChangeRef = useRef(onRolesChange);
-  onRolesChangeRef.current = onRolesChange;
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await api<{ items: AppRoleItem[] }>(`${apiBase}/roles`);
-      const next = res.items || [];
-      setRoles(next);
-      onRolesChangeRef.current?.(next);
-    } catch (err) {
-      messageApi.error(
-        err instanceof Error ? err.message : t("common.loadingFailed"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [apiBase, messageApi, t]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
 
   function openCreate() {
     setEditing(null);
@@ -143,7 +115,7 @@ export function AppRolesTab({
       setDrawerOpen(false);
       setEditing(null);
       form.resetFields();
-      await load();
+      await onReloadRoles();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("appPermCenter.saveFailed"),
@@ -159,7 +131,7 @@ export function AppRolesTab({
         method: "DELETE",
       });
       messageApi.success(t("appPermCenter.deleted"));
-      await load();
+      await onReloadRoles();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("appPermCenter.deleteFailed"),
@@ -185,7 +157,7 @@ export function AppRolesTab({
       );
       messageApi.success(t("appPermCenter.saved"));
       setAssignRole(null);
-      await load();
+      await onReloadRoles();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("appPermCenter.saveFailed"),
@@ -292,7 +264,11 @@ export function AppRolesTab({
           {t("appPermCenter.rolesHint")}
         </Typography.Text>
         <Space>
-          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void onReloadRoles()}
+            loading={rolesLoading}
+          >
             {t("appPermCenter.refresh")}
           </Button>
           {canWrite ? (
@@ -306,7 +282,7 @@ export function AppRolesTab({
       <Table<AppRoleItem>
         rowKey="id"
         size="small"
-        loading={loading}
+        loading={rolesLoading}
         dataSource={roles}
         columns={columns}
         pagination={false}

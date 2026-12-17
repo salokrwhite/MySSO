@@ -3,16 +3,12 @@ import { SwapOutlined, UserOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { api, API_BASE } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
+import { fetchPublicSettings } from "../../publicSettings";
 import { resolveRoleAwareRedirect } from "../../roleRouting";
 import {
   getSessionDisplayLabel,
@@ -25,18 +21,23 @@ import {
 import { getSafeRedirect } from "../../utils/urlState";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 
 export function SessionConflictPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
   const browserSession = readBrowserSessionMeta();
   const tabSession = readTabSessionMeta();
-  const accountLocale = normalizeAccountLocale(i18n.language);
 
   useEffect(() => {
     if (!browserSession || !tabSession) {
@@ -50,14 +51,18 @@ export function SessionConflictPage() {
 
   useEffect(() => {
     let active = true;
-    void api<{ data?: { site_name?: string; site_name_en?: string; site_logo_data_url?: string } }>("/public/settings")
-      .then((result) => {
+    void fetchPublicSettings()
+      .then((settings) => {
         if (!active) {
           return;
         }
-        const nextSiteName = resolveSiteNameForLocale(i18n.language, result.data?.site_name, result.data?.site_name_en);
-        const nextSiteLogo = result.data?.site_logo_data_url?.trim() || "";
-        persistSiteBranding(result.data);
+        const nextSiteName = resolveSiteNameForLocale(
+          i18n.language,
+          settings.site_name,
+          settings.site_name_en,
+        );
+        const nextSiteLogo = settings.site_logo_data_url?.trim() || "";
+        persistSiteBranding(settings);
         setSiteName(nextSiteName);
         setSiteLogoDataUrl(nextSiteLogo);
         localStorage.setItem("site_logo_data_url", nextSiteLogo);
@@ -96,18 +101,6 @@ export function SessionConflictPage() {
   async function signOutAndRelogin() {
     await performFullLogout("");
     navigate("/login", { replace: true });
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: location.search
-      },
-      { replace: true }
-    );
   }
 
   return (
@@ -227,7 +220,7 @@ export function SessionConflictPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
     </div>
   );

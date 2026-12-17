@@ -13,10 +13,14 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
-import type { SessionViewItem } from "../admin/components/SessionManagement";
+import {
+  buildSessionActivityColumns,
+  useAutoRefreshWhenVisible,
+} from "../../components/sessions/sharedSessionColumns";
+import type { SessionViewItem } from "../../types/session";
 
 type OrgSessionsPanelProps = {
   orgId: string;
@@ -24,7 +28,7 @@ type OrgSessionsPanelProps = {
 };
 
 export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
@@ -33,55 +37,58 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [ipFilter, setIpFilter] = useState("");
+  const [appliedOrgId, setAppliedOrgId] = useState(orgId);
   const [loading, setLoading] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const reqSeqRef = useRef(0);
 
-  const load = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const qs = new URLSearchParams({
-        page: String(page),
-        page_size: String(pageSize),
-      });
-      if (ipFilter.trim()) qs.set("ip", ipFilter.trim());
-      const res = await api<{ items?: SessionViewItem[]; total?: number }>(
-        `/orgs/${encodeURIComponent(orgId)}/sessions?${qs.toString()}`,
-      );
-      setItems(res.items || []);
-      setTotal(res.total || 0);
-    } catch (err) {
-      if (!silent) {
-        message.error(
-          err instanceof Error ? err.message : t("orgWorkspace.sessionsLoadFailed"),
+  if (orgId !== appliedOrgId) {
+    setAppliedOrgId(orgId);
+    setPage(1);
+    setIpFilter("");
+  }
+
+  const load = useCallback(
+    async (silent = false) => {
+      const seq = ++reqSeqRef.current;
+      if (!silent) setLoading(true);
+      try {
+        const qs = new URLSearchParams({
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        if (ipFilter.trim()) qs.set("ip", ipFilter.trim());
+        const res = await api<{ items?: SessionViewItem[]; total?: number }>(
+          `/orgs/${encodeURIComponent(orgId)}/sessions?${qs.toString()}`,
         );
+        if (seq !== reqSeqRef.current) return;
+        setItems(res.items || []);
+        setTotal(res.total || 0);
+      } catch (err) {
+        if (seq !== reqSeqRef.current) return;
+        if (!silent) {
+          message.error(
+            err instanceof Error
+              ? err.message
+              : t("orgWorkspace.sessionsLoadFailed"),
+          );
+        }
+      } finally {
+        if (!silent && seq === reqSeqRef.current) setLoading(false);
       }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [orgId, page, pageSize, ipFilter, t]);
+    },
+    [orgId, page, pageSize, ipFilter, t],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void load(true);
-      }
-    }, 10000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void load(true);
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [autoRefresh, load]);
+  const handleAutoRefreshTick = useCallback(() => {
+    void load(true);
+  }, [load]);
+
+  useAutoRefreshWhenVisible(autoRefresh, handleAutoRefreshTick, 10000);
 
   async function handleRevoke(row: SessionViewItem) {
     try {
@@ -102,6 +109,17 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
     }
   }
 
+  const activityColumns = useMemo(
+    () =>
+      buildSessionActivityColumns({
+        deviceTitle: t("security.sessionDeviceCol"),
+        lastSeenTitle: t("security.sessionLastSeenCol"),
+        expiresAtTitle: t("security.sessionExpiresCol"),
+        locale: i18n.language,
+      }),
+    [i18n.language, t],
+  );
+
   return (
     <Card
       variant="borderless"
@@ -113,9 +131,17 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
               {t("orgWorkspace.sessionsAutoRefresh")}
             </Typography.Text>
-            <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
+            <Switch
+              size="small"
+              checked={autoRefresh}
+              onChange={setAutoRefresh}
+            />
           </Space>
-          <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void load()}
+            loading={loading}
+          >
             {t("orgWorkspace.refresh")}
           </Button>
         </Space>
@@ -134,6 +160,7 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
         style={{ width: "100%", marginBottom: 16 }}
       >
         <Input.Search
+          key={orgId}
           allowClear
           placeholder={t("orgWorkspace.sessionsFilterByIP")}
           style={{ width: isMobile ? "100%" : 240 }}
@@ -155,7 +182,7 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
           total,
           showSizeChanger: !isMobile,
           onChange: (p, ps) => {
-            setPage(p);
+            setPage(ps !== pageSize ? 1 : p);
             setPageSize(ps);
           },
         }}
@@ -170,7 +197,9 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
                     {row.user_email || row.user_id}
                   </Typography.Text>
                   {row.user_account_type === "managed" ? (
-                    <Tag color="purple">{t("orgWorkspace.sessionsAccountManaged")}</Tag>
+                    <Tag color="purple">
+                      {t("orgWorkspace.sessionsAccountManaged")}
+                    </Tag>
                   ) : (
                     <Tag>{t("orgWorkspace.sessionsAccountPersonal")}</Tag>
                   )}
@@ -188,39 +217,7 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
               </div>
             ),
           },
-          {
-            title: t("security.sessionDeviceCol"),
-            key: "client",
-            render: (_, row) => (
-              <div>
-                <div>{row.ip_address || "-"}</div>
-                <Typography.Text
-                  type="secondary"
-                  style={{ fontSize: 12, maxWidth: 260, display: "inline-block" }}
-                  ellipsis={{ tooltip: row.user_agent }}
-                >
-                  {row.user_agent || row.client_type || "-"}
-                </Typography.Text>
-              </div>
-            ),
-          },
-          {
-            title: t("security.sessionLastSeenCol"),
-            dataIndex: "last_seen_at",
-            width: 170,
-            render: (v?: string, row?: SessionViewItem) =>
-              v
-                ? new Date(v).toLocaleString()
-                : row?.authenticated_at
-                  ? new Date(row.authenticated_at).toLocaleString()
-                  : "-",
-          },
-          {
-            title: t("security.sessionExpiresCol"),
-            dataIndex: "expires_at",
-            width: 170,
-            render: (v: string) => (v ? new Date(v).toLocaleString() : "-"),
-          },
+          ...activityColumns,
           ...(canWrite
             ? [
                 {
@@ -236,7 +233,12 @@ export function OrgSessionsPanel({ orgId, canWrite }: OrgSessionsPanelProps) {
                       }
                       onConfirm={() => void handleRevoke(row)}
                     >
-                      <Button type="link" danger size="small" disabled={row.is_current}>
+                      <Button
+                        type="link"
+                        danger
+                        size="small"
+                        disabled={row.is_current}
+                      >
                         {row.user_account_type === "managed"
                           ? t("orgWorkspace.sessionsRevokeManagedBtn")
                           : t("orgWorkspace.sessionsClearPersonalBtn")}

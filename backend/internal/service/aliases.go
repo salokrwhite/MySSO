@@ -11,6 +11,7 @@ import (
 
 type PasswordLoginResult = auth.PasswordLoginResult
 type PasswordLoginRiskOptions = auth.PasswordLoginRiskOptions
+type CaptchaRequiredError = auth.CaptchaRequiredError
 type SendMagicLinkInput = auth.SendMagicLinkInput
 type RegisterInput = settings.RegisterInput
 type VerificationCooldownError = settings.VerificationCooldownError

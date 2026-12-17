@@ -3,7 +3,7 @@ import { Button, Card, Col, Form, Grid, Input, InputNumber, Row, Select, Spin, S
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { API_BASE } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
 import { AvatarUploader } from "../../components/AvatarUploader";
 import { fetchAndSyncIdentityContext } from "../../identitySession";
 import { fetchPublicSettings } from "../../publicSettings";
@@ -44,7 +44,7 @@ export function OrgSettingsPanel({
     passkey: true,
     qrLogin: false,
   });
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [basicForm] = Form.useForm();
   const [securityForm] = Form.useForm();
   const scrollBodyRef = useRef<HTMLDivElement>(null);

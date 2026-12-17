@@ -54,8 +54,7 @@ export function SharedAppAccessControlModal({
   canWriteACL = true,
   labels,
 }: SharedAppAccessControlModalProps) {
-  const { i18n } = useTranslation();
-  const isZh = (i18n.language || "").toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState("scope");
   const scopeOptions: Array<{ value: SharedAppAccessScope; label: string }> = [
     ...(allowOrgMembers
@@ -168,12 +167,12 @@ export function SharedAppAccessControlModal({
           items={[
             {
               key: "scope",
-              label: isZh ? "范围与用户组" : "Scope & Groups",
+              label: t("appAccessControl.tabScopeGroups"),
               children: scopeBody,
             },
             {
               key: "acl",
-              label: isZh ? "用户级访问控制 (ACL)" : "User ACL (Allow/Deny)",
+              label: t("appAccessControl.tabUserAcl"),
               children: (
                 <AppUserACLTab
                   endpointBase={aclEndpointBase}

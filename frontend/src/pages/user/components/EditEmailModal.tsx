@@ -3,6 +3,7 @@ import { Alert, Button, Form, Input, Modal, Space, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { getLastEmailCodeTarget, useEmailCodeCooldown } from "../../../utils/emailCodeCooldown";
 import { readIdentityContext, type StoredIdentityContext } from "../../../identitySession";
+import { CurrentPasswordMfaFields } from "./CurrentPasswordMfaFields";
 
 type EmailFormValues = {
   email: string;
@@ -43,10 +44,6 @@ export function EditEmailModal({
   const [identityCtx, setIdentityCtx] = useState<StoredIdentityContext | null>(() => readIdentityContext());
   const email = Form.useWatch("email", form) || "";
   const { remainingSeconds } = useEmailCodeCooldown(email, "change_email");
-  const currentCodeSendable =
-    requiresCurrentCode &&
-    (currentMFAMethod === "email" || currentMFAMethod === "sms") &&
-    Boolean(onSendCurrentCode);
 
   useEffect(() => {
     if (open) {
@@ -89,60 +86,14 @@ export function EditEmailModal({
           />
         ) : null}
         <Form form={form} layout="vertical">
-          <Form.Item
-            label={t("security.currentPassword")}
-            name="current_password"
-            rules={[{ required: true, message: t("security.currentPasswordPlaceholder") }]}
-          >
-            <Input.Password autoComplete="current-password" placeholder={t("security.currentPasswordPlaceholder")} />
-          </Form.Item>
-          {requiresCurrentCode ? (
-            <Form.Item label={t("security.currentMfaCode")} required>
-              {currentCodeSendable ? (
-                <Space.Compact style={{ width: "100%" }}>
-                  <Form.Item
-                    name="current_mfa_code"
-                    noStyle
-                    rules={[
-                      { required: true, message: t("security.currentMfaCodePlaceholder") },
-                    ]}
-                  >
-                    <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
-                  </Form.Item>
-                  <Button
-                    loading={sendingCurrentCode}
-                    disabled={currentCodeRemainingSeconds > 0}
-                    onClick={() => {
-                      void form
-                        .validateFields(["current_password"])
-                        .then((values) => {
-                          onSendCurrentCode?.(values.current_password);
-                        })
-                        .catch(() => undefined);
-                    }}
-                  >
-                    {currentCodeRemainingSeconds > 0
-                      ? `${currentCodeRemainingSeconds}s`
-                      : t(
-                          currentMFAMethod === "sms"
-                            ? "auth.sendPhoneOtpCode"
-                            : "auth.sendOtpCode",
-                        )}
-                  </Button>
-                </Space.Compact>
-              ) : (
-                <Form.Item
-                  name="current_mfa_code"
-                  noStyle
-                  rules={[
-                    { required: true, message: t("security.currentMfaCodePlaceholder") },
-                  ]}
-                >
-                  <Input autoComplete="one-time-code" placeholder={t("security.currentMfaCodePlaceholder")} />
-                </Form.Item>
-              )}
-            </Form.Item>
-          ) : null}
+          <CurrentPasswordMfaFields
+            form={form}
+            requiresCurrentCode={requiresCurrentCode}
+            currentMFAMethod={currentMFAMethod}
+            sendingCurrentCode={sendingCurrentCode}
+            currentCodeRemainingSeconds={currentCodeRemainingSeconds}
+            onSendCurrentCode={onSendCurrentCode}
+          />
           <Form.Item
             label={t("security.newEmail")}
             name="email"

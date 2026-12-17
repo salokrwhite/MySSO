@@ -1,9 +1,9 @@
-import { API_BASE } from "../../../../api/client";
+import { getPreferredBackendOrigin } from "../../../../api/client";
 import type { TFunction } from "i18next";
 import type { ExamplePageProps } from "./ExamplePage";
 
 export function getJavaExampleProps(t: TFunction): ExamplePageProps {
-  const issuer = API_BASE.replace(/\/api$/, "");
+  const issuer = getPreferredBackendOrigin();
   const authorizeCode = `import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 

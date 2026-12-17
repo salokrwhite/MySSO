@@ -17,8 +17,12 @@ import {
   message,
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../../../api/client";
 import { useAdminI18n } from "../../i18n";
+import {
+  deleteGatewayAPIResource,
+  fetchGatewayAPIResources,
+  saveGatewayAPIResource,
+} from "../../services/gatewayApi";
 import type { APIResource, ScopeDefinition } from "../../types";
 
 type APIResourcesTabProps = {
@@ -56,7 +60,7 @@ export function APIResourcesTab({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api<{ items: APIResource[] }>(`${apiPrefix}/api-resources`);
+      const res = await fetchGatewayAPIResources(apiPrefix);
       const next = res.items || [];
       setItems(next);
       onResourcesChange?.(next);
@@ -76,20 +80,18 @@ export function APIResourcesTab({
   async function handleSubmit(values: APIResourceFormValues) {
     setSaving(true);
     try {
-      const targetUrl = editing
-        ? `${apiPrefix}/api-resources/${encodeURIComponent(editing.id)}`
-        : `${apiPrefix}/api-resources`;
-      await api(targetUrl, {
-        method: editing ? "PUT" : "POST",
-        body: JSON.stringify({
+      await saveGatewayAPIResource(
+        {
           id: editing?.id || "",
           identifier: values.identifier,
           name: values.name,
           description: values.description || "",
           scopes: values.scopes || [],
           enabled: values.enabled !== false,
-        }),
-      });
+        },
+        editing?.id,
+        apiPrefix,
+      );
       messageApi.success(t("admin.apiResourceSaved"));
       setDrawerOpen(false);
       setEditing(null);
@@ -106,9 +108,7 @@ export function APIResourcesTab({
 
   async function handleDelete(id: string) {
     try {
-      await api(`${apiPrefix}/api-resources/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
+      await deleteGatewayAPIResource(id, apiPrefix);
       messageApi.success(t("admin.apiResourceDeleted"));
       await load();
     } catch (err) {

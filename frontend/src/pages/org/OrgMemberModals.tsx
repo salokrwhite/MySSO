@@ -3,6 +3,7 @@ import type { FormInstance } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
+import { isValidBasicEmail } from "./groups/csvImport";
 import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
 import {
   BatchInviteTab,
@@ -14,12 +15,6 @@ import type {
   OrgMemberItem,
   RBACRoleItem,
 } from "./types";
-
-const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-
-function isValidSimpleEmail(email: string): boolean {
-  return email.length > 0 && email.length <= 254 && SIMPLE_EMAIL_RE.test(email);
-}
 
 type OrgMemberModalsProps = {
   orgId: string;
@@ -140,7 +135,7 @@ export function OrgMemberModals({
       return;
     }
     const normalized = (watchedManagedEmail || "").trim().toLowerCase();
-    if (!isValidSimpleEmail(normalized)) {
+    if (!isValidBasicEmail(normalized)) {
       setEmailCheckState({
         email: normalized,
         checking: false,

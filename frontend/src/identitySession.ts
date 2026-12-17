@@ -1,5 +1,6 @@
 import { api } from "./api/client";
 import { readBrowserSessionMeta } from "./authSession";
+import { registerSessionCleanupHook } from "./auth/sessionCleanup";
 import { sanitizeInternalPath } from "./utils/safeRedirect";
 
 export const IDENTITY_CONTEXT_UPDATED_EVENT = "mysso:identity-context-updated";
@@ -17,6 +18,8 @@ export type UserOrgSummary = {
   roles: string[];
   role_names: string[];
   permissions: string[];
+  has_delegated_apps?: boolean;
+  has_delegated_groups?: boolean;
 };
 
 export type IdentityOption = {
@@ -29,6 +32,8 @@ export type IdentityOption = {
   roles?: string[];
   role_names?: string[];
   permissions?: string[];
+  has_delegated_apps?: boolean;
+  has_delegated_groups?: boolean;
   entry_path: string;
 };
 
@@ -247,19 +252,27 @@ function sanitizeContextForStorage(
 
 function dispatchIdentityContextUpdated() {
   window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
-  window.dispatchEvent(new CustomEvent("identity-context-updated"));
 }
 
 export function readIdentityContext(): StoredIdentityContext | null {
   try {
     const browserMeta = readBrowserSessionMeta();
+    if (!browserMeta) {
+      if (inMemoryIdentityContext) {
+        inMemoryIdentityContext = null;
+        lastFetchedAtMs = 0;
+      }
+      sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+      return null;
+    }
     if (inMemoryIdentityContext) {
       if (
-        browserMeta?.userId &&
+        browserMeta.userId &&
         inMemoryIdentityContext.userId &&
         inMemoryIdentityContext.userId !== browserMeta.userId
       ) {
         inMemoryIdentityContext = null;
+        lastFetchedAtMs = 0;
         sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
         return null;
       }
@@ -269,7 +282,7 @@ export function readIdentityContext(): StoredIdentityContext | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredIdentityContext;
     if (
-      browserMeta?.userId &&
+      browserMeta.userId &&
       parsed?.userId &&
       parsed.userId !== browserMeta.userId
     ) {
@@ -283,6 +296,7 @@ export function readIdentityContext(): StoredIdentityContext | null {
 }
 
 export function clearLocalIdentityContextOnly() {
+  const hadContext = inMemoryIdentityContext !== null;
   inMemoryIdentityContext = null;
   lastFetchedAtMs = 0;
   try {
@@ -290,7 +304,12 @@ export function clearLocalIdentityContextOnly() {
   } catch {
     // ignore storage errors
   }
+  if (hadContext && typeof window !== "undefined") {
+    dispatchIdentityContextUpdated();
+  }
 }
+
+registerSessionCleanupHook(clearLocalIdentityContextOnly);
 
 export function persistIdentityContext(
   ctx: StoredIdentityContext | null,

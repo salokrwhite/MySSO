@@ -27,6 +27,7 @@ const zhCN = {
   common: {
     copy: "复制",
     codeCopied: "代码已复制",
+    copyFailed: "复制失败，请手动选中复制",
     confirm: "确认",
   },
   console: {

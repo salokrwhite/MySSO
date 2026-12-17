@@ -12,88 +12,62 @@ import {
   Typography,
   message,
 } from "antd";
-import type { DataNode } from "antd/es/tree";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api/client";
-import type { AppResourceNode, UserAppPermissionsResult } from "./types";
+import { toTreeData } from "./permissionCenterUtils";
+import type { UserAppPermissionsResult } from "./types";
+import { usePermissionSubjectSearch } from "./usePermissionSubjectSearch";
 
 type AppPermissionPreviewTabProps = {
   apiBase: string;
 };
-
-type UserOption = {
-  value: string;
-  label: string;
-};
-
-function toTreeData(nodes: AppResourceNode[]): DataNode[] {
-  return nodes.map((node) => ({
-    key: node.id,
-    title: `${node.name} (${node.code})${node.path ? ` - ${node.path}` : ""}`,
-    children: node.children ? toTreeData(node.children) : undefined,
-  }));
-}
 
 export function AppPermissionPreviewTab({
   apiBase,
 }: AppPermissionPreviewTabProps) {
   const { t } = useTranslation();
   const [messageApi, contextHolder] = message.useMessage();
-  const [userOptions, setUserOptions] = useState<UserOption[]>([]);
-  const [searchingUsers, setSearchingUsers] = useState(false);
+  const { userOptions, searchingUsers, searchUsers } =
+    usePermissionSubjectSearch(apiBase, true);
   const [selectedUserId, setSelectedUserId] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<UserAppPermissionsResult | null>(null);
+  const [appliedBase, setAppliedBase] = useState(apiBase);
+  const querySeqRef = useRef(0);
 
-  const searchUsers = useCallback(
-    async (keyword = "") => {
-      setSearchingUsers(true);
-      try {
-        const res = await api<{
-          users: Array<{ id: string; name: string; email?: string }>;
-        }>(
-          `${apiBase}/permission-subjects?keyword=${encodeURIComponent(keyword)}`,
-        );
-        setUserOptions(
-          (res.users || []).map((u) => ({
-            value: u.id,
-            label: u.email && u.name !== u.email ? `${u.name} (${u.email})` : u.name || u.id,
-          })),
-        );
-      } catch {
-        setUserOptions([]);
-      } finally {
-        setSearchingUsers(false);
-      }
-    },
-    [apiBase],
-  );
-
-  useEffect(() => {
-    void searchUsers("");
-  }, [searchUsers]);
+  if (apiBase !== appliedBase) {
+    setAppliedBase(apiBase);
+    setSelectedUserId("");
+    setResult(null);
+    setLoading(false);
+  }
 
   async function handleQuery() {
     if (!selectedUserId) return;
+    const seq = ++querySeqRef.current;
     setLoading(true);
     try {
       const res = await api<UserAppPermissionsResult>(
         `${apiBase}/users/${encodeURIComponent(selectedUserId)}/permissions`,
       );
+      if (seq !== querySeqRef.current) return;
       setResult(res);
     } catch (err) {
+      if (seq !== querySeqRef.current) return;
       messageApi.error(
         err instanceof Error ? err.message : t("common.loadingFailed"),
       );
       setResult(null);
     } finally {
-      setLoading(false);
+      if (seq === querySeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
   const treeData = useMemo(
-    () => toTreeData(result?.resource_tree || []),
+    () => toTreeData(result?.resource_tree || [], { includePath: true }),
     [result?.resource_tree],
   );
 
@@ -117,7 +91,7 @@ export function AppPermissionPreviewTab({
           loading={searchingUsers}
           filterOption={false}
           value={selectedUserId || undefined}
-          onSearch={(val) => void searchUsers(val)}
+          onSearch={searchUsers}
           onChange={(val) => setSelectedUserId(val)}
           options={userOptions}
         />

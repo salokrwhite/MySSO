@@ -1,17 +1,11 @@
 import { Form, Input, Modal, Typography } from "antd";
 import type { FormInstance } from "antd/es/form";
 import type { TranslateFn } from "../../../utils/authErrors";
+import type {
+  DeleteAccountValues,
+  ExportUserDataValues,
+} from "../hooks/userControllerUtils";
 import { AccountDeleteWizardModal } from "./AccountDeleteWizardModal";
-
-type DeleteAccountValues = {
-  current_password: string;
-  email_code: string;
-  phone_code?: string;
-};
-
-type ExportUserDataValues = {
-  current_password: string;
-};
 
 type PrivacyActionModalsProps = {
   t: TranslateFn;

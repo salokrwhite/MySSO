@@ -33,6 +33,7 @@ import {
 } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatDateTime } from "../../utils/dateTime";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { GroupMemberPickerModal } from "./groups/GroupMemberPickerModal";
 import { MemberIdentityCell } from "./groups/MemberIdentityCell";
@@ -842,7 +843,7 @@ export function OrgGroupsPanel({
                             </div>
                             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t("orgWorkspace.groupAddedAtColumn")}: {r.added_at ? new Date(r.added_at).toLocaleString() : "-"}
+                                {t("orgWorkspace.groupAddedAtColumn")}: {formatDateTime(r.added_at)}
                               </Typography.Text>
                               {canManageActiveGroup ? (
                                 <Popconfirm
@@ -911,8 +912,7 @@ export function OrgGroupsPanel({
                       title: t("orgWorkspace.groupAddedAtColumn"),
                       dataIndex: "added_at",
                       width: 170,
-                      render: (v: string) =>
-                        v ? new Date(v).toLocaleString() : "-",
+                      render: (v: string) => formatDateTime(v),
                     },
                     ...(canManageActiveGroup
                       ? [

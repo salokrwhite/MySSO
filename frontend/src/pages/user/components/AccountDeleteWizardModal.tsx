@@ -29,17 +29,9 @@ import { api } from "../../../api/client";
 import { formatOrgApiError } from "../../../utils/orgErrorMessage";
 import type { TranslateFn } from "../../../utils/authErrors";
 import { translateAccountError } from "../utils/accountErrors";
-import {
-  IDENTITY_CONTEXT_UPDATED_EVENT,
-  fetchAndSyncIdentityContext,
-  switchActiveIdentity,
-} from "../../../identitySession";
-
-type DeleteAccountValues = {
-  current_password: string;
-  email_code: string;
-  phone_code?: string;
-};
+import { switchActiveIdentity } from "../../../identitySession";
+import type { DeleteAccountValues } from "../hooks/userControllerUtils";
+import { leaveOrganizationAndSync } from "../services/userApi";
 
 type UserDeletionOrgRef = {
   org_id: string;
@@ -141,14 +133,8 @@ export function AccountDeleteWizardModal({
   async function handleLeaveOrg(orgId: string) {
     setLeavingOrgId(orgId);
     try {
-      await api(`/me/organizations/${encodeURIComponent(orgId)}/leave`, {
-        method: "POST",
-      });
-      messageApi.success(
-        t("orgSection.leaveSuccess"),
-      );
-      await fetchAndSyncIdentityContext();
-      window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
+      await leaveOrganizationAndSync(orgId);
+      messageApi.success(t("orgSection.leaveSuccess"));
       await runCheck();
     } catch (err) {
       messageApi.error(formatOrgApiError(t, err, t("orgSection.leaveFailed")));

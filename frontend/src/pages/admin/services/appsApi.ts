@@ -1,17 +1,20 @@
-import i18n from "i18next";
 import { api } from "../../../api/client";
-import type { AdminAppAccessControl, AppItem, AppListResponse, AuditLog } from "../types";
+import { uploadDataUrlImage } from "../../../utils/imageUpload";
+import type {
+  AdminAppAccessControl,
+  AppItem,
+  AppListResponse,
+  AuditLog,
+} from "../types";
+import { dashboardSummaryCache, resetSessionScopedCache } from "./cache";
 
-export async function fetchAdminApps(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    status?: string;
-    ownerType?: string;
-    nameKeyword?: string;
-  },
-) {
+export async function fetchAdminApps(query?: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  ownerType?: string;
+  nameKeyword?: string;
+}) {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {
     params.set("page", String(query.page));
@@ -34,10 +37,7 @@ export async function fetchAdminApps(
   );
 }
 
-export async function fetchAdminAppAccessControl(
-  sessionToken: string,
-  appID: string,
-) {
+export async function fetchAdminAppAccessControl(appID: string) {
   return api<AdminAppAccessControl>(
     `/admin/apps/${appID}/access-control`,
     undefined,
@@ -45,26 +45,19 @@ export async function fetchAdminAppAccessControl(
 }
 
 export async function updateAdminAppAccessControl(
-  sessionToken: string,
   appID: string,
   input: {
     access_scope: "all_users" | "org_members" | "restricted_groups";
     group_ids: string[];
   },
 ) {
-  return api<AdminAppAccessControl>(
-    `/admin/apps/${appID}/access-control`,
-    {
-      method: "PUT",
-      body: JSON.stringify(input),
-    },
-  );
+  return api<AdminAppAccessControl>(`/admin/apps/${appID}/access-control`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }
 
-export async function fetchAdminAppAuditLogs(
-  sessionToken: string,
-  appID: string,
-) {
+export async function fetchAdminAppAuditLogs(appID: string) {
   const result = await api<{ items: AuditLog[] }>(
     `/admin/apps/${appID}/audit-logs`,
     undefined,
@@ -73,70 +66,55 @@ export async function fetchAdminAppAuditLogs(
 }
 
 export async function deleteAdminAppAuditLogs(
-  sessionToken: string,
   appID: string,
   input: { start_at: string; end_at: string },
 ) {
-  return api<{ deleted: number }>(
+  const res = await api<{ deleted: number }>(
     `/admin/apps/${appID}/audit-logs/delete`,
     {
       method: "POST",
       body: JSON.stringify(input),
     },
   );
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-
 export async function reviewApp(
-  sessionToken: string,
   id: string,
   approved: boolean,
   comment?: string,
 ) {
-  return api(
-    `/admin/apps/${id}/review`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        approved,
-        comment:
-          comment?.trim() ||
-          (i18n.language?.toLowerCase().startsWith("zh")
-            ? approved
-              ? "审核通过"
-              : "请补充信息"
-            : approved
-              ? "Approved"
-              : "Please provide more information"),
-      }),
-    },
-  );
+  const res = await api(`/admin/apps/${id}/review`, {
+    method: "POST",
+    body: JSON.stringify({
+      approved,
+      comment: comment?.trim() || "",
+    }),
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function createApp(
-  sessionToken: string,
-  input: {
-    name: string;
-    icon_url?: string;
-    description?: string;
-    redirect_uris: string[];
-    post_logout_redirect_uris?: string[];
-    frontchannel_logout_uri?: string;
-    allow_get_session_logout?: boolean;
-    scopes: string[];
-  },
-) {
-  return api<AppItem>(
-    "/admin/apps",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
-  );
+export async function createApp(input: {
+  name: string;
+  icon_url?: string;
+  description?: string;
+  redirect_uris: string[];
+  post_logout_redirect_uris?: string[];
+  frontchannel_logout_uri?: string;
+  allow_get_session_logout?: boolean;
+  scopes: string[];
+}) {
+  const res = await api<AppItem>("/admin/apps", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
 export async function updateApp(
-  sessionToken: string,
   id: string,
   input: {
     name: string;
@@ -149,74 +127,42 @@ export async function updateApp(
     scopes: string[];
   },
 ) {
-  return api<AppItem>(
-    `/admin/apps/${id}`,
-    {
-      method: "PUT",
-      body: JSON.stringify(input),
-    },
-  );
+  return api<AppItem>(`/admin/apps/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
 }
 
-export async function resetAdminAppSecret(sessionToken: string, id: string) {
-  return api<AppItem>(
-    `/admin/apps/${id}/reset-secret`,
-    { method: "POST" },
-  );
+export async function resetAdminAppSecret(id: string) {
+  return api<AppItem>(`/admin/apps/${id}/reset-secret`, { method: "POST" });
 }
 
-export async function setAdminAppDisabled(
-  sessionToken: string,
-  id: string,
-  disabled: boolean,
-) {
-  return api<AppItem>(
-    `/admin/apps/${id}/disabled`,
-    {
-      method: "POST",
-      body: JSON.stringify({ disabled }),
-    },
-  );
+export async function setAdminAppDisabled(id: string, disabled: boolean) {
+  const res = await api<AppItem>(`/admin/apps/${id}/disabled`, {
+    method: "POST",
+    body: JSON.stringify({ disabled }),
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function uploadAdminAppIcon(
-  dataUrl: string,
-  sessionToken?: string,
-) {
-  const formData = new FormData();
-  const [meta, base64] = dataUrl.split(",", 2);
-  const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";
-  const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-  formData.append(
-    "file",
-    new File([bytes], "app-icon.webp", { type: mime }),
-  );
-  const payload = await api<{ data?: { url?: string } }>(
-    "/admin/apps/icon",
-    {
-      method: "POST",
-      body: formData,
-    },
-  );
-  return payload?.data?.url || "";
+export async function uploadAdminAppIcon(dataUrl: string) {
+  return uploadDataUrlImage("/admin/apps/icon", dataUrl, "app-icon.webp");
 }
 
-export async function deleteApp(sessionToken: string, id: string) {
-  return api(
-    `/admin/apps/${id}`,
-    {
-      method: "DELETE",
-    },
-  );
+export async function deleteApp(id: string) {
+  const res = await api(`/admin/apps/${id}`, {
+    method: "DELETE",
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function batchDeleteApps(sessionToken: string, appIds: string[]) {
-  return api(
-    "/admin/apps/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ app_ids: appIds }),
-    },
-  );
+export async function batchDeleteApps(appIds: string[]) {
+  const res = await api("/admin/apps/batch-delete", {
+    method: "POST",
+    body: JSON.stringify({ app_ids: appIds }),
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
-

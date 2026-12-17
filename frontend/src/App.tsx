@@ -110,6 +110,12 @@ function RouteLoadingFallback() {
   );
 }
 import { ApiError } from "./api/client";
+import { useIdentityContextState } from "./hooks/useIdentityContextState";
+import {
+  WorkspaceLocaleBoundary,
+  isTwoLocaleWorkspacePath,
+  resolveTwoLocaleWorkspaceLanguage,
+} from "./i18n/workspaceLocale";
 import { withUpdatedSearch } from "./utils/urlState";
 import {
   clearAllSessionMeta,
@@ -126,7 +132,6 @@ import {
   fetchAndSyncIdentityContext,
   persistIdentityContext,
   readIdentityContext,
-  type StoredIdentityContext,
 } from "./identitySession";
 import {
   getRoleHomePath,
@@ -134,9 +139,11 @@ import {
   type AccountRole,
 } from "./roleRouting";
 import {
+  SITE_BRANDING_UPDATED_EVENT,
   getStoredBrowserTitle,
   persistSiteBranding,
   resolveBrowserTitleForLocale,
+  type SiteBrandingUpdatedDetail,
 } from "./siteBranding";
 import { fetchPublicSettings, mergePublicSettingsCache } from "./publicSettings";
 
@@ -245,9 +252,7 @@ function RequireRoleRouteMatch() {
   const { t } = useTranslation();
   const location = useLocation();
   const role = readUserRole() as AccountRole;
-  const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
-    readIdentityContext(),
-  );
+  const [ctx, setCtx] = useIdentityContextState({ autoFetch: false });
   const [loadingCtx, setLoadingCtx] = useState<boolean>(() => !readIdentityContext());
   const [sessionExpired, setSessionExpired] = useState(false);
 
@@ -255,13 +260,11 @@ function RequireRoleRouteMatch() {
     const syncFromStorage = () => {
       setCtx(readIdentityContext());
     };
-    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, syncFromStorage);
     window.addEventListener("storage", syncFromStorage);
     return () => {
-      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, syncFromStorage);
       window.removeEventListener("storage", syncFromStorage);
     };
-  }, []);
+  }, [setCtx]);
 
   useEffect(() => {
     if (ctx) {
@@ -352,20 +355,22 @@ function RequireRoleRouteMatch() {
 export function App() {
   const { i18n } = useTranslation();
   const location = useLocation();
-  const currentRole = readUserRole();
-  const isAdminRoute = location.pathname.startsWith("/admin");
-  const brandingLocale = currentRole === "admin" ? "zh-CN" : i18n.language;
-  const activeDirection = isAdminRoute ? "ltr" : getLocaleDirection(i18n.language);
+  const isAdminRoute =
+    location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  const isTwoLocaleWorkspace = isTwoLocaleWorkspacePath(location.pathname);
+  const brandingLocale = isTwoLocaleWorkspace
+    ? resolveTwoLocaleWorkspaceLanguage(i18n.language)
+    : i18n.language;
+  const activeDirection = isTwoLocaleWorkspace
+    ? "ltr"
+    : getLocaleDirection(i18n.language);
   const [antdLocale, setAntdLocale] = useState<Locale>(() => getInitialAntdLocale());
 
   useEffect(() => {
     let cancelled = false;
-    const normalized = normalizeAccountLocale(i18n.language);
-    const effectiveLocale = isAdminRoute
-      ? normalized === "zh-CN" || normalized === "zh-TW"
-        ? "zh-CN"
-        : "en-US"
-      : normalized;
+    const effectiveLocale = isTwoLocaleWorkspace
+      ? resolveTwoLocaleWorkspaceLanguage(i18n.language)
+      : normalizeAccountLocale(i18n.language);
     void loadAntdAndDayjsLocale(effectiveLocale).then((loaded) => {
       if (!cancelled) {
         setAntdLocale(loaded);
@@ -374,10 +379,10 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [i18n.language, isAdminRoute]);
+  }, [i18n.language, isTwoLocaleWorkspace]);
 
   useEffect(() => {
-    if (isAdminRoute) {
+    if (isTwoLocaleWorkspace) {
       if (typeof document !== "undefined") {
         document.documentElement.dir = "ltr";
         document.body?.setAttribute("dir", "ltr");
@@ -385,38 +390,45 @@ export function App() {
       return;
     }
     applyDocumentLocaleAttributes(normalizeAccountLocale(i18n.language));
-  }, [i18n.language, isAdminRoute]);
+  }, [i18n.language, isTwoLocaleWorkspace]);
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      const storedTitle = getStoredBrowserTitle(brandingLocale);
-      if (storedTitle) {
-        document.title = storedTitle;
+    const formatBrowserTitle = (resolvedTitle: string) => {
+      if (!resolvedTitle) {
+        return "";
       }
-    }
-  }, [brandingLocale]);
+      if (isAdminRoute) {
+        const suffix =
+          resolveTwoLocaleWorkspaceLanguage(i18n.language) === "zh-CN"
+            ? "管理后台"
+            : "Admin Console";
+        return resolvedTitle.includes(suffix)
+          ? resolvedTitle
+          : `${resolvedTitle} ${suffix}`;
+      }
+      return resolvedTitle;
+    };
 
-  useEffect(() => {
     const syncBrowserTitleWithBranding = (
       siteBrowserTitle?: string | null,
       siteBrowserTitleEn?: string | null,
     ) => {
-      const resolvedTitle = resolveBrowserTitleForLocale(
-        brandingLocale,
-        siteBrowserTitle,
-        siteBrowserTitleEn,
-      );
-      if (!resolvedTitle) {
+      if (typeof document === "undefined") {
         return;
       }
-      if (currentRole === "admin" && location.pathname.startsWith("/admin")) {
-        document.title = resolvedTitle.includes("管理后台")
-          ? resolvedTitle
-          : `${resolvedTitle} 管理后台`;
-        return;
+      const resolvedTitle =
+        resolveBrowserTitleForLocale(
+          brandingLocale,
+          siteBrowserTitle,
+          siteBrowserTitleEn,
+        ) || getStoredBrowserTitle(brandingLocale);
+      const nextDocumentTitle = formatBrowserTitle(resolvedTitle);
+      if (nextDocumentTitle) {
+        document.title = nextDocumentTitle;
       }
-      document.title = resolvedTitle;
     };
+
+    syncBrowserTitleWithBranding();
 
     void fetchPublicSettings()
       .then((settings) => {
@@ -427,48 +439,46 @@ export function App() {
         );
       })
       .catch(() => {
-        const fallbackTitle = getStoredBrowserTitle(brandingLocale);
-        if (!fallbackTitle) {
-          return;
-        }
-        document.title =
-          currentRole === "admin" && location.pathname.startsWith("/admin")
-            ? `${fallbackTitle} 管理后台`
-            : fallbackTitle;
+        syncBrowserTitleWithBranding();
       });
 
     const handleSiteSettingsUpdated = (event: Event) => {
-      const customEvent = event as CustomEvent<{
-        siteBrowserTitle?: string;
-        siteBrowserTitleEn?: string;
-        siteName?: string;
-        siteNameEn?: string;
-      }>;
-      mergePublicSettingsCache({
-        site_name: customEvent.detail?.siteName,
-        site_name_en: customEvent.detail?.siteNameEn,
-        site_browser_title: customEvent.detail?.siteBrowserTitle,
-        site_browser_title_en: customEvent.detail?.siteBrowserTitleEn,
-      });
-      persistSiteBranding({
-        site_name: customEvent.detail?.siteName,
-        site_name_en: customEvent.detail?.siteNameEn,
-        site_browser_title: customEvent.detail?.siteBrowserTitle,
-        site_browser_title_en: customEvent.detail?.siteBrowserTitleEn,
-      });
+      const detail = (event as CustomEvent<SiteBrandingUpdatedDetail>).detail;
+      if (detail) {
+        mergePublicSettingsCache({
+          site_name: detail.siteName,
+          site_name_en: detail.siteNameEn,
+          site_browser_title: detail.siteBrowserTitle,
+          site_browser_title_en: detail.siteBrowserTitleEn,
+          site_logo_data_url: detail.siteLogoDataUrl,
+          site_footer_text: detail.siteFooterText,
+          site_icp_record_number: detail.siteICPRecordNumber,
+          site_public_security_record_number: detail.sitePublicSecurityRecordNumber,
+        });
+        persistSiteBranding({
+          site_name: detail.siteName,
+          site_name_en: detail.siteNameEn,
+          site_browser_title: detail.siteBrowserTitle,
+          site_browser_title_en: detail.siteBrowserTitleEn,
+          site_logo_data_url: detail.siteLogoDataUrl,
+          site_footer_text: detail.siteFooterText,
+          site_icp_record_number: detail.siteICPRecordNumber,
+          site_public_security_record_number: detail.sitePublicSecurityRecordNumber,
+        });
+      }
       syncBrowserTitleWithBranding(
-        customEvent.detail?.siteBrowserTitle,
-        customEvent.detail?.siteBrowserTitleEn,
+        detail?.siteBrowserTitle,
+        detail?.siteBrowserTitleEn,
       );
     };
 
-    window.addEventListener("site-name-updated", handleSiteSettingsUpdated);
+    window.addEventListener(SITE_BRANDING_UPDATED_EVENT, handleSiteSettingsUpdated);
     return () =>
       window.removeEventListener(
-        "site-name-updated",
+        SITE_BRANDING_UPDATED_EVENT,
         handleSiteSettingsUpdated,
       );
-  }, [brandingLocale, currentRole, location.pathname]);
+  }, [brandingLocale, i18n.language, isAdminRoute]);
 
   return (
     <ConfigProvider locale={antdLocale} direction={activeDirection}>
@@ -510,7 +520,13 @@ export function App() {
         <Route element={<RequireSingleBrowserAccount />}>
           <Route path="/select-identity" element={<SelectIdentityPage />} />
           <Route element={<RequireRoleRouteMatch />}>
-            <Route element={<AppLayout />}>
+            <Route
+              element={
+                <WorkspaceLocaleBoundary enabled={isTwoLocaleWorkspace}>
+                  <AppLayout />
+                </WorkspaceLocaleBoundary>
+              }
+            >
               <Route path="/me/help/:docId" element={<UserPage />} />
               <Route path="/me/:section?" element={<UserPage />} />
               <Route path="/org/:orgId/docs/*" element={<OrgWorkspacePage />} />

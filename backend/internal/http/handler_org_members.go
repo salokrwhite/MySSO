@@ -21,6 +21,7 @@ func (s *Server) handleOrgListMembers(c *gin.Context) {
 		c.Query("keyword"),
 		c.Query("status"),
 		c.Query("department_id"),
+		c.Query("account_type"),
 	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})

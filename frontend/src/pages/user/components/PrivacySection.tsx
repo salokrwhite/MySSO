@@ -3,7 +3,7 @@ import { Button, Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CurrentUser } from "../types";
-import { formatDateTime } from "../utils";
+import { formatDateTime } from "../../../utils/dateTime";
 
 type PrivacySectionProps = {
   user?: CurrentUser;

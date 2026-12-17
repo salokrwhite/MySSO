@@ -52,7 +52,10 @@ func (s *Server) preparePasswordLoginCaptcha(c *gin.Context, targetEmail string,
 			return nil
 		}
 		if !mfaCaptchaSatisfied {
-			return service.ErrCaptchaRequired
+			return &service.CaptchaRequiredError{
+				Flow:    "password_login_mfa",
+				Purpose: "mfa_login",
+			}
 		}
 		return nil
 	}
@@ -61,11 +64,22 @@ func (s *Server) preparePasswordLoginCaptcha(c *gin.Context, targetEmail string,
 
 func writePasswordLoginError(c *gin.Context, err error) {
 	if errors.Is(err, service.ErrCaptchaRequired) {
+		flow := "password_login_mfa"
+		purpose := "mfa_login"
+		var captchaErr *service.CaptchaRequiredError
+		if errors.As(err, &captchaErr) {
+			if strings.TrimSpace(captchaErr.Flow) != "" {
+				flow = strings.TrimSpace(captchaErr.Flow)
+			}
+			if strings.TrimSpace(captchaErr.Purpose) != "" {
+				purpose = strings.TrimSpace(captchaErr.Purpose)
+			}
+		}
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error":            "captcha is invalid or expired",
 			"captcha_required": true,
-			"captcha_flow":     "password_login_mfa",
-			"captcha_purpose":  "mfa_login",
+			"captcha_flow":     flow,
+			"captcha_purpose":  purpose,
 		})
 		return
 	}

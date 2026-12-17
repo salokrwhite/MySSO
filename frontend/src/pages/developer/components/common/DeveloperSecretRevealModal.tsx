@@ -5,6 +5,8 @@ import {
 } from "@ant-design/icons";
 import { Alert, Button, Checkbox, Modal, Space, Typography, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
+import { copyTextToClipboard } from "../../../../utils/clipboard";
+import { downloadTextFile } from "../../../../utils/fileDownload";
 import { useDeveloperTranslation } from "../../i18n";
 
 type DeveloperSecretRevealModalProps = {
@@ -44,22 +46,20 @@ export function DeveloperSecretRevealModal({
   }, [clientId, clientSecret]);
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(clientSecret);
-    messageApi.success(t("common.codeCopied"));
+    const ok = await copyTextToClipboard(clientSecret);
+    if (ok) {
+      messageApi.success(t("common.codeCopied"));
+    } else {
+      messageApi.error(t("common.copyFailed"));
+    }
   }
 
   function handleDownloadCsv() {
-    const blob = new Blob([csvContent], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `client-secret-${clientId}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      csvContent,
+      `client-secret-${clientId}.csv`,
+      "text/csv;charset=utf-8",
+    );
   }
 
   return (

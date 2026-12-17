@@ -15,7 +15,7 @@ import { SiteSettings } from "./settings-panels/SiteSettings";
 import { SMSSettings } from "./settings-panels/SMSSettings";
 import { VerificationSettings } from "./settings-panels/VerificationSettings";
 
-type SettingsTabContentProps = {
+export type SettingsTabContentProps = {
   tabKey: SettingsTabKey;
   settings: SystemSettings;
   siteForm: FormInstance<SystemSettings>;

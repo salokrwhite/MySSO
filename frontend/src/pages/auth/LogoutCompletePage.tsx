@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Space, Spin, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
+import {
+  broadcastGlobalSessionCleared,
+  readStoredSessionUserId,
+} from "../../auth/sessionCleanup";
 import { clearAllSessionMeta } from "../../authSession";
 import { persistIdentityContext } from "../../identitySession";
 import { useTranslation } from "react-i18next";
@@ -9,6 +13,7 @@ import {
   ACCOUNT_LOCALE_STORAGE_KEY,
   getBrowserAccountLocale,
 } from "../../i18n/accountLocale";
+import { isAuthRedirectLoopPath } from "../../routes/authRouteMeta";
 import {
   resolveSafeExternalRedirectURL,
   sanitizeInternalPath,
@@ -33,19 +38,9 @@ function appendLocaleForAuthRoute(target: string, locale: string) {
   try {
     const url = new URL(fallbackTarget, window.location.origin);
     const isSameOrigin = url.origin === window.location.origin;
-    const authRoutes = new Set([
-      "/login",
-      "/register",
-      "/forgot-password",
-      "/authorize",
-      "/login-mfa",
-      "/phone-binding-required",
-      "/login-deletion-confirm",
-      "/account-session-conflict",
-    ]);
     if (
       isSameOrigin &&
-      authRoutes.has(url.pathname) &&
+      isAuthRedirectLoopPath(url.pathname) &&
       !url.searchParams.get("locale")
     ) {
       url.searchParams.set("locale", locale);
@@ -87,6 +82,31 @@ type LogoutConfirmInfoResponse = {
   return_url?: string;
 };
 
+const logoutFrontChannelRequests = new Map<
+  string,
+  Promise<LogoutFrontChannelResponse>
+>();
+
+function fetchLogoutFrontChannelOnce(
+  tx: string,
+): Promise<LogoutFrontChannelResponse> {
+  const existing = logoutFrontChannelRequests.get(tx);
+  if (existing) {
+    return existing;
+  }
+  const request = api<LogoutFrontChannelResponse>(
+    `/auth/logout-frontchannel?tx=${encodeURIComponent(tx)}`,
+  ).finally(() => {
+    window.setTimeout(() => {
+      if (logoutFrontChannelRequests.get(tx) === request) {
+        logoutFrontChannelRequests.delete(tx);
+      }
+    }, 30000);
+  });
+  logoutFrontChannelRequests.set(tx, request);
+  return request;
+}
+
 export function LogoutCompletePage() {
   const { t } = useTranslation();
   const [messageApi, contextHolder] = message.useMessage();
@@ -102,6 +122,8 @@ export function LogoutCompletePage() {
   if (confirmTx) {
     confirmTxRef.current = confirmTx;
   }
+  const mountedRef = useRef(true);
+  const redirectTimerRef = useRef<number | null>(null);
   const [frontChannelLogoutURIs, setFrontChannelLogoutURIs] = useState<
     string[]
   >([]);
@@ -117,43 +139,77 @@ export function LogoutCompletePage() {
     returnUrl: "",
   });
 
-  const completeLogoutPayload = (res: LogoutFrontChannelResponse) => {
-    const browserLocale = getBrowserAccountLocale();
-    const fallbackInternalTarget = appendLocaleForAuthRoute(
-      "/login",
-      browserLocale,
-    );
-    clearAllSessionMeta();
-    persistIdentityContext(null, { broadcast: true });
-    localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
+  const clearRedirectTimer = useCallback(() => {
+    if (redirectTimerRef.current !== null) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
+  }, []);
 
-    const safeURIs = (res.uris || [])
-      .map((item) => item.trim())
-      .filter((item) => item && isSafeFrontChannelLogoutURL(item));
-    setFrontChannelLogoutURIs(safeURIs);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearRedirectTimer();
+    };
+  }, [clearRedirectTimer]);
 
-    const verifiedRedirect = (res.post_logout_redirect_uri || "").trim();
-    const verifiedState = (res.state || "").trim();
-    const redirectTarget = verifiedRedirect
-      ? appendLocaleForAuthRoute(
-          appendState(verifiedRedirect, verifiedState),
-          browserLocale,
-        )
-      : fallbackInternalTarget;
-    const delayMs = safeURIs.length > 0 ? 1200 : 250;
-    window.setTimeout(() => {
-      if (verifiedRedirect) {
-        const safeExternal = resolveSafeExternalRedirectURL(redirectTarget);
-        if (safeExternal) {
-          window.location.assign(safeExternal);
+  const scheduleRedirect = useCallback(
+    (target: string, allowExternal: boolean, delayMs: number) => {
+      clearRedirectTimer();
+      redirectTimerRef.current = window.setTimeout(() => {
+        redirectTimerRef.current = null;
+        if (!mountedRef.current) {
           return;
         }
-      }
-      navigate(sanitizeInternalPath(redirectTarget, "/login"), {
-        replace: true,
-      });
-    }, delayMs);
-  };
+        if (allowExternal) {
+          const safeExternal = resolveSafeExternalRedirectURL(target);
+          if (safeExternal) {
+            window.location.assign(safeExternal);
+            return;
+          }
+        }
+        navigate(sanitizeInternalPath(target, "/login"), { replace: true });
+      }, delayMs);
+    },
+    [clearRedirectTimer, navigate],
+  );
+
+  const finalizeVerifiedLogout = useCallback(
+    (res: LogoutFrontChannelResponse) => {
+      const browserLocale = getBrowserAccountLocale();
+      const fallbackInternalTarget = appendLocaleForAuthRoute(
+        "/login",
+        browserLocale,
+      );
+
+      const prevUserId = readStoredSessionUserId();
+      clearAllSessionMeta();
+      persistIdentityContext(null, { broadcast: false });
+      broadcastGlobalSessionCleared(prevUserId, "logout");
+      localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
+
+      const safeURIs = (res.uris || [])
+        .map((item) => item.trim())
+        .filter((item) => item && isSafeFrontChannelLogoutURL(item));
+      setFrontChannelLogoutURIs(safeURIs);
+
+      const verifiedRedirect = (res.post_logout_redirect_uri || "").trim();
+      const verifiedState = (res.state || "").trim();
+      const redirectTarget = verifiedRedirect
+        ? appendLocaleForAuthRoute(
+            appendState(verifiedRedirect, verifiedState),
+            browserLocale,
+          )
+        : fallbackInternalTarget;
+      scheduleRedirect(
+        redirectTarget,
+        Boolean(verifiedRedirect),
+        safeURIs.length > 0 ? 1200 : 250,
+      );
+    },
+    [scheduleRedirect],
+  );
 
   async function handleConfirmLogout() {
     const tx = confirmTxRef.current.trim();
@@ -169,13 +225,24 @@ export function LogoutCompletePage() {
           body: JSON.stringify({ tx }),
         },
       );
+      if (!mountedRef.current) {
+        return;
+      }
+      if (!res.valid) {
+        setConfirmState((prev) => ({ ...prev, submitting: false }));
+        void messageApi.error(t("auth.logoutConfirmFailed"));
+        return;
+      }
       setConfirmState((prev) => ({
         ...prev,
         active: false,
         submitting: false,
       }));
-      completeLogoutPayload(res);
+      finalizeVerifiedLogout(res);
     } catch (err) {
+      if (!mountedRef.current) {
+        return;
+      }
       setConfirmState((prev) => ({ ...prev, submitting: false }));
       void messageApi.error(
         translateAuthError(
@@ -204,35 +271,18 @@ export function LogoutCompletePage() {
     }
 
     let cancelled = false;
-    let timer: number | undefined;
     const browserLocale = getBrowserAccountLocale();
     const fallbackInternalTarget = appendLocaleForAuthRoute(
       "/login",
       browserLocale,
     );
 
-    const scheduleRedirect = (target: string, allowExternal: boolean, delayMs: number) => {
-      timer = window.setTimeout(() => {
-        if (cancelled) {
-          return;
-        }
-        if (allowExternal) {
-          const safeExternal = resolveSafeExternalRedirectURL(target);
-          if (safeExternal) {
-            window.location.assign(safeExternal);
-            return;
-          }
-        }
-        navigate(sanitizeInternalPath(target, "/login"), { replace: true });
-      }, delayMs);
-    };
-
     if (confirmTx) {
       void api<LogoutConfirmInfoResponse>(
         `/auth/logout-confirm?tx=${encodeURIComponent(confirmTx)}`,
       )
         .then((res) => {
-          if (cancelled) {
+          if (cancelled || !mountedRef.current) {
             return;
           }
           if (!res.valid) {
@@ -247,15 +297,13 @@ export function LogoutCompletePage() {
           });
         })
         .catch(() => {
-          if (!cancelled) {
+          if (!cancelled && mountedRef.current) {
             scheduleRedirect("/", false, 150);
           }
         });
       return () => {
         cancelled = true;
-        if (timer !== undefined) {
-          window.clearTimeout(timer);
-        }
+        clearRedirectTimer();
       };
     }
 
@@ -265,59 +313,41 @@ export function LogoutCompletePage() {
       scheduleRedirect(fallbackInternalTarget, false, 150);
       return () => {
         cancelled = true;
-        if (timer !== undefined) {
-          window.clearTimeout(timer);
-        }
+        clearRedirectTimer();
       };
     }
 
-    void api<LogoutFrontChannelResponse>(
-      `/auth/logout-frontchannel?tx=${encodeURIComponent(logoutTx)}`,
-    )
+    void fetchLogoutFrontChannelOnce(logoutTx)
       .then((res) => {
-        if (cancelled) {
+        if (cancelled || !mountedRef.current) {
           return;
         }
+        // CRITICAL SECURITY ORDERING: abort on invalid logout_tx BEFORE clearing client session state!
         if (!res.valid) {
           scheduleRedirect(fallbackInternalTarget, false, 150);
           return;
         }
-        clearAllSessionMeta();
-        persistIdentityContext(null, { broadcast: true });
-        localStorage.removeItem(ACCOUNT_LOCALE_STORAGE_KEY);
-
-        const safeURIs = (res.uris || [])
-          .map((item) => item.trim())
-          .filter((item) => item && isSafeFrontChannelLogoutURL(item));
-        setFrontChannelLogoutURIs(safeURIs);
-
-        const verifiedRedirect = (res.post_logout_redirect_uri || "").trim();
-        const verifiedState = (res.state || "").trim();
-        const redirectTarget = verifiedRedirect
-          ? appendLocaleForAuthRoute(
-              appendState(verifiedRedirect, verifiedState),
-              browserLocale,
-            )
-          : fallbackInternalTarget;
-        scheduleRedirect(
-          redirectTarget,
-          Boolean(verifiedRedirect),
-          safeURIs.length > 0 ? 1200 : 250,
-        );
+        finalizeVerifiedLogout(res);
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && mountedRef.current) {
           scheduleRedirect(fallbackInternalTarget, false, 250);
         }
       });
 
     return () => {
       cancelled = true;
-      if (timer !== undefined) {
-        window.clearTimeout(timer);
-      }
+      clearRedirectTimer();
     };
-  }, [confirmTx, location.pathname, location.search, logoutTx, navigate]);
+  }, [
+    clearRedirectTimer,
+    confirmTx,
+    finalizeVerifiedLogout,
+    location.pathname,
+    location.search,
+    logoutTx,
+    scheduleRedirect,
+  ]);
 
   return (
     <div className="center-page">

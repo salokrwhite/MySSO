@@ -1,7 +1,15 @@
 import { api, apiBlob } from "../../../api/client";
-import type { Consent, CurrentUser, PasskeyItem } from "../types";
+import { registerSessionCleanupHook } from "../../../auth/sessionCleanup";
 import type { TOTPSetupData } from "../../../components/TOTPSetupPanel";
+import { fetchAndSyncIdentityContext } from "../../../identitySession";
 import { fetchPublicSettings, type PublicSettings } from "../../../publicSettings";
+import {
+  createSessionScopedCache,
+  loadCachedResource,
+  readSessionScopedCache,
+  resetSessionScopedCache,
+} from "../../../utils/sessionScopedCache";
+import type { Consent, CurrentUser, PasskeyItem } from "../types";
 
 export type PublicUserSettings = Pick<
   PublicSettings,
@@ -25,12 +33,6 @@ export type UserAccountOverview = {
   user: CurrentUser;
 };
 
-type SessionScopedCache<T> = {
-  value: T | null;
-  inflight: Promise<T> | null;
-  sessionToken?: string;
-};
-
 type PasskeyRegistrationOptionsResult = {
   challenge_token: string;
   options: any;
@@ -40,42 +42,17 @@ type PasskeyRegistrationVerifyResult = {
   item: PasskeyItem;
 };
 
-const overviewCache: SessionScopedCache<UserAccountOverview> = {
-  value: null,
-  inflight: null,
-};
-const consentsCache: SessionScopedCache<Consent[]> = {
-  value: null,
-  inflight: null,
-};
-const passkeysCache: SessionScopedCache<PasskeyItem[]> = {
-  value: null,
-  inflight: null,
-};
+const overviewCache = createSessionScopedCache<UserAccountOverview>();
+const consentsCache = createSessionScopedCache<Consent[]>();
+const passkeysCache = createSessionScopedCache<PasskeyItem[]>();
 
-function sameSessionToken(
-  cacheSessionToken?: string,
-  sessionToken?: string,
-) {
-  return (cacheSessionToken || "") === (sessionToken || "");
+export function clearUserSessionCaches() {
+  resetSessionScopedCache(overviewCache);
+  resetSessionScopedCache(consentsCache);
+  resetSessionScopedCache(passkeysCache);
 }
 
-function resetSessionScopedCache<T>(cache: SessionScopedCache<T>) {
-  cache.value = null;
-  cache.inflight = null;
-  cache.sessionToken = undefined;
-}
-
-function readSessionScopedCache<T>(
-  cache: SessionScopedCache<T>,
-  sessionToken?: string,
-) {
-  if (!sameSessionToken(cache.sessionToken, sessionToken)) {
-    resetSessionScopedCache(cache);
-    cache.sessionToken = sessionToken;
-  }
-  return cache;
-}
+registerSessionCleanupHook(clearUserSessionCaches);
 
 export async function fetchPublicUserSettings() {
   const settings = await fetchPublicSettings();
@@ -106,23 +83,16 @@ export async function fetchPublicSiteBranding() {
   };
 }
 
-export async function fetchUserAccountOverview(sessionToken?: string) {
-  const cache = readSessionScopedCache(overviewCache, sessionToken);
-  if (cache.value) {
-    return cache.value;
-  }
-  if (cache.inflight) {
-    return cache.inflight;
-  }
-  cache.inflight = api<UserAccountOverview>("/me", undefined)
-    .then((result) => {
-      cache.value = result;
-      return result;
-    })
-    .finally(() => {
-      cache.inflight = null;
-    });
-  return cache.inflight;
+export async function fetchUserAccountOverview(
+  sessionToken?: string,
+  options?: { force?: boolean },
+) {
+  return loadCachedResource(
+    overviewCache,
+    sessionToken || "",
+    () => api<UserAccountOverview>("/me"),
+    options,
+  );
 }
 
 export function getCachedUserOverview(sessionToken?: string) {
@@ -133,10 +103,7 @@ export async function fetchUserSection(
   section: "security" | "profile" | "privacy",
   sessionToken?: string,
 ) {
-  const result = await api<UserAccountOverview>(
-    `/me/${section}`,
-    undefined,
-  );
+  const result = await api<UserAccountOverview>(`/me/${section}`);
   updateUserOverviewCache(result.user, sessionToken);
   return result;
 }
@@ -145,44 +112,30 @@ export async function fetchUserConsents(
   sessionToken?: string,
   options?: { force?: boolean },
 ) {
-  const cache = readSessionScopedCache(consentsCache, sessionToken);
-  if (!options?.force && cache.value) {
-    return cache.value;
-  }
-  if (cache.inflight) {
-    return cache.inflight;
-  }
-  cache.inflight = api<{ items: Consent[] }>("/consents", undefined)
-    .then((result) => {
-      cache.value = result.items;
+  return loadCachedResource(
+    consentsCache,
+    sessionToken || "",
+    async () => {
+      const result = await api<{ items: Consent[] }>("/consents");
       return result.items;
-    })
-    .finally(() => {
-      cache.inflight = null;
-    });
-  return cache.inflight;
+    },
+    options,
+  );
 }
 
 export async function fetchUserPasskeys(
   sessionToken?: string,
   options?: { force?: boolean },
 ) {
-  const cache = readSessionScopedCache(passkeysCache, sessionToken);
-  if (!options?.force && cache.value) {
-    return cache.value;
-  }
-  if (cache.inflight) {
-    return cache.inflight;
-  }
-  cache.inflight = api<{ items: PasskeyItem[] }>("/me/passkeys", undefined)
-    .then((result) => {
-      cache.value = result.items;
+  return loadCachedResource(
+    passkeysCache,
+    sessionToken || "",
+    async () => {
+      const result = await api<{ items: PasskeyItem[] }>("/me/passkeys");
       return result.items;
-    })
-    .finally(() => {
-      cache.inflight = null;
-    });
-  return cache.inflight;
+    },
+    options,
+  );
 }
 
 export function updateUserOverviewCache(user: CurrentUser, sessionToken?: string) {
@@ -203,98 +156,58 @@ export function updateUserPasskeysCache(
   cache.value = items;
 }
 
-export async function updateUserProfile(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ user: CurrentUser }>(
-    "/me/profile",
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function updateUserProfile(payload: Record<string, unknown>) {
+  return api<{ user: CurrentUser; relogin_required?: boolean }>("/me/profile", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function sendEmailCode(payload: Record<string, unknown>) {
-  return api<{ cooldown_seconds?: number }>(
-    "/auth/email-code",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+  return api<{ cooldown_seconds?: number }>("/auth/email-code", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function sendPhoneCode(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ cooldown_seconds?: number }>(
-    "/me/phone-code",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function sendPhoneCode(payload: Record<string, unknown>) {
+  return api<{ cooldown_seconds?: number }>("/me/phone-code", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function updateUserPhone(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ user: CurrentUser; relogin_required?: boolean }>(
-    "/me/profile",
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function updateUserPassword(payload: Record<string, unknown>) {
+  return api<{ updated: boolean }>("/me/password", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function updateUserPassword(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ updated: boolean }>(
-    "/me/password",
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function updateUserMFA(payload: Record<string, unknown>) {
+  return api<{
+    user: CurrentUser;
+    recovery_codes?: string[];
+    relogin_required?: boolean;
+  }>("/me/mfa", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function updateUserMFA(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ user: CurrentUser; recovery_codes?: string[]; relogin_required?: boolean }>(
-    "/me/mfa",
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function beginUserTOTPSetup(payload: {
+  current_password: string;
+}) {
+  return api<{ data: TOTPSetupData }>("/me/mfa/totp/setup", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
-export async function beginUserTOTPSetup(
-  sessionToken: string | undefined,
-  payload: { current_password: string },
-) {
-  return api<{ data: TOTPSetupData }>(
-    "/me/mfa/totp/setup",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function regenerateUserTOTPRecoveryCodes(
-  sessionToken: string | undefined,
-  payload: { current_password: string; current_mfa_code: string },
-) {
+export async function regenerateUserTOTPRecoveryCodes(payload: {
+  current_password: string;
+  current_mfa_code: string;
+}) {
   return api<{ user: CurrentUser; recovery_codes: string[] }>(
     "/me/mfa/totp/recovery-codes/regenerate",
     {
@@ -305,56 +218,40 @@ export async function regenerateUserTOTPRecoveryCodes(
 }
 
 export async function sendCurrentMFACodeRequest(
-  sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<{ cooldown_seconds?: number; method?: string }>(
-    "/me/mfa/code",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+  return api<{ cooldown_seconds?: number; method?: string }>("/me/mfa/code", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function preparePasskeyRegistration(
-  sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<PasskeyRegistrationOptionsResult>(
-    "/me/passkeys/register/options",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+  return api<PasskeyRegistrationOptionsResult>("/me/passkeys/register/options", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function verifyPasskeyRegistration(
-  sessionToken: string | undefined,
   payload: Record<string, unknown>,
 ) {
-  return api<PasskeyRegistrationVerifyResult>(
-    "/me/passkeys/register/verify",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+  return api<PasskeyRegistrationVerifyResult>("/me/passkeys/register/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function deletePasskeyRequest(
-  sessionToken: string | undefined,
   id: string,
   payload: Record<string, unknown>,
 ) {
-  return api<{ deleted: boolean }>(
-    `/me/passkeys/${id}`,
-    {
-      method: "DELETE",
-      body: JSON.stringify(payload),
-    },
-  );
+  return api<{ deleted: boolean }>(`/me/passkeys/${id}`, {
+    method: "DELETE",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function uploadUserAvatarRequest(file: Blob) {
@@ -373,42 +270,34 @@ export async function deleteUserAvatarRequest() {
   });
 }
 
-export async function revokeConsentRequest(
-  sessionToken: string | undefined,
-  id: string,
-) {
+export async function revokeConsentRequest(id: string) {
   return api<void>(`/consents/${id}/revoke`, { method: "POST" });
 }
 
-export async function revokeBatchConsentsRequest(
-  sessionToken: string | undefined,
-  consentIds: string[],
-) {
-  return api<{ revoked: boolean }>(
-    "/consents/batch-revoke",
-    {
-      method: "POST",
-      body: JSON.stringify({ consent_ids: consentIds }),
-    },
-  );
+export async function revokeBatchConsentsRequest(consentIds: string[]) {
+  return api<{ revoked: boolean }>("/consents/batch-revoke", {
+    method: "POST",
+    body: JSON.stringify({ consent_ids: consentIds }),
+  });
 }
 
-export async function deleteAccountRequest(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
+export async function leaveOrganizationAndSync(orgId: string) {
+  await api(`/me/organizations/${encodeURIComponent(orgId)}/leave`, {
+    method: "POST",
+  });
+  return fetchAndSyncIdentityContext({ force: true });
+}
+
+export async function deleteAccountRequest(payload: Record<string, unknown>) {
   return api<{
     scheduled: boolean;
     deletion_requested_at?: string;
     deletion_scheduled_at?: string;
     grace_period_days?: number;
-  }>(
-    "/me/delete-account",
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+  }>("/me/delete-account", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function exportUserDataRequest(payload: Record<string, unknown>) {

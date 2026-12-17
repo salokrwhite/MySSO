@@ -15,8 +15,9 @@ import {
 } from "../services/adminApi";
 import type { UpdateUserInput, UpdateUserSecurityPolicyInput, User, UserSecurityPolicy } from "../types";
 
+export type BatchUserActionType = "freeze" | "unfreeze" | "delete";
+
 export function useBatchUserActions(
-  sessionToken: string,
   selectedUserIds: string[],
   setSelectedUserIds: (value: string[]) => void,
   reload: () => Promise<void>,
@@ -24,7 +25,9 @@ export function useBatchUserActions(
   messageApi: MessageInstance
 ) {
   const { t } = useAdminI18n();
-  const [batchActingUsers, setBatchActingUsers] = useState(false);
+  const [activeBatchUserAction, setActiveBatchUserAction] =
+    useState<BatchUserActionType | null>(null);
+  const batchActingUsers = activeBatchUserAction !== null;
   const [announcingUser, setAnnouncingUser] = useState(false);
   const [editingUser, setEditingUser] = useState(false);
   const [securityPolicyUser, setSecurityPolicyUser] = useState<User>();
@@ -54,7 +57,7 @@ export function useBatchUserActions(
           cancelText: t("admin.cancel"),
           onOk: async () => {
             try {
-              await freezeUserRequest(sessionToken, id, true, reason);
+              await freezeUserRequest(id, true, reason);
               await reload();
             } catch (err) {
               setError(err instanceof Error ? err.message : t("admin.operationFailed"));
@@ -65,13 +68,13 @@ export function useBatchUserActions(
         return;
       }
       try {
-        await freezeUserRequest(sessionToken, id, frozen, "");
+        await freezeUserRequest(id, frozen, "");
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.operationFailed"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const batchFreezeUsers = useCallback(
@@ -94,10 +97,10 @@ export function useBatchUserActions(
           okButtonProps: { danger: true },
           cancelText: t("admin.cancel"),
           onOk: async () => {
-            setBatchActingUsers(true);
+            setActiveBatchUserAction("freeze");
             setError(undefined);
             try {
-              await batchFreezeUsersRequest(sessionToken, selectedUserIds, true, reason);
+              await batchFreezeUsersRequest(selectedUserIds, true, reason);
               messageApi.success(t("admin.selectedUsersWereFrozen"));
               setSelectedUserIds([]);
               await reload();
@@ -105,16 +108,16 @@ export function useBatchUserActions(
               setError(err instanceof Error ? err.message : t("admin.batchOperationFailed"));
               throw err;
             } finally {
-              setBatchActingUsers(false);
+              setActiveBatchUserAction(null);
             }
           }
         });
         return;
       }
-      setBatchActingUsers(true);
+      setActiveBatchUserAction("unfreeze");
       setError(undefined);
       try {
-        await batchFreezeUsersRequest(sessionToken, selectedUserIds, frozen, "");
+        await batchFreezeUsersRequest(selectedUserIds, frozen, "");
         messageApi.success(
           frozen ? t("admin.selectedUsersWereFrozen") : t("admin.selectedUsersWereUnfrozen"),
         );
@@ -123,26 +126,26 @@ export function useBatchUserActions(
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.batchOperationFailed"));
       } finally {
-        setBatchActingUsers(false);
+        setActiveBatchUserAction(null);
       }
     },
-    [messageApi, reload, selectedUserIds, sessionToken, setError, setSelectedUserIds, t]
+    [messageApi, reload, selectedUserIds, setError, setSelectedUserIds, t]
   );
 
   const batchDeleteUsers = useCallback(async () => {
-    setBatchActingUsers(true);
+    setActiveBatchUserAction("delete");
     setError(undefined);
     try {
-      await batchDeleteUsersRequest(sessionToken, selectedUserIds);
+      await batchDeleteUsersRequest(selectedUserIds);
       messageApi.success(t("admin.selectedUsersWereDeleted"));
       setSelectedUserIds([]);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("admin.deleteFailed"));
     } finally {
-      setBatchActingUsers(false);
+      setActiveBatchUserAction(null);
     }
-  }, [messageApi, reload, selectedUserIds, sessionToken, setError, setSelectedUserIds, t]);
+  }, [messageApi, reload, selectedUserIds, setError, setSelectedUserIds, t]);
 
   const confirmBatchDeleteUsers = useCallback(() => {
     Modal.confirm({
@@ -159,7 +162,7 @@ export function useBatchUserActions(
     async (userId: string, enabled: boolean, content: string) => {
       setAnnouncingUser(true);
       try {
-        await updateUserAnnouncementRequest(sessionToken, userId, enabled, content);
+        await updateUserAnnouncementRequest(userId, enabled, content);
         messageApi.success(enabled ? t("admin.userAnnouncementSaved") : t("admin.userAnnouncementDisabled"));
         await reload();
       } catch (err) {
@@ -169,14 +172,14 @@ export function useBatchUserActions(
         setAnnouncingUser(false);
       }
     },
-    [messageApi, reload, sessionToken, setError, t]
+    [messageApi, reload, setError, t]
   );
 
   const updateUser = useCallback(
     async (userId: string, input: UpdateUserInput) => {
       setEditingUser(true);
       try {
-        await updateUserRequest(sessionToken, userId, input);
+        await updateUserRequest(userId, input);
         messageApi.success(t("admin.userUpdated"));
         await reload();
       } catch (err) {
@@ -186,7 +189,7 @@ export function useBatchUserActions(
         setEditingUser(false);
       }
     },
-    [messageApi, reload, sessionToken, setError, t]
+    [messageApi, reload, setError, t]
   );
 
   const openSecurityPolicy = useCallback(
@@ -195,7 +198,7 @@ export function useBatchUserActions(
       setSecurityPolicy(user.security_policy);
       setLoadingSecurityPolicy(true);
       try {
-        const result = await getUserSecurityPolicyRequest(sessionToken, user.id);
+        const result = await getUserSecurityPolicyRequest(user.id);
         setSecurityPolicy(result);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToLoadSecurityPolicy"));
@@ -203,7 +206,7 @@ export function useBatchUserActions(
         setLoadingSecurityPolicy(false);
       }
     },
-    [sessionToken, setError, t]
+    [setError, t]
   );
 
   const closeSecurityPolicy = useCallback(() => {
@@ -215,7 +218,7 @@ export function useBatchUserActions(
     async (userId: string, input: UpdateUserSecurityPolicyInput) => {
       setUpdatingSecurityPolicy(true);
       try {
-        const result = await updateUserSecurityPolicyRequest(sessionToken, userId, input);
+        const result = await updateUserSecurityPolicyRequest(userId, input);
         setSecurityPolicy(result);
         messageApi.success(t("admin.userSecurityPolicySaved"));
         await reload();
@@ -227,7 +230,7 @@ export function useBatchUserActions(
         setUpdatingSecurityPolicy(false);
       }
     },
-    [closeSecurityPolicy, messageApi, reload, sessionToken, setError, t]
+    [closeSecurityPolicy, messageApi, reload, setError, t]
   );
 
   const disableUserMFA = useCallback(
@@ -235,7 +238,6 @@ export function useBatchUserActions(
       setDisablingMFA(true);
       try {
         const result = await disableUserMFARequest(
-          sessionToken,
           userId,
           requireReenrollNextLogin,
         );
@@ -248,11 +250,12 @@ export function useBatchUserActions(
         setDisablingMFA(false);
       }
     },
-    [messageApi, reload, sessionToken, setError, t]
+    [messageApi, reload, setError, t]
   );
 
   return {
     batchActingUsers,
+    activeBatchUserAction,
     announcingUser,
     editingUser,
     securityPolicyUser,

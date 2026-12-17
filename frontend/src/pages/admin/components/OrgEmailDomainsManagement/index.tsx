@@ -25,40 +25,25 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { api } from "../../../../api/client";
+import { useNavigate } from "react-router";
+import { useDebouncedValue } from "../../../../hooks/useDebouncedValue";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
 import { useAdminI18n } from "../../i18n";
-
-type AdminDomainRecord = {
-  domain: string;
-  status: "pending" | "verified";
-};
-
-type AdminOrgEmailDomainItem = {
-  org_id: string;
-  org_name: string;
-  org_slug: string;
-  org_status: string;
-  allowed_email_domains: string[];
-  domain_records?: AdminDomainRecord[];
-  restrict_email_domain_platform_register: boolean;
-  updated_at: string;
-};
-
-type ListResponse = {
-  items: AdminOrgEmailDomainItem[];
-  total: number;
-  blocked_domains: string[];
-};
+import {
+  fetchAdminOrgEmailDomains,
+  unbindAdminOrgEmailDomain,
+  updateAdminOrgEmailDomains,
+  type AdminDomainRecord,
+  type AdminOrgEmailDomainItem,
+} from "../../services/adminOrgsApi";
 
 export function OrgEmailDomainsManagement() {
   const { t: adminT } = useAdminI18n();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
-  const isMobile = !screens.md;
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
   const [items, setItems] = useState<AdminOrgEmailDomainItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -66,6 +51,7 @@ export function OrgEmailDomainsManagement() {
   const [pageSize, setPageSize] = useState(15);
   const [loading, setLoading] = useState(false);
   const [keywordInput, setKeywordInput] = useState("");
+  const debouncedKeywordInput = useDebouncedValue(keywordInput, 300);
   const [keyword, setKeyword] = useState("");
   const [onlyBound, setOnlyBound] = useState(false);
   const [editingOrg, setEditingOrg] = useState<AdminOrgEmailDomainItem | null>(
@@ -79,27 +65,23 @@ export function OrgEmailDomainsManagement() {
   }>();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setPage(1);
-      setKeyword(keywordInput);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [keywordInput]);
+    setPage(1);
+    setKeyword(debouncedKeywordInput);
+  }, [debouncedKeywordInput]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams({
-        page: String(page),
-        page_size: String(pageSize),
+      const res = await fetchAdminOrgEmailDomains({
+        page,
+        pageSize,
+        keyword,
+        onlyBound,
       });
-      if (keyword.trim()) qs.set("keyword", keyword.trim());
-      if (onlyBound) qs.set("only_bound", "true");
-      const res = await api<ListResponse>(
-        `/admin/org-email-domains?${qs.toString()}`,
-      );
       setItems(res.items || []);
-      setTotal(typeof res.total === "number" ? res.total : (res.items || []).length);
+      setTotal(
+        typeof res.total === "number" ? res.total : (res.items || []).length,
+      );
     } catch (err) {
       messageApi.error(
         formatOrgApiError(t, err, adminT("admin.orgEmailDomainsLoadFailed")),
@@ -132,18 +114,12 @@ export function OrgEmailDomainsManagement() {
       const cleaned = (values.allowed_email_domains || [])
         .map((d) => String(d).trim().toLowerCase().replace(/^@+/, ""))
         .filter(Boolean);
-      await api(
-        `/admin/org-email-domains/${encodeURIComponent(editingOrg.org_id)}`,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            allowed_email_domains: cleaned,
-            restrict_email_domain_platform_register:
-              cleaned.length > 0 &&
-              Boolean(values.restrict_email_domain_platform_register),
-          }),
-        },
-      );
+      await updateAdminOrgEmailDomains(editingOrg.org_id, {
+        allowed_email_domains: cleaned,
+        restrict_email_domain_platform_register:
+          cleaned.length > 0 &&
+          Boolean(values.restrict_email_domain_platform_register),
+      });
       messageApi.success(adminT("admin.orgEmailDomainsSaveSuccess"));
       setEditingOrg(null);
       await load();
@@ -160,10 +136,7 @@ export function OrgEmailDomainsManagement() {
     const key = `${orgId}:${domainName}`;
     setUnbindingKey(key);
     try {
-      await api(
-        `/admin/org-email-domains/${encodeURIComponent(orgId)}/domains/${encodeURIComponent(domainName)}`,
-        { method: "DELETE" },
-      );
+      await unbindAdminOrgEmailDomain(orgId, domainName);
       messageApi.success(adminT("admin.orgEmailDomainUnbindSuccess"));
       await load();
     } catch (err) {
@@ -375,7 +348,9 @@ export function OrgEmailDomainsManagement() {
         <List
           loading={loading}
           dataSource={items}
-          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
+          locale={{
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />,
+          }}
           pagination={{
             current: page,
             pageSize,
@@ -407,9 +382,13 @@ export function OrgEmailDomainsManagement() {
                 >
                   <div style={{ minWidth: 0 }}>
                     <Space size={6} wrap>
-                      <Typography.Text strong>{record.org_name}</Typography.Text>
+                      <Typography.Text strong>
+                        {record.org_name}
+                      </Typography.Text>
                       <Tag
-                        color={record.org_status === "active" ? "green" : "default"}
+                        color={
+                          record.org_status === "active" ? "green" : "default"
+                        }
                         style={{ marginInlineEnd: 0 }}
                       >
                         {record.org_status === "active"

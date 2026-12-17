@@ -11,16 +11,11 @@ import { Alert, Button, Card, Skeleton, Space, Typography, message } from "antd"
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { API_BASE, api } from "../../api/client";
+import { api, getPreferredBackendOrigin } from "../../api/client";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { fetchPublicSettings } from "../../publicSettings";
 import {
   getStoredSiteName,
@@ -30,6 +25,7 @@ import {
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { translateAuthError } from "../../utils/authErrors";
 import { buildSearchString, withUpdatedSearch } from "../../utils/urlState";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 
 type MagicLinkInspectData = {
   status: "pending" | "approved" | "rejected" | "expired";
@@ -99,12 +95,11 @@ function extractMagicTokenFromSearch(primarySearch: string, fallbackSearch: stri
 }
 
 export function MagicLinkVerifyPage() {
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [messageApi, contextHolder] = message.useMessage();
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
-  const accountLocale = normalizeAccountLocale(i18n.language);
 
   const [{ magicToken, preservedSearch }] = useState(() => {
     const routerSearch = location.search || "";
@@ -115,6 +110,16 @@ export function MagicLinkVerifyPage() {
       saveStoredMagicLinkToken(token);
     }
     return { magicToken: token, preservedSearch: clean };
+  });
+
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl({
+    buildNextSearch: (nextLocale) =>
+      withUpdatedSearch(preservedSearch, { locale: nextLocale }),
   });
 
   // Strip magic_token from the address bar AFTER commit (never inside useState initializer)
@@ -140,7 +145,6 @@ export function MagicLinkVerifyPage() {
   const [rawError, setRawError] = useState("");
   const [canRetryInspect, setCanRetryInspect] = useState(false);
   const [inspectAttempt, setInspectAttempt] = useState(0);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(
     localStorage.getItem("site_logo_data_url") || "",
@@ -148,15 +152,6 @@ export function MagicLinkVerifyPage() {
   const [siteFooterText, setSiteFooterText] = useState(
     localStorage.getItem("site_footer_text") || "",
   );
-
-  useEffect(() => {
-    const locale = new URLSearchParams(location.search).get("locale");
-    if (locale) {
-      const normalizedLocale = normalizeAccountLocale(locale);
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-      void i18n.changeLanguage(normalizedLocale);
-    }
-  }, [i18n, location.search]);
 
   useEffect(() => {
     setSiteName(getStoredSiteName(i18n.language));
@@ -317,18 +312,6 @@ export function MagicLinkVerifyPage() {
     } finally {
       setSubmittingAction(null);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(preservedSearch, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
   }
 
   const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
@@ -537,7 +520,7 @@ export function MagicLinkVerifyPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

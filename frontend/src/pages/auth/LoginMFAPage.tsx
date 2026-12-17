@@ -1,36 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Form, Input, Space, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router";
-import { API_BASE, ApiError, api } from "../../api/client";
+import { api, getPreferredBackendOrigin } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
+import { fetchPublicSettings, type PublicSettings } from "../../publicSettings";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 
-type PublicSettings = {
-  data?: {
-    site_name?: string;
-    site_name_en?: string;
-    site_logo_data_url?: string;
-    smtp_verification_code_cooldown_seconds?: number;
-  };
-};
-
 export function LoginMFAPage() {
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -41,8 +30,15 @@ export function LoginMFAPage() {
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [initialCooldownApplied, setInitialCooldownApplied] = useState(false);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl({
+    buildNextSearch: (nextLocale) => buildMFASearch({ locale: nextLocale }),
+  });
+  const translateLoginError = useAuthErrorTranslator();
   const [challengeState] = useState(() =>
     readAndStripAuthChallenge<{
       challengeToken: string;
@@ -61,6 +57,7 @@ export function LoginMFAPage() {
   const cooldownTarget = useMemo(() => `${mfaMethod}:${maskedTarget}:${challengeToken}`, [challengeToken, maskedTarget, mfaMethod]);
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(cooldownTarget, "login");
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   function buildMFASearch(overrides?: Record<string, string | null>) {
     const nextSearch = new URLSearchParams(location.search);
@@ -73,10 +70,6 @@ export function LoginMFAPage() {
     }
     const query = nextSearch.toString();
     return query ? `?${query}` : "";
-  }
-
-  function translateLoginError(rawMessage: string) {
-    return translateAuthError(rawMessage, t, rawMessage);
   }
 
   useEffect(() => {
@@ -101,15 +94,26 @@ export function LoginMFAPage() {
 
   useEffect(() => {
     let active = true;
-    void api<PublicSettings>("/public/settings")
-      .then((result) => {
+    void fetchPublicSettings()
+      .then((settings) => {
         if (!active) {
           return;
         }
-        const nextSiteName = resolveSiteNameForLocale(i18n.language, result.data?.site_name, result.data?.site_name_en);
-        const nextSiteLogo = result.data?.site_logo_data_url?.trim() || "";
-        const cooldownSeconds = Number(result.data?.smtp_verification_code_cooldown_seconds || 0);
-        persistSiteBranding(result.data);
+        const nextSiteName = resolveSiteNameForLocale(
+          i18n.language,
+          settings.site_name,
+          settings.site_name_en,
+        );
+        const nextSiteLogo = settings.site_logo_data_url?.trim() || "";
+        const rawCooldown =
+          (
+            settings as PublicSettings & {
+              smtp_verification_code_cooldown_seconds?: number;
+            }
+          ).smtp_verification_code_cooldown_seconds ??
+          settings.verification_code_cooldown_seconds;
+        const cooldownSeconds = Number(rawCooldown || 0);
+        persistSiteBranding(settings);
         setSiteName(nextSiteName);
         setSiteLogoDataUrl(nextSiteLogo);
         localStorage.setItem("site_logo_data_url", nextSiteLogo);
@@ -122,7 +126,7 @@ export function LoginMFAPage() {
     return () => {
       active = false;
     };
-  }, [challengeToken, cooldownTarget, i18n.language, initialCooldownApplied]);
+  }, [challengeToken, cooldownTarget, i18n.language, initialCooldownApplied, isTotpMfa, startCooldown]);
 
   async function submit(values: { otp: string }) {
     setLoading(true);
@@ -147,49 +151,43 @@ export function LoginMFAPage() {
   }
 
   async function resendCode() {
-    setSending(true);
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending,
+      captchaContext: {
         flow: "mfa_login",
         purpose: "mfa_login",
         target: challengeToken,
-      });
-      const result = await api<{ cooldown_seconds?: number; method?: "email" | "sms"; masked_target?: string }>("/auth/login-mfa/resend", {
-        method: "POST",
-        body: JSON.stringify({
-          challenge_token: challengeToken,
-          ...captchaPayload
-        })
-      });
-      startCooldown(Number(result.cooldown_seconds || 0), cooldownTarget);
-      messageApi.success(result.method === "sms" ? t("auth.sendPhoneOtpCodeSuccess") : t("auth.sendOtpCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startCooldown(retryAfterSeconds, cooldownTarget);
-          return;
-        }
-      }
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.loginFailed")));
-    } finally {
-      setSending(false);
-    }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: buildMFASearch({ locale: nextLocale })
       },
-      { replace: true }
-    );
+      send: (captchaPayload) =>
+        api<{
+          cooldown_seconds?: number;
+          method?: "email" | "sms";
+          masked_target?: string;
+        }>("/auth/login-mfa/resend", {
+          method: "POST",
+          body: JSON.stringify({
+            challenge_token: challengeToken,
+            ...captchaPayload,
+          }),
+        }),
+      onCooldown: (seconds) => {
+        startCooldown(seconds, cooldownTarget);
+      },
+      onSuccess: (result) => {
+        messageApi.success(
+          result.method === "sms"
+            ? t("auth.sendPhoneOtpCodeSuccess")
+            : t("auth.sendOtpCodeSuccess"),
+        );
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateLoginError(
+            err instanceof Error ? err.message : t("auth.loginFailed"),
+          ),
+        );
+      },
+    });
   }
 
   const siteLogoUrl = resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
@@ -289,7 +287,7 @@ export function LoginMFAPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
     </div>
   );

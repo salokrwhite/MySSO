@@ -7,13 +7,8 @@ import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
-import { withUpdatedSearch } from "../../utils/urlState";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 import {
   buildPasswordPolicyHints,
   extractPasswordPolicy,
@@ -39,12 +34,16 @@ type PasswordChangeChallengeInfoResponse = {
 };
 
 export function ForcedPasswordChangePage() {
-  const { t, i18n } = useTranslation();
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const { t } = useTranslation();
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
   const navigate = useNavigate();
   const location = useLocation();
   const [messageApi, contextHolder] = message.useMessage();
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [loadingInfo, setLoadingInfo] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -145,18 +144,6 @@ export function ForcedPasswordChangePage() {
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
   }
 
   return (
@@ -314,7 +301,7 @@ export function ForcedPasswordChangePage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
     </div>
   );

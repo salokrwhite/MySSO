@@ -10,14 +10,12 @@ import { SharedAppAccessControlModal } from "../../../../components/apps/SharedA
 import type { SharedAppAccessScope } from "../../../../components/apps/types";
 
 type AppAccessControlModalProps = {
-  sessionToken: string;
   app?: AppItem;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 };
 
 export function AppAccessControlModal({
-  sessionToken,
   app,
   onClose,
   onSaved,
@@ -35,7 +33,7 @@ export function AppAccessControlModal({
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await fetchAdminAppAccessControl(sessionToken, targetApp.id);
+        const res = await fetchAdminAppAccessControl(targetApp.id);
         setAccessScope(res.access_scope || "all_users");
         setSelectedGroupIds(res.bound_group_ids || []);
         setAvailableGroups(res.available_groups || []);
@@ -49,7 +47,7 @@ export function AppAccessControlModal({
         setLoading(false);
       }
     },
-    [sessionToken, t],
+    [t],
   );
 
   useEffect(() => {
@@ -68,7 +66,7 @@ export function AppAccessControlModal({
     }
     setSaving(true);
     try {
-      await updateAdminAppAccessControl(sessionToken, app.id, {
+      await updateAdminAppAccessControl(app.id, {
         access_scope: accessScope,
         group_ids: accessScope === "restricted_groups" ? selectedGroupIds : [],
       });

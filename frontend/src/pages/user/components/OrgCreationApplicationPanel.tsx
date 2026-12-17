@@ -94,24 +94,30 @@ export function OrgCreationApplicationPanel({
   const [messageApi, contextHolder] = message.useMessage();
   const [uploading, setUploading] = useState(false);
 
-  const handleCustomUpload: UploadProps["customRequest"] = async (options) => {
-    const file = options.file as File;
+  const validateAttachmentFile = (file: Pick<File, "size" | "type" | "name">): string | null => {
     if (attachments.length >= MAX_ATTACHMENTS) {
       messageApi.error(t("orgApplication.attachmentLimitClient"));
-      options.onError?.(new Error("limit"));
-      return;
+      return "limit";
     }
     if (file.size > MAX_ATTACHMENT_BYTES) {
       messageApi.error(t("orgApplication.attachmentTooLargeClient"));
-      options.onError?.(new Error("too large"));
-      return;
+      return "too large";
     }
     const typeOk =
       (file.type && ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) ||
       hasAllowedExtension(file.name);
     if (!typeOk) {
       messageApi.error(t("orgApplication.attachmentTypeClient"));
-      options.onError?.(new Error("unsupported type"));
+      return "unsupported type";
+    }
+    return null;
+  };
+
+  const handleCustomUpload: UploadProps["customRequest"] = async (options) => {
+    const file = options.file as File;
+    const validationErr = validateAttachmentFile(file);
+    if (validationErr) {
+      options.onError?.(new Error(validationErr));
       return;
     }
 
@@ -237,24 +243,9 @@ export function OrgCreationApplicationPanel({
                 multiple={false}
                 accept=".pdf,.png,.jpg,.jpeg,.webp,.zip,.rar,.7z,application/pdf,image/png,image/jpeg,image/webp,application/zip,application/vnd.rar,application/x-7z-compressed"
                 disabled={uploading || submitting || attachments.length >= MAX_ATTACHMENTS}
-                beforeUpload={(file) => {
-                  if (attachments.length >= MAX_ATTACHMENTS) {
-                    messageApi.error(t("orgApplication.attachmentLimitClient"));
-                    return Upload.LIST_IGNORE;
-                  }
-                  if (file.size > MAX_ATTACHMENT_BYTES) {
-                    messageApi.error(t("orgApplication.attachmentTooLargeClient"));
-                    return Upload.LIST_IGNORE;
-                  }
-                  const typeOk =
-                    (file.type && ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) ||
-                    hasAllowedExtension(file.name);
-                  if (!typeOk) {
-                    messageApi.error(t("orgApplication.attachmentTypeClient"));
-                    return Upload.LIST_IGNORE;
-                  }
-                  return true;
-                }}
+                beforeUpload={(file) =>
+                  validateAttachmentFile(file) ? Upload.LIST_IGNORE : true
+                }
                 customRequest={handleCustomUpload}
               >
                 <Button

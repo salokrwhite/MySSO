@@ -5,7 +5,7 @@ import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import type { AdminRiskStats, RiskAccountSummary, RiskEvent, RiskEventListResponse, RiskIPBlacklistEntry } from "../../types";
 import { useAdminI18n } from "../../i18n";
-import { formatAdminDateTime } from "../../utils/time";
+import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 import { IPBlacklistTab } from "./IPBlacklistTab";
 import { UserRiskEventsDrawer } from "./UserRiskEventsDrawer";
 import {
@@ -89,7 +89,7 @@ export function RiskLogsPanel({
   onLoadIPBlacklist,
   onUnblockIP,
 }: RiskLogsPanelProps) {
-  const { t, tDynamic } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const levels24h = stats.levels_24h || {};
@@ -186,7 +186,7 @@ export function RiskLogsPanel({
               MFA {record.mfa_enabled ? t("admin.enabled3") : t("admin.disabled")} / {t("admin.devices")} {record.device_count}
             </Typography.Text>
             <Typography.Text type="secondary">
-              {t("admin.lastLogin")} {record.last_login_at ? formatAdminDateTime(record.last_login_at) : "-"}
+              {t("admin.lastLogin")} {record.last_login_at ? formatAdminDateTime(record.last_login_at, locale) : "-"}
             </Typography.Text>
           </Space>
         ),
@@ -241,7 +241,7 @@ export function RiskLogsPanel({
         dataIndex: "last_event_at",
         width: 200,
         render: (value?: string) => (
-          <span style={{ whiteSpace: "nowrap" }}>{value ? formatAdminDateTime(value) : "-"}</span>
+          <span style={{ whiteSpace: "nowrap" }}>{value ? formatAdminDateTime(value, locale) : "-"}</span>
         ),
       },
       {
@@ -250,13 +250,13 @@ export function RiskLogsPanel({
         render: (_, record) => (
           <Space direction="vertical" size={2}>
             <Typography.Text type="secondary">
-              {t("admin.trustedUntil")} {record.trusted_until ? formatAdminDateTime(record.trusted_until) : "-"}
+              {t("admin.trustedUntil")} {record.trusted_until ? formatAdminDateTime(record.trusted_until, locale) : "-"}
             </Typography.Text>
             <Typography.Text type="secondary">
-              {t("admin.mitigatedUntil")} {record.mitigated_until ? formatAdminDateTime(record.mitigated_until) : "-"}
+              {t("admin.mitigatedUntil")} {record.mitigated_until ? formatAdminDateTime(record.mitigated_until, locale) : "-"}
             </Typography.Text>
             <Typography.Text type="secondary">
-              {t("admin.falsePositiveUntil")} {record.false_positive_until ? formatAdminDateTime(record.false_positive_until) : "-"}
+              {t("admin.falsePositiveUntil")} {record.false_positive_until ? formatAdminDateTime(record.false_positive_until, locale) : "-"}
             </Typography.Text>
           </Space>
         ),
@@ -280,7 +280,7 @@ export function RiskLogsPanel({
         ),
       },
     ],
-    [confirmResetProfile, openFalsePositiveModal, t, tDynamic],
+    [confirmResetProfile, locale, openFalsePositiveModal, t, tDynamic],
   );
 
   const eventColumns = useMemo<ColumnsType<RiskEvent>>(
@@ -290,7 +290,7 @@ export function RiskLogsPanel({
         dataIndex: "created_at",
         width: 200,
         render: (value: string) => (
-          <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value)}</span>
+          <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value, locale)}</span>
         ),
       },
       {
@@ -410,7 +410,7 @@ export function RiskLogsPanel({
         render: (value: string) => failureReasonText(tDynamic, value),
       },
     ],
-    [confirmBlockIP, t, tDynamic],
+    [confirmBlockIP, locale, t, tDynamic],
   );
 
   const confirmDeleteRange = () => {
@@ -611,21 +611,21 @@ export function RiskLogsPanel({
                               {record.last_ip_address || "-"} {locationText(record) !== "-" ? `· ${locationText(record)}` : ""}
                             </Typography.Text>
                             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                              {t("admin.latestEventTime")}: {record.last_event_at ? formatAdminDateTime(record.last_event_at) : "-"}
+                              {t("admin.latestEventTime")}: {record.last_event_at ? formatAdminDateTime(record.last_event_at, locale) : "-"}
                             </Typography.Text>
                             {record.trusted_until ? (
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t("admin.trustedUntil")} {formatAdminDateTime(record.trusted_until)}
+                                {t("admin.trustedUntil")} {formatAdminDateTime(record.trusted_until, locale)}
                               </Typography.Text>
                             ) : null}
                             {record.mitigated_until ? (
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t("admin.mitigatedUntil")} {formatAdminDateTime(record.mitigated_until)}
+                                {t("admin.mitigatedUntil")} {formatAdminDateTime(record.mitigated_until, locale)}
                               </Typography.Text>
                             ) : null}
                             {record.false_positive_until ? (
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t("admin.falsePositiveUntil")} {formatAdminDateTime(record.false_positive_until)}
+                                {t("admin.falsePositiveUntil")} {formatAdminDateTime(record.false_positive_until, locale)}
                               </Typography.Text>
                             ) : null}
                           </Space>
@@ -765,7 +765,7 @@ export function RiskLogsPanel({
                             </div>
 
                             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                              {formatAdminDateTime(record.created_at)}
+                              {formatAdminDateTime(record.created_at, locale)}
                             </Typography.Text>
 
                             <div>

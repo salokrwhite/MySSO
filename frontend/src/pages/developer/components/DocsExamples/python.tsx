@@ -1,9 +1,9 @@
-import { API_BASE } from "../../../../api/client";
+import { getPreferredBackendOrigin } from "../../../../api/client";
 import type { TFunction } from "i18next";
 import type { ExamplePageProps } from "./ExamplePage";
 
 export function getPythonExampleProps(t: TFunction): ExamplePageProps {
-  const issuer = API_BASE.replace(/\/api$/, "");
+  const issuer = getPreferredBackendOrigin();
   const authorizeCode = `from urllib.parse import urlencode
 
 params = urlencode({

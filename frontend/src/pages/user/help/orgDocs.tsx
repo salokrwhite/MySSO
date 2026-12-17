@@ -1,36 +1,6 @@
-import React from "react";
-import { Alert, Space, Table, Typography } from "antd";
+import { Alert, Space, Table } from "antd";
+import { IC, P, UL } from "./DocTypography";
 import type { HelpDocItem, HelpDocsLang } from "./types";
-
-const { Paragraph } = Typography;
-
-const IC = ({ children }: { children: React.ReactNode }) => (
-  <span
-    style={{
-      fontFamily: "Consolas, Menlo, Monaco, monospace",
-      background: "#f0f0f0",
-      padding: "1px 5px",
-      borderRadius: 3,
-      fontSize: "0.92em",
-    }}
-  >
-    {children}
-  </span>
-);
-
-const P = ({ children }: { children: React.ReactNode }) => (
-  <Paragraph style={{ color: "#4b5563", lineHeight: 1.8, marginBottom: 0 }}>
-    {children}
-  </Paragraph>
-);
-
-const UL = ({ items }: { items: React.ReactNode[] }) => (
-  <ul style={{ margin: 0, paddingLeft: 20, color: "#4b5563", lineHeight: 1.85 }}>
-    {items.map((item, idx) => (
-      <li key={idx}>{item}</li>
-    ))}
-  </ul>
-);
 
 function getZhCNOrgDocs(siteName: string): HelpDocItem[] {
   return [

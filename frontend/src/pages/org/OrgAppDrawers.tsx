@@ -16,7 +16,7 @@ import {
 } from "antd";
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
-import { API_BASE } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import type {
   AppAccessScope,
@@ -55,11 +55,9 @@ type OrgAppDrawersProps = {
   renderStatusTag: (status: string) => React.ReactNode;
 };
 
-const backendOrigin = API_BASE.replace(/\/api$/, "");
-
 export function resolveOrgAppIconUrl(iconUrl?: string) {
   if (!iconUrl) return undefined;
-  return resolveSafeImageURL(iconUrl, backendOrigin) || undefined;
+  return resolveSafeImageURL(iconUrl, getPreferredBackendOrigin()) || undefined;
 }
 
 function renderUriList(uris?: string[]) {
@@ -69,7 +67,12 @@ function renderUriList(uris?: string[]) {
   return (
     <Space direction="vertical" size={4}>
       {uris.map((uri) => (
-        <Typography.Text key={uri} code style={{ wordBreak: "break-all" }}>
+        <Typography.Text
+          key={uri}
+          code
+          copyable={{ text: uri }}
+          style={{ wordBreak: "break-all" }}
+        >
           {uri}
         </Typography.Text>
       ))}
@@ -385,7 +388,10 @@ export function OrgAppDrawers({
                 {detailApp.name}
               </Descriptions.Item>
               <Descriptions.Item label="Client ID">
-                <Typography.Text copyable={{ text: detailApp.client_id }}>
+                <Typography.Text
+                  copyable={{ text: detailApp.client_id }}
+                  style={{ wordBreak: "break-all" }}
+                >
                   {detailApp.client_id}
                 </Typography.Text>
               </Descriptions.Item>
@@ -415,7 +421,11 @@ export function OrgAppDrawers({
                 label={t("orgWorkspace.frontChannelLogoutUri")}
               >
                 {detailApp.frontchannel_logout_uri ? (
-                  <Typography.Text code style={{ wordBreak: "break-all" }}>
+                  <Typography.Text
+                    code
+                    copyable={{ text: detailApp.frontchannel_logout_uri }}
+                    style={{ wordBreak: "break-all" }}
+                  >
                     {detailApp.frontchannel_logout_uri}
                   </Typography.Text>
                 ) : (
@@ -457,7 +467,12 @@ export function OrgAppDrawers({
                 <Descriptions.Item label={t("orgWorkspace.allowedAudiencesLabel")}>
                   <Space wrap size={4}>
                     {detailApp.allowed_audiences.map((aud) => (
-                      <Typography.Text key={aud} code style={{ fontSize: 12 }}>
+                      <Typography.Text
+                        key={aud}
+                        code
+                        copyable={{ text: aud }}
+                        style={{ fontSize: 12, wordBreak: "break-all" }}
+                      >
                         {aud}
                       </Typography.Text>
                     ))}

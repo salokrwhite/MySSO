@@ -2,7 +2,7 @@ import { Button, Card, Checkbox, Descriptions, Divider, Drawer, Empty, Grid, Lis
 import { useState } from "react";
 import type { DeveloperAccessLog } from "../../types";
 import { BatchActions } from "../AuditLogs/BatchActions";
-import { formatAdminDateTime } from "../../utils/time";
+import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 import {
   formatDetailFieldLabel,
   formatDetailValue,
@@ -42,7 +42,7 @@ export function DeveloperAccessLogsPanel({
   onBatchDelete,
   onDeleteAll
 }: DeveloperAccessLogsPanelProps) {
-  const { t, tDynamic } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [selectedLog, setSelectedLog] = useState<DeveloperAccessLog | null>(null);
@@ -124,7 +124,7 @@ export function DeveloperAccessLogsPanel({
                       </Button>
                     </div>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatAdminDateTime(record.created_at)}
+                      {formatAdminDateTime(record.created_at, locale)}
                     </Typography.Text>
                     {record.actor_id ? (
                       <div style={{ fontSize: 12 }}>
@@ -169,7 +169,7 @@ export function DeveloperAccessLogsPanel({
               dataIndex: "created_at",
               width: 195,
               render: (value: string) => (
-                <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value)}</span>
+                <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value, locale)}</span>
               )
             },
             {
@@ -241,7 +241,7 @@ export function DeveloperAccessLogsPanel({
                 </Typography.Text>
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.time")}>
-                {formatAdminDateTime(selectedLog.created_at)}
+                {formatAdminDateTime(selectedLog.created_at, locale)}
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.action2")}>
                 <Space wrap size={8}>
@@ -316,7 +316,7 @@ export function DeveloperAccessLogsPanel({
                 )}
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.deletedAt")}>
-                {selectedLog.deleted_at ? formatAdminDateTime(selectedLog.deleted_at) : "-"}
+                {selectedLog.deleted_at ? formatAdminDateTime(selectedLog.deleted_at, locale) : "-"}
               </Descriptions.Item>
             </Descriptions>
 

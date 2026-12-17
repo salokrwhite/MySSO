@@ -28,8 +28,18 @@ import {
   message,
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../../../api/client";
+import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { useAdminI18n } from "../../i18n";
+import {
+  deleteGatewayPolicy,
+  fetchGatewayAPIResources,
+  fetchGatewayConfig,
+  fetchGatewayPolicies,
+  fetchGatewayScopes,
+  rotateGatewaySecret,
+  saveGatewayPolicy,
+  updateGatewayConfig,
+} from "../../services/gatewayApi";
 import type {
   APIResource,
   GatewayConfig,
@@ -112,16 +122,12 @@ export function GatewayPoliciesManagement({
     setLoading(true);
     try {
       const [pRes, cRes, sRes, rRes] = await Promise.all([
-        api<{ items: Policy[] }>(`${apiPrefix}/gateway-policies`),
-        api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`),
+        fetchGatewayPolicies(apiPrefix),
+        fetchGatewayConfig(apiPrefix),
         scopes.length === 0 && apiPrefix !== "/admin"
-          ? api<{ items?: ScopeDefinition[]; scopes?: ScopeDefinition[] }>(
-              `${apiPrefix}/gateway-scopes`,
-            ).catch(() => null)
+          ? fetchGatewayScopes(apiPrefix).catch(() => null)
           : Promise.resolve(null),
-        api<{ items: APIResource[] }>(`${apiPrefix}/api-resources`).catch(
-          () => ({ items: [] }),
-        ),
+        fetchGatewayAPIResources(apiPrefix).catch(() => ({ items: [] })),
       ]);
       setPolicies(pRes.items || []);
       setApiResources(rRes?.items || []);
@@ -169,12 +175,7 @@ export function GatewayPoliciesManagement({
   async function handleRotateSecret() {
     setRotatingSecret(true);
     try {
-      const res = await api<{
-        config: GatewayConfig;
-        generated_secret: string;
-      }>(`${apiPrefix}/gateway-config/rotate-secret`, {
-        method: "POST",
-      });
+      const res = await rotateGatewaySecret(apiPrefix);
       setConfig(res.config);
       configForm.setFieldValue("shared_secret", "");
       setGeneratedSecret(res.generated_secret || "");
@@ -190,10 +191,10 @@ export function GatewayPoliciesManagement({
 
   async function handleCopyGeneratedSecret() {
     if (!generatedSecret) return;
-    try {
-      await navigator.clipboard.writeText(generatedSecret);
+    const copied = await copyTextToClipboard(generatedSecret);
+    if (copied) {
       messageApi.success(t("admin.gatewaySecretCopied"));
-    } catch {
+    } else {
       messageApi.error(t("admin.gatewayCopySecretFailed"));
     }
   }
@@ -205,15 +206,7 @@ export function GatewayPoliciesManagement({
   }) {
     setSavingConfig(true);
     try {
-      const res = await api<{ config: GatewayConfig }>(`${apiPrefix}/gateway-config`, {
-        method: "PUT",
-        body: JSON.stringify({
-          default_deny: Boolean(values.default_deny),
-          proxy_mode:
-            values.proxy_mode === "traefik_caddy" ? "traefik_caddy" : "nginx",
-          shared_secret: values.shared_secret || "",
-        }),
-      });
+      const res = await updateGatewayConfig(values, apiPrefix);
       setConfig(res.config);
       configForm.setFieldValue("shared_secret", "");
       messageApi.success(t("admin.gatewayConfigSaved"));
@@ -226,15 +219,29 @@ export function GatewayPoliciesManagement({
     }
   }
 
+  function openEditPolicy(record: Policy) {
+    setEditingPolicy(record);
+    policyForm.setFieldsValue({
+      id: record.id,
+      name: record.name,
+      method: record.method || "ANY",
+      path: record.path,
+      scopes: record.scopes || [],
+      claims: record.claims || [],
+      required_app_permissions: record.required_app_permissions || [],
+      required_audience: record.required_audience || undefined,
+      allowed_token_types: record.allowed_token_types || "any",
+      enabled: record.enabled !== false,
+      description: record.description || "",
+    });
+    setDrawerOpen(true);
+  }
+
   async function handleSubmitPolicy(values: GatewayPolicyFormValues) {
     setSavingPolicy(true);
     try {
-      const targetUrl = editingPolicy
-        ? `${apiPrefix}/gateway-policies/${encodeURIComponent(editingPolicy.id)}`
-        : `${apiPrefix}/gateway-policies`;
-      await api(targetUrl, {
-        method: editingPolicy ? "PUT" : "POST",
-        body: JSON.stringify({
+      await saveGatewayPolicy(
+        {
           id: editingPolicy?.id || "",
           name: values.name,
           method: values.method,
@@ -246,8 +253,10 @@ export function GatewayPoliciesManagement({
           allowed_token_types: values.allowed_token_types || "any",
           enabled: values.enabled,
           description: values.description || "",
-        }),
-      });
+        },
+        editingPolicy?.id,
+        apiPrefix,
+      );
       messageApi.success(t("admin.gatewayPolicySaved"));
       setDrawerOpen(false);
       setEditingPolicy(null);
@@ -265,13 +274,15 @@ export function GatewayPoliciesManagement({
   async function handleToggleEnabled(policy: Policy, enabled: boolean) {
     setTogglingId(policy.id);
     try {
-      await api(`${apiPrefix}/gateway-policies/${encodeURIComponent(policy.id)}`, {
-        method: "PUT",
-        body: JSON.stringify({
+      await saveGatewayPolicy(
+        {
           ...policy,
+          scopes: policy.scopes || [],
           enabled,
-        }),
-      });
+        },
+        policy.id,
+        apiPrefix,
+      );
       setPolicies((prev) =>
         prev.map((item) =>
           item.id === policy.id ? { ...item, enabled } : item,
@@ -289,15 +300,15 @@ export function GatewayPoliciesManagement({
 
   async function handleDeletePolicy(id: string) {
     try {
-      await api(`${apiPrefix}/gateway-policies/${encodeURIComponent(id)}`, {
-        method: "DELETE",
-      });
+      await deleteGatewayPolicy(id, apiPrefix);
       messageApi.success(t("admin.gatewayPolicyDeleted"));
       await load();
     } catch (err) {
       messageApi.error(
         err instanceof Error ? err.message : t("admin.saveFailed"),
       );
+    } finally {
+      // no-op
     }
   }
 
@@ -676,23 +687,7 @@ export function GatewayPoliciesManagement({
                       >
                         <Button
                           size="small"
-                          onClick={() => {
-                            setEditingPolicy(record);
-                            policyForm.setFieldsValue({
-                              id: record.id,
-                              name: record.name,
-                              method: record.method || "ANY",
-                              path: record.path,
-                              scopes: record.scopes || [],
-                              claims: record.claims || [],
-                              required_app_permissions: record.required_app_permissions || [],
-                              required_audience: record.required_audience || undefined,
-                              allowed_token_types: record.allowed_token_types || "any",
-                              enabled: record.enabled !== false,
-                              description: record.description || "",
-                            });
-                            setDrawerOpen(true);
-                          }}
+                          onClick={() => openEditPolicy(record)}
                         >
                           {t("admin.edit")}
                         </Button>
@@ -850,25 +845,7 @@ export function GatewayPoliciesManagement({
                       fixed: "right" as const,
                       render: (_: unknown, record: Policy) => (
                         <Space size={8}>
-                          <Button
-                            onClick={() => {
-                              setEditingPolicy(record);
-                              policyForm.setFieldsValue({
-                                id: record.id,
-                                name: record.name,
-                                method: record.method || "ANY",
-                                path: record.path,
-                                scopes: record.scopes || [],
-                                claims: record.claims || [],
-                                required_app_permissions: record.required_app_permissions || [],
-                                required_audience: record.required_audience || undefined,
-                                allowed_token_types: record.allowed_token_types || "any",
-                                enabled: record.enabled !== false,
-                                description: record.description || "",
-                              });
-                              setDrawerOpen(true);
-                            }}
-                          >
+                          <Button onClick={() => openEditPolicy(record)}>
                             {t("admin.edit")}
                           </Button>
                           <Popconfirm

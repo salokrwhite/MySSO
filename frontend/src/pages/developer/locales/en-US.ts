@@ -27,6 +27,7 @@ const enUS = {
   common: {
     copy: "Copy",
     codeCopied: "Code copied",
+    copyFailed: "Failed to copy to clipboard",
     confirm: "Confirm",
   },
   console: {

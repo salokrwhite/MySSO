@@ -2,6 +2,7 @@ import { Button, Form, Input, Modal, Radio, Space, Typography } from "antd";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { TOTPSetupPanel, type TOTPSetupData } from "../../../components/TOTPSetupPanel";
+import { CurrentPasswordMfaFields } from "./CurrentPasswordMfaFields";
 
 type MFAMethod = "email" | "sms" | "totp";
 
@@ -59,8 +60,6 @@ export function EditMFAModal({
   const { t } = useTranslation();
   const [form] = Form.useForm<MFAFormValues>();
   const selectedMethod = Form.useWatch("method", form);
-  const currentCodeSendable =
-    requiresCurrentCode && (currentMethod === "email" || currentMethod === "sms");
   const isTotpSelected = mode === "enable" && selectedMethod === "totp";
   const requiresTargetCode =
     mode === "enable" &&
@@ -162,89 +161,16 @@ export function EditMFAModal({
       <Space direction="vertical" size={16} style={{ width: "100%" }}>
         <Typography.Text type="secondary">{modalHint}</Typography.Text>
         <Form form={form} layout="vertical">
-          <Form.Item
-            name="current_password"
-            label={t("security.currentPassword")}
-            rules={[
-              {
-                required: true,
-                message: t("security.currentPasswordPlaceholder"),
-              },
-            ]}
-          >
-            <Input.Password
-              autoComplete="current-password"
-              placeholder={t("security.currentPasswordPlaceholder")}
-            />
-          </Form.Item>
-
-          {requiresCurrentCode ? (
-            <Form.Item
-              label={t("security.currentMfaCode")}
-              extra={currentMFAHint}
-              required
-            >
-              {currentCodeSendable ? (
-                <Space.Compact style={{ width: "100%" }}>
-                  <Form.Item
-                    name="current_mfa_code"
-                    noStyle
-                    rules={[
-                      {
-                        required: true,
-                        message: t("security.currentMfaCodePlaceholder"),
-                      },
-                    ]}
-                  >
-                    <Input
-                      autoComplete="one-time-code"
-                      placeholder={t("security.currentMfaCodePlaceholder")}
-                    />
-                  </Form.Item>
-                  <Button
-                    loading={sendingCurrentCode}
-                    disabled={currentCodeRemainingSeconds > 0}
-                    onClick={() => {
-                      void form
-                        .validateFields(["current_password"])
-                        .then((values) => {
-                          onSendCurrentCode(values.current_password);
-                        })
-                        .catch(() => undefined);
-                    }}
-                  >
-                    {currentCodeRemainingSeconds > 0
-                      ? `${currentCodeRemainingSeconds}s`
-                      : t(
-                          currentMethod === "sms"
-                            ? "auth.sendPhoneOtpCode"
-                            : "auth.sendOtpCode",
-                        )}
-                  </Button>
-                </Space.Compact>
-              ) : (
-                <Form.Item
-                  name="current_mfa_code"
-                  noStyle
-                  rules={[
-                    {
-                      required: true,
-                      message: t("security.currentMfaCodePlaceholder"),
-                    },
-                  ]}
-                >
-                  <Input
-                    autoComplete="one-time-code"
-                    placeholder={
-                      currentMethod === "totp"
-                        ? t("security.totpCodeOrRecoveryPlaceholder")
-                        : t("security.currentMfaCodePlaceholder")
-                    }
-                  />
-                </Form.Item>
-              )}
-            </Form.Item>
-          ) : null}
+          <CurrentPasswordMfaFields
+            form={form}
+            requiresCurrentCode={requiresCurrentCode}
+            currentMFAMethod={currentMethod}
+            sendingCurrentCode={sendingCurrentCode}
+            currentCodeRemainingSeconds={currentCodeRemainingSeconds}
+            onSendCurrentCode={onSendCurrentCode}
+            mfaExtra={currentMFAHint}
+            useTotpRecoveryPlaceholder
+          />
 
           {mode === "enable" ? (
             <>

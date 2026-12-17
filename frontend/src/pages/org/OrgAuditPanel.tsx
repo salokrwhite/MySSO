@@ -1,14 +1,29 @@
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { Alert, Button, Card, Empty, Grid, Input, List, Space, Table, Tag, Typography, message } from "antd";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Button,
+  Card,
+  Empty,
+  Grid,
+  Input,
+  List,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { formatDateTime } from "../../utils/dateTime";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
-import { orgApi } from "./services/orgApi";
 import {
   formatOrgAuditAction,
   formatOrgAuditDetail,
   getOrgAuditActionColor,
 } from "./orgAuditFormat";
+import { orgApi } from "./services/orgApi";
 import type { OrgAccessLogItem } from "./types";
 
 type OrgAuditPanelProps = {
@@ -26,17 +41,31 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
   const [pageSize, setPageSize] = useState(20);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [keyword, setKeyword] = useState("");
+  const [keywordInput, setKeywordInput] = useState("");
+  const debouncedKeyword = useDebouncedValue(keywordInput.trim(), 300);
+  const [appliedOrgId, setAppliedOrgId] = useState(orgId);
+  const [appliedKeyword, setAppliedKeyword] = useState("");
   const reqSeqRef = useRef(0);
 
-  useEffect(() => {
+  if (orgId !== appliedOrgId) {
+    setAppliedOrgId(orgId);
     setPage(1);
-    setKeyword("");
+    setKeywordInput("");
+    setAppliedKeyword("");
     setLoadError(null);
-  }, [orgId]);
+  } else if (debouncedKeyword !== appliedKeyword) {
+    setAppliedKeyword(debouncedKeyword);
+    if (page !== 1) {
+      setPage(1);
+    }
+  }
 
   const load = useCallback(
-    async (targetPage = page, targetPageSize = pageSize) => {
+    async (
+      targetPage = page,
+      targetPageSize = pageSize,
+      targetKeyword = debouncedKeyword,
+    ) => {
       const seq = ++reqSeqRef.current;
       setLoading(true);
       setLoadError(null);
@@ -45,6 +74,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
           orgId,
           targetPage,
           targetPageSize,
+          targetKeyword,
         );
         if (seq !== reqSeqRef.current) return;
         setItems(res.items || []);
@@ -60,27 +90,12 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         }
       }
     },
-    [messageApi, orgId, page, pageSize, t],
+    [debouncedKeyword, messageApi, orgId, page, pageSize, t],
   );
 
   useEffect(() => {
-    void load(page, pageSize);
-  }, [load, page, pageSize]);
-
-  const filteredItems = useMemo(() => {
-    const kw = keyword.trim().toLowerCase();
-    if (!kw) return items;
-    return items.filter((item) => {
-      const actionLabel = formatOrgAuditAction(t, item.action).toLowerCase();
-      return (
-        item.action.toLowerCase().includes(kw) ||
-        actionLabel.includes(kw) ||
-        (item.actor_name || "").toLowerCase().includes(kw) ||
-        (item.actor_email || "").toLowerCase().includes(kw) ||
-        (item.target_id || "").toLowerCase().includes(kw)
-      );
-    });
-  }, [items, keyword, t]);
+    void load(page, pageSize, debouncedKeyword);
+  }, [debouncedKeyword, load, page, pageSize]);
 
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
@@ -109,15 +124,15 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
             allowClear
             prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={t("orgWorkspace.auditSearchPlaceholder")}
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
             style={{ width: isMobile ? "100%" : 240 }}
           />
           <Button
             icon={<ReloadOutlined />}
             block={isMobile}
             loading={loading}
-            onClick={() => void load(page, pageSize)}
+            onClick={() => void load(page, pageSize, debouncedKeyword)}
           >
             {t("common.refresh")}
           </Button>
@@ -130,7 +145,10 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
           title={loadError}
           style={{ marginBottom: 16 }}
           action={
-            <Button size="small" onClick={() => void load(page, pageSize)}>
+            <Button
+              size="small"
+              onClick={() => void load(page, pageSize, debouncedKeyword)}
+            >
               {t("common.refresh")}
             </Button>
           }
@@ -139,7 +157,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
       {isMobile ? (
         <List<OrgAccessLogItem>
           loading={loading}
-          dataSource={filteredItems}
+          dataSource={items}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
           pagination={{
             current: page,
@@ -152,45 +170,91 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
             },
           }}
           renderItem={(record) => {
-            const rows = formatOrgAuditDetail(t, record.detail, record.target_id);
+            const rows = formatOrgAuditDetail(
+              t,
+              record.detail,
+              record.target_id,
+            );
             return (
-              <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+              <List.Item
+                style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+              >
                 <Card size="small" style={{ width: "100%" }}>
-                  <Space direction="vertical" size={8} style={{ width: "100%" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                      <Tag color={getOrgAuditActionColor(record.action)} style={{ marginInlineEnd: 0 }}>
+                  <Space
+                    direction="vertical"
+                    size={8}
+                    style={{ width: "100%" }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <Tag
+                        color={getOrgAuditActionColor(record.action)}
+                        style={{ marginInlineEnd: 0 }}
+                      >
                         {formatOrgAuditAction(t, record.action)}
                       </Tag>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {new Date(record.created_at).toLocaleString()}
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12 }}
+                      >
+                        {formatDateTime(record.created_at)}
                       </Typography.Text>
                     </div>
 
                     <div>
-                      <Typography.Text type="secondary" style={{ fontSize: 12, marginRight: 6 }}>
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12, marginRight: 6 }}
+                      >
                         {t("orgWorkspace.actorColumn")}:
                       </Typography.Text>
                       {record.actor_name || record.actor_email ? (
                         <Space size={4} wrap>
-                          {record.actor_name ? <Typography.Text strong>{record.actor_name}</Typography.Text> : null}
+                          {record.actor_name ? (
+                            <Typography.Text strong>
+                              {record.actor_name}
+                            </Typography.Text>
+                          ) : null}
                           {record.actor_email ? (
-                            <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: "break-all" }}>
+                            <Typography.Text
+                              type="secondary"
+                              style={{ fontSize: 12, wordBreak: "break-all" }}
+                            >
                               {record.actor_email}
                             </Typography.Text>
                           ) : null}
                         </Space>
                       ) : (
-                        <Typography.Text type="secondary" style={{ wordBreak: "break-all" }}>
+                        <Typography.Text
+                          type="secondary"
+                          style={{ wordBreak: "break-all" }}
+                        >
                           {record.actor_id || "-"}
                         </Typography.Text>
                       )}
                     </div>
 
                     {rows.length > 0 ? (
-                      <Space direction="vertical" size={2} style={{ width: "100%" }}>
+                      <Space
+                        direction="vertical"
+                        size={2}
+                        style={{ width: "100%" }}
+                      >
                         {rows.map((row, idx) => (
-                          <div key={`${row.label}-${idx}`} style={{ fontSize: 12, wordBreak: "break-all" }}>
-                            <Typography.Text type="secondary">{row.label}: </Typography.Text>
+                          <div
+                            key={`${row.label}-${idx}`}
+                            style={{ fontSize: 12, wordBreak: "break-all" }}
+                          >
+                            <Typography.Text type="secondary">
+                              {row.label}:{" "}
+                            </Typography.Text>
                             <Typography.Text>{row.value}</Typography.Text>
                           </div>
                         ))}
@@ -206,7 +270,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
         <Table
           rowKey="id"
           loading={loading}
-          dataSource={filteredItems}
+          dataSource={items}
           scroll={{ x: "max-content" }}
           pagination={{
             current: page,
@@ -229,7 +293,7 @@ export function OrgAuditPanel({ orgId }: OrgAuditPanelProps) {
               title: t("orgWorkspace.timeColumn"),
               dataIndex: "created_at",
               width: 180,
-              render: (v: string) => new Date(v).toLocaleString(),
+              render: (v: string) => formatDateTime(v),
             },
             {
               title: t("orgWorkspace.actionColumn"),

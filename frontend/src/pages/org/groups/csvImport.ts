@@ -188,10 +188,10 @@ const TITLE_HEADERS = new Set([
   "岗位",
 ]);
 
-const BASIC_EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+export const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
-function isValidBasicEmail(email: string): boolean {
-  return email.length > 0 && email.length <= 254 && BASIC_EMAIL_RE.test(email);
+export function isValidBasicEmail(email: string): boolean {
+  return email.length > 0 && email.length <= 254 && EMAIL_REGEX.test(email);
 }
 
 export function parseInviteEmailsCsv(csvText: string): string[] {

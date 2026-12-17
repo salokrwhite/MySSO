@@ -6,6 +6,7 @@ import {
   MagicLinkWaitingPanel,
   type MagicLinkPendingSession,
 } from "./MagicLinkWaitingPanel";
+import { MagicLinkLoginButton } from "./components/MagicLinkLoginButton";
 
 export type OrgLoginMode = "slug" | "email_domain";
 export type OrgAuthMethod = "password" | "magic";
@@ -219,22 +220,10 @@ export function OrgLoginForm({
               </Button>
             </>
           ) : (
-            <Space direction="vertical" size={12} style={{ width: "100%" }}>
-              <Typography.Text type="secondary">
-                {t("auth.magicLinkLoginHint")}
-              </Typography.Text>
-              <Button
-                type="primary"
-                htmlType="submit"
-                block
-                loading={magicSending}
-                disabled={magicRemainingSeconds > 0}
-              >
-                {magicRemainingSeconds > 0
-                  ? `${t("auth.sendMagicLink")} (${magicRemainingSeconds}s)`
-                  : t("auth.sendMagicLink")}
-              </Button>
-            </Space>
+            <MagicLinkLoginButton
+              sending={magicSending}
+              remainingSeconds={magicRemainingSeconds}
+            />
           )}
         </Form>
       )}

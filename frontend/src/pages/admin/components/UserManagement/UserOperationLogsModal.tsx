@@ -16,98 +16,30 @@ import { ReloadOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
+import { formatDateTime } from "../../../../utils/dateTime";
+import { useAdminI18n } from "../../i18n";
 import {
   deleteUserOperationLogs,
   listUserOperationLogs,
 } from "../../services/adminApi";
-import { useAdminI18n } from "../../i18n";
-import { formatDetailFieldLabel } from "../../utils/logFormat";
 import type { User, UserOperationLog } from "../../types";
+import {
+  formatDetailFieldLabel,
+  formatDetailValue,
+  formatLogAction,
+} from "../../utils/logFormat";
 
 const pageSizeOptions = ["10", "20", "50", "100"];
 
 type UserOperationLogsModalProps = {
   open: boolean;
-  sessionToken: string;
   user?: User;
   isMobile?: boolean;
   onCancel: () => void;
 };
 
-function formatDateTime(value: string | undefined, locale: "zh-CN" | "en-US") {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  }).format(date);
-}
-
-function formatAction(action: string, t: (key: string) => string) {
-  switch (action) {
-    case "user.login":
-      return t("admin.userLogin");
-    case "oauth.consent.grant":
-      return t("admin.grantApplicationConsent");
-    case "oauth.consent.revoke":
-      return t("admin.revokeApplicationConsent");
-    case "user.profile.update_display_name":
-      return t("admin.updateDisplayName");
-    case "user.profile.update_gender":
-      return t("admin.updateGender");
-    case "user.profile.update_preferred_locale":
-      return t("admin.updatePreferredLocale");
-    case "user.profile.update_email":
-      return t("admin.updateEmail");
-    case "user.profile.update_phone":
-      return t("admin.updatePhone");
-    case "user.profile.update_password":
-      return t("admin.updatePassword");
-    case "user.profile.update_mfa":
-      return t("admin.updateMfa");
-    case "user.profile.update_avatar":
-      return t("admin.updateAvatar");
-    case "user.passkey.create":
-      return t("admin.createPasskey");
-    case "user.passkey.delete":
-      return t("admin.deletePasskey");
-    case "user.password.reset_by_email":
-      return t("admin.resetPasswordByEmail");
-    case "user.account.deletion_requested":
-      return t("admin.requestAccountDeletion");
-    case "user.privacy.export_data":
-      return t("admin.exportPersonalData");
-    default:
-      return action;
-  }
-}
-
-function renderDetailValue(value: unknown) {
-  if (Array.isArray(value)) {
-    return value.length > 0 ? JSON.stringify(value) : "-";
-  }
-  if (value && typeof value === "object") {
-    return JSON.stringify(value);
-  }
-  if (value === null || value === undefined || value === "") {
-    return "-";
-  }
-  return String(value);
-}
-
 export function UserOperationLogsModal({
   open,
-  sessionToken,
   user,
   isMobile,
   onCancel,
@@ -143,7 +75,7 @@ export function UserOperationLogsModal({
     }
     let cancelled = false;
     setLoading(true);
-    void listUserOperationLogs(sessionToken, user.id, page, pageSize)
+    void listUserOperationLogs(user.id, page, pageSize)
       .then((result) => {
         if (cancelled) {
           return;
@@ -166,7 +98,7 @@ export function UserOperationLogsModal({
     return () => {
       cancelled = true;
     };
-  }, [messageApi, open, page, pageSize, sessionToken, t, user]);
+  }, [messageApi, open, page, pageSize, t, user]);
 
   const timelineItems = useMemo(
     () =>
@@ -215,7 +147,7 @@ export function UserOperationLogsModal({
           }
           return (
             <Typography.Text style={{ wordBreak: "break-all" }}>
-              {renderDetailValue(value)}
+              {formatDetailValue(value)}
             </Typography.Text>
           );
         };
@@ -225,7 +157,7 @@ export function UserOperationLogsModal({
             <Space direction="vertical" size={8} style={{ width: "100%" }}>
               <Space size={8} wrap>
                 <Typography.Text strong>
-                  {formatAction(log.action, tDynamic)}
+                  {formatLogAction(log.action, tDynamic)}
                 </Typography.Text>
                 <Typography.Text type="secondary">
                   {formatDateTime(log.created_at, locale)}
@@ -259,7 +191,6 @@ export function UserOperationLogsModal({
     setLoading(true);
     try {
       const result = await listUserOperationLogs(
-        sessionToken,
         user.id,
         targetPage,
         targetPageSize,
@@ -287,7 +218,7 @@ export function UserOperationLogsModal({
     }
     setDeleting(true);
     try {
-      await deleteUserOperationLogs(sessionToken, user.id, {
+      await deleteUserOperationLogs(user.id, {
         delete_all: deleteAll,
         start_at: deleteAll
           ? undefined

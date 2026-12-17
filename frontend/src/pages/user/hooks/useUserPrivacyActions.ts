@@ -1,8 +1,13 @@
 import { Form } from "antd";
 import type { MessageInstance } from "antd/es/message/interface";
 import { useState } from "react";
-import { ApiError } from "../../../api/client";
+import { useVerificationCodeSender } from "../../auth/hooks/useVerificationCodeSender";
+import type { CaptchaContext, CaptchaPayload } from "../../../utils/captcha";
 import { useEmailCodeCooldown } from "../../../utils/emailCodeCooldown";
+import {
+  parseFilenameFromContentDisposition,
+  triggerBlobDownload,
+} from "../../../utils/fileDownload";
 import {
   deleteAccountRequest,
   exportUserDataRequest,
@@ -15,21 +20,15 @@ import { translateAccountError } from "../utils/accountErrors";
 import type { DeleteAccountValues, ExportUserDataValues } from "./userControllerUtils";
 
 type UseUserPrivacyActionsArgs = {
-  sessionToken: string;
   user?: CurrentUser | null;
   t: TranslateFn;
   messageApi: MessageInstance;
-  requestCaptcha: (input: {
-    flow: string;
-    purpose: string;
-    target: string;
-  }) => Promise<Record<string, unknown>>;
+  requestCaptcha: (input: CaptchaContext) => Promise<CaptchaPayload>;
   setError: (value?: string) => void;
   redirectToLogin: () => Promise<void>;
 };
 
 export function useUserPrivacyActions({
-  sessionToken,
   user,
   t,
   messageApi,
@@ -45,6 +44,7 @@ export function useUserPrivacyActions({
   const [sendingDeletePhoneCode, setSendingDeletePhoneCode] = useState(false);
   const [deleteAccountForm] = Form.useForm<DeleteAccountValues>();
   const [exportUserDataForm] = Form.useForm<ExportUserDataValues>();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   const deleteAccountEmailTarget = (user?.email || "").trim().toLowerCase();
   const deleteAccountPhoneTarget = (user?.phone || "").trim();
@@ -62,42 +62,36 @@ export function useUserPrivacyActions({
       messageApi.error(t("errors.emailNotBound"));
       return;
     }
-    try {
-      setSendingDeleteEmailCode(true);
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: setSendingDeleteEmailCode,
+      captchaContext: {
         flow: "email_code",
         purpose: "delete_account",
         target: deleteAccountEmailTarget,
-      });
-      const result = await sendEmailCode({
-        email: deleteAccountEmailTarget,
-        purpose: "delete_account",
-        ...captchaPayload,
-      });
-      startDeleteEmailCooldown(
-        Number(result.cooldown_seconds || 0),
-        deleteAccountEmailTarget,
-      );
-      messageApi.success(t("privacy.sendDeleteEmailCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startDeleteEmailCooldown(retryAfterSeconds, deleteAccountEmailTarget);
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error
-            ? err.message
-            : t("privacy.sendDeleteEmailCodeFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingDeleteEmailCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        sendEmailCode({
+          email: deleteAccountEmailTarget,
+          purpose: "delete_account",
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startDeleteEmailCooldown(seconds, deleteAccountEmailTarget);
+      },
+      onSuccess: () => {
+        messageApi.success(t("privacy.sendDeleteEmailCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error
+              ? err.message
+              : t("privacy.sendDeleteEmailCodeFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function sendDeleteAccountPhoneCode() {
@@ -105,49 +99,43 @@ export function useUserPrivacyActions({
       messageApi.error(t("errors.phoneNotBound"));
       return;
     }
-    try {
-      setSendingDeletePhoneCode(true);
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: setSendingDeletePhoneCode,
+      captchaContext: {
         flow: "sms_code",
         purpose: "delete_account",
         target: deleteAccountPhoneTarget,
-      });
-      const result = await sendPhoneCode(sessionToken, {
-        phone: deleteAccountPhoneTarget,
-        purpose: "delete_account",
-        ...captchaPayload,
-      });
-      startDeletePhoneCooldown(
-        Number(result.cooldown_seconds || 0),
-        deleteAccountPhoneTarget,
-      );
-      messageApi.success(t("privacy.sendDeletePhoneCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startDeletePhoneCooldown(retryAfterSeconds, deleteAccountPhoneTarget);
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error
-            ? err.message
-            : t("privacy.sendDeletePhoneCodeFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingDeletePhoneCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        sendPhoneCode({
+          phone: deleteAccountPhoneTarget,
+          purpose: "delete_account",
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startDeletePhoneCooldown(seconds, deleteAccountPhoneTarget);
+      },
+      onSuccess: () => {
+        messageApi.success(t("privacy.sendDeletePhoneCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error
+              ? err.message
+              : t("privacy.sendDeletePhoneCodeFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function requestAccountDeletion(values: DeleteAccountValues) {
     try {
       setDeletingAccount(true);
       setError(undefined);
-      await deleteAccountRequest(sessionToken, {
+      await deleteAccountRequest({
         current_password: values.current_password.trim(),
         email_code: values.email_code.trim(),
         phone_code: values.phone_code?.trim() || "",
@@ -175,20 +163,11 @@ export function useUserPrivacyActions({
       const { blob, contentDisposition } = await exportUserDataRequest({
         current_password: values.current_password.trim(),
       });
-      const fileNameMatch = contentDisposition.match(
-        /filename\*=UTF-8''([^;]+)/i,
+      const fileName = parseFilenameFromContentDisposition(
+        contentDisposition,
+        "user-data.csv",
       );
-      const fileName = fileNameMatch
-        ? decodeURIComponent(fileNameMatch[1])
-        : "user-data.csv";
-      const downloadUrl = window.URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.URL.revokeObjectURL(downloadUrl);
+      triggerBlobDownload(blob, fileName);
       exportUserDataForm.resetFields();
       setConfirmingExportUserData(false);
       messageApi.success(t("privacy.exportSuccess"));

@@ -1,17 +1,11 @@
-import { Button, Form, Input, Modal, Space, Typography } from "antd";
+import { Form, Input, Modal, Space, Typography } from "antd";
 import type { FormInstance } from "antd/es/form";
+import type {
+  DeletePasskeyValues,
+  PasskeyValues,
+} from "../hooks/userControllerUtils";
 import type { PasskeyItem } from "../types";
-
-type PasskeyFormValues = {
-  name: string;
-  current_password: string;
-  current_mfa_code?: string;
-};
-
-type DeletePasskeyFormValues = {
-  current_password: string;
-  current_mfa_code?: string;
-};
+import { CurrentPasswordMfaFields } from "./CurrentPasswordMfaFields";
 
 type PasskeyManagementModalsProps = {
   t: (key: string) => string;
@@ -23,10 +17,10 @@ type PasskeyManagementModalsProps = {
   deletingPasskeyItem: PasskeyItem | null;
   sendingCurrentMFACode: boolean;
   currentMFACodeRemainingSeconds: number;
-  createPasskeyForm: FormInstance<PasskeyFormValues>;
-  deletePasskeyForm: FormInstance<DeletePasskeyFormValues>;
-  onAddPasskey: (values: PasskeyFormValues) => void;
-  onRemovePasskey: (values: DeletePasskeyFormValues) => void;
+  createPasskeyForm: FormInstance<PasskeyValues>;
+  deletePasskeyForm: FormInstance<DeletePasskeyValues>;
+  onAddPasskey: (values: PasskeyValues) => void;
+  onRemovePasskey: (values: DeletePasskeyValues) => void;
   onSendCurrentMFACode: (currentPassword: string) => void;
   onCloseCreate: () => void;
   onCloseDelete: () => void;
@@ -86,84 +80,15 @@ export function PasskeyManagementModals({
                 placeholder={t("security.passkeyNamePlaceholder")}
               />
             </Form.Item>
-            <Form.Item
-              name="current_password"
-              label={t("security.currentPassword")}
-              rules={[
-                {
-                  required: true,
-                  message: t("security.currentPasswordPlaceholder"),
-                },
-              ]}
-            >
-              <Input.Password
-                autoComplete="current-password"
-                placeholder={t("security.currentPasswordPlaceholder")}
-              />
-            </Form.Item>
-            {userMfaEnabled ? (
-              <Form.Item
-                label={t("security.currentMfaCode")}
-                htmlFor="create-passkey_current_mfa_code"
-                required
-              >
-                {userMfaMethod === "email" || userMfaMethod === "sms" ? (
-                  <Space.Compact style={{ width: "100%" }}>
-                    <Form.Item
-                      name="current_mfa_code"
-                      noStyle
-                      rules={[
-                        {
-                          required: true,
-                          message: t("security.currentMfaCodePlaceholder"),
-                        },
-                      ]}
-                    >
-                      <Input
-                        autoComplete="one-time-code"
-                        placeholder={t("security.currentMfaCodePlaceholder")}
-                      />
-                    </Form.Item>
-                    <Button
-                      loading={sendingCurrentMFACode}
-                      disabled={currentMFACodeRemainingSeconds > 0}
-                      onClick={() => {
-                        void createPasskeyForm
-                          .validateFields(["current_password"])
-                          .then((values) => {
-                            onSendCurrentMFACode(values.current_password);
-                          })
-                          .catch(() => undefined);
-                      }}
-                    >
-                      {currentMFACodeRemainingSeconds > 0
-                        ? `${currentMFACodeRemainingSeconds}s`
-                        : t(
-                            userMfaMethod === "sms"
-                              ? "auth.sendPhoneOtpCode"
-                              : "auth.sendOtpCode",
-                          )}
-                    </Button>
-                  </Space.Compact>
-                ) : (
-                  <Form.Item
-                    name="current_mfa_code"
-                    noStyle
-                    rules={[
-                      {
-                        required: true,
-                        message: t("security.currentMfaCodePlaceholder"),
-                      },
-                    ]}
-                  >
-                    <Input
-                      autoComplete="one-time-code"
-                      placeholder={t("security.currentMfaCodePlaceholder")}
-                    />
-                  </Form.Item>
-                )}
-              </Form.Item>
-            ) : null}
+            <CurrentPasswordMfaFields
+              form={createPasskeyForm}
+              requiresCurrentCode={Boolean(userMfaEnabled)}
+              currentMFAMethod={userMfaMethod}
+              sendingCurrentCode={sendingCurrentMFACode}
+              currentCodeRemainingSeconds={currentMFACodeRemainingSeconds}
+              onSendCurrentCode={onSendCurrentMFACode}
+              mfaHtmlFor="create-passkey_current_mfa_code"
+            />
           </Form>
         </Space>
       </Modal>
@@ -189,88 +114,18 @@ export function PasskeyManagementModals({
               : t("security.passkeyManageVerify")}
           </Typography.Text>
           <Form name="delete-passkey" form={deletePasskeyForm} layout="vertical">
-            <Form.Item
-              name="current_password"
-              label={t("security.currentPassword")}
-              rules={[
-                {
-                  required: true,
-                  message: t("security.currentPasswordPlaceholder"),
-                },
-              ]}
-            >
-              <Input.Password
-                autoComplete="current-password"
-                placeholder={t("security.currentPasswordPlaceholder")}
-              />
-            </Form.Item>
-            {userMfaEnabled ? (
-              <Form.Item
-                label={t("security.currentMfaCode")}
-                htmlFor="delete-passkey_current_mfa_code"
-                required
-              >
-                {userMfaMethod === "email" || userMfaMethod === "sms" ? (
-                  <Space.Compact style={{ width: "100%" }}>
-                    <Form.Item
-                      name="current_mfa_code"
-                      noStyle
-                      rules={[
-                        {
-                          required: true,
-                          message: t("security.currentMfaCodePlaceholder"),
-                        },
-                      ]}
-                    >
-                      <Input
-                        autoComplete="one-time-code"
-                        placeholder={t("security.currentMfaCodePlaceholder")}
-                      />
-                    </Form.Item>
-                    <Button
-                      loading={sendingCurrentMFACode}
-                      disabled={currentMFACodeRemainingSeconds > 0}
-                      onClick={() => {
-                        void deletePasskeyForm
-                          .validateFields(["current_password"])
-                          .then((values) => {
-                            onSendCurrentMFACode(values.current_password);
-                          })
-                          .catch(() => undefined);
-                      }}
-                    >
-                      {currentMFACodeRemainingSeconds > 0
-                        ? `${currentMFACodeRemainingSeconds}s`
-                        : t(
-                            userMfaMethod === "sms"
-                              ? "auth.sendPhoneOtpCode"
-                              : "auth.sendOtpCode",
-                          )}
-                    </Button>
-                  </Space.Compact>
-                ) : (
-                  <Form.Item
-                    name="current_mfa_code"
-                    noStyle
-                    rules={[
-                      {
-                        required: true,
-                        message: t("security.currentMfaCodePlaceholder"),
-                      },
-                    ]}
-                  >
-                    <Input
-                      autoComplete="one-time-code"
-                      placeholder={t("security.currentMfaCodePlaceholder")}
-                    />
-                  </Form.Item>
-                )}
-              </Form.Item>
-            ) : null}
+            <CurrentPasswordMfaFields
+              form={deletePasskeyForm}
+              requiresCurrentCode={Boolean(userMfaEnabled)}
+              currentMFAMethod={userMfaMethod}
+              sendingCurrentCode={sendingCurrentMFACode}
+              currentCodeRemainingSeconds={currentMFACodeRemainingSeconds}
+              onSendCurrentCode={onSendCurrentMFACode}
+              mfaHtmlFor="delete-passkey_current_mfa_code"
+            />
           </Form>
         </Space>
       </Modal>
     </>
   );
 }
-

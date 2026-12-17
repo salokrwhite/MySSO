@@ -90,17 +90,17 @@ func (s *Service) buildOrgAuditLogViews(items []domain.OrgAccessLog) []OrgAuditL
 	return views
 }
 
-func (s *Service) ListOrgAccessLogViews(orgID string, page, pageSize int) ([]OrgAuditLogView, int, error) {
-	items, total, err := s.store.ListOrgAccessLogsByOrgPaginated(orgID, false, page, pageSize)
+func (s *Service) ListOrgAccessLogViews(orgID string, page, pageSize int, filters ...string) ([]OrgAuditLogView, int, error) {
+	items, total, err := s.store.ListOrgAccessLogsByOrgPaginated(orgID, false, page, pageSize, filters...)
 	if err != nil {
 		return nil, 0, err
 	}
 	return s.buildOrgAuditLogViews(items), total, nil
 }
 
-func (s *Service) ListOrgAccessLogViewsForActor(actor rbac.ActorContext, orgID string, page, pageSize int) ([]OrgAuditLogView, int, error) {
+func (s *Service) ListOrgAccessLogViewsForActor(actor rbac.ActorContext, orgID string, page, pageSize int, filters ...string) ([]OrgAuditLogView, int, error) {
 	if actor.IsOwnerOrSuper || (rbac.HasPermission(actor.Perms, domain.PermOrgAuditRead) && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgAuditRead) == domain.RoleDataScopeAll) {
-		return s.ListOrgAccessLogViews(orgID, page, pageSize)
+		return s.ListOrgAccessLogViews(orgID, page, pageSize, filters...)
 	}
 	if page < 1 {
 		page = 1
@@ -108,14 +108,31 @@ func (s *Service) ListOrgAccessLogViewsForActor(actor rbac.ActorContext, orgID s
 	if pageSize <= 0 || pageSize > 100 {
 		pageSize = 20
 	}
-	// Delegated app managers only see access logs for their delegated apps.
-	raw, _, err := s.store.ListOrgAccessLogsByOrgPaginated(orgID, false, 1, 500)
+	// Delegated app managers only see access logs for their delegated apps (including app_user_acl logs).
+	keyword := ""
+	if len(filters) > 0 {
+		keyword = filters[0]
+	}
+	requestedTargetType := ""
+	if len(filters) > 1 {
+		requestedTargetType = strings.ToLower(strings.TrimSpace(filters[1]))
+	}
+	if requestedTargetType != "" && requestedTargetType != "all" && requestedTargetType != "app" && requestedTargetType != "app_user_acl" {
+		return []OrgAuditLogView{}, 0, nil
+	}
+	sqlTargetFilter := "delegated_app"
+	if requestedTargetType == "app" || requestedTargetType == "app_user_acl" {
+		sqlTargetFilter = requestedTargetType
+	}
+	raw, _, err := s.store.ListOrgAccessLogsByOrgPaginated(orgID, false, 1, 500, keyword, sqlTargetFilter)
 	if err != nil {
 		return nil, 0, err
 	}
 	matched := make([]domain.OrgAccessLog, 0, len(raw))
 	for _, item := range raw {
-		if item.TargetType == "app" && actor.HasDelegatedResource(domain.OrgResourceTypeApp, item.TargetID, domain.OrgDelegationLevelRead) {
+		isDelegatedAppTarget := item.TargetType == "app" && actor.HasDelegatedResource(domain.OrgResourceTypeApp, item.TargetID, domain.OrgDelegationLevelRead)
+		isDelegatedAppRelated := item.AppID != "" && actor.HasDelegatedResource(domain.OrgResourceTypeApp, item.AppID, domain.OrgDelegationLevelRead)
+		if isDelegatedAppTarget || isDelegatedAppRelated {
 			matched = append(matched, item)
 		}
 	}

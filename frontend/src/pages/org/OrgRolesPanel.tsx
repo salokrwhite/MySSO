@@ -21,7 +21,6 @@ import { useTranslation } from "react-i18next";
 import { OrgRoleModals } from "./OrgRoleModals";
 import { orgApi } from "./services/orgApi";
 import {
-  formatBuiltinRoleDescription,
   formatBuiltinRoleLabel,
   formatPermissionLabel,
 } from "../../utils/roleDisplay";
@@ -157,6 +156,72 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
         ? groups.map((g) => ({ value: g.id, label: g.name }))
         : departments.map((d) => ({ value: d.id, label: d.name }));
 
+  const renderPermissionTags = (permissions: string[] | undefined, compact = false) => {
+    const list = permissions || [];
+    const tagStyle = compact ? { marginInlineEnd: 0 } : undefined;
+    return (
+      <Space wrap size={compact ? [4, 4] : 4}>
+        {list.slice(0, 6).map((p) => (
+          <Tag key={p} style={tagStyle}>
+            {formatPermissionLabel(t, p)}
+          </Tag>
+        ))}
+        {list.length > 6 ? (
+          <Tag style={tagStyle}>+{list.length - 6}</Tag>
+        ) : null}
+      </Space>
+    );
+  };
+
+  const renderRoleActions = (r: RBACRoleItem, compact = false) => {
+    if (!canWrite || r.code === "org_owner") {
+      return null;
+    }
+    const btnSize = compact ? "small" : undefined;
+    return (
+      <Space size={8} wrap={compact}>
+        <Button
+          size={btnSize}
+          onClick={() => {
+            setEditingRole(r);
+            roleForm.setFieldsValue({
+              code: r.code,
+              name: r.name,
+              description: r.description,
+              data_scope: r.data_scope,
+              permissions: r.permissions,
+            });
+            setRoleModalOpen(true);
+          }}
+        >
+          {t("common.edit")}
+        </Button>
+        {!r.is_builtin ? (
+          <Popconfirm
+            title={t("orgWorkspace.deleteRoleConfirm")}
+            onConfirm={() =>
+              void orgApi
+                .deleteRole(orgId, r.id)
+                .then(() => {
+                  messageApi.success(t("orgWorkspace.deleted"));
+                  return load();
+                })
+                .catch((e) =>
+                  messageApi.error(
+                    formatOrgApiError(t, e, t("common.loadingFailed")),
+                  ),
+                )
+            }
+          >
+            <Button size={btnSize} danger>
+              {t("orgWorkspace.delete")}
+            </Button>
+          </Popconfirm>
+        ) : null}
+      </Space>
+    );
+  };
+
   return (
     <Card variant="borderless" style={{ borderRadius: 16 }}>
       {contextHolder}
@@ -238,54 +303,8 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                             {r.code}
                           </Typography.Text>
                         </div>
-                        <Space wrap size={[4, 4]}>
-                          {(r.permissions || []).slice(0, 6).map((p) => (
-                            <Tag key={p} style={{ marginInlineEnd: 0 }}>
-                              {formatPermissionLabel(t, p)}
-                            </Tag>
-                          ))}
-                          {(r.permissions || []).length > 6 ? (
-                            <Tag style={{ marginInlineEnd: 0 }}>+{(r.permissions || []).length - 6}</Tag>
-                          ) : null}
-                        </Space>
-                        {canWrite && r.code !== "org_owner" ? (
-                          <Space size={8} wrap>
-                            <Button
-                              size="small"
-                              onClick={() => {
-                                setEditingRole(r);
-                                roleForm.setFieldsValue({
-                                  code: r.code,
-                                  name: formatBuiltinRoleLabel(t, r.code, r.name),
-                                  description: formatBuiltinRoleDescription(
-                                    t,
-                                    r.code,
-                                    r.description,
-                                  ),
-                                  data_scope: r.data_scope,
-                                  permissions: r.permissions,
-                                });
-                                setRoleModalOpen(true);
-                              }}
-                            >
-                              {t("common.edit")}
-                            </Button>
-                            {!r.is_builtin ? (
-                              <Popconfirm
-                                title={t("orgWorkspace.deleteRoleConfirm")}
-                                onConfirm={() =>
-                                  void orgApi
-                                    .deleteRole(orgId, r.id)
-                                    .then(() => load())
-                                }
-                              >
-                                <Button size="small" danger>
-                                  {t("orgWorkspace.delete")}
-                                </Button>
-                              </Popconfirm>
-                            ) : null}
-                          </Space>
-                        ) : null}
+                        {renderPermissionTags(r.permissions, true)}
+                        {renderRoleActions(r, true)}
                       </Space>
                     </Card>
                   </List.Item>
@@ -315,16 +334,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                   { title: t("orgWorkspace.roleCode"), dataIndex: "code" },
                   {
                     title: t("orgWorkspace.permissions"),
-                    render: (_, r) => (
-                      <Space wrap size={4}>
-                        {(r.permissions || []).slice(0, 6).map((p) => (
-                          <Tag key={p}>{formatPermissionLabel(t, p)}</Tag>
-                        ))}
-                        {(r.permissions || []).length > 6 ? (
-                          <Tag>+{(r.permissions || []).length - 6}</Tag>
-                        ) : null}
-                      </Space>
-                    ),
+                    render: (_, r) => renderPermissionTags(r.permissions, false),
                   },
                   ...(canWrite
                     ? [
@@ -332,43 +342,7 @@ export function OrgRolesPanel({ orgId, canWrite }: OrgRolesPanelProps) {
                           title: t("orgWorkspace.actionsColumn"),
                           width: 200,
                           render: (_: unknown, r: RBACRoleItem) =>
-                            r.code === "org_owner" ? null : (
-                              <Space size={8}>
-                                <Button
-                                  onClick={() => {
-                                    setEditingRole(r);
-                                    roleForm.setFieldsValue({
-                                      code: r.code,
-                                      name: formatBuiltinRoleLabel(t, r.code, r.name),
-                                      description: formatBuiltinRoleDescription(
-                                        t,
-                                        r.code,
-                                        r.description,
-                                      ),
-                                      data_scope: r.data_scope,
-                                      permissions: r.permissions,
-                                    });
-                                    setRoleModalOpen(true);
-                                  }}
-                                >
-                                  {t("common.edit")}
-                                </Button>
-                                {!r.is_builtin ? (
-                                  <Popconfirm
-                                    title={t("orgWorkspace.deleteRoleConfirm")}
-                                    onConfirm={() =>
-                                      void orgApi
-                                        .deleteRole(orgId, r.id)
-                                        .then(() => load())
-                                    }
-                                  >
-                                    <Button danger>
-                                      {t("orgWorkspace.delete")}
-                                    </Button>
-                                  </Popconfirm>
-                                ) : null}
-                              </Space>
-                            ),
+                            renderRoleActions(r, false),
                         },
                       ]
                     : []),

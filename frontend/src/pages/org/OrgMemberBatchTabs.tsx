@@ -16,8 +16,10 @@ import {
   Upload,
   message,
 } from "antd";
+import type { MessageInstance } from "antd/es/message/interface";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyTextToClipboard } from "../../utils/clipboard";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import {
   INVITE_CSV_TEMPLATE_FILENAME,
@@ -43,6 +45,88 @@ function escapeSpreadsheetCell(raw: string): string {
     return `'${cleaned}`;
   }
   return cleaned;
+}
+
+type BatchResultSummaryProps = {
+  result: BatchResult;
+  summaryTitle: string;
+  includeReasonInCopy?: boolean;
+  emailColumnWidth?: number;
+  messageApi: MessageInstance;
+};
+
+function BatchResultSummary({
+  result,
+  summaryTitle,
+  includeReasonInCopy = false,
+  emailColumnWidth = 220,
+  messageApi,
+}: BatchResultSummaryProps) {
+  const { t } = useTranslation();
+
+  async function handleCopyFailed() {
+    const lines = result.failed.map((f) => {
+      const safeEmail = escapeSpreadsheetCell(f.email);
+      if (!includeReasonInCopy) {
+        return safeEmail;
+      }
+      const localizedReason = formatOrgApiError(
+        t,
+        new Error(f.reason),
+        f.reason,
+      );
+      return `${safeEmail}\t${escapeSpreadsheetCell(localizedReason)}`;
+    });
+    const ok = await copyTextToClipboard(lines.join("\n"));
+    if (ok) {
+      messageApi.success(t("orgWorkspace.copied"));
+    } else {
+      messageApi.error(t("common.operationFailed"));
+    }
+  }
+
+  return (
+    <Space direction="vertical" size={8} style={{ width: "100%" }}>
+      <Alert
+        type={result.failed.length === 0 ? "success" : "warning"}
+        showIcon
+        title={summaryTitle}
+        action={
+          result.failed.length > 0 ? (
+            <Button
+              size="small"
+              icon={<CopyOutlined />}
+              onClick={() => void handleCopyFailed()}
+            >
+              {t("orgWorkspace.batchCopyFailedEmails")}
+            </Button>
+          ) : null
+        }
+      />
+      {result.failed.length > 0 ? (
+        <Table
+          size="small"
+          rowKey={(r) => `${r.email}-${r.row}`}
+          pagination={false}
+          scroll={{ y: 180 }}
+          dataSource={result.failed}
+          columns={[
+            {
+              title: t("profile.email"),
+              dataIndex: "email",
+              width: emailColumnWidth,
+            },
+            {
+              title: t("orgWorkspace.batchFailureReason"),
+              dataIndex: "reason",
+              render: (reason: string) =>
+                formatOrgApiError(t, new Error(reason), reason),
+            },
+          ]}
+        />
+      ) : null}
+    </Space>
+  );
 }
 
 type BatchInviteTabProps = {
@@ -75,7 +159,9 @@ export function BatchInviteTab({
   const [messageApi, contextHolder] = message.useMessage();
   const [emailsText, setEmailsText] = useState("");
   const [roleId, setRoleId] = useState<string | undefined>(undefined);
-  const [departmentId, setDepartmentId] = useState<string | undefined>(undefined);
+  const [departmentId, setDepartmentId] = useState<string | undefined>(
+    undefined,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
 
@@ -283,52 +369,15 @@ export function BatchInviteTab({
       </div>
 
       {result ? (
-        <Space direction="vertical" size={8} style={{ width: "100%" }}>
-          <Alert
-            type={result.failed.length === 0 ? "success" : "warning"}
-            showIcon
-            title={t("orgWorkspace.batchInvitePartialResult", {
-              succeeded: result.succeeded.length,
-              failed: result.failed.length,
-            })}
-            action={
-              result.failed.length > 0 ? (
-                <Button
-                  size="small"
-                  icon={<CopyOutlined />}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(
-                        result.failed
-                          .map((f) => escapeSpreadsheetCell(f.email))
-                          .join("\n"),
-                      );
-                      messageApi.success(t("orgWorkspace.copied"));
-                    }}
-                >
-                  {t("orgWorkspace.batchCopyFailedEmails")}
-                </Button>
-              ) : null
-            }
-          />
-          {result.failed.length > 0 ? (
-            <Table
-              size="small"
-              rowKey={(r) => `${r.email}-${r.row}`}
-              pagination={false}
-              scroll={{ y: 180 }}
-              dataSource={result.failed}
-              columns={[
-                { title: t("profile.email"), dataIndex: "email", width: 220 },
-                {
-                  title: t("orgWorkspace.batchFailureReason"),
-                  dataIndex: "reason",
-                  render: (reason: string) =>
-                    formatOrgApiError(t, new Error(reason), reason),
-                },
-              ]}
-            />
-          ) : null}
-        </Space>
+        <BatchResultSummary
+          result={result}
+          summaryTitle={t("orgWorkspace.batchInvitePartialResult", {
+            succeeded: result.succeeded.length,
+            failed: result.failed.length,
+          })}
+          emailColumnWidth={220}
+          messageApi={messageApi}
+        />
       ) : null}
     </Space>
   );
@@ -359,7 +408,10 @@ export function BatchManagedImportTab({
   const [result, setResult] = useState<BatchResult | null>(null);
 
   const validRows = useMemo(() => rows.filter((r) => !r.error), [rows]);
-  const invalidRows = useMemo(() => rows.filter((r) => Boolean(r.error)), [rows]);
+  const invalidRows = useMemo(
+    () => rows.filter((r) => Boolean(r.error)),
+    [rows],
+  );
 
   function formatRowError(code?: string): string {
     switch (code) {
@@ -429,7 +481,9 @@ export function BatchManagedImportTab({
           }),
         );
       } else {
-        const failedSet = new Set(res.failed.map((f) => f.email.toLowerCase()));
+        const failedSet = new Set(
+          res.failed.map((f) => f.email.toLowerCase()),
+        );
         setRows((prev) =>
           prev
             .filter((r) => failedSet.has(r.email.toLowerCase()))
@@ -571,9 +625,21 @@ export function BatchManagedImportTab({
             columns={[
               { title: "#", dataIndex: "rowNumber", width: 50 },
               { title: t("profile.email"), dataIndex: "email", width: 180 },
-              { title: t("profile.nickname"), dataIndex: "display_name", width: 110 },
-              { title: t("orgWorkspace.employeeNo"), dataIndex: "employee_no", width: 100 },
-              { title: t("orgWorkspace.jobTitle"), dataIndex: "title", width: 110 },
+              {
+                title: t("profile.nickname"),
+                dataIndex: "display_name",
+                width: 110,
+              },
+              {
+                title: t("orgWorkspace.employeeNo"),
+                dataIndex: "employee_no",
+                width: 100,
+              },
+              {
+                title: t("orgWorkspace.jobTitle"),
+                dataIndex: "title",
+                width: 110,
+              },
               {
                 title: t("orgWorkspace.statusColumn"),
                 width: 150,
@@ -590,55 +656,16 @@ export function BatchManagedImportTab({
       ) : null}
 
       {result ? (
-        <Space direction="vertical" size={8} style={{ width: "100%" }}>
-          <Alert
-            type={result.failed.length === 0 ? "success" : "warning"}
-            showIcon
-            title={t("orgWorkspace.batchManagedPartialResult", {
-              succeeded: result.succeeded.length,
-              failed: result.failed.length,
-            })}
-            action={
-              result.failed.length > 0 ? (
-                <Button
-                  size="small"
-                  icon={<CopyOutlined />}
-                  onClick={() => {
-                    void navigator.clipboard.writeText(
-                      result.failed
-                        .map(
-                          (f) =>
-                            `${escapeSpreadsheetCell(f.email)}\t${escapeSpreadsheetCell(f.reason)}`,
-                        )
-                        .join("\n"),
-                    );
-                    messageApi.success(t("orgWorkspace.copied"));
-                  }}
-                >
-                  {t("orgWorkspace.batchCopyFailedEmails")}
-                </Button>
-              ) : null
-            }
-          />
-          {result.failed.length > 0 ? (
-            <Table
-              size="small"
-              rowKey={(r) => `${r.email}-${r.row}`}
-              pagination={false}
-              scroll={{ y: 180 }}
-              dataSource={result.failed}
-              columns={[
-                { title: t("profile.email"), dataIndex: "email", width: 200 },
-                {
-                  title: t("orgWorkspace.batchFailureReason"),
-                  dataIndex: "reason",
-                  render: (reason: string) =>
-                    formatOrgApiError(t, new Error(reason), reason),
-                },
-              ]}
-            />
-          ) : null}
-        </Space>
+        <BatchResultSummary
+          result={result}
+          summaryTitle={t("orgWorkspace.batchManagedPartialResult", {
+            succeeded: result.succeeded.length,
+            failed: result.failed.length,
+          })}
+          includeReasonInCopy
+          emailColumnWidth={200}
+          messageApi={messageApi}
+        />
       ) : null}
     </Space>
   );

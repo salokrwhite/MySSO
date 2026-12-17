@@ -57,10 +57,16 @@ export function buildDeptPathMap(
   return cache;
 }
 
-export function buildDeptTreeSelectData(
+export function buildDepartmentHierarchy<TNode>(
   departments: OrgDepartmentItem[],
-  excludeIds?: Set<string>,
-): DeptTreeSelectNode[] {
+  mapNode: (dept: OrgDepartmentItem, children: TNode[]) => TNode,
+  options?: {
+    excludeIds?: Set<string>;
+    includeIds?: Set<string>;
+  },
+): TNode[] {
+  const excludeIds = options?.excludeIds;
+  const includeIds = options?.includeIds;
   const filtered = excludeIds
     ? departments.filter((d) => !excludeIds.has(d.id))
     : departments;
@@ -73,23 +79,66 @@ export function buildDeptTreeSelectData(
     byParent.set(p, list);
   }
   for (const list of byParent.values()) {
-    list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name));
+    list.sort(
+      (a, b) =>
+        (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
   }
   const visited = new Set<string>();
-  const build = (parentId: string): DeptTreeSelectNode[] => {
-    const nodes: DeptTreeSelectNode[] = [];
+  const build = (parentId: string): TNode[] => {
+    const nodes: TNode[] = [];
     for (const dept of byParent.get(parentId) || []) {
       if (visited.has(dept.id)) continue;
+      if (includeIds && !includeIds.has(dept.id)) continue;
       visited.add(dept.id);
       const children = build(dept.id);
-      nodes.push({
-        value: dept.id,
-        key: dept.id,
-        title: dept.name,
-        ...(children.length > 0 ? { children } : {}),
-      });
+      nodes.push(mapNode(dept, children));
     }
     return nodes;
   };
   return build("");
+}
+
+export function computeMatchingDeptFilter(
+  departments: OrgDepartmentItem[],
+  keyword: string,
+): { visibleIds?: Set<string>; expandKeys: string[] } {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) {
+    return { visibleIds: undefined, expandKeys: [] };
+  }
+  const byId = new Map(departments.map((d) => [d.id, d]));
+  const visibleIds = new Set<string>();
+  const expandSet = new Set<string>();
+  for (const d of departments) {
+    if (d.name.toLowerCase().includes(kw)) {
+      visibleIds.add(d.id);
+      let cur = d.parent_id;
+      const seen = new Set<string>([d.id]);
+      while (cur && byId.has(cur) && !seen.has(cur)) {
+        seen.add(cur);
+        visibleIds.add(cur);
+        expandSet.add(cur);
+        cur = byId.get(cur)!.parent_id;
+      }
+    }
+  }
+  return { visibleIds, expandKeys: Array.from(expandSet) };
+}
+
+export function buildDeptTreeSelectData(
+  departments: OrgDepartmentItem[],
+  excludeIds?: Set<string>,
+): DeptTreeSelectNode[] {
+  return buildDepartmentHierarchy<DeptTreeSelectNode>(
+    departments,
+    (dept, children) => ({
+      value: dept.id,
+      key: dept.id,
+      title: dept.name,
+      ...(children.length > 0 ? { children } : {}),
+    }),
+    { excludeIds },
+  );
 }

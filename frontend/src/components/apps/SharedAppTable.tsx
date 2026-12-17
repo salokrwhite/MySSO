@@ -1,7 +1,7 @@
 import { Avatar, Card, Checkbox, Empty, Grid, List, Space, Table, Tag, Typography } from "antd";
 import type { TableProps } from "antd";
 import type { ReactNode } from "react";
-import { API_BASE } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import type { SharedAppAccessScope, SharedAppRecord } from "./types";
 
@@ -57,7 +57,7 @@ export function SharedAppTable<T extends SharedAppRecord>({
   renderStatusTag,
   renderActions,
 }: SharedAppTableProps<T>) {
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
@@ -223,7 +223,7 @@ export function SharedAppTable<T extends SharedAppRecord>({
                   <Typography.Text
                     copyable
                     type="secondary"
-                    style={{ fontSize: 12 }}
+                    style={{ fontSize: 12, wordBreak: "break-all" }}
                   >
                     {record.client_id}
                   </Typography.Text>

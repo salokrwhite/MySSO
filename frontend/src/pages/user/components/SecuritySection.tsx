@@ -3,7 +3,7 @@ import { Button, Space, Switch, Typography } from "antd";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CurrentUser, PasskeyItem } from "../types";
-import { formatDateTime } from "../utils";
+import { formatDateTime } from "../../../utils/dateTime";
 import { ActiveSessionsModal } from "./ActiveSessionsModal";
 
 type SecuritySectionProps = {

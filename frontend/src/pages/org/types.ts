@@ -1,3 +1,7 @@
+import type { AppAccessScope, PermissionMetaItem } from "../../types/rbac";
+
+export type { AppAccessScope, PermissionMetaItem };
+
 export type OrgSettings = {
   require_mfa: boolean;
   enable_password_login: boolean;
@@ -159,8 +163,6 @@ export type OrgGroupResolveResponse = {
   not_found: string[];
 };
 
-export type AppAccessScope = "all_users" | "org_members" | "restricted_groups";
-
 export type OrgAppItem = {
   id: string;
   org_id: string;
@@ -213,13 +215,6 @@ export type RoleBindingItem = {
   role_code?: string;
   role_name?: string;
   created_at: string;
-};
-
-export type PermissionMetaItem = {
-  code: string;
-  group: string;
-  label: string;
-  description: string;
 };
 
 export type OrgInvitationRecord = {

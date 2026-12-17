@@ -9,12 +9,12 @@ import type { MenuProps } from "antd";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
+import { useIdentityContextState } from "../hooks/useIdentityContextState";
 import {
   fetchAndSyncIdentityContext,
   readIdentityContext,
   switchActiveIdentity,
   type IdentityOption,
-  type StoredIdentityContext,
 } from "../identitySession";
 import { buildSearchString } from "../utils/urlState";
 import { sanitizeInternalPath } from "../utils/safeRedirect";
@@ -38,22 +38,16 @@ export function IdentitySwitcher({
   const location = useLocation();
   const sharedSearch = buildSearchString(location.search);
   const [messageApi, contextHolder] = message.useMessage();
-  const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
-    readIdentityContext(),
-  );
+  const [ctx, setCtx] = useIdentityContextState({ autoFetch: false });
   const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
-    const syncFromStorage = () => setCtx(readIdentityContext());
-    window.addEventListener("identity-context-updated", syncFromStorage);
     if (!readIdentityContext()) {
       void fetchAndSyncIdentityContext()
         .then(setCtx)
         .catch(() => undefined);
     }
-    return () =>
-      window.removeEventListener("identity-context-updated", syncFromStorage);
-  }, []);
+  }, [setCtx]);
 
   const identities = ctx?.identities || [];
   if (identities.length <= 1) {

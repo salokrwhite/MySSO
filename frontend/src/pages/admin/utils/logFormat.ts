@@ -284,8 +284,15 @@ const DETAIL_FIELD_KEY_MAP: Record<string, string> = {
   remaining: "log.field.remaining"
 };
 
+function lookupOwnString(
+  map: Record<string, string>,
+  key: string,
+): string | undefined {
+  return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
 export function formatLogAction(action: string, t: (key: string) => string): string {
-  const key = ACTION_KEY_MAP[action];
+  const key = lookupOwnString(ACTION_KEY_MAP, action);
   if (key) {
     const translated = t(key);
     if (translated && translated !== key) {
@@ -336,7 +343,7 @@ export function formatTargetType(targetType: string | undefined, t: (key: string
   if (!targetType) {
     return "-";
   }
-  const key = TARGET_TYPE_KEY_MAP[targetType];
+  const key = lookupOwnString(TARGET_TYPE_KEY_MAP, targetType);
   if (key) {
     const translated = t(key);
     if (translated && translated !== key) {
@@ -347,7 +354,7 @@ export function formatTargetType(targetType: string | undefined, t: (key: string
 }
 
 export function formatDetailFieldLabel(field: string, t: (key: string) => string): string {
-  const key = DETAIL_FIELD_KEY_MAP[field];
+  const key = lookupOwnString(DETAIL_FIELD_KEY_MAP, field);
   if (key) {
     const translated = t(key);
     if (translated && translated !== key) {

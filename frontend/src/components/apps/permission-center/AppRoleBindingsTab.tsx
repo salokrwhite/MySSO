@@ -17,7 +17,7 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api/client";
 import type {
@@ -25,17 +25,14 @@ import type {
   AppRoleBindingSubjectType,
   AppRoleItem,
 } from "./types";
+import { usePermissionSubjectSearch } from "./usePermissionSubjectSearch";
 
 type AppRoleBindingsTabProps = {
   apiBase: string;
   orgId?: string;
   canWrite: boolean;
   roles: AppRoleItem[];
-};
-
-type SubjectOption = {
-  value: string;
-  label: string;
+  rolesLoading?: boolean;
 };
 
 type BindingFormValues = {
@@ -56,76 +53,82 @@ export function AppRoleBindingsTab({
   orgId,
   canWrite,
   roles,
+  rolesLoading = false,
 }: AppRoleBindingsTabProps) {
   const { t } = useTranslation();
   const [messageApi, contextHolder] = message.useMessage();
   const [bindings, setBindings] = useState<AppRoleBindingItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const reqSeqRef = useRef(0);
 
-  const [userOptions, setUserOptions] = useState<SubjectOption[]>([]);
-  const [groupOptions, setGroupOptions] = useState<SubjectOption[]>([]);
-  const [deptOptions, setDeptOptions] = useState<SubjectOption[]>([]);
-  const [searchingUsers, setSearchingUsers] = useState(false);
+  const {
+    userOptions,
+    groupOptions,
+    deptOptions,
+    searchingUsers,
+    searchUsers,
+  } = usePermissionSubjectSearch(apiBase, true);
 
   const [form] = Form.useForm<BindingFormValues>();
   const subjectType =
     Form.useWatch("subject_type", form) || ("user" as AppRoleBindingSubjectType);
 
+  const rolesById = useMemo(
+    () => new Map(roles.map((role) => [role.id, role])),
+    [roles],
+  );
+
+  // Clear selected role_id if that role was deleted in AppRolesTab
+  const selectedRoleId = Form.useWatch("role_id", form);
+  useEffect(() => {
+    if (selectedRoleId && !rolesLoading && roles.length > 0 && !rolesById.has(selectedRoleId)) {
+      form.setFieldValue("role_id", undefined);
+    }
+  }, [form, roles.length, rolesById, rolesLoading, selectedRoleId]);
+
   const loadBindings = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const res = await api<{ items: AppRoleBindingItem[] }>(
         `${apiBase}/role-bindings`,
       );
+      if (seq !== reqSeqRef.current) return;
       setBindings(res.items || []);
     } catch (err) {
+      if (seq !== reqSeqRef.current) return;
       messageApi.error(
         err instanceof Error ? err.message : t("common.loadingFailed"),
       );
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [apiBase, messageApi, t]);
 
-  const loadSubjects = useCallback(
-    async (keyword = "") => {
-      setSearchingUsers(true);
-      try {
-        const res = await api<{
-          users: Array<{ id: string; name: string; email?: string }>;
-          groups: Array<{ id: string; name: string }>;
-          departments: Array<{ id: string; name: string }>;
-        }>(
-          `${apiBase}/permission-subjects?keyword=${encodeURIComponent(keyword)}`,
-        );
-        setUserOptions(
-          (res.users || []).map((u) => ({
-            value: u.id,
-            label: u.email && u.name !== u.email ? `${u.name} (${u.email})` : u.name || u.id,
-          })),
-        );
-        if (!keyword) {
-          setGroupOptions(
-            (res.groups || []).map((g) => ({ value: g.id, label: g.name })),
-          );
-          setDeptOptions(
-            (res.departments || []).map((d) => ({ value: d.id, label: d.name })),
-          );
-        }
-      } catch {
-        setUserOptions([]);
-      } finally {
-        setSearchingUsers(false);
-      }
-    },
-    [apiBase],
-  );
-
   useEffect(() => {
     void loadBindings();
-    void loadSubjects("");
-  }, [loadBindings, loadSubjects]);
+  }, [loadBindings]);
+
+  // Filter out stale bindings whose role was deleted and reflect live role renames immediately
+  const visibleBindings = useMemo(() => {
+    if (rolesLoading || roles.length === 0) {
+      return bindings;
+    }
+    return bindings
+      .filter((b) => rolesById.has(b.role_id))
+      .map((b) => {
+        const liveRole = rolesById.get(b.role_id);
+        if (!liveRole) return b;
+        return {
+          ...b,
+          role_name: liveRole.name,
+          role_code: liveRole.code,
+        };
+      });
+  }, [bindings, roles.length, rolesById, rolesLoading]);
 
   async function handleAddBinding(values: BindingFormValues) {
     setSubmitting(true);
@@ -279,12 +282,18 @@ export function AppRoleBindingsTab({
           >
             <Form.Item
               name="role_id"
-              style={{ flex: "1 1 180px", minWidth: 160, marginInlineEnd: 0, marginBottom: 0 }}
+              style={{
+                flex: "1 1 180px",
+                minWidth: 160,
+                marginInlineEnd: 0,
+                marginBottom: 0,
+              }}
               rules={[{ required: true, message: t("appPermCenter.selectRole") }]}
             >
               <Select
                 style={{ width: "100%" }}
                 placeholder={t("appPermCenter.selectRole")}
+                loading={rolesLoading}
                 options={roles.map((r) => ({
                   value: r.id,
                   label: `${r.name} (${r.code})`,
@@ -304,7 +313,12 @@ export function AppRoleBindingsTab({
             </Form.Item>
             <Form.Item
               name="subject_id"
-              style={{ flex: "1.4 1 220px", minWidth: 180, marginInlineEnd: 0, marginBottom: 0 }}
+              style={{
+                flex: "1.4 1 220px",
+                minWidth: 180,
+                marginInlineEnd: 0,
+                marginBottom: 0,
+              }}
               rules={[
                 { required: true, message: t("appPermCenter.selectSubject") },
               ]}
@@ -316,11 +330,7 @@ export function AppRoleBindingsTab({
                 loading={subjectType === "user" && searchingUsers}
                 filterOption={subjectType !== "user"}
                 optionFilterProp="label"
-                onSearch={
-                  subjectType === "user"
-                    ? (val) => void loadSubjects(val)
-                    : undefined
-                }
+                onSearch={subjectType === "user" ? searchUsers : undefined}
                 options={currentSubjectOptions}
               />
             </Form.Item>
@@ -334,7 +344,9 @@ export function AppRoleBindingsTab({
                 <Switch size="small" />
               </Form.Item>
             ) : null}
-            <Form.Item style={{ flex: "0 0 auto", marginInlineEnd: 0, marginBottom: 0 }}>
+            <Form.Item
+              style={{ flex: "0 0 auto", marginInlineEnd: 0, marginBottom: 0 }}
+            >
               <Button
                 type="primary"
                 htmlType="submit"
@@ -372,7 +384,7 @@ export function AppRoleBindingsTab({
         rowKey="id"
         size="small"
         loading={loading}
-        dataSource={bindings}
+        dataSource={visibleBindings}
         columns={columns}
         pagination={false}
         scroll={{ x: 640 }}

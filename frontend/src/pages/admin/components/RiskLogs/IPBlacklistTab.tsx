@@ -3,7 +3,7 @@ import type { Dayjs } from "dayjs";
 import { useCallback, useEffect, useState } from "react";
 import type { RiskIPBlacklistEntry } from "../../types";
 import { useAdminI18n } from "../../i18n";
-import { formatAdminDateTime } from "../../utils/time";
+import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 
 type IPBlacklistTabProps = {
   active: boolean;
@@ -14,7 +14,7 @@ type IPBlacklistTabProps = {
 };
 
 export function IPBlacklistTab({ active, refreshKey = 0, onLoad, onAdd, onRemove }: IPBlacklistTabProps) {
-  const { t } = useAdminI18n();
+  const { t, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [items, setItems] = useState<RiskIPBlacklistEntry[]>([]);
@@ -143,13 +143,13 @@ export function IPBlacklistTab({ active, refreshKey = 0, onLoad, onAdd, onRemove
                   <Space size={8} wrap>
                     {record.expires_at ? (
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        {t("admin.expiresAt")}: {formatAdminDateTime(record.expires_at)}
+                        {t("admin.expiresAt")}: {formatAdminDateTime(record.expires_at, locale)}
                       </Typography.Text>
                     ) : (
                       <Tag style={{ marginInlineEnd: 0 }}>{t("admin.permanent")}</Tag>
                     )}
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatAdminDateTime(record.created_at)}
+                      {formatAdminDateTime(record.created_at, locale)}
                     </Typography.Text>
                   </Space>
                 </Space>
@@ -181,13 +181,13 @@ export function IPBlacklistTab({ active, refreshKey = 0, onLoad, onAdd, onRemove
               title: t("admin.expiresAt"),
               dataIndex: "expires_at",
               width: 180,
-              render: (value?: string) => (value ? formatAdminDateTime(value) : <Tag>{t("admin.permanent")}</Tag>),
+              render: (value?: string) => (value ? formatAdminDateTime(value, locale) : <Tag>{t("admin.permanent")}</Tag>),
             },
             {
               title: t("admin.createdAt"),
               dataIndex: "created_at",
               width: 180,
-              render: (value: string) => formatAdminDateTime(value),
+              render: (value: string) => formatAdminDateTime(value, locale),
             },
             {
               title: t("admin.actions"),

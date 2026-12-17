@@ -21,7 +21,7 @@ import {
   UserOutlined,
   UsergroupAddOutlined,
 } from "@ant-design/icons";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Drawer,
@@ -34,25 +34,24 @@ import {
 } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { API_BASE } from "../api/client";
+import { getPreferredBackendOrigin } from "../api/client";
+import { normalizeAccountLocale } from "../i18n/accountLocale";
 import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../i18n/accountLocale";
+  isTwoLocaleWorkspacePath,
+  resolveTwoLocaleWorkspaceLanguage,
+} from "../i18n/workspaceLocale";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
+import { OidcLogoutForm } from "../components/OidcLogoutForm";
 import {
-  IDENTITY_CONTEXT_UPDATED_EVENT,
-  fetchAndSyncIdentityContext,
   hasOrgPermission,
   hasPlatformPermission,
-  readIdentityContext,
-  type StoredIdentityContext,
 } from "../identitySession";
+import { useIdentityContextState } from "../hooks/useIdentityContextState";
+import { useSiteBrandingState } from "../hooks/useSiteBrandingState";
 import { NotificationBell } from "../components/NotificationBell";
-import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
+import { buildSearchString } from "../utils/urlState";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
 import {
   persistFirstPartySessionContext,
@@ -61,7 +60,7 @@ import {
   readUserRole,
 } from "../authSession";
 import { applyPreferredLocaleFromSession } from "../i18n/accountLocalePreference";
-import { DeveloperLanguageModal } from "../pages/developer/components/common/DeveloperLanguageModal";
+import { useAccountLocaleControl } from "../pages/auth/hooks/useAccountLocaleControl";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
 import {
   ensureDeveloperTranslationsLoaded,
@@ -76,37 +75,54 @@ const AdminLanguageModal = lazyWithRetry(() =>
   })),
 );
 import {
-  getStoredSiteName,
-  persistSiteBranding,
-  resolveSiteNameForLocale,
-} from "../siteBranding";
-import { updateUserProfile } from "../pages/user/services/userApi";
-import { fetchPublicSettings, mergePublicSettingsCache } from "../publicSettings";
+  updateUserOverviewCache,
+  updateUserProfile,
+} from "../pages/user/services/userApi";
 
 const { Header, Content, Sider } = Layout;
 
 export function ConsoleAppLayout() {
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
+  const logoutFormRef = useRef<HTMLFormElement | null>(null);
   const screens = Grid.useBreakpoint();
   const navigate = useNavigate();
   const location = useLocation();
   const { t, i18n } = useTranslation();
   const currentRole = readUserRole();
-  const { t: adminT } = useAdminI18n(currentRole === "admin");
+  const isAdminRoute =
+    location.pathname === "/admin" || location.pathname.startsWith("/admin/");
+  const { t: adminT } = useAdminI18n(isAdminRoute);
   const sessionToken = readSessionToken();
   const browserSession = readBrowserSessionMeta();
   const [collapsed, setCollapsed] = useState(false);
-  const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
-  const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(
-    localStorage.getItem("site_logo_data_url") || "",
-  );
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [developerTranslationsReady, setDeveloperTranslationsReady] = useState(
     () => isDeveloperTranslationsLoaded(i18n.language),
   );
-  const accountLocale = normalizeAccountLocale(i18n.language);
-  const brandingLocale = i18n.language;
+  const brandingLocale = isTwoLocaleWorkspacePath(location.pathname)
+    ? resolveTwoLocaleWorkspaceLanguage(i18n.language)
+    : i18n.language;
+  const { siteName, siteLogoDataUrl } = useSiteBrandingState(brandingLocale);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl({
+    persistLocale: sessionToken
+      ? async (nextLocale) => {
+          const result = await updateUserProfile({
+            preferred_locale: nextLocale,
+          });
+          if (result.user) {
+            updateUserOverviewCache(result.user, sessionToken);
+          }
+          return normalizeAccountLocale(
+            result.user?.preferred_locale || nextLocale,
+          );
+        }
+      : undefined,
+  });
   const developerFallback = getDeveloperFallbackMessages(i18n.language);
   const sharedSearch = buildSearchString(location.search);
   const hasMeasuredScreens = Object.keys(screens).length > 0;
@@ -156,37 +172,15 @@ export function ConsoleAppLayout() {
   const activeOrgId = isOrgRoute
     ? location.pathname.split("/").filter(Boolean)[1] || ""
     : "";
-  const [identityCtx, setIdentityCtx] = useState<StoredIdentityContext | null>(
-    () => readIdentityContext(),
-  );
-
-  useEffect(() => {
-    let active = true;
-    void fetchAndSyncIdentityContext()
-      .then((next) => {
-        if (active) {
-          setIdentityCtx(next);
-        }
-      })
-      .catch(() => undefined);
-
-    const handleUpdated = () => {
-      if (active) {
-        setIdentityCtx(readIdentityContext());
-      }
-    };
-    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, handleUpdated);
-    return () => {
-      active = false;
-      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, handleUpdated);
-    };
-  }, [activeOrgId]);
+  const [identityCtx] = useIdentityContextState({ refreshKey: activeOrgId });
 
   const activeOrgSummary = identityCtx?.organizations.find(
     (item) => item.org_id === activeOrgId,
   );
   const platformPerms = identityCtx?.platformPermissions || [];
   const orgPerms = activeOrgSummary?.permissions || [];
+  const hasDelegatedApps = Boolean(activeOrgSummary?.has_delegated_apps);
+  const hasDelegatedGroups = Boolean(activeOrgSummary?.has_delegated_groups);
   const hasLoadedOrgSummary = Boolean(activeOrgSummary);
 
   const menuItems = useMemo(() => {
@@ -205,7 +199,9 @@ export function ConsoleAppLayout() {
           key: `${base}/apps`,
           icon: <AppstoreOutlined />,
           label: t("orgWorkspace.appsTitle"),
-          visible: canOrg("org.apps:read"),
+          visible:
+            hasLoadedOrgSummary &&
+            (hasOrgPermission(orgPerms, "org.apps:read") || hasDelegatedApps),
         },
         {
           key: `${base}/gateway-policies`,
@@ -235,7 +231,9 @@ export function ConsoleAppLayout() {
           key: `${base}/groups`,
           icon: <UsergroupAddOutlined />,
           label: t("orgWorkspace.groupsTitle"),
-          visible: canOrg("org.groups:read"),
+          visible:
+            hasLoadedOrgSummary &&
+            (hasOrgPermission(orgPerms, "org.groups:read") || hasDelegatedGroups),
         },
         {
           key: `${base}/roles`,
@@ -247,7 +245,9 @@ export function ConsoleAppLayout() {
           key: `${base}/audit`,
           icon: <FileTextOutlined />,
           label: t("orgWorkspace.auditTitle"),
-          visible: canOrg("org.audit:read"),
+          visible:
+            hasLoadedOrgSummary &&
+            (hasOrgPermission(orgPerms, "org.audit:read") || hasDelegatedApps),
         },
         {
           key: `${base}/settings`,
@@ -407,6 +407,8 @@ export function ConsoleAppLayout() {
     currentRole,
     developerFallback,
     developerTranslationsReady,
+    hasDelegatedApps,
+    hasDelegatedGroups,
     hasLoadedOrgSummary,
     isOrgRoute,
     orgPerms,
@@ -417,14 +419,11 @@ export function ConsoleAppLayout() {
   const roleTitle = isOrgRoute
     ? activeOrgSummary?.name || t("orgWorkspace.workspaceTitle")
     : adminT("admin.adminConsole");
-  const roleLabel =
-    currentRole === "admin"
+  const roleLabel = isAdminRoute
+    ? currentRole === "admin"
       ? adminT("admin.administrator")
-      : currentRole === "developer"
-        ? developerTranslationsReady
-          ? t("appLayout.role", { ns: "developer" })
-          : developerFallback.appLayout.role
-        : t("common.currentAccount");
+      : t("common.currentAccount")
+    : t("common.currentAccount");
   const headerTitleText = isCompactHeader ? roleTitle : `${siteName} ${roleTitle}`;
 
   const siteLogoUrl = useMemo(
@@ -447,7 +446,7 @@ export function ConsoleAppLayout() {
   }, []);
 
   useEffect(() => {
-    if (currentRole !== "developer" && !isOrgRoute) {
+    if (!isOrgRoute) {
       setDeveloperTranslationsReady(false);
       return;
     }
@@ -469,144 +468,11 @@ export function ConsoleAppLayout() {
     return () => {
       active = false;
     };
-  }, [currentRole, i18n.language, isOrgRoute]);
+  }, [i18n.language, isOrgRoute]);
 
-  useEffect(() => {
-    setSiteName(getStoredSiteName(brandingLocale));
-  }, [brandingLocale]);
-
-  useEffect(() => {
-    void fetchPublicSettings()
-      .then((result) => {
-        const nextName = resolveSiteNameForLocale(
-          brandingLocale,
-          result.site_name,
-          result.site_name_en,
-        );
-        const nextLogo = result.site_logo_data_url?.trim() || "";
-        const nextICPRecordNumber = result.site_icp_record_number?.trim() || "";
-        const nextPublicSecurityRecordNumber =
-          result.site_public_security_record_number?.trim() || "";
-        persistSiteBranding(result);
-        setSiteName(nextName);
-        setSiteLogoDataUrl(nextLogo);
-        localStorage.setItem("site_logo_data_url", nextLogo);
-        localStorage.setItem("site_icp_record_number", nextICPRecordNumber);
-        localStorage.setItem(
-          "site_public_security_record_number",
-          nextPublicSecurityRecordNumber,
-        );
-      })
-      .catch(() => undefined);
-
-    function handleSiteNameUpdated(event: Event) {
-      const detail = (
-        event as CustomEvent<{
-          siteName?: string;
-          siteNameEn?: string;
-          siteLogoDataUrl?: string;
-          siteICPRecordNumber?: string;
-          sitePublicSecurityRecordNumber?: string;
-        }>
-      ).detail;
-      const nextName = resolveSiteNameForLocale(
-        brandingLocale,
-        detail?.siteName,
-        detail?.siteNameEn,
-      );
-      const nextLogo = detail?.siteLogoDataUrl?.trim();
-      const nextICPRecordNumber = detail?.siteICPRecordNumber?.trim();
-      const nextPublicSecurityRecordNumber =
-        detail?.sitePublicSecurityRecordNumber?.trim();
-      mergePublicSettingsCache({
-        site_name: detail?.siteName,
-        site_name_en: detail?.siteNameEn,
-        site_logo_data_url: detail?.siteLogoDataUrl,
-        site_icp_record_number: detail?.siteICPRecordNumber,
-        site_public_security_record_number:
-          detail?.sitePublicSecurityRecordNumber,
-      });
-      persistSiteBranding({
-        site_name: detail?.siteName,
-        site_name_en: detail?.siteNameEn,
-      });
-      setSiteName(nextName);
-      if (typeof nextLogo === "string") {
-        setSiteLogoDataUrl(nextLogo);
-        localStorage.setItem("site_logo_data_url", nextLogo);
-      }
-      if (typeof nextICPRecordNumber === "string") {
-        localStorage.setItem("site_icp_record_number", nextICPRecordNumber);
-      }
-      if (typeof nextPublicSecurityRecordNumber === "string") {
-        localStorage.setItem(
-          "site_public_security_record_number",
-          nextPublicSecurityRecordNumber,
-        );
-      }
-    }
-
-    window.addEventListener("site-name-updated", handleSiteNameUpdated);
-    return () =>
-      window.removeEventListener("site-name-updated", handleSiteNameUpdated);
-  }, [brandingLocale]);
-
-  async function handleLogout() {
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = `${backendOrigin}/oauth2/logout`;
-    form.style.display = "none";
-    document.body.appendChild(form);
-    form.submit();
-    form.remove();
+  function handleLogout() {
+    logoutFormRef.current?.submit();
   }
-
-  async function updateAccountLocale(nextLocale: AccountLocale) {
-    const previousLocale = accountLocale;
-    const applyLocale = async (locale: AccountLocale) => {
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, locale);
-      if (locale !== i18n.language) {
-        await i18n.changeLanguage(locale);
-      }
-      navigate(
-        {
-          pathname: location.pathname,
-          search: withUpdatedSearch(location.search, { locale }),
-        },
-        { replace: true },
-      );
-    };
-
-    if (!sessionToken) {
-      await applyLocale(nextLocale);
-      return;
-    }
-
-    try {
-      const result = await updateUserProfile(sessionToken, {
-        preferred_locale: nextLocale,
-      });
-      const persistedLocale = normalizeAccountLocale(
-        result.user?.preferred_locale || nextLocale,
-      );
-      await applyLocale(persistedLocale);
-    } catch {
-      await applyLocale(previousLocale);
-    }
-  }
-
-  useEffect(() => {
-    const search = new URLSearchParams(location.search);
-    const rawLocale = search.get("locale");
-    if (!rawLocale) {
-      return;
-    }
-    const locale = normalizeAccountLocale(rawLocale);
-    if (locale !== accountLocale) {
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, locale);
-      void i18n.changeLanguage(locale);
-    }
-  }, [accountLocale, i18n, location.search]);
 
   return (
     <Layout className="app-shell">
@@ -721,7 +587,7 @@ export function ConsoleAppLayout() {
             >
               {isCompactHeader
                 ? null
-                : currentRole === "admin"
+                : isAdminRoute
                   ? adminT("admin.language")
                   : t("header.language")}
             </Button>
@@ -737,7 +603,7 @@ export function ConsoleAppLayout() {
                 ],
                 onClick: ({ key }) => {
                   if (key === "logout") {
-                    void handleLogout();
+                    handleLogout();
                   }
                 },
               }}
@@ -756,7 +622,12 @@ export function ConsoleAppLayout() {
           <NotificationBell headless />
           <Outlet />
         </Content>
-        {currentRole === "admin" ? (
+        <OidcLogoutForm
+          formRef={logoutFormRef}
+          clientId=""
+          postLogoutRedirectUri=""
+        />
+        {isAdminRoute ? (
           <Suspense fallback={null}>
             <AdminLanguageModal
               open={languageModalOpen}
@@ -765,13 +636,6 @@ export function ConsoleAppLayout() {
               onSelect={(locale) => void updateAccountLocale(locale)}
             />
           </Suspense>
-        ) : currentRole === "developer" ? (
-          <DeveloperLanguageModal
-            open={languageModalOpen}
-            currentLocale={accountLocale}
-            onClose={() => setLanguageModalOpen(false)}
-            onSelect={(locale) => void updateAccountLocale(locale)}
-          />
         ) : (
           <AccountLanguageModal
             open={languageModalOpen}

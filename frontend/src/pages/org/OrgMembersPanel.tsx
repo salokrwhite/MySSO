@@ -2,6 +2,7 @@ import {
   KeyOutlined,
   MailOutlined,
   ReloadOutlined,
+  SearchOutlined,
   UserAddOutlined,
 } from "@ant-design/icons";
 import {
@@ -24,13 +25,15 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { OrgMemberModals } from "./OrgMemberModals";
-import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
-import { orgApi } from "./services/orgApi";
-import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
+import { formatDateTime } from "../../utils/dateTime";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
+import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
+import { buildDeptTreeSelectData } from "./groups/deptTreeUtils";
+import { OrgMemberModals } from "./OrgMemberModals";
+import { orgApi } from "./services/orgApi";
 import type {
   OrgDepartmentItem,
   OrgInvitationRecord,
@@ -57,7 +60,10 @@ export function OrgMembersPanel({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [keyword, setKeyword] = useState("");
+  const [keywordInput, setKeywordInput] = useState("");
+  const keyword = useDebouncedValue(keywordInput.trim(), 300);
+  const [appliedOrgId, setAppliedOrgId] = useState(orgId);
+  const [appliedKeyword, setAppliedKeyword] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [invitations, setInvitations] = useState<OrgInvitationRecord[]>([]);
@@ -70,6 +76,25 @@ export function OrgMembersPanel({
   const [departments, setDepartments] = useState<OrgDepartmentItem[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [invLoading, setInvLoading] = useState(false);
+  const memberReqSeqRef = useRef(0);
+  const invReqSeqRef = useRef(0);
+  const metaReqSeqRef = useRef(0);
+
+  if (orgId !== appliedOrgId) {
+    setAppliedOrgId(orgId);
+    setPage(1);
+    setKeywordInput("");
+    setAppliedKeyword("");
+    setDepartmentFilter("");
+    setStatusFilter("");
+    setInvPage(1);
+    setSelectedInvIds([]);
+  } else if (keyword !== appliedKeyword) {
+    setAppliedKeyword(keyword);
+    if (page !== 1) {
+      setPage(1);
+    }
+  }
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [managedOpen, setManagedOpen] = useState(false);
@@ -83,11 +108,13 @@ export function OrgMembersPanel({
   const [pwdForm] = Form.useForm();
 
   const loadMeta = useCallback(async () => {
+    const seq = ++metaReqSeqRef.current;
     try {
       const [rRes, dRes] = await Promise.all([
         orgApi.listRoles(orgId).catch(() => ({ items: [] })),
         orgApi.listDepartments(orgId).catch(() => ({ items: [] })),
       ]);
+      if (seq !== metaReqSeqRef.current) return;
       setRoles(rRes.items || []);
       setDepartments(dRes.items || []);
     } catch {
@@ -96,6 +123,7 @@ export function OrgMembersPanel({
   }, [orgId]);
 
   const loadMembers = useCallback(async () => {
+    const seq = ++memberReqSeqRef.current;
     setMembersLoading(true);
     try {
       const mRes = await orgApi.listMembers(
@@ -106,14 +134,18 @@ export function OrgMembersPanel({
         departmentFilter,
         statusFilter,
       );
+      if (seq !== memberReqSeqRef.current) return;
       setMembers(mRes.items || []);
       setTotal(mRes.total || 0);
     } catch (err) {
+      if (seq !== memberReqSeqRef.current) return;
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
       );
     } finally {
-      setMembersLoading(false);
+      if (seq === memberReqSeqRef.current) {
+        setMembersLoading(false);
+      }
     }
   }, [departmentFilter, keyword, messageApi, orgId, page, pageSize, statusFilter, t]);
 
@@ -123,17 +155,22 @@ export function OrgMembersPanel({
   );
 
   const loadInvitations = useCallback(async () => {
+    const seq = ++invReqSeqRef.current;
     setInvLoading(true);
     try {
       const iRes = await orgApi.listInvitations(orgId, invPage, invPageSize);
+      if (seq !== invReqSeqRef.current) return;
       setInvitations(iRes.items || []);
       setInvTotal(iRes.total || 0);
     } catch (err) {
+      if (seq !== invReqSeqRef.current) return;
       messageApi.error(
         formatOrgApiError(t, err, t("common.loadingFailed")),
       );
     } finally {
-      setInvLoading(false);
+      if (seq === invReqSeqRef.current) {
+        setInvLoading(false);
+      }
     }
   }, [invPage, invPageSize, messageApi, orgId, t]);
 
@@ -390,14 +427,13 @@ export function OrgMembersPanel({
           size={isMobile ? 10 : 8}
           style={{ width: isMobile ? "100%" : undefined }}
         >
-          <Input.Search
+          <Input
             allowClear
+            prefix={<SearchOutlined style={{ color: "#999" }} />}
             placeholder={t("orgWorkspace.searchMembersPlaceholder")}
             style={{ width: isMobile ? "100%" : 220 }}
-            onSearch={(val) => {
-              setPage(1);
-              setKeyword(val);
-            }}
+            value={keywordInput}
+            onChange={(e) => setKeywordInput(e.target.value)}
           />
           <TreeSelect
             allowClear
@@ -780,7 +816,7 @@ export function OrgMembersPanel({
                                 {renderInvitationStatusTag(r.status)}
                               </div>
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {t("orgWorkspace.expiresAt")}: {new Date(r.expires_at).toLocaleString()}
+                                {t("orgWorkspace.expiresAt")}: {formatDateTime(r.expires_at)}
                               </Typography.Text>
                               {canWrite ? renderInvitationActions(r, true) : null}
                             </Space>
@@ -831,7 +867,7 @@ export function OrgMembersPanel({
                       {
                         title: t("orgWorkspace.expiresAt"),
                         dataIndex: "expires_at",
-                        render: (v: string) => new Date(v).toLocaleString(),
+                        render: (v: string) => formatDateTime(v),
                       },
                       ...(canWrite
                         ? [

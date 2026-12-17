@@ -1,4 +1,5 @@
-import { api, getPreferredBackendOrigin } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
+import { fetchPublicSettings } from "../../publicSettings";
 import { pickAllowedSearchParams } from "../../utils/urlState";
 
 const PENDING_AUTH_STORAGE_KEY = "oidc_pending_auth";
@@ -22,15 +23,6 @@ const AUTHORIZATION_SESSION_STORAGE_KEY = "oidc_authorization_session";
 export type AuthorizationSession = {
   role: "admin" | "developer" | "user";
   authenticatedAt: string;
-};
-
-type PublicSettings = {
-  data?: {
-    allow_user_registration?: boolean;
-    frontend_base_url?: string;
-    oidc_first_party_client_id?: string;
-    oidc_first_party_scope?: string;
-  };
 };
 
 function randomString(length: number) {
@@ -120,10 +112,10 @@ export async function buildFirstPartyForgotPasswordPath(currentSearch?: string, 
 
 async function buildFirstPartyAuthPath(options: BuildFirstPartyAuthPathOptions) {
   const { targetPath = "/authorize", currentSearch = "", postLoginRedirect } = options;
-  const settings = await api<PublicSettings>("/public/settings");
-  const frontendBaseURL = settings.data?.frontend_base_url?.trim() || window.location.origin;
-  const clientId = settings.data?.oidc_first_party_client_id?.trim() || "demo-client";
-  const scope = settings.data?.oidc_first_party_scope?.trim() || "openid profile email gateway.read";
+  const settings = await fetchPublicSettings();
+  const frontendBaseURL = settings.frontend_base_url?.trim() || window.location.origin;
+  const clientId = settings.oidc_first_party_client_id?.trim() || "demo-client";
+  const scope = settings.oidc_first_party_scope?.trim() || "openid profile email gateway.read";
   const state = randomString(32);
   const nonce = randomString(32);
   const codeVerifier = randomString(64);

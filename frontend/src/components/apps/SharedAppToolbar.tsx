@@ -1,6 +1,8 @@
 import { ReloadOutlined } from "@ant-design/icons";
 import { Button, Input, Select, Space } from "antd";
 import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 
 export type ToolbarSelectOption = {
   label: string;
@@ -46,6 +48,29 @@ export function SharedAppToolbar({
   createIcon,
   extraActions,
 }: SharedAppToolbarProps) {
+  const [draftSearch, setDraftSearch] = useState(searchValue);
+  const debouncedSearch = useDebouncedValue(draftSearch, 300);
+  const lastEmittedRef = useRef(searchValue);
+  const onSearchChangeRef = useRef(onSearchChange);
+  onSearchChangeRef.current = onSearchChange;
+
+  useEffect(() => {
+    if (searchValue !== lastEmittedRef.current) {
+      lastEmittedRef.current = searchValue;
+      setDraftSearch(searchValue);
+    }
+  }, [searchValue]);
+
+  useEffect(() => {
+    if (
+      debouncedSearch === draftSearch &&
+      debouncedSearch !== lastEmittedRef.current
+    ) {
+      lastEmittedRef.current = debouncedSearch;
+      onSearchChangeRef.current(debouncedSearch);
+    }
+  }, [debouncedSearch, draftSearch]);
+
   return (
     <div
       style={{
@@ -81,8 +106,15 @@ export function SharedAppToolbar({
           allowClear
           placeholder={searchPlaceholder}
           style={{ width: isMobile ? "100%" : 240 }}
-          value={searchValue}
-          onChange={(event) => onSearchChange(event.target.value)}
+          value={draftSearch}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDraftSearch(next);
+            if (next === "" && lastEmittedRef.current !== "") {
+              lastEmittedRef.current = "";
+              onSearchChangeRef.current("");
+            }
+          }}
         />
       </Space>
       <div style={{ width: isMobile ? "100%" : "auto" }}>

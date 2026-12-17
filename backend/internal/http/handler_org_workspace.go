@@ -547,7 +547,14 @@ func (s *Server) handleOrgListAppAccessGroups(c *gin.Context) {
 func (s *Server) handleOrgListAccessLogs(c *gin.Context) {
 	orgItem := c.MustGet("org").(domain.Organization)
 	page, pageSize := parsePageParams(c, 20)
-	items, total, err := s.services.Org.ListOrgAccessLogViewsForActor(s.currentOrgActor(c), orgItem.ID, page, pageSize)
+	items, total, err := s.services.Org.ListOrgAccessLogViewsForActor(
+		s.currentOrgActor(c),
+		orgItem.ID,
+		page,
+		pageSize,
+		c.Query("keyword"),
+		c.Query("target_type"),
+	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return

@@ -418,7 +418,21 @@ func (s *MySQLStore) GetOrgMember(orgID, userID string) (domain.OrgMember, error
 	return m, nil
 }
 
-func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
+func normalizeMemberAccountTypeFilter(filters ...string) string {
+	if len(filters) == 0 {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(filters[0])) {
+	case string(domain.AccountTypeManaged):
+		return string(domain.AccountTypeManaged)
+	case string(domain.AccountTypePersonal):
+		return string(domain.AccountTypePersonal)
+	default:
+		return ""
+	}
+}
+
+func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -427,12 +441,21 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 	}
 	whereParts := []string{"m.org_id = ?"}
 	args := []any{orgID}
-	hasKeyword := false
+	needsUserJoin := false
 	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
-		hasKeyword = true
+		needsUserJoin = true
 		escaped := "%" + escapeLikePattern(kw) + "%"
 		whereParts = append(whereParts, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR m.employee_no LIKE ? ESCAPE '\\')`)
 		args = append(args, escaped, escaped, escaped)
+	}
+	if acctType := normalizeMemberAccountTypeFilter(accountTypeFilter...); acctType != "" {
+		needsUserJoin = true
+		if acctType == string(domain.AccountTypePersonal) {
+			whereParts = append(whereParts, "(u.account_type = ? OR u.account_type = '' OR u.account_type IS NULL)")
+		} else {
+			whereParts = append(whereParts, "u.account_type = ?")
+		}
+		args = append(args, acctType)
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
 		whereParts = append(whereParts, "m.status = ?")
@@ -456,7 +479,7 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 
 	var total int
 	countSQL := `SELECT COUNT(*) FROM org_members m`
-	if hasKeyword {
+	if needsUserJoin {
 		countSQL += ` LEFT JOIN users u ON u.id = m.user_id`
 	}
 	// #nosec G202 -- filter SQL is built from fixed fragments; values are bound parameters.
@@ -495,7 +518,7 @@ func (s *MySQLStore) ListOrgMembers(orgID string, page, pageSize int, keyword, s
 	return items, total, nil
 }
 
-func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error) {
+func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -505,12 +528,21 @@ func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDep
 	whereParts := []string{"m.org_id = ?"}
 	args := []any{orgID}
 
-	hasKeyword := false
+	needsUserJoin := false
 	if kw := strings.ToLower(strings.TrimSpace(keyword)); kw != "" {
-		hasKeyword = true
+		needsUserJoin = true
 		escaped := "%" + escapeLikePattern(kw) + "%"
 		whereParts = append(whereParts, `(u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\' OR m.employee_no LIKE ? ESCAPE '\\')`)
 		args = append(args, escaped, escaped, escaped)
+	}
+	if acctType := normalizeMemberAccountTypeFilter(accountTypeFilter...); acctType != "" {
+		needsUserJoin = true
+		if acctType == string(domain.AccountTypePersonal) {
+			whereParts = append(whereParts, "(u.account_type = ? OR u.account_type = '' OR u.account_type IS NULL)")
+		} else {
+			whereParts = append(whereParts, "u.account_type = ?")
+		}
+		args = append(args, acctType)
 	}
 	if st := strings.TrimSpace(statusFilter); st != "" && st != "all" {
 		whereParts = append(whereParts, "m.status = ?")
@@ -539,7 +571,7 @@ func (s *MySQLStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDep
 
 	var total int
 	countSQL := `SELECT COUNT(*) FROM org_members m`
-	if hasKeyword {
+	if needsUserJoin {
 		countSQL += ` LEFT JOIN users u ON u.id = m.user_id`
 	}
 	// #nosec G202 -- fixed SQL fragments with bound parameters.

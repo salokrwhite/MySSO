@@ -20,8 +20,12 @@ import type {
   OrgGroupItem,
   OrgScopeOption,
 } from "./types";
+import {
+  getAppStatusTagColor,
+  normalizeAppStatusKey,
+} from "../../components/apps/appStatusTag";
+import { convertImageToSquareWebp } from "../../utils/imageUpload";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
-import { convertImageToSquareWebp } from "../admin/utils/imageConverter";
 import { DeveloperSecretRevealModal } from "../developer/components/common/DeveloperSecretRevealModal";
 import {
   OrgAppDrawers,
@@ -141,30 +145,15 @@ export function OrgAppsPanel({
   }, [apps, searchKeyword, statusFilter]);
 
   function renderStatusTag(v: string) {
-    const statusMap: Record<string, { color: string; label: string }> = {
-      approved: {
-        color: "green",
-        label: t("orgWorkspace.appStatusApproved"),
-      },
-      pending_review: {
-        color: "gold",
-        label: t("orgWorkspace.appStatusPendingReview"),
-      },
-      draft: {
-        color: "default",
-        label: t("orgWorkspace.appStatusDraft"),
-      },
-      rejected: {
-        color: "red",
-        label: t("orgWorkspace.appStatusRejected"),
-      },
-      disabled: {
-        color: "red",
-        label: t("orgWorkspace.appStatusDisabled"),
-      },
+    const key = normalizeAppStatusKey(v);
+    const labelMap: Record<ReturnType<typeof normalizeAppStatusKey>, string> = {
+      approved: t("orgWorkspace.appStatusApproved"),
+      pending: t("orgWorkspace.appStatusPendingReview"),
+      draft: t("orgWorkspace.appStatusDraft"),
+      rejected: t("orgWorkspace.appStatusRejected"),
+      disabled: t("orgWorkspace.appStatusDisabled"),
     };
-    const item = statusMap[v] || { color: "gold", label: v };
-    return <Tag color={item.color}>{item.label}</Tag>;
+    return <Tag color={getAppStatusTagColor(v)}>{labelMap[key] || v}</Tag>;
   }
 
   async function handleIconUpload(file: File) {

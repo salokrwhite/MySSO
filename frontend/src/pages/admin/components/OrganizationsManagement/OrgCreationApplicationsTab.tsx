@@ -1,4 +1,8 @@
-import { DownloadOutlined, FileOutlined, ReloadOutlined } from "@ant-design/icons";
+import {
+  DownloadOutlined,
+  FileOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import {
   Button,
   Card,
@@ -20,18 +24,18 @@ import {
 } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, apiBlob } from "../../../../api/client";
-import { useAdminI18n } from "../../i18n";
-import type { OrgCreationApplication } from "../../../../identitySession";
+import { formatDateTime } from "../../../../utils/dateTime";
 import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
+import { useAdminI18n } from "../../i18n";
+import {
+  deleteAdminOrgCreationApplication,
+  downloadAdminOrgCreationAttachment,
+  fetchAdminOrgCreationApplications,
+  reviewAdminOrgCreationApplication,
+  type AdminOrgCreationApplicationItem,
+} from "../../services/adminOrgsApi";
 
-export type AdminOrgCreationApplicationItem = {
-  user_id: string;
-  email: string;
-  display_name: string;
-  can_create_org: boolean;
-  application: OrgCreationApplication;
-};
+export type { AdminOrgCreationApplicationItem };
 
 type OrgCreationApplicationsTabProps = {
   onPendingCountChange?: (count: number) => void;
@@ -41,7 +45,7 @@ export function OrgCreationApplicationsTab({
   onPendingCountChange,
 }: OrgCreationApplicationsTabProps) {
   const { t } = useTranslation();
-  const { t: adminT } = useAdminI18n();
+  const { t: adminT, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
@@ -59,26 +63,9 @@ export function OrgCreationApplicationsTab({
   async function handleDownloadAttachment(id: string, fallbackName: string) {
     setDownloadingId(id);
     try {
-      const { blob, contentDisposition } = await apiBlob(
-        `/org-creation-applications/attachments/${encodeURIComponent(id)}?name=${encodeURIComponent(fallbackName)}`,
-        { timeout_ms: 30000 },
-      );
-      const match = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i);
-      const fileName = match
-        ? decodeURIComponent(match[1])
-        : fallbackName || "attachment";
-      const objectUrl = window.URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.URL.revokeObjectURL(objectUrl);
+      await downloadAdminOrgCreationAttachment(id, fallbackName);
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setDownloadingId(null);
     }
@@ -87,9 +74,7 @@ export function OrgCreationApplicationsTab({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api<{ items: AdminOrgCreationApplicationItem[] }>(
-        `/admin/org-creation-applications?status=${encodeURIComponent(statusFilter)}`,
-      );
+      const res = await fetchAdminOrgCreationApplications(statusFilter);
       const list = res.items || [];
       setItems(list);
       if (statusFilter === "all" || statusFilter === "pending") {
@@ -99,9 +84,7 @@ export function OrgCreationApplicationsTab({
         onPendingCountChange?.(pendingCount);
       }
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setLoading(false);
     }
@@ -137,16 +120,14 @@ export function OrgCreationApplicationsTab({
   async function handleApprove(item: AdminOrgCreationApplicationItem) {
     setSubmitting(true);
     try {
-      await api(`/admin/org-creation-applications/${item.user_id}/review`, {
-        method: "POST",
-        body: JSON.stringify({ decision: "approve", comment: "" }),
+      await reviewAdminOrgCreationApplication(item.user_id, {
+        decision: "approve",
+        comment: "",
       });
       messageApi.success(t("orgApplication.approveSuccess"));
       await load();
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -155,18 +136,14 @@ export function OrgCreationApplicationsTab({
   async function handleDelete(item: AdminOrgCreationApplicationItem) {
     setSubmitting(true);
     try {
-      await api(`/admin/org-creation-applications/${item.user_id}`, {
-        method: "DELETE",
-      });
+      await deleteAdminOrgCreationApplication(item.user_id);
       messageApi.success(t("orgApplication.deleteSuccess"));
       if (detailItem?.user_id === item.user_id) {
         setDetailItem(null);
       }
       await load();
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setSubmitting(false);
     }
@@ -176,27 +153,62 @@ export function OrgCreationApplicationsTab({
     if (!rejectTarget) return;
     setSubmitting(true);
     try {
-      await api(
-        `/admin/org-creation-applications/${rejectTarget.user_id}/review`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            decision: "reject",
-            comment: values.comment.trim(),
-          }),
-        },
-      );
+      await reviewAdminOrgCreationApplication(rejectTarget.user_id, {
+        decision: "reject",
+        comment: values.comment.trim(),
+      });
       messageApi.success(t("orgApplication.rejectSuccess"));
       setRejectTarget(null);
       rejectForm.resetFields();
       await load();
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function renderRowActions(
+    r: AdminOrgCreationApplicationItem,
+    size?: "small",
+  ) {
+    return (
+      <>
+        <Button size={size} onClick={() => setDetailItem(r)}>
+          {t("orgApplication.viewDetail")}
+        </Button>
+        {r.application?.status === "pending" ? (
+          <>
+            <Popconfirm
+              title={t("orgApplication.approveConfirm")}
+              onConfirm={() => void handleApprove(r)}
+            >
+              <Button size={size} type="primary" loading={submitting}>
+                {t("orgApplication.approveBtn")}
+              </Button>
+            </Popconfirm>
+            <Button
+              size={size}
+              danger
+              onClick={() => {
+                setRejectTarget(r);
+                rejectForm.resetFields();
+              }}
+            >
+              {t("orgApplication.rejectBtn")}
+            </Button>
+          </>
+        ) : null}
+        <Popconfirm
+          title={t("orgApplication.deleteConfirm")}
+          onConfirm={() => void handleDelete(r)}
+        >
+          <Button size={size} danger loading={submitting}>
+            {t("orgWorkspace.delete")}
+          </Button>
+        </Popconfirm>
+      </>
+    );
   }
 
   return (
@@ -226,7 +238,12 @@ export function OrgCreationApplicationsTab({
             ]}
           />
         </div>
-        <div style={{ display: "flex", justifyContent: isMobile ? "flex-end" : "flex-start" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: isMobile ? "flex-end" : "flex-start",
+          }}
+        >
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
@@ -244,7 +261,9 @@ export function OrgCreationApplicationsTab({
           locale={{ emptyText: <Empty /> }}
           pagination={{ pageSize: 20, simple: true }}
           renderItem={(r) => (
-            <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+            <List.Item
+              style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+            >
               <Card
                 size="small"
                 style={{
@@ -263,7 +282,10 @@ export function OrgCreationApplicationsTab({
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                      <Typography.Text
+                        strong
+                        style={{ wordBreak: "break-word" }}
+                      >
                         {r.application?.org_name || "-"}
                       </Typography.Text>
                       <div>
@@ -279,7 +301,9 @@ export function OrgCreationApplicationsTab({
                       {t("orgApplication.applicantCol")}:{" "}
                     </Typography.Text>
                     <Typography.Text>
-                      {r.display_name ? `${r.display_name} (${r.email})` : r.email}
+                      {r.display_name
+                        ? `${r.display_name} (${r.email})`
+                        : r.email}
                     </Typography.Text>
                   </div>
                   <div style={{ fontSize: 13 }}>
@@ -287,13 +311,12 @@ export function OrgCreationApplicationsTab({
                       {t("orgApplication.contactCol")}:{" "}
                     </Typography.Text>
                     <Typography.Text>
-                      {r.application?.contact_name || "-"} · {r.application?.contact_info || "-"}
+                      {r.application?.contact_name || "-"} ·{" "}
+                      {r.application?.contact_info || "-"}
                     </Typography.Text>
                   </div>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {r.application?.submitted_at
-                      ? new Date(r.application.submitted_at).toLocaleString()
-                      : "-"}
+                    {formatDateTime(r.application?.submitted_at, locale)}
                   </Typography.Text>
                   <div
                     style={{
@@ -305,39 +328,7 @@ export function OrgCreationApplicationsTab({
                       borderTop: "1px solid rgba(18, 38, 58, 0.06)",
                     }}
                   >
-                    <Button size="small" onClick={() => setDetailItem(r)}>
-                      {t("orgApplication.viewDetail")}
-                    </Button>
-                    {r.application?.status === "pending" ? (
-                      <>
-                        <Popconfirm
-                          title={t("orgApplication.approveConfirm")}
-                          onConfirm={() => void handleApprove(r)}
-                        >
-                          <Button size="small" type="primary" loading={submitting}>
-                            {t("orgApplication.approveBtn")}
-                          </Button>
-                        </Popconfirm>
-                        <Button
-                          size="small"
-                          danger
-                          onClick={() => {
-                            setRejectTarget(r);
-                            rejectForm.resetFields();
-                          }}
-                        >
-                          {t("orgApplication.rejectBtn")}
-                        </Button>
-                      </>
-                    ) : null}
-                    <Popconfirm
-                      title={t("orgApplication.deleteConfirm")}
-                      onConfirm={() => void handleDelete(r)}
-                    >
-                      <Button size="small" danger loading={submitting}>
-                        {t("orgWorkspace.delete")}
-                      </Button>
-                    </Popconfirm>
+                    {renderRowActions(r, "small")}
                   </div>
                 </Space>
               </Card>
@@ -405,50 +396,13 @@ export function OrgCreationApplicationsTab({
               title: t("orgApplication.submittedAtCol"),
               width: 170,
               render: (_, r) =>
-                r.application?.submitted_at
-                  ? new Date(r.application.submitted_at).toLocaleString()
-                  : "-",
+                formatDateTime(r.application?.submitted_at, locale),
             },
             {
               title: t("orgWorkspace.actionsColumn"),
               fixed: "right",
               width: 320,
-              render: (_, r) => (
-                <Space size={8}>
-                  <Button onClick={() => setDetailItem(r)}>
-                    {t("orgApplication.viewDetail")}
-                  </Button>
-                  {r.application?.status === "pending" ? (
-                    <>
-                      <Popconfirm
-                        title={t("orgApplication.approveConfirm")}
-                        onConfirm={() => void handleApprove(r)}
-                      >
-                        <Button type="primary" loading={submitting}>
-                          {t("orgApplication.approveBtn")}
-                        </Button>
-                      </Popconfirm>
-                      <Button
-                        danger
-                        onClick={() => {
-                          setRejectTarget(r);
-                          rejectForm.resetFields();
-                        }}
-                      >
-                        {t("orgApplication.rejectBtn")}
-                      </Button>
-                    </>
-                  ) : null}
-                  <Popconfirm
-                    title={t("orgApplication.deleteConfirm")}
-                    onConfirm={() => void handleDelete(r)}
-                  >
-                    <Button danger loading={submitting}>
-                      {t("orgWorkspace.delete")}
-                    </Button>
-                  </Popconfirm>
-                </Space>
-              ),
+              render: (_, r) => <Space size={8}>{renderRowActions(r)}</Space>,
             },
           ]}
         />
@@ -506,10 +460,16 @@ export function OrgCreationApplicationsTab({
                     >
                       <Space size={6} style={{ minWidth: 0 }}>
                         <FileOutlined />
-                        <Typography.Text ellipsis style={{ maxWidth: isMobile ? 180 : 260 }}>
+                        <Typography.Text
+                          ellipsis
+                          style={{ maxWidth: isMobile ? 180 : 260 }}
+                        >
                           {att.name}
                         </Typography.Text>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        <Typography.Text
+                          type="secondary"
+                          style={{ fontSize: 12 }}
+                        >
                           {(att.size / 1024).toFixed(1)} KB
                         </Typography.Text>
                       </Space>

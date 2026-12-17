@@ -1,16 +1,4 @@
-import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { translateCommonBackendError, type TranslateFn } from "../../utils/authErrors";
-
-export type PublicSettings = {
-  data?: {
-    site_name?: string;
-    site_name_en?: string;
-    site_logo_data_url?: string;
-    site_footer_text?: string;
-    frontend_base_url?: string;
-    oidc_first_party_client_id?: string;
-  };
-};
 
 export type PublicApp = {
   data?: {
@@ -67,10 +55,6 @@ export function getFallbackAppDisplayName(clientID: string, redirectURI: string)
   } catch {
     return clientID;
   }
-}
-
-export function resolveAssetURL(asset: string, backendOrigin: string) {
-  return resolveSafeImageURL(asset, backendOrigin);
 }
 
 export function getFaviconURL(redirectURI: string) {

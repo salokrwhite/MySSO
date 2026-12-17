@@ -1,33 +1,47 @@
-import { Card, Checkbox, Empty, Grid, List, Space, Table, Typography } from "antd";
-import type { TablePaginationConfig, TableRowSelection } from "antd/es/table/interface";
+import {
+  Card,
+  Checkbox,
+  Empty,
+  Grid,
+  List,
+  Space,
+  Table,
+  Typography,
+} from "antd";
+import type {
+  TablePaginationConfig,
+  TableRowSelection,
+} from "antd/es/table/interface";
+import { formatDateTime } from "../../../../utils/dateTime";
 import { useAdminI18n } from "../../i18n";
-import type { EmailSendLog } from "../../types";
 
-type EmailSendLogsTableProps = {
-  logs: EmailSendLog[];
-  pagination?: false | TablePaginationConfig;
-  rowSelection?: TableRowSelection<EmailSendLog>;
+export type BaseSendLogItem = {
+  id: string;
+  content: string;
+  account_email: string;
+  created_at: string;
 };
 
-function formatDateTime(value: string) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value.replace("T", " ").replace(/Z$/, "");
-  }
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-  const hours = `${date.getHours()}`.padStart(2, "0");
-  const minutes = `${date.getMinutes()}`.padStart(2, "0");
-  const seconds = `${date.getSeconds()}`.padStart(2, "0");
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
-}
+export type SendLogsTableProps<T extends BaseSendLogItem> = {
+  logs: T[];
+  targetColumnTitle: string;
+  targetDataIndex: keyof T & string;
+  getTargetValue: (record: T) => string;
+  shouldShowMobileAccountEmail?: (record: T) => boolean;
+  pagination?: false | TablePaginationConfig;
+  rowSelection?: TableRowSelection<T>;
+};
 
-export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSendLogsTableProps) {
-  const { t } = useAdminI18n();
+export function SendLogsTable<T extends BaseSendLogItem>({
+  logs,
+  targetColumnTitle,
+  targetDataIndex,
+  getTargetValue,
+  shouldShowMobileAccountEmail = (record) => Boolean(record.account_email),
+  pagination,
+  rowSelection,
+}: SendLogsTableProps<T>) {
+  const { t, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
@@ -47,14 +61,16 @@ export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSend
         : { pageSize: 10, simple: true };
 
     return (
-      <List
+      <List<T>
         dataSource={logs}
         locale={{ emptyText: <Empty /> }}
         pagination={mobilePagination}
         renderItem={(record) => {
           const checked = selectedKeys.has(record.id);
           return (
-            <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+            <List.Item
+              style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+            >
               <Card
                 size="small"
                 style={{
@@ -72,7 +88,11 @@ export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSend
                       gap: 8,
                     }}
                   >
-                    <Space size={8} align="start" style={{ minWidth: 0, flex: 1 }}>
+                    <Space
+                      size={8}
+                      align="start"
+                      style={{ minWidth: 0, flex: 1 }}
+                    >
                       {rowSelection?.onChange ? (
                         <Checkbox
                           checked={checked}
@@ -80,25 +100,37 @@ export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSend
                           onChange={(event) => {
                             const nextKeys = event.target.checked
                               ? Array.from(new Set([...selectedKeys, record.id]))
-                              : Array.from(selectedKeys).filter((k) => k !== record.id);
-                            const nextRows = logs.filter((item) => nextKeys.includes(item.id));
-                            rowSelection.onChange?.(nextKeys, nextRows, { type: "single" });
+                              : Array.from(selectedKeys).filter(
+                                  (k) => k !== record.id,
+                                );
+                            const nextRows = logs.filter((item) =>
+                              nextKeys.includes(item.id),
+                            );
+                            rowSelection.onChange?.(nextKeys, nextRows, {
+                              type: "single",
+                            });
                           }}
                         />
                       ) : null}
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <Typography.Text strong style={{ wordBreak: "break-all" }}>
-                          {record.target_email || "-"}
+                        <Typography.Text
+                          strong
+                          style={{ wordBreak: "break-all" }}
+                        >
+                          {getTargetValue(record) || "-"}
                         </Typography.Text>
                         <div>
-                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                            {formatDateTime(record.created_at)}
+                          <Typography.Text
+                            type="secondary"
+                            style={{ fontSize: 12 }}
+                          >
+                            {formatDateTime(record.created_at, locale)}
                           </Typography.Text>
                         </div>
                       </div>
                     </Space>
                   </div>
-                  {record.account_email && record.account_email !== record.target_email ? (
+                  {shouldShowMobileAccountEmail(record) ? (
                     <div style={{ fontSize: 12 }}>
                       <Typography.Text type="secondary">
                         {t("admin.userAccount")}:{" "}
@@ -137,23 +169,48 @@ export function EmailSendLogsTable({ logs, pagination, rowSelection }: EmailSend
   }
 
   return (
-    <Table
+    <Table<T>
       rowKey="id"
       dataSource={logs}
       rowSelection={rowSelection}
       scroll={{ x: 1100 }}
-      pagination={pagination ?? { pageSize: 10, showSizeChanger: true, pageSizeOptions: ["10", "20", "50", "100"] }}
+      pagination={
+        pagination ?? {
+          pageSize: 10,
+          showSizeChanger: true,
+          pageSizeOptions: ["10", "20", "50", "100"],
+        }
+      }
       columns={[
-        { title: t("admin.time"), dataIndex: "created_at", width: 180, render: (value: string) => formatDateTime(value) },
+        {
+          title: t("admin.time"),
+          dataIndex: "created_at",
+          width: 180,
+          render: (value: string) => formatDateTime(value, locale),
+        },
         {
           title: t("admin.messageContent"),
           dataIndex: "content",
           render: (value: string) => (
-            <Typography.Paragraph style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}>{value || "-"}</Typography.Paragraph>
-          )
+            <Typography.Paragraph
+              style={{ marginBottom: 0, whiteSpace: "pre-wrap" }}
+            >
+              {value || "-"}
+            </Typography.Paragraph>
+          ),
         },
-        { title: t("admin.targetEmail"), dataIndex: "target_email", width: 220, render: (value: string) => value || "-" },
-        { title: t("admin.userAccount"), dataIndex: "account_email", width: 220, render: (value: string) => value || "-" }
+        {
+          title: targetColumnTitle,
+          dataIndex: targetDataIndex,
+          width: 220,
+          render: (value: string) => value || "-",
+        },
+        {
+          title: t("admin.userAccount"),
+          dataIndex: "account_email",
+          width: 220,
+          render: (value: string) => value || "-",
+        },
       ]}
     />
   );

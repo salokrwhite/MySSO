@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { fetchPublicSettings } from "../../publicSettings";
+import { formatDateTime } from "../../utils/dateTime";
 import type { OrgOverviewResponse } from "./types";
 
 type OrgOverviewPanelProps = {
@@ -57,9 +58,9 @@ export function OrgOverviewPanel({ orgId, overview }: OrgOverviewPanelProps) {
           showIcon
           title={t("orgWorkspace.deleteOrgScheduledTitle")}
           description={t("orgWorkspace.deleteOrgScheduledDesc", {
-            time: new Date(
+            time: formatDateTime(
               overview.organization.deletion_scheduled_at,
-            ).toLocaleString(),
+            ),
           })}
           action={
             <Button

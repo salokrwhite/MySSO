@@ -1,8 +1,9 @@
-import { Button, Modal, Popconfirm, Space, Table, Tag, Typography, message } from "antd";
+import { Button, Modal, Popconfirm, Space, Table, Typography, message } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api/client";
-import type { SessionViewItem } from "../../admin/components/SessionManagement";
+import { buildSessionActivityColumns } from "../../../components/sessions/sharedSessionColumns";
+import type { SessionViewItem } from "../../../types/session";
 
 type ActiveSessionsModalProps = {
   open: boolean;
@@ -10,7 +11,7 @@ type ActiveSessionsModalProps = {
 };
 
 export function ActiveSessionsModal({ open, onClose }: ActiveSessionsModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [items, setItems] = useState<SessionViewItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [revokingOthers, setRevokingOthers] = useState(false);
@@ -99,46 +100,13 @@ export function ActiveSessionsModal({ open, onClose }: ActiveSessionsModalProps)
         pagination={false}
         scroll={{ x: "max-content" }}
         columns={[
-          {
-            title: t("security.sessionDeviceCol"),
-            key: "device",
-            render: (_, row) => (
-              <div>
-                <Space size={6}>
-                  <Typography.Text strong>{row.ip_address || "-"}</Typography.Text>
-                  {row.is_current ? (
-                    <Tag color="blue">{t("security.currentSessionTag")}</Tag>
-                  ) : null}
-                </Space>
-                <div>
-                  <Typography.Text
-                    type="secondary"
-                    style={{ fontSize: 12, maxWidth: 260, display: "inline-block" }}
-                    ellipsis={{ tooltip: row.user_agent }}
-                  >
-                    {row.user_agent || row.client_type || "-"}
-                  </Typography.Text>
-                </div>
-              </div>
-            ),
-          },
-          {
-            title: t("security.sessionLastSeenCol"),
-            dataIndex: "last_seen_at",
-            width: 165,
-            render: (v?: string, row?: SessionViewItem) =>
-              v
-                ? new Date(v).toLocaleString()
-                : row?.authenticated_at
-                  ? new Date(row.authenticated_at).toLocaleString()
-                  : "-",
-          },
-          {
-            title: t("security.sessionExpiresCol"),
-            dataIndex: "expires_at",
-            width: 165,
-            render: (v: string) => (v ? new Date(v).toLocaleString() : "-"),
-          },
+          ...buildSessionActivityColumns({
+            deviceTitle: t("security.sessionDeviceCol"),
+            lastSeenTitle: t("security.sessionLastSeenCol"),
+            expiresAtTitle: t("security.sessionExpiresCol"),
+            currentSessionLabel: t("security.currentSessionTag"),
+            locale: i18n.language,
+          }),
           {
             title: t("common.action"),
             key: "action",

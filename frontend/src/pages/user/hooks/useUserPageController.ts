@@ -1,8 +1,9 @@
 import { Form, Grid, message } from "antd";
-import { API_BASE, ApiError } from "../../../api/client";
+import { ApiError, getPreferredBackendOrigin } from "../../../api/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { useVerificationCodeSender } from "../../auth/hooks/useVerificationCodeSender";
 import {
   setLastEmailCodeTarget,
   useEmailCodeCooldown,
@@ -59,7 +60,6 @@ import {
   updateUserPasskeysCache,
   updateUserMFA,
   updateUserPassword,
-  updateUserPhone,
   updateUserProfile,
   uploadUserAvatarRequest,
   verifyPasskeyRegistration,
@@ -79,6 +79,7 @@ export function useUserPageController() {
   const sessionToken = readSessionToken();
   const [messageApi, contextHolder] = message.useMessage();
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const navigate = useNavigate();
@@ -164,7 +165,7 @@ export function useUserPageController() {
   const [emailCodeTarget, setEmailCodeTarget] = useState("");
   const [currentPhoneCodeTarget, setCurrentPhoneCodeTarget] = useState("");
   const [phoneCodeTarget, setPhoneCodeTarget] = useState("");
-  const backendOrigin = useMemo(() => API_BASE.replace(/\/api$/, ""), []);
+  const backendOrigin = getPreferredBackendOrigin();
 
   const { startCooldown: startEmailCodeCooldown } = useEmailCodeCooldown(
     emailCodeTarget,
@@ -212,7 +213,6 @@ export function useUserPageController() {
   }
 
   const privacyActions = useUserPrivacyActions({
-    sessionToken,
     user,
     t,
     messageApi,
@@ -531,8 +531,12 @@ export function useUserPageController() {
   }, [i18n.language]);
 
   useEffect(() => {
+    let active = true;
     void fetchPublicSiteBranding()
       .then((result) => {
+        if (!active) {
+          return;
+        }
         const nextName = resolveSiteNameForLocale(
           i18n.language,
           result.data.site_name,
@@ -543,7 +547,10 @@ export function useUserPageController() {
           result.data.site_icp_record_number?.trim() || "";
         const nextPublicSecurityRecordNumber =
           result.data.site_public_security_record_number?.trim() || "";
-        persistSiteBranding(result.data);
+        persistSiteBranding({
+          site_name: result.data.site_name,
+          site_name_en: result.data.site_name_en,
+        });
         setSiteName(nextName);
         setSiteFooterText(nextFooterText);
         setSiteICPRecordNumber(nextICPRecordNumber);
@@ -556,6 +563,9 @@ export function useUserPageController() {
         );
       })
       .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [i18n.language]);
 
   async function uploadUserAvatar(file: File) {
@@ -602,7 +612,7 @@ export function useUserPageController() {
   async function revokeConsent(id: string) {
     setRevokingConsentId(id);
     try {
-      await revokeConsentRequest(sessionToken, id);
+      await revokeConsentRequest(id);
       setConsents((current) => {
         const nextItems = current.filter((item) => item.id !== id);
         updateUserConsentsCache(nextItems, sessionToken);
@@ -628,7 +638,7 @@ export function useUserPageController() {
     }
     setBatchRevoking(true);
     try {
-      await revokeBatchConsentsRequest(sessionToken, selectedConsentIds);
+      await revokeBatchConsentsRequest(selectedConsentIds);
       const revokedIDs = new Set(selectedConsentIds);
       setConsents((current) => {
         const nextItems = current.filter((item) => !revokedIDs.has(item.id));
@@ -654,7 +664,7 @@ export function useUserPageController() {
     setSavingDisplayName(true);
     setError(undefined);
     try {
-      const result = await updateUserProfile(sessionToken, {
+      const result = await updateUserProfile({
         display_name: displayNameDraft.trim(),
       });
       setUser(result.user);
@@ -678,7 +688,7 @@ export function useUserPageController() {
     setSavingGender(true);
     setError(undefined);
     try {
-      const result = await updateUserProfile(sessionToken, {
+      const result = await updateUserProfile({
         gender: genderDraft,
       });
       setUser(result.user);
@@ -702,7 +712,7 @@ export function useUserPageController() {
     try {
       setSavingPreferredLocale(true);
       setError(undefined);
-      const result = await updateUserProfile(sessionToken, {
+      const result = await updateUserProfile({
         preferred_locale: preferredLocaleDraft,
       });
       setUser(result.user);
@@ -730,123 +740,114 @@ export function useUserPageController() {
   }
 
   async function sendEmailChangeCode(email: string) {
-    try {
-      setSendingEmailCode(true);
-      setError(undefined);
-      setEmailCodeTarget(email);
-      setLastEmailCodeTarget(email, "change_email");
-      const captchaPayload = await requestCaptcha({
+    setError(undefined);
+    setEmailCodeTarget(email);
+    setLastEmailCodeTarget(email, "change_email");
+    await sendVerificationCode({
+      setSending: setSendingEmailCode,
+      captchaContext: {
         flow: "email_code",
         purpose: "change_email",
         target: email,
-      });
-      const result = await sendEmailCode({
-        email,
-        purpose: "change_email",
-        ...captchaPayload,
-      });
-      startEmailCodeCooldown(Number(result.cooldown_seconds || 0), email);
-      messageApi.success(t("common.sendCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startEmailCodeCooldown(retryAfterSeconds, email);
-          return;
-        }
-      }
-      setError(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.loadingFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingEmailCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        sendEmailCode({
+          email,
+          purpose: "change_email",
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startEmailCodeCooldown(seconds, email);
+      },
+      onSuccess: () => {
+        messageApi.success(t("common.sendCodeSuccess"));
+      },
+      onError: (err) => {
+        setError(
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function sendPhoneChangeCode(phone: string) {
-    try {
-      setSendingNewPhoneCode(true);
-      setPhoneCodeTarget(phone);
-      setLastEmailCodeTarget(phone, "change_phone");
-      const captchaPayload = await requestCaptcha({
+    setPhoneCodeTarget(phone);
+    setLastEmailCodeTarget(phone, "change_phone");
+    await sendVerificationCode({
+      setSending: setSendingNewPhoneCode,
+      captchaContext: {
         flow: "sms_code",
         purpose: "change_phone",
         target: phone,
-      });
-      const result = await sendPhoneCode(sessionToken, {
-        phone,
-        purpose: "change_phone",
-        ...captchaPayload,
-      });
-      startPhoneCodeCooldown(Number(result.cooldown_seconds || 0), phone);
-      messageApi.success(t("common.sendCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startPhoneCodeCooldown(retryAfterSeconds, phone);
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.loadingFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingNewPhoneCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        sendPhoneCode({
+          phone,
+          purpose: "change_phone",
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startPhoneCodeCooldown(seconds, phone);
+      },
+      onSuccess: () => {
+        messageApi.success(t("common.sendCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function sendCurrentPhoneVerificationCode() {
     if (!user?.phone) {
       return;
     }
-    try {
-      setSendingCurrentPhoneCode(true);
-      setCurrentPhoneCodeTarget(user.phone);
-      setLastEmailCodeTarget(user.phone, "verify_current_phone");
-      const captchaPayload = await requestCaptcha({
+    const currentPhone = user.phone;
+    setCurrentPhoneCodeTarget(currentPhone);
+    setLastEmailCodeTarget(currentPhone, "verify_current_phone");
+    await sendVerificationCode({
+      setSending: setSendingCurrentPhoneCode,
+      captchaContext: {
         flow: "sms_code",
         purpose: "verify_current_phone",
-        target: user.phone,
-      });
-      const result = await sendPhoneCode(sessionToken, {
-        phone: user.phone,
-        purpose: "verify_current_phone",
-        ...captchaPayload,
-      });
-      startCurrentPhoneCodeCooldown(
-        Number(result.cooldown_seconds || 0),
-        user.phone,
-      );
-      messageApi.success(t("common.sendCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startCurrentPhoneCodeCooldown(retryAfterSeconds, user.phone);
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.loadingFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingCurrentPhoneCode(false);
-    }
+        target: currentPhone,
+      },
+      send: (captchaPayload) =>
+        sendPhoneCode({
+          phone: currentPhone,
+          purpose: "verify_current_phone",
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startCurrentPhoneCodeCooldown(seconds, currentPhone);
+      },
+      onSuccess: () => {
+        messageApi.success(t("common.sendCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function saveEmail(values: SaveEmailValues) {
     try {
       setSavingEmail(true);
       setError(undefined);
-      const result = await updateUserProfile(sessionToken, {
+      const result = await updateUserProfile({
         email: values.email.trim(),
         code: values.code.trim(),
         current_password: values.current_password.trim(),
@@ -875,7 +876,7 @@ export function useUserPageController() {
     try {
       setSavingPhone(true);
       setError(undefined);
-      const result = await updateUserPhone(sessionToken, {
+      const result = await updateUserProfile({
         phone: values.phone.trim(),
         code: values.code.trim(),
         current_phone_code: values.current_phone_code?.trim() || "",
@@ -907,7 +908,7 @@ export function useUserPageController() {
     try {
       setSavingPassword(true);
       setError(undefined);
-      await updateUserPassword(sessionToken, {
+      await updateUserPassword({
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code?.trim() || "",
         new_password: values.new_password.trim(),
@@ -937,47 +938,40 @@ export function useUserPageController() {
       messageApi.error(t("errors.manualMfaCodeNotSendable"));
       return;
     }
-    try {
-      setSendingCurrentMFACode(true);
-      setLastEmailCodeTarget(currentMFAChallengeTarget, "mfa_login");
-      const captchaPayload = await requestCaptcha({
+    const userId = user.id;
+    const defaultMethod = user.mfa_method;
+    setLastEmailCodeTarget(currentMFAChallengeTarget, "mfa_login");
+    await sendVerificationCode({
+      setSending: setSendingCurrentMFACode,
+      captchaContext: {
         flow: "current_mfa",
         purpose: "mfa_login",
-        target: user.id,
-      });
-      const result = await sendCurrentMFACodeRequest(sessionToken, {
-        current_password: currentPassword.trim(),
-        ...captchaPayload,
-      });
-      startCurrentMFACodeCooldown(
-        Number(result.cooldown_seconds || 0),
-        currentMFAChallengeTarget,
-      );
-      messageApi.success(
-        (result.method || user.mfa_method) === "sms"
-          ? t("auth.sendPhoneOtpCodeSuccess")
-          : t("auth.sendOtpCodeSuccess"),
-      );
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startCurrentMFACodeCooldown(
-            retryAfterSeconds,
-            currentMFAChallengeTarget,
-          );
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.loadingFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingCurrentMFACode(false);
-    }
+        target: userId,
+      },
+      send: (captchaPayload) =>
+        sendCurrentMFACodeRequest({
+          current_password: currentPassword.trim(),
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startCurrentMFACodeCooldown(seconds, currentMFAChallengeTarget);
+      },
+      onSuccess: (result) => {
+        messageApi.success(
+          (result.method || defaultMethod) === "sms"
+            ? t("auth.sendPhoneOtpCodeSuccess")
+            : t("auth.sendOtpCodeSuccess"),
+        );
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function sendTargetMFACode(
@@ -997,55 +991,50 @@ export function useUserPageController() {
       );
       return;
     }
+    const userId = user.id;
     const startTargetCooldown =
       targetMethod === "sms"
         ? startTargetSMSMFACodeCooldown
         : startTargetEmailMFACodeCooldown;
-    try {
-      setSendingTargetMFACode(true);
-      setLastEmailCodeTarget(targetIdentifier, "mfa_login");
-      const captchaPayload = await requestCaptcha({
+    setLastEmailCodeTarget(targetIdentifier, "mfa_login");
+    await sendVerificationCode({
+      setSending: setSendingTargetMFACode,
+      captchaContext: {
         flow: "current_mfa",
         purpose: "mfa_login",
-        target: user.id,
-      });
-      const result = await sendCurrentMFACodeRequest(sessionToken, {
-        current_password: currentPassword.trim(),
-        method: targetMethod,
-        ...captchaPayload,
-      });
-      startTargetCooldown(
-        Number(result.cooldown_seconds || 0),
-        targetIdentifier,
-      );
-      messageApi.success(
-        targetMethod === "sms"
-          ? t("auth.sendPhoneOtpCodeSuccess")
-          : t("auth.sendOtpCodeSuccess"),
-      );
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startTargetCooldown(retryAfterSeconds, targetIdentifier);
-          return;
-        }
-      }
-      messageApi.error(
-        translateAccountError(
-          err instanceof Error ? err.message : t("common.loadingFailed"),
-          t,
-        ),
-      );
-    } finally {
-      setSendingTargetMFACode(false);
-    }
+        target: userId,
+      },
+      send: (captchaPayload) =>
+        sendCurrentMFACodeRequest({
+          current_password: currentPassword.trim(),
+          method: targetMethod,
+          ...captchaPayload,
+        }),
+      onCooldown: (seconds) => {
+        startTargetCooldown(seconds, targetIdentifier);
+      },
+      onSuccess: () => {
+        messageApi.success(
+          targetMethod === "sms"
+            ? t("auth.sendPhoneOtpCodeSuccess")
+            : t("auth.sendOtpCodeSuccess"),
+        );
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateAccountError(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+            t,
+          ),
+        );
+      },
+    });
   }
 
   async function prepareTOTPSetup(currentPassword: string) {
     try {
       setLoadingTOTPSetup(true);
-      const res = await beginUserTOTPSetup(sessionToken, {
+      const res = await beginUserTOTPSetup({
         current_password: currentPassword.trim(),
       });
       setTotpSetup(res.data);
@@ -1064,7 +1053,7 @@ export function useUserPageController() {
   async function saveMFA(values: SaveMFAValues) {
     try {
       setSavingMFA(true);
-      const result = await updateUserMFA(sessionToken, {
+      const result = await updateUserMFA({
         enabled: mfaAction === "enable",
         method: mfaAction === "enable" ? values.method || "email" : "",
         current_password: values.current_password.trim(),
@@ -1105,7 +1094,7 @@ export function useUserPageController() {
   }) {
     try {
       setSavingRegenerateRecoveryCodes(true);
-      const result = await regenerateUserTOTPRecoveryCodes(sessionToken, {
+      const result = await regenerateUserTOTPRecoveryCodes({
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code.trim(),
       });
@@ -1143,12 +1132,12 @@ export function useUserPageController() {
     }
     try {
       setSavingPasskey(true);
-      const prepare = await preparePasskeyRegistration(sessionToken, {
+      const prepare = await preparePasskeyRegistration({
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code?.trim() || "",
       });
       const credential = await createPasskeyCredential(prepare.options);
-      const result = await verifyPasskeyRegistration(sessionToken, {
+      const result = await verifyPasskeyRegistration({
         challenge_token: prepare.challenge_token,
         credential,
         name: values.name.trim(),
@@ -1181,7 +1170,7 @@ export function useUserPageController() {
     }
     try {
       setDeletingPasskey(true);
-      await deletePasskeyRequest(sessionToken, deletingPasskeyItem.id, {
+      await deletePasskeyRequest(deletingPasskeyItem.id, {
         current_password: values.current_password.trim(),
         current_mfa_code: values.current_mfa_code?.trim() || "",
       });

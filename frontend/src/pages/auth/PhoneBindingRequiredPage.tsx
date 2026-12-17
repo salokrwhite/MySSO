@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Button, Card, Form, Input, Space, Typography, message } from "antd";
 import { useLocation, useNavigate } from "react-router";
-import { ApiError, api } from "../../api/client";
+import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { useTranslation } from "react-i18next";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError } from "../../utils/captcha";
 import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 
@@ -34,48 +34,52 @@ export function PhoneBindingRequiredPage() {
   const phone = Form.useWatch("phone", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(phone, "risk_phone_binding");
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   async function sendCode() {
     if (!challengeToken) {
       messageApi.error(t("errors.phoneBindingChallengeExpired"));
       return;
     }
+    let values: { phone: string };
     try {
-      setSendingCode(true);
-      const values = await form.validateFields(["phone"]);
-      const captchaPayload = await requestCaptcha({
+      values = await form.validateFields(["phone"]);
+    } catch {
+      return;
+    }
+    await sendVerificationCode({
+      setSending: setSendingCode,
+      captchaContext: {
         flow: "phone_binding",
         purpose: "risk_phone_binding",
         target: `${challengeToken}:${values.phone}`,
-      });
-      const result = await api<{ cooldown_seconds?: number }>("/auth/phone-binding/code", {
-        method: "POST",
-        body: JSON.stringify({
-          challenge_token: challengeToken,
-          phone: values.phone,
-          ...captchaPayload
-        })
-      });
-      startCooldown(Number(result.cooldown_seconds || 0), values.phone);
-      messageApi.success(t("auth.sendPhoneBindingCodeSuccess"));
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startCooldown(retryAfterSeconds, form.getFieldValue("phone"));
-          return;
-        }
-      }
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      const rawMessage = err instanceof Error ? err.message : "";
-      messageApi.error(
-        translateAuthError(rawMessage, t, t("auth.sendPhoneBindingCodeFailed")),
-      );
-    } finally {
-      setSendingCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/phone-binding/code", {
+          method: "POST",
+          body: JSON.stringify({
+            challenge_token: challengeToken,
+            phone: values.phone,
+            ...captchaPayload,
+          }),
+        }),
+      onCooldown: (seconds) => {
+        startCooldown(seconds, values.phone);
+      },
+      onSuccess: () => {
+        messageApi.success(t("auth.sendPhoneBindingCodeSuccess"));
+      },
+      onError: (err) => {
+        const rawMessage = err instanceof Error ? err.message : "";
+        messageApi.error(
+          translateAuthError(
+            rawMessage,
+            t,
+            t("auth.sendPhoneBindingCodeFailed"),
+          ),
+        );
+      },
+    });
   }
 
   async function submit(values: { phone: string; code: string }) {

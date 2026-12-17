@@ -27,6 +27,19 @@ type Service = AuthService
 
 var ErrCaptchaRequired = errors.New("captcha is invalid or expired")
 
+type CaptchaRequiredError struct {
+	Flow    string
+	Purpose string
+}
+
+func (e *CaptchaRequiredError) Error() string {
+	return ErrCaptchaRequired.Error()
+}
+
+func (e *CaptchaRequiredError) Unwrap() error {
+	return ErrCaptchaRequired
+}
+
 func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *settings.Service, userService interface{ CleanupExpiredDeletionRequests() error }, riskService ...*riskservice.Service) *Service {
 	var riskSvc *riskservice.Service
 	if len(riskService) > 0 {

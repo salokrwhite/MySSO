@@ -14,20 +14,27 @@ import {
   Typography,
   message,
 } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api } from "../../../../api/client";
+import type { PermissionMetaItem } from "../../../../types/rbac";
+import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
 import {
-  formatBuiltinRoleDescription,
   formatBuiltinRoleLabel,
   formatPermissionLabel,
 } from "../../../../utils/roleDisplay";
-import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
-import type {
-  PermissionMetaItem,
-  RBACRoleItem,
-  RoleBindingItem,
-} from "../../../org/types";
+import { useAdminUserSearchSelect } from "../../hooks/useAdminUserSearchSelect";
+import {
+  createAdminRole,
+  createAdminRoleBinding,
+  deleteAdminRole,
+  deleteAdminRoleBinding,
+  fetchAdminPermissionsCatalog,
+  fetchAdminRoleBindings,
+  fetchAdminRoles,
+  updateAdminRole,
+  type AdminRBACRoleItem,
+  type AdminRoleBindingItem,
+} from "../../services/adminRolesApi";
 import { AdminRoleModals } from "./AdminRoleModals";
 
 export function RolesManagement() {
@@ -35,69 +42,34 @@ export function RolesManagement() {
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [messageApi, contextHolder] = message.useMessage();
-  const [roles, setRoles] = useState<RBACRoleItem[]>([]);
-  const [bindings, setBindings] = useState<RoleBindingItem[]>([]);
+  const [roles, setRoles] = useState<AdminRBACRoleItem[]>([]);
+  const [bindings, setBindings] = useState<AdminRoleBindingItem[]>([]);
   const [bindingsTotal, setBindingsTotal] = useState(0);
   const [bindingPage, setBindingPage] = useState(1);
   const [bindingPageSize, setBindingPageSize] = useState(20);
   const [catalog, setCatalog] = useState<PermissionMetaItem[]>([]);
-  const [users, setUsers] = useState<
-    Array<{ id: string; email: string; display_name?: string }>
-  >([]);
-  const [searchingUsers, setSearchingUsers] = useState(false);
-  const userSearchTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
-  const [editingRole, setEditingRole] = useState<RBACRoleItem | null>(null);
+  const [editingRole, setEditingRole] = useState<AdminRBACRoleItem | null>(
+    null,
+  );
   const [bindModalOpen, setBindModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [roleForm] = Form.useForm();
   const [bindForm] = Form.useForm();
 
-  const searchUsers = useCallback((kw: string) => {
-    if (userSearchTimerRef.current !== null) {
-      window.clearTimeout(userSearchTimerRef.current);
-    }
-    userSearchTimerRef.current = window.setTimeout(() => {
-      setSearchingUsers(true);
-      const qs = new URLSearchParams({
-        page: "1",
-        page_size: "20",
-      });
-      if (kw.trim()) {
-        qs.set("email", kw.trim());
-      }
-      void api<{
-        items: Array<{ id: string; email: string; display_name?: string }>;
-      }>(`/admin/users?${qs.toString()}`)
-        .then((res) => setUsers(res.items || []))
-        .catch(() => setUsers([]))
-        .finally(() => setSearchingUsers(false));
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    if (bindModalOpen) {
-      searchUsers("");
-    }
-    return () => {
-      if (userSearchTimerRef.current !== null) {
-        window.clearTimeout(userSearchTimerRef.current);
-      }
-    };
-  }, [bindModalOpen, searchUsers]);
+  const { users, searchingUsers, searchUsers } =
+    useAdminUserSearchSelect(bindModalOpen);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const [rRes, bRes, cRes] = await Promise.all([
-        api<{ items: RBACRoleItem[] }>("/admin/roles"),
-        api<{ items: RoleBindingItem[]; total?: number }>(
-          `/admin/role-bindings?page=${bindingPage}&page_size=${bindingPageSize}`,
-        ),
-        api<{ items: PermissionMetaItem[] }>("/admin/permissions"),
+        fetchAdminRoles(),
+        fetchAdminRoleBindings(bindingPage, bindingPageSize),
+        fetchAdminPermissionsCatalog(),
       ]);
       const bindingItems = bRes.items || [];
       setRoles(rRes.items || []);
@@ -107,9 +79,7 @@ export function RolesManagement() {
       );
       setCatalog(cRes.items || []);
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setLoading(false);
     }
@@ -118,6 +88,44 @@ export function RolesManagement() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const openEditRole = useCallback(
+    (role: AdminRBACRoleItem) => {
+      setEditingRole(role);
+      roleForm.setFieldsValue({
+        code: role.code,
+        name: role.name,
+        description: role.description,
+        permissions: role.permissions,
+      });
+      setRoleModalOpen(true);
+    },
+    [roleForm],
+  );
+
+  const handleDeleteRole = useCallback(
+    async (roleId: string) => {
+      try {
+        await deleteAdminRole(roleId);
+        await load();
+      } catch (err) {
+        messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+      }
+    },
+    [load, messageApi, t],
+  );
+
+  const handleUnbindRole = useCallback(
+    async (bindingId: string) => {
+      try {
+        await deleteAdminRoleBinding(bindingId);
+        await load();
+      } catch (err) {
+        messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+      }
+    },
+    [load, messageApi, t],
+  );
 
   return (
     <Card
@@ -163,6 +171,7 @@ export function RolesManagement() {
             icon={<PlusOutlined />}
             onClick={() => {
               setEditingRole(null);
+              roleForm.resetFields();
               roleForm.setFieldsValue({ permissions: [] });
               setRoleModalOpen(true);
             }}
@@ -183,7 +192,9 @@ export function RolesManagement() {
                 dataSource={roles}
                 locale={{ emptyText: <Empty /> }}
                 renderItem={(r) => (
-                  <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                  <List.Item
+                    style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+                  >
                     <Card
                       size="small"
                       style={{
@@ -192,7 +203,11 @@ export function RolesManagement() {
                         border: "1px solid rgba(18, 38, 58, 0.08)",
                       }}
                     >
-                      <Space direction="vertical" size={8} style={{ width: "100%" }}>
+                      <Space
+                        direction="vertical"
+                        size={8}
+                        style={{ width: "100%" }}
+                      >
                         <div
                           style={{
                             display: "flex",
@@ -207,13 +222,19 @@ export function RolesManagement() {
                                 {formatBuiltinRoleLabel(t, r.code, r.name)}
                               </Typography.Text>
                               {r.is_builtin ? (
-                                <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                                <Tag
+                                  color="blue"
+                                  style={{ marginInlineEnd: 0 }}
+                                >
                                   {t("orgWorkspace.builtin")}
                                 </Tag>
                               ) : null}
                             </Space>
                             <div>
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              <Typography.Text
+                                type="secondary"
+                                style={{ fontSize: 12 }}
+                              >
                                 {r.code}
                               </Typography.Text>
                             </div>
@@ -244,37 +265,14 @@ export function RolesManagement() {
                           >
                             <Button
                               size="small"
-                              onClick={() => {
-                                setEditingRole(r);
-                                roleForm.setFieldsValue({
-                                  code: r.code,
-                                  name: formatBuiltinRoleLabel(t, r.code, r.name),
-                                  description: formatBuiltinRoleDescription(
-                                    t,
-                                    r.code,
-                                    r.description,
-                                  ),
-                                  permissions: r.permissions,
-                                });
-                                setRoleModalOpen(true);
-                              }}
+                              onClick={() => openEditRole(r)}
                             >
                               {t("common.edit")}
                             </Button>
                             {!r.is_builtin ? (
                               <Popconfirm
                                 title={t("orgWorkspace.deleteRoleConfirm")}
-                                onConfirm={() =>
-                                  void api(`/admin/roles/${r.id}`, {
-                                    method: "DELETE",
-                                  })
-                                    .then(() => load())
-                                    .catch((e) =>
-                                      messageApi.error(
-                                        formatOrgApiError(t, e, t("common.loadingFailed")),
-                                      ),
-                                    )
-                                }
+                                onConfirm={() => void handleDeleteRole(r.id)}
                               >
                                 <Button size="small" danger>
                                   {t("orgWorkspace.delete")}
@@ -329,42 +327,15 @@ export function RolesManagement() {
                     render: (_, r) =>
                       r.code === "platform_super_admin" ? null : (
                         <Space size={8}>
-                          <Button
-                            onClick={() => {
-                              setEditingRole(r);
-                              roleForm.setFieldsValue({
-                                code: r.code,
-                                name: formatBuiltinRoleLabel(t, r.code, r.name),
-                                description: formatBuiltinRoleDescription(
-                                  t,
-                                  r.code,
-                                  r.description,
-                                ),
-                                permissions: r.permissions,
-                              });
-                              setRoleModalOpen(true);
-                            }}
-                          >
+                          <Button onClick={() => openEditRole(r)}>
                             {t("common.edit")}
                           </Button>
                           {!r.is_builtin ? (
                             <Popconfirm
                               title={t("orgWorkspace.deleteRoleConfirm")}
-                              onConfirm={() =>
-                                void api(`/admin/roles/${r.id}`, {
-                                  method: "DELETE",
-                                })
-                                  .then(() => load())
-                                  .catch((e) =>
-                                    messageApi.error(
-                                      formatOrgApiError(t, e, t("common.loadingFailed")),
-                                    ),
-                                  )
-                              }
+                              onConfirm={() => void handleDeleteRole(r.id)}
                             >
-                              <Button danger>
-                                {t("orgWorkspace.delete")}
-                              </Button>
+                              <Button danger>{t("orgWorkspace.delete")}</Button>
                             </Popconfirm>
                           ) : null}
                         </Space>
@@ -390,7 +361,9 @@ export function RolesManagement() {
                   onChange: (nextPage) => setBindingPage(nextPage),
                 }}
                 renderItem={(r) => (
-                  <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                  <List.Item
+                    style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+                  >
                     <Card
                       size="small"
                       style={{
@@ -408,29 +381,33 @@ export function RolesManagement() {
                           flexWrap: "wrap",
                         }}
                       >
-                        <Space direction="vertical" size={4} style={{ minWidth: 0, flex: "1 1 160px" }}>
-                          <Typography.Text strong style={{ wordBreak: "break-all" }}>
+                        <Space
+                          direction="vertical"
+                          size={4}
+                          style={{ minWidth: 0, flex: "1 1 160px" }}
+                        >
+                          <Typography.Text
+                            strong
+                            style={{ wordBreak: "break-all" }}
+                          >
                             {r.subject_name || r.subject_id}
                           </Typography.Text>
                           <div>
-                            <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
-                              {formatBuiltinRoleLabel(t, r.role_code, r.role_name)}
+                            <Tag
+                              color="geekblue"
+                              style={{ marginInlineEnd: 0 }}
+                            >
+                              {formatBuiltinRoleLabel(
+                                t,
+                                r.role_code,
+                                r.role_name,
+                              )}
                             </Tag>
                           </div>
                         </Space>
                         <Popconfirm
                           title={t("orgWorkspace.unbindConfirm")}
-                          onConfirm={() =>
-                            void api(`/admin/role-bindings/${r.id}`, {
-                              method: "DELETE",
-                            })
-                              .then(() => load())
-                              .catch((e) =>
-                                messageApi.error(
-                                  formatOrgApiError(t, e, t("common.loadingFailed")),
-                                ),
-                              )
-                          }
+                          onConfirm={() => void handleUnbindRole(r.id)}
                         >
                           <Button size="small" danger>
                             {t("orgWorkspace.unbind")}
@@ -481,21 +458,9 @@ export function RolesManagement() {
                     render: (_, r) => (
                       <Popconfirm
                         title={t("orgWorkspace.unbindConfirm")}
-                        onConfirm={() =>
-                          void api(`/admin/role-bindings/${r.id}`, {
-                            method: "DELETE",
-                          })
-                            .then(() => load())
-                            .catch((e) =>
-                              messageApi.error(
-                                formatOrgApiError(t, e, t("common.loadingFailed")),
-                              ),
-                            )
-                        }
+                        onConfirm={() => void handleUnbindRole(r.id)}
                       >
-                        <Button danger>
-                          {t("orgWorkspace.unbind")}
-                        </Button>
+                        <Button danger>{t("orgWorkspace.unbind")}</Button>
                       </Popconfirm>
                     ),
                   },
@@ -527,15 +492,9 @@ export function RolesManagement() {
           setSubmitting(true);
           try {
             if (editingRole) {
-              await api(`/admin/roles/${editingRole.id}`, {
-                method: "PUT",
-                body: JSON.stringify(values),
-              });
+              await updateAdminRole(editingRole.id, values);
             } else {
-              await api("/admin/roles", {
-                method: "POST",
-                body: JSON.stringify(values),
-              });
+              await createAdminRole(values);
             }
             messageApi.success(t("orgWorkspace.saved"));
             setRoleModalOpen(false);
@@ -553,10 +512,7 @@ export function RolesManagement() {
         onSubmitBind={async (values) => {
           setSubmitting(true);
           try {
-            await api("/admin/role-bindings", {
-              method: "POST",
-              body: JSON.stringify(values),
-            });
+            await createAdminRoleBinding(values);
             messageApi.success(t("orgWorkspace.saved"));
             setBindModalOpen(false);
             bindForm.resetFields();

@@ -1,8 +1,12 @@
 import { Tag } from "antd";
+import {
+  getAppStatusTagColor,
+  normalizeAppStatusKey,
+} from "../../../../components/apps/appStatusTag";
+import { SharedAppTable } from "../../../../components/apps/SharedAppTable";
+import { useAdminI18n, type AdminTranslationKey } from "../../i18n";
 import type { AppItem } from "../../types";
 import { ReviewActions } from "./ReviewActions";
-import { useAdminI18n } from "../../i18n";
-import { SharedAppTable } from "../../../../components/apps/SharedAppTable";
 
 type AppTableProps = {
   apps: AppItem[];
@@ -24,31 +28,48 @@ type AppTableProps = {
   onSetDisabled: (app: AppItem, disabled: boolean) => void;
 };
 
-function getStatusText(status: string, t: (key: string) => string) {
-  switch (status) {
+export function resolveAdminAppStatusKey(
+  rawStatus?: unknown,
+): "approved" | "rejected" | "disabled" | "draft" | "pending" {
+  const str = typeof rawStatus === "string" ? rawStatus.trim() : "";
+  switch (str) {
+    case "已通过":
+    case "审核通过":
+      return "approved";
+    case "已驳回":
+      return "rejected";
+    case "已禁用":
+      return "disabled";
+    case "草稿":
+      return "draft";
+    case "待审核":
+    case "pending_review":
+      return "pending";
+    default:
+      return normalizeAppStatusKey(str);
+  }
+}
+
+export function getAdminAppStatusColor(rawStatus?: unknown): string {
+  return getAppStatusTagColor(resolveAdminAppStatusKey(rawStatus));
+}
+
+export function getAdminAppStatusText(
+  rawStatus: unknown,
+  t: (key: AdminTranslationKey) => string,
+): string {
+  switch (resolveAdminAppStatusKey(rawStatus)) {
     case "approved":
       return t("admin.approved");
     case "rejected":
       return t("admin.rejected");
-    case "pending_review":
-      return t("admin.pendingReview");
     case "disabled":
       return t("admin.disabled5");
+    case "draft":
+      return t("admin.draft");
+    case "pending":
     default:
-      return status;
-  }
-}
-
-function getStatusColor(status: string) {
-  switch (status) {
-    case "approved":
-      return "green";
-    case "rejected":
-      return "red";
-    case "disabled":
-      return "default";
-    default:
-      return "gold";
+      return t("admin.pendingReview");
   }
 }
 
@@ -71,7 +92,7 @@ export function AppTable({
   onResetSecret,
   onSetDisabled,
 }: AppTableProps) {
-  const { t, tDynamic, locale } = useAdminI18n();
+  const { t, locale } = useAdminI18n();
 
   return (
     <SharedAppTable<AppItem>
@@ -88,7 +109,9 @@ export function AppTable({
         orgTagFallback: t("admin.orgAppTag"),
         accessScopeAllUsersShort: t("admin.accessScopeAllUsersShort"),
         accessScopeOrgMembersShort: t("admin.accessScopeOrgMembersShort"),
-        accessScopeRestrictedGroupsShort: t("admin.accessScopeRestrictedGroupsShort"),
+        accessScopeRestrictedGroupsShort: t(
+          "admin.accessScopeRestrictedGroupsShort",
+        ),
       }}
       pagination={{
         current: currentPage,
@@ -101,10 +124,13 @@ export function AppTable({
       }}
       rowSelection={{
         selectedRowKeys: selectedAppIds,
-        onChange: (selectedRowKeys) => setSelectedAppIds(selectedRowKeys as string[]),
+        onChange: (selectedRowKeys) =>
+          setSelectedAppIds(selectedRowKeys as string[]),
       }}
       renderStatusTag={(value) => (
-        <Tag color={getStatusColor(value)}>{getStatusText(value, tDynamic)}</Tag>
+        <Tag color={getAdminAppStatusColor(value)}>
+          {getAdminAppStatusText(value, t)}
+        </Tag>
       )}
       renderActions={(record) => (
         <ReviewActions

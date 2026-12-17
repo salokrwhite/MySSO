@@ -1,12 +1,16 @@
 import { api } from "./api/client";
-import { clearAuthChallenge } from "./utils/challengeStorage";
-
-const BROWSER_SESSION_META_KEY = "browser_session_meta";
-const TAB_SESSION_META_KEY = "tab_session_meta";
-const USER_ROLE_STORAGE_KEY = "user_role";
-const SESSION_AUTHENTICATED_AT_STORAGE_KEY = "session_authenticated_at";
-const SESSION_RUNTIME_MARKER_KEY = "session_runtime_marker";
-const FIRST_PARTY_SESSION_CONTEXT_KEY = "first_party_session_context";
+import {
+  BROWSER_SESSION_META_STORAGE_KEY as BROWSER_SESSION_META_KEY,
+  FIRST_PARTY_SESSION_CONTEXT_STORAGE_KEY as FIRST_PARTY_SESSION_CONTEXT_KEY,
+  SESSION_AUTHENTICATED_AT_STORAGE_KEY,
+  SESSION_RUNTIME_MARKER_STORAGE_KEY as SESSION_RUNTIME_MARKER_KEY,
+  TAB_SESSION_META_STORAGE_KEY as TAB_SESSION_META_KEY,
+  USER_ROLE_STORAGE_KEY,
+  broadcastGlobalSessionCleared,
+  clearAllLocalSessionState,
+  clearBrowserSessionStorageOnly,
+  clearTabSessionStorageOnly,
+} from "./auth/sessionCleanup";
 
 export type StoredSessionMeta = {
   role: "admin" | "developer" | "user";
@@ -59,11 +63,7 @@ function buildSessionIdentity(meta: Pick<StoredSessionMeta, "authenticatedAt" | 
 }
 
 function clearStoredBrowserSessionMeta() {
-  localStorage.removeItem(USER_ROLE_STORAGE_KEY);
-  localStorage.removeItem(SESSION_AUTHENTICATED_AT_STORAGE_KEY);
-  localStorage.removeItem(BROWSER_SESSION_META_KEY);
-  localStorage.removeItem(FIRST_PARTY_SESSION_CONTEXT_KEY);
-  sessionStorage.removeItem("mysso_identity_context");
+  clearBrowserSessionStorageOnly();
 }
 
 export function ensureSessionConsistency() {
@@ -160,46 +160,15 @@ export function syncTabSessionFromBrowser() {
 }
 
 export function clearBrowserSessionMeta() {
-  clearStoredBrowserSessionMeta();
+  clearBrowserSessionStorageOnly();
 }
 
 export function clearTabSessionMeta() {
-  sessionStorage.removeItem(SESSION_RUNTIME_MARKER_KEY);
-  sessionStorage.removeItem(TAB_SESSION_META_KEY);
+  clearTabSessionStorageOnly();
 }
 
 export function clearAllSessionMeta() {
-  clearBrowserSessionMeta();
-  clearTabSessionMeta();
-  clearAuthChallenge();
-}
-
-function broadcastGlobalLogoutSync(prevUserId: string) {
-  if (typeof window === "undefined") {
-    return;
-  }
-  const msg = {
-    type: "identity_cleared",
-    userId: prevUserId,
-    ts: Date.now(),
-  };
-  try {
-    if (typeof BroadcastChannel !== "undefined") {
-      const ch = new BroadcastChannel("mysso_identity_sync");
-      ch.postMessage(msg);
-      ch.close();
-      const notifCh = new BroadcastChannel("mysso_notifications");
-      notifCh.postMessage({ type: "auth_invalidated", userId: prevUserId, sender: "logout" });
-      notifCh.close();
-    }
-  } catch {
-    // ignore BroadcastChannel errors
-  }
-  try {
-    localStorage.setItem("mysso_active_org_sync", JSON.stringify(msg));
-  } catch {
-    // ignore storage errors
-  }
+  clearAllLocalSessionState();
 }
 
 export async function performFullLogout(redirectTo = "/login") {
@@ -210,7 +179,7 @@ export async function performFullLogout(redirectTo = "/login") {
     // proceed with local cleanup even if session cookie already expired
   }
   clearAllSessionMeta();
-  broadcastGlobalLogoutSync(prevUserId);
+  broadcastGlobalSessionCleared(prevUserId, "logout");
   if (redirectTo) {
     window.location.replace(redirectTo);
   }

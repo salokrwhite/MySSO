@@ -3,7 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { RiskAccountSummary, RiskEvent, RiskEventListResponse } from "../../types";
 import { useAdminI18n } from "../../i18n";
-import { formatAdminDateTime } from "../../utils/time";
+import { formatDateTime as formatAdminDateTime } from "../../../../utils/dateTime";
 import {
   actionColors,
   actionText,
@@ -25,7 +25,7 @@ type UserRiskEventsDrawerProps = {
 };
 
 export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP }: UserRiskEventsDrawerProps) {
-  const { t, tDynamic } = useAdminI18n();
+  const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [items, setItems] = useState<RiskEvent[]>([]);
@@ -85,7 +85,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
         dataIndex: "created_at",
         width: 195,
         render: (value: string) => (
-          <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value)}</span>
+          <span style={{ whiteSpace: "nowrap" }}>{formatAdminDateTime(value, locale)}</span>
         ),
       },
       {
@@ -190,7 +190,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
         render: (value: string) => failureReasonText(tDynamic, value),
       },
     ],
-    [confirmBlockIP, t, tDynamic],
+    [confirmBlockIP, locale, t, tDynamic],
   );
 
   return (
@@ -285,7 +285,7 @@ export function UserRiskEventsDrawer({ target, onClose, onFetchEvents, onBlockIP
                     </div>
 
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {t("admin.time")}: {formatAdminDateTime(record.created_at)}
+                      {t("admin.time")}: {formatAdminDateTime(record.created_at, locale)}
                     </Typography.Text>
 
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, flexWrap: "wrap" }}>

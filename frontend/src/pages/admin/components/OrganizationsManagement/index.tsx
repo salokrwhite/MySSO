@@ -12,95 +12,67 @@ import {
   Popconfirm,
   Select,
   Space,
+  Spin,
   Table,
   Tabs,
   Tag,
   Typography,
   message,
-  Spin,
 } from "antd";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
-import { api } from "../../../../api/client";
-import { useAdminI18n } from "../../i18n";
+import { formatDateTime } from "../../../../utils/dateTime";
+import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
 import {
   formatOrgStatusLabel,
   formatOrgTypeLabel,
 } from "../../../../utils/roleDisplay";
-import { formatOrgApiError } from "../../../../utils/orgErrorMessage";
-import type { OrganizationItem } from "../../../org/types";
+import { useAdminUserSearchSelect } from "../../hooks/useAdminUserSearchSelect";
+import { useAdminI18n } from "../../i18n";
+import {
+  createAdminOrganization,
+  deleteAdminOrganization,
+  fetchAdminOrganizations,
+  updateAdminOrganization,
+  type AdminOrganizationItem,
+} from "../../services/adminOrgsApi";
 import { OrgCreationApplicationsTab } from "./OrgCreationApplicationsTab";
 
 export function OrganizationsManagement() {
   const { t } = useTranslation();
-  const { t: adminT } = useAdminI18n();
+  const { t: adminT, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
     searchParams.get("tab") === "applications" ? "applications" : "orgs";
   const [messageApi, contextHolder] = message.useMessage();
-  const [items, setItems] = useState<OrganizationItem[]>([]);
+  const [items, setItems] = useState<AdminOrganizationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState("");
-  const [users, setUsers] = useState<
-    Array<{ id: string; email: string; display_name?: string }>
-  >([]);
-  const [searchingUsers, setSearchingUsers] = useState(false);
-  const userSearchTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pendingAppCount, setPendingAppCount] = useState(0);
   const [form] = Form.useForm();
 
-  const searchUsers = useCallback((kw: string) => {
-    if (userSearchTimerRef.current !== null) {
-      window.clearTimeout(userSearchTimerRef.current);
-    }
-    userSearchTimerRef.current = window.setTimeout(() => {
-      setSearchingUsers(true);
-      const qs = new URLSearchParams({
-        page: "1",
-        page_size: "20",
-      });
-      if (kw.trim()) {
-        qs.set("email", kw.trim());
-      }
-      void api<{
-        items: Array<{ id: string; email: string; display_name?: string }>;
-      }>(`/admin/users?${qs.toString()}`)
-        .then((res) => setUsers(res.items || []))
-        .catch(() => setUsers([]))
-        .finally(() => setSearchingUsers(false));
-    }, 300);
-  }, []);
-
-  useEffect(() => {
-    if (modalOpen) {
-      searchUsers("");
-    }
-    return () => {
-      if (userSearchTimerRef.current !== null) {
-        window.clearTimeout(userSearchTimerRef.current);
-      }
-    };
-  }, [modalOpen, searchUsers]);
+  const { users, searchingUsers, searchUsers } =
+    useAdminUserSearchSelect(modalOpen);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const oRes = await api<{ items: OrganizationItem[]; total: number }>(
-        `/admin/organizations?page=${page}&page_size=20&keyword=${encodeURIComponent(keyword)}`,
-      );
+      const oRes = await fetchAdminOrganizations({
+        page,
+        pageSize: 20,
+        keyword,
+      });
       setItems(oRes.items || []);
       setTotal(oRes.total || 0);
     } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
+      messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
       setLoading(false);
     }
@@ -118,10 +90,7 @@ export function OrganizationsManagement() {
   }) {
     setSubmitting(true);
     try {
-      await api("/admin/organizations", {
-        method: "POST",
-        body: JSON.stringify(values),
-      });
+      await createAdminOrganization(values);
       messageApi.success(t("orgSection.createSuccess"));
       setModalOpen(false);
       form.resetFields();
@@ -135,26 +104,36 @@ export function OrganizationsManagement() {
     }
   }
 
-  async function toggleStatus(org: OrganizationItem) {
-    const nextStatus = org.status === "active" ? "disabled" : "active";
-    try {
-      await api(`/admin/organizations/${org.id}`, {
-        method: "PUT",
-        body: JSON.stringify({
+  const toggleStatus = useCallback(
+    async (org: AdminOrganizationItem) => {
+      const nextStatus = org.status === "active" ? "disabled" : "active";
+      try {
+        await updateAdminOrganization(org.id, {
           name: org.name,
           slug: org.slug,
           description: org.description,
           status: nextStatus,
-        }),
-      });
-      messageApi.success(t("orgWorkspace.saved"));
-      await load();
-    } catch (err) {
-      messageApi.error(
-        formatOrgApiError(t, err, t("common.loadingFailed")),
-      );
-    }
-  }
+        });
+        messageApi.success(t("orgWorkspace.saved"));
+        await load();
+      } catch (err) {
+        messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+      }
+    },
+    [load, messageApi, t],
+  );
+
+  const handleDeleteOrg = useCallback(
+    async (orgId: string) => {
+      try {
+        await deleteAdminOrganization(orgId);
+        await load();
+      } catch (err) {
+        messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
+      }
+    },
+    [load, messageApi, t],
+  );
 
   return (
     <Card
@@ -247,7 +226,9 @@ export function OrganizationsManagement() {
                       onChange: setPage,
                     }}
                     renderItem={(r) => (
-                      <List.Item style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}>
+                      <List.Item
+                        style={{ padding: "0 0 12px 0", borderBlockEnd: "none" }}
+                      >
                         <Card
                           size="small"
                           style={{
@@ -256,7 +237,11 @@ export function OrganizationsManagement() {
                             border: "1px solid rgba(18, 38, 58, 0.08)",
                           }}
                         >
-                          <Space direction="vertical" size={10} style={{ width: "100%" }}>
+                          <Space
+                            direction="vertical"
+                            size={10}
+                            style={{ width: "100%" }}
+                          >
                             <div
                               style={{
                                 display: "flex",
@@ -266,25 +251,44 @@ export function OrganizationsManagement() {
                               }}
                             >
                               <div style={{ minWidth: 0 }}>
-                                <Typography.Text strong style={{ wordBreak: "break-word" }}>
+                                <Typography.Text
+                                  strong
+                                  style={{ wordBreak: "break-word" }}
+                                >
                                   {r.name}
                                 </Typography.Text>
                                 <div>
-                                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                  <Typography.Text
+                                    type="secondary"
+                                    style={{ fontSize: 12 }}
+                                  >
                                     @{r.slug}
                                   </Typography.Text>
                                 </div>
                               </div>
-                              <Tag color={r.status === "active" ? "green" : "red"} style={{ marginInlineEnd: 0 }}>
+                              <Tag
+                                color={r.status === "active" ? "green" : "red"}
+                                style={{ marginInlineEnd: 0 }}
+                              >
                                 {formatOrgStatusLabel(t, r.status)}
                               </Tag>
                             </div>
                             <Space size={8} wrap>
-                              <Tag color={r.org_type === "enterprise" ? "blue" : "default"} style={{ marginInlineEnd: 0 }}>
+                              <Tag
+                                color={
+                                  r.org_type === "enterprise"
+                                    ? "blue"
+                                    : "default"
+                                }
+                                style={{ marginInlineEnd: 0 }}
+                              >
                                 {formatOrgTypeLabel(t, r.org_type)}
                               </Tag>
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                                {new Date(r.created_at).toLocaleString()}
+                              <Typography.Text
+                                type="secondary"
+                                style={{ fontSize: 12 }}
+                              >
+                                {formatDateTime(r.created_at, locale)}
                               </Typography.Text>
                             </Space>
                             <div
@@ -297,24 +301,17 @@ export function OrganizationsManagement() {
                                 borderTop: "1px solid rgba(18, 38, 58, 0.06)",
                               }}
                             >
-                              <Button size="small" onClick={() => void toggleStatus(r)}>
+                              <Button
+                                size="small"
+                                onClick={() => void toggleStatus(r)}
+                              >
                                 {r.status === "active"
                                   ? t("orgWorkspace.disable")
                                   : t("orgWorkspace.enable")}
                               </Button>
                               <Popconfirm
                                 title={t("orgWorkspace.deleteOrgConfirm")}
-                                onConfirm={() =>
-                                  void api(`/admin/organizations/${r.id}`, {
-                                    method: "DELETE",
-                                  })
-                                    .then(() => load())
-                                    .catch((err) =>
-                                      messageApi.error(
-                                        formatOrgApiError(t, err, t("common.loadingFailed")),
-                                      ),
-                                    )
-                                }
+                                onConfirm={() => void handleDeleteOrg(r.id)}
                               >
                                 <Button size="small" danger>
                                   {t("orgWorkspace.delete")}
@@ -345,7 +342,10 @@ export function OrganizationsManagement() {
                           <div>
                             <Typography.Text strong>{r.name}</Typography.Text>
                             <div>
-                              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                              <Typography.Text
+                                type="secondary"
+                                style={{ fontSize: 12 }}
+                              >
                                 @{r.slug}
                               </Typography.Text>
                             </div>
@@ -376,7 +376,7 @@ export function OrganizationsManagement() {
                         title: t("orgWorkspace.timeColumn"),
                         dataIndex: "created_at",
                         width: 180,
-                        render: (v: string) => new Date(v).toLocaleString(),
+                        render: (v: string) => formatDateTime(v, locale),
                       },
                       {
                         title: t("orgWorkspace.actionsColumn"),
@@ -391,17 +391,7 @@ export function OrganizationsManagement() {
                             </Button>
                             <Popconfirm
                               title={t("orgWorkspace.deleteOrgConfirm")}
-                              onConfirm={() =>
-                                void api(`/admin/organizations/${r.id}`, {
-                                  method: "DELETE",
-                                })
-                                  .then(() => load())
-                                  .catch((err) =>
-                                    messageApi.error(
-                                      formatOrgApiError(t, err, t("common.loadingFailed")),
-                                    ),
-                                  )
-                              }
+                              onConfirm={() => void handleDeleteOrg(r.id)}
                             >
                               <Button danger>{t("orgWorkspace.delete")}</Button>
                             </Popconfirm>
@@ -419,7 +409,9 @@ export function OrganizationsManagement() {
             label: (
               <Space size={6}>
                 <span>{t("orgApplication.adminTabTitle")}</span>
-                {pendingAppCount > 0 ? <Badge count={pendingAppCount} /> : null}
+                {pendingAppCount > 0 ? (
+                  <Badge count={pendingAppCount} />
+                ) : null}
               </Space>
             ),
             children: (
@@ -464,7 +456,9 @@ export function OrganizationsManagement() {
               notFoundContent={searchingUsers ? <Spin size="small" /> : null}
               options={users.map((u) => ({
                 value: u.id,
-                label: u.display_name ? `${u.display_name} (${u.email})` : u.email,
+                label: u.display_name
+                  ? `${u.display_name} (${u.email})`
+                  : u.email,
               }))}
             />
           </Form.Item>

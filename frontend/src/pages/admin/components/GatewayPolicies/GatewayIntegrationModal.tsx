@@ -11,8 +11,13 @@ import {
   message,
 } from "antd";
 import { useState } from "react";
-import { API_BASE, api } from "../../../../api/client";
+import { getPreferredBackendOrigin } from "../../../../api/client";
+import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { useAdminI18n } from "../../i18n";
+import {
+  simulateGatewayPolicy,
+  type GatewaySimulationDecision,
+} from "../../services/gatewayApi";
 import type { GatewayProxyMode, ScopeDefinition } from "../../types";
 
 type GatewayIntegrationModalProps = {
@@ -23,14 +28,6 @@ type GatewayIntegrationModalProps = {
   apiPrefix?: string;
   verifyPath?: string;
   onClose: () => void;
-};
-
-type SimulationDecision = {
-  allowed: boolean;
-  matched: boolean;
-  policy_id?: string;
-  policy_name?: string;
-  reason?: string;
 };
 
 export function GatewayIntegrationModal({
@@ -45,7 +42,9 @@ export function GatewayIntegrationModal({
   const { t } = useAdminI18n();
   const [messageApi, contextHolder] = message.useMessage();
   const [simulating, setSimulating] = useState(false);
-  const [decision, setDecision] = useState<SimulationDecision | null>(null);
+  const [decision, setDecision] = useState<GatewaySimulationDecision | null>(
+    null,
+  );
   const [simForm] = Form.useForm<{
     method: string;
     path: string;
@@ -53,7 +52,7 @@ export function GatewayIntegrationModal({
     claims_text?: string;
   }>();
 
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const verifyURL = `${backendOrigin}${verifyPath}`;
 
   const nginxSnippet = `# 1. Internal auth subrequest to MySSO (requires Proxy Mode = Nginx)
@@ -164,10 +163,10 @@ function check_mysso_auth(r)
 end`;
 
   async function copyText(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       messageApi.success(t("admin.gatewayCopied"));
-    } catch {
+    } else {
       messageApi.error(t("admin.gatewayCopyFailed"));
     }
   }
@@ -198,17 +197,14 @@ end`;
         parsedClaims[rawKey] =
           idx > 0 ? line.slice(idx + 1).trim() : "present";
       }
-      const res = await api<{ decision: SimulationDecision }>(
-        `${apiPrefix}/gateway-policies/simulate`,
+      const res = await simulateGatewayPolicy(
         {
-          method: "POST",
-          body: JSON.stringify({
-            method: values.method,
-            path: values.path,
-            scopes: values.scopes || [],
-            claims: parsedClaims,
-          }),
+          method: values.method,
+          path: values.path,
+          scopes: values.scopes || [],
+          claims: parsedClaims,
         },
+        apiPrefix,
       );
       setDecision(res.decision);
     } catch (err) {

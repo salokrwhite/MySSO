@@ -268,35 +268,58 @@ func scanOrgAccessLog(scanner interface{ Scan(dest ...any) error }) (domain.OrgA
 	return item, nil
 }
 
-func (s *MySQLStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
+func parseOrgAccessLogFilters(filters ...string) (keyword, targetType string) {
+	if len(filters) > 0 {
+		keyword = strings.ToLower(strings.TrimSpace(filters[0]))
+	}
+	if len(filters) > 1 {
+		targetType = strings.ToLower(strings.TrimSpace(filters[1]))
+		if targetType == "all" {
+			targetType = ""
+		}
+	}
+	return keyword, targetType
+}
+
+func (s *MySQLStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int, filters ...string) ([]domain.OrgAccessLog, int, error) {
 	if page <= 0 {
 		page = 1
 	}
 	if pageSize <= 0 {
 		pageSize = 20
 	}
-	countWhere := `WHERE org_id = ?`
-	countArgs := []any{orgID}
+	keyword, targetType := parseOrgAccessLogFilters(filters...)
+	whereClause := `WHERE l.org_id = ?`
+	filterArgs := []any{orgID}
 	if !includeDeleted {
-		countWhere += ` AND deleted_at IS NULL`
+		whereClause += ` AND l.deleted_at IS NULL`
 	}
+	if targetType == "delegated_app" {
+		whereClause += ` AND (l.target_type = 'app' OR l.app_id <> '')`
+	} else if targetType != "" {
+		whereClause += ` AND l.target_type = ?`
+		filterArgs = append(filterArgs, targetType)
+	}
+	if keyword != "" {
+		escaped := "%" + escapeLikePattern(keyword) + "%"
+		whereClause += ` AND (l.action LIKE ? ESCAPE '\\' OR l.target_type LIKE ? ESCAPE '\\' OR l.target_id LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM users u WHERE u.id = l.actor_id AND (u.email LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\')))`
+		filterArgs = append(filterArgs, escaped, escaped, escaped, escaped, escaped)
+	}
+	countArgs := append([]any{}, filterArgs...)
 	countArgs = append(countArgs, adminLogsBoundedCountLimit)
 	var total int
-	// #nosec G202 -- countWhere consists only of fixed parameterized predicates
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM org_audit_logs `+countWhere+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
+	// #nosec G202 -- whereClause consists only of fixed parameterized predicates
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM org_audit_logs l `+whereClause+` LIMIT ?) bounded`, countArgs...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	offset := (page - 1) * pageSize
+	// #nosec G202 -- whereClause consists only of fixed parameterized predicates
 	query := `
-		SELECT id, owner_user_id, COALESCE(org_id, ''), actor_id, action, target_type, target_id, app_id, user_id, group_id, detail_json, created_at, deleted_at
-		FROM org_audit_logs
-		WHERE org_id = ?
-	`
-	args := []any{orgID}
-	if !includeDeleted {
-		query += ` AND deleted_at IS NULL`
-	}
-	query += ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+		SELECT l.id, l.owner_user_id, COALESCE(l.org_id, ''), l.actor_id, l.action, l.target_type, l.target_id, l.app_id, l.user_id, l.group_id, l.detail_json, l.created_at, l.deleted_at
+		FROM org_audit_logs l
+		` + whereClause + `
+		ORDER BY l.created_at DESC LIMIT ? OFFSET ?`
+	args := append([]any{}, filterArgs...)
 	args = append(args, pageSize, offset)
 	rows, err := s.db.Query(query, args...)
 	if err != nil {

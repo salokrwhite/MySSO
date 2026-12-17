@@ -1,6 +1,8 @@
 import { CopyOutlined, DownloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { Alert, Button, Modal, Space, Typography, message } from "antd";
 import { useTranslation } from "react-i18next";
+import { copyTextToClipboard } from "../utils/clipboard";
+import { downloadTextFile } from "../utils/fileDownload";
 
 type RecoveryCodesModalProps = {
   open: boolean;
@@ -21,15 +23,11 @@ export function RecoveryCodesModal({
   const [messageApi, contextHolder] = message.useMessage();
 
   async function handleCopyAll() {
-    try {
-      await navigator.clipboard.writeText(codes.join("\n"));
-      messageApi.success(
-        t("security.recoveryCodesCopied"),
-      );
-    } catch {
-      messageApi.error(
-        t("common.copyFailed"),
-      );
+    const ok = await copyTextToClipboard(codes.join("\n"));
+    if (ok) {
+      messageApi.success(t("security.recoveryCodesCopied"));
+    } else {
+      messageApi.error(t("common.copyFailed"));
     }
   }
 
@@ -47,17 +45,10 @@ export function RecoveryCodesModal({
       "",
     ].filter(Boolean);
 
-    const blob = new Blob([headerLines.join("\r\n")], {
-      type: "text/plain;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `recovery-codes-${(accountEmail || "account").replace(/[^a-zA-Z0-9._-]/g, "_")}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadTextFile(
+      headerLines.join("\r\n"),
+      `recovery-codes-${(accountEmail || "account").replace(/[^a-zA-Z0-9._-]/g, "_")}.txt`,
+    );
   }
 
   return (

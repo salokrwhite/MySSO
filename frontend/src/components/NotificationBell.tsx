@@ -33,15 +33,15 @@ import {
   getPreferredApiBase,
   getPreferredBackendOrigin,
 } from "../api/client";
+import { useIdentityContextState } from "../hooks/useIdentityContextState";
 import {
-  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   readIdentityContext,
   type OrgCreationApplication,
   type OrgInvitationItem,
-  type StoredIdentityContext,
   type UserNotification,
 } from "../identitySession";
+import { formatDateTime } from "../utils/dateTime";
 import { formatOrgApiError } from "../utils/orgErrorMessage";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
 
@@ -60,7 +60,7 @@ export type SystemNotificationItem = {
 type NotificationTabKey = "all" | "invitations" | "system";
 
 export function NotificationBell({ headless = false }: { headless?: boolean } = {}) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const screens = Grid.useBreakpoint();
   const hasMeasuredScreens = Object.keys(screens).length > 0;
   const isMobile = hasMeasuredScreens
@@ -72,9 +72,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   const [loading, setLoading] = useState(false);
   const [actingInvitationKey, setActingInvitationKey] = useState("");
   const backendOrigin = getPreferredBackendOrigin();
-  const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
-    readIdentityContext(),
-  );
+  const [ctx, setCtx] = useIdentityContextState({ autoFetch: false });
   const [drawerNotifications, setDrawerNotifications] = useState<UserNotification[] | null>(null);
   const [drawerInvitations, setDrawerInvitations] = useState<OrgInvitationItem[] | null>(null);
   const [drawerOrgApp, setDrawerOrgApp] = useState<OrgCreationApplication | null | undefined>(undefined);
@@ -101,12 +99,12 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
       setCtx((prev) =>
         prev
           ? {
-              ...prev,
-              unreadNotificationCount: res.unread_count ?? prev.unreadNotificationCount,
-              pendingInvitationCount: Array.isArray(res.pending_invitations)
-                ? res.pending_invitations.length
-                : prev.pendingInvitationCount,
-            }
+            ...prev,
+            unreadNotificationCount: res.unread_count ?? prev.unreadNotificationCount,
+            pendingInvitationCount: Array.isArray(res.pending_invitations)
+              ? res.pending_invitations.length
+              : prev.pendingInvitationCount,
+          }
           : prev,
       );
     } catch {
@@ -117,6 +115,9 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
       }
     }
   }, []);
+
+  const openRef = useRef(open);
+  openRef.current = open;
 
   const refresh = useCallback(
     async (silent = false, options?: { force?: boolean; broadcastToPeers?: boolean }) => {
@@ -129,7 +130,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
           broadcastToPeers: options?.broadcastToPeers,
         });
         setCtx(next);
-        if (open) {
+        if (openRef.current) {
           await loadDrawerNotifications(true);
         }
       } catch {
@@ -140,7 +141,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
         }
       }
     },
-    [loadDrawerNotifications, open],
+    [loadDrawerNotifications],
   );
 
   useEffect(() => {
@@ -150,14 +151,9 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   }, [headless, loadDrawerNotifications, open]);
 
   useEffect(() => {
-    void refresh(true);
-    const onUpdated = () => {
-      setCtx(readIdentityContext());
-    };
-    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
-    return () => {
-      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
-    };
+    if (!readIdentityContext()) {
+      void refresh(true, { force: false });
+    }
   }, [refresh]);
 
   const userId = ctx?.userId || "";
@@ -444,10 +440,10 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
           window.clearTimeout(hideTimer);
           hideTimer = null;
         }
-        if (closedDueToHidden || !isLeader) {
+        if (closedDueToHidden) {
           closedDueToHidden = false;
           acquireLeadership();
-          void fetchAndSyncIdentityContext({ force: true, broadcastToPeers: true })
+          void fetchAndSyncIdentityContext({ broadcastToPeers: true })
             .then((next) => {
               if (!disposed) setCtx(next);
             })
@@ -459,6 +455,8 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
                 handleSessionInvalidated(true);
               }
             });
+        } else if (!isLeader) {
+          acquireLeadership();
         }
       }
     };
@@ -587,7 +585,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
       }
     }
     return list;
-  }, [ctx, t]);
+  }, [ctx, drawerNotifications, drawerOrgApp, t]);
 
   const unreadServerIds = useMemo(
     () => (ctx?.notifications || []).filter((n) => !n.read_at).map((n) => n.id),
@@ -683,7 +681,6 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
           : t("orgSection.invitationDeclined"),
       );
       await refresh(false);
-      window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
     } catch (err) {
       messageApi.error(formatOrgApiError(t, err, t("common.loadingFailed")));
     } finally {
@@ -692,10 +689,7 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
   }
 
   function formatTime(value?: string) {
-    if (!value) return "";
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return "";
-    return d.toLocaleString();
+    return formatDateTime(value, i18n.language, "");
   }
 
   function renderInvitationItem(inv: OrgInvitationItem) {
@@ -924,9 +918,9 @@ export function NotificationBell({ headless = false }: { headless?: boolean } = 
           onClick={
             isMobile
               ? () => {
-                  setOpen(true);
-                  void refresh(false);
-                }
+                setOpen(true);
+                void refresh(false);
+              }
               : undefined
           }
         >

@@ -1,41 +1,17 @@
 import { Button, Grid, Space, Table, Typography } from "antd";
 import type { TablePaginationConfig } from "antd";
-import { countries } from "../../../../utils/countries";
+import { useMemo } from "react";
+import { getCountries } from "../../../../utils/countries";
+import { formatDateTime } from "../../../../utils/dateTime";
+import { useAdminI18n, type AdminTranslationKey } from "../../i18n";
 import type { User } from "../../types";
 import { getRoleLabel } from "../../utils/roleLabel";
 import { UserStatusTag } from "./UserStatusTag";
-import { useAdminI18n } from "../../i18n";
 
-const countryLabelByCode = new Map(
-  countries.map((item) => [item.value, item.label]),
-);
-
-function formatCountry(value?: string) {
-  if (!value) {
-    return "-";
-  }
-  return countryLabelByCode.get(value) || value;
-}
-
-function formatDateTime(value: string | undefined, locale: "zh-CN" | "en-US") {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
-}
-
-function formatGender(value: string | undefined, t: (key: string) => string) {
+export function formatAdminUserGender(
+  value: string | undefined,
+  t: (key: AdminTranslationKey) => string,
+) {
   switch ((value || "").trim().toLowerCase()) {
     case "male":
       return t("admin.male");
@@ -77,7 +53,12 @@ export function UserTable({
 }: UserTableProps) {
   const { t, tDynamic, locale } = useAdminI18n();
   const screens = Grid.useBreakpoint();
-  const isMobile = !screens.md;
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
+
+  const countryLabelByCode = useMemo(
+    () => new Map(getCountries(locale).map((item) => [item.value, item.label])),
+    [locale],
+  );
 
   return (
     <Table
@@ -111,7 +92,12 @@ export function UserTable({
             </Space>
           ),
         },
-        { title: t("admin.email2"), dataIndex: "email", width: 220, ellipsis: true },
+        {
+          title: t("admin.email2"),
+          dataIndex: "email",
+          width: 220,
+          ellipsis: true,
+        },
         {
           title: t("admin.displayName"),
           dataIndex: "display_name",
@@ -122,13 +108,14 @@ export function UserTable({
           title: t("admin.gender"),
           dataIndex: "gender",
           width: 100,
-          render: (value?: string) => formatGender(value, tDynamic),
+          render: (value?: string) => formatAdminUserGender(value, t),
         },
         {
           title: t("admin.countryRegion"),
           dataIndex: "country",
           width: 120,
-          render: (value?: string) => formatCountry(value),
+          render: (value?: string) =>
+            value ? countryLabelByCode.get(value) || value : "-",
         },
         {
           title: t("admin.locale"),
@@ -169,7 +156,8 @@ export function UserTable({
           title: t("MFA"),
           dataIndex: "mfa_enabled",
           width: 100,
-          render: (value: boolean) => (value ? t("admin.enabled") : t("admin.disabled2")),
+          render: (value: boolean) =>
+            value ? t("admin.enabled") : t("admin.disabled2"),
         },
         {
           title: t("admin.passkeys"),
@@ -177,7 +165,9 @@ export function UserTable({
           width: 130,
           render: (value: number | undefined, record: User) => {
             const count = value || 0;
-            return record.passkey_enabled ? t("admin.configured", { count }) : t("admin.notConfigured");
+            return record.passkey_enabled
+              ? t("admin.configured", { count })
+              : t("admin.notConfigured");
           },
         },
         {

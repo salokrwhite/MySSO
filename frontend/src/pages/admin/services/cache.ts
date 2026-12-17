@@ -1,84 +1,39 @@
+import { registerSessionCleanupHook } from "../../../auth/sessionCleanup";
 import type {
   AdminDashboardSummary,
   Policy,
   ScopeDefinition,
   SystemSettings,
 } from "../types";
+import {
+  createSessionScopedCache,
+  loadCachedResource,
+  readSessionScopedCache,
+  resetSessionScopedCache,
+  type SessionScopedCache,
+} from "../../../utils/sessionScopedCache";
 
-export type SessionScopedCache<T> = {
-  value: T | null;
-  inflight: Promise<T> | null;
-  sessionToken?: string;
+export {
+  loadCachedResource,
+  readSessionScopedCache,
+  resetSessionScopedCache,
+  type SessionScopedCache,
 };
 
-function sameSessionToken(
-  cacheSessionToken?: string,
-  sessionToken?: string,
-) {
-  return (cacheSessionToken || "") === (sessionToken || "");
+export const policiesCache: SessionScopedCache<Policy[]> =
+  createSessionScopedCache();
+export const scopesCache: SessionScopedCache<ScopeDefinition[]> =
+  createSessionScopedCache();
+export const systemSettingsCache: SessionScopedCache<SystemSettings> =
+  createSessionScopedCache();
+export const dashboardSummaryCache: SessionScopedCache<AdminDashboardSummary> =
+  createSessionScopedCache();
+
+export function clearAdminSessionCaches() {
+  resetSessionScopedCache(policiesCache);
+  resetSessionScopedCache(scopesCache);
+  resetSessionScopedCache(systemSettingsCache);
+  resetSessionScopedCache(dashboardSummaryCache);
 }
 
-export function resetSessionScopedCache<T>(cache: SessionScopedCache<T>) {
-  cache.value = null;
-  cache.inflight = null;
-  cache.sessionToken = undefined;
-}
-
-export function readSessionScopedCache<T>(
-  cache: SessionScopedCache<T>,
-  sessionToken?: string,
-) {
-  if (!sameSessionToken(cache.sessionToken, sessionToken)) {
-    resetSessionScopedCache(cache);
-    cache.sessionToken = sessionToken;
-  }
-  return cache;
-}
-
-export async function loadCachedResource<T>(
-  cache: SessionScopedCache<T>,
-  sessionToken: string,
-  loader: () => Promise<T>,
-  options?: { force?: boolean },
-) {
-  const currentCache = readSessionScopedCache(cache, sessionToken);
-  if (options?.force) {
-    currentCache.value = null;
-    currentCache.inflight = null;
-  } else {
-    if (currentCache.value) {
-      return currentCache.value;
-    }
-    if (currentCache.inflight) {
-      return currentCache.inflight;
-    }
-  }
-
-  currentCache.inflight = loader()
-    .then((result) => {
-      currentCache.value = result;
-      return result;
-    })
-    .finally(() => {
-      currentCache.inflight = null;
-    });
-  return currentCache.inflight;
-}
-
-export const policiesCache: SessionScopedCache<Policy[]> = {
-  value: null,
-  inflight: null,
-};
-export const scopesCache: SessionScopedCache<ScopeDefinition[]> = {
-  value: null,
-  inflight: null,
-};
-export const systemSettingsCache: SessionScopedCache<SystemSettings> = {
-  value: null,
-  inflight: null,
-};
-export const dashboardSummaryCache: SessionScopedCache<AdminDashboardSummary> = {
-  value: null,
-  inflight: null,
-};
-
+registerSessionCleanupHook(clearAdminSessionCaches);

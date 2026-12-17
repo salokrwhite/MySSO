@@ -15,7 +15,7 @@ import {
   type IdentityOption,
   type StoredIdentityContext,
 } from "../../identitySession";
-import { buildSearchString, withUpdatedSearch } from "../../utils/urlState";
+import { buildSearchString } from "../../utils/urlState";
 import {
   resolveSafeImageURL,
   sanitizeInternalPath,
@@ -23,29 +23,25 @@ import {
 import { formatBuiltinRoleLabel } from "../../utils/roleDisplay";
 import { formatOrgApiError } from "../../utils/orgErrorMessage";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
-import { API_BASE } from "../../api/client";
+import { getPreferredBackendOrigin } from "../../api/client";
 import { fetchPublicSettings } from "../../publicSettings";
 import {
   getStoredSiteName,
   persistSiteBranding,
   resolveSiteNameForLocale,
 } from "../../siteBranding";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 
 export function SelectIdentityPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const sharedSearch = buildSearchString(location.search);
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [messageApi, contextHolder] = message.useMessage();
   const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
     readIdentityContext(),
@@ -59,8 +55,12 @@ export function SelectIdentityPage() {
   const [siteFooterText, setSiteFooterText] = useState(
     localStorage.getItem("site_footer_text") || "",
   );
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
 
   useEffect(() => {
     setSiteName(getStoredSiteName(i18n.language));
@@ -120,18 +120,6 @@ export function SelectIdentityPage() {
       active = false;
     };
   }, [navigate, sharedSearch]);
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
-  }
 
   async function handleSelect(item: IdentityOption) {
     const key = `${item.type}:${item.org_id || ""}`;
@@ -330,7 +318,7 @@ export function SelectIdentityPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

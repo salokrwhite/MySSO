@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AvatarUploader } from "../../../components/AvatarUploader";
 import { getCountryLabel } from "../../../utils/countries";
 import type { CurrentUser } from "../types";
-import { formatDateTime } from "../utils";
+import { formatDateTime } from "../../../utils/dateTime";
 import { accountLocaleOptions, normalizeAccountLocale, type AccountLocale } from "../../../i18n/accountLocale";
 
 type ProfileSectionProps = {

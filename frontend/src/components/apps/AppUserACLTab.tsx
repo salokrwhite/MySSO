@@ -15,9 +15,10 @@ import {
   message,
 } from "antd";
 import type { Dayjs } from "dayjs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
+import { formatDateTime } from "../../utils/dateTime";
 
 export type AppUserACLItem = {
   app_id: string;
@@ -42,8 +43,7 @@ export function AppUserACLTab({
   open,
   canWrite = true,
 }: AppUserACLTabProps) {
-  const { i18n } = useTranslation();
-  const isZh = (i18n.language || "").toLowerCase().startsWith("zh");
+  const { t } = useTranslation();
   const [form] = Form.useForm<{
     identifier: string;
     effect: "allow" | "deny";
@@ -53,19 +53,34 @@ export function AppUserACLTab({
   const [items, setItems] = useState<AppUserACLItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [appliedBase, setAppliedBase] = useState(endpointBase);
+  const reqSeqRef = useRef(0);
+
+  if (endpointBase !== appliedBase) {
+    setAppliedBase(endpointBase);
+    setItems([]);
+    setLoading(false);
+  }
 
   const load = useCallback(async () => {
     if (!endpointBase) return;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const res = await api<{ items?: AppUserACLItem[] }>(endpointBase);
+      if (seq !== reqSeqRef.current) return;
       setItems(res.items || []);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : isZh ? "加载失败" : "Load failed");
+      if (seq !== reqSeqRef.current) return;
+      message.error(
+        err instanceof Error ? err.message : t("appAccessControl.loadFailed"),
+      );
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [endpointBase, isZh]);
+  }, [endpointBase, t]);
 
   useEffect(() => {
     if (open && endpointBase) {
@@ -86,12 +101,14 @@ export function AppUserACLTab({
           expires_at: values.expires_at ? values.expires_at.toISOString() : "",
         }),
       });
-      message.success(isZh ? "已保存用户访问规则" : "User ACL saved");
+      message.success(t("appAccessControl.ruleSaved"));
       form.resetFields();
       form.setFieldsValue({ effect: "deny" });
       await load();
     } catch (err) {
-      message.error(err instanceof Error ? err.message : isZh ? "保存失败" : "Save failed");
+      message.error(
+        err instanceof Error ? err.message : t("appAccessControl.saveFailed"),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -102,19 +119,19 @@ export function AppUserACLTab({
       await api(`${endpointBase}/${encodeURIComponent(userId)}`, {
         method: "DELETE",
       });
-      message.success(isZh ? "已移除规则" : "Rule removed");
+      message.success(t("appAccessControl.ruleRemoved"));
       await load();
     } catch (err) {
-      message.error(err instanceof Error ? err.message : isZh ? "移除失败" : "Remove failed");
+      message.error(
+        err instanceof Error ? err.message : t("appAccessControl.removeFailed"),
+      );
     }
   }
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
       <Typography.Text type="secondary">
-        {isZh
-          ? "优先级：组织策略底线 > 用户拒绝 (Deny) > 用户允许 (Allow) > 应用范围与用户组。变更后立即使该用户在此应用的既有令牌失效。"
-          : "Priority: Org baseline > User Deny > User Allow > App scope & groups. Changes immediately invalidate existing tokens for this user on this app."}
+        {t("appAccessControl.priorityHint")}
       </Typography.Text>
 
       {canWrite ? (
@@ -129,26 +146,43 @@ export function AppUserACLTab({
               <Col xs={24} sm={13}>
                 <Form.Item
                   name="identifier"
-                  label={isZh ? "目标用户（邮箱或用户 ID）" : "Target User (Email or ID)"}
-                  rules={[{ required: true, message: isZh ? "请输入用户邮箱或 ID" : "Enter email or user ID" }]}
+                  label={t("appAccessControl.targetUserLabel")}
+                  rules={[
+                    {
+                      required: true,
+                      message: t("appAccessControl.targetUserRequired"),
+                    },
+                  ]}
                   style={{ marginBottom: 8 }}
                 >
-                  <Input placeholder={isZh ? "user@example.com 或 usr_..." : "user@example.com or usr_..."} />
+                  <Input
+                    placeholder={t("appAccessControl.targetUserPlaceholder")}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={11}>
                 <Form.Item
                   name="effect"
-                  label={isZh ? "策略动作" : "Effect"}
+                  label={t("appAccessControl.effectLabel")}
                   rules={[{ required: true }]}
                   style={{ marginBottom: 8 }}
                 >
-                  <Radio.Group optionType="button" buttonStyle="solid" style={{ width: "100%", display: "flex" }}>
-                    <Radio.Button value="allow" style={{ flex: 1, textAlign: "center" }}>
-                      {isZh ? "允许 (Allow)" : "Allow"}
+                  <Radio.Group
+                    optionType="button"
+                    buttonStyle="solid"
+                    style={{ width: "100%", display: "flex" }}
+                  >
+                    <Radio.Button
+                      value="allow"
+                      style={{ flex: 1, textAlign: "center" }}
+                    >
+                      {t("appAccessControl.effectAllowOption")}
                     </Radio.Button>
-                    <Radio.Button value="deny" style={{ flex: 1, textAlign: "center" }}>
-                      {isZh ? "拒绝/封禁 (Deny)" : "Deny"}
+                    <Radio.Button
+                      value="deny"
+                      style={{ flex: 1, textAlign: "center" }}
+                    >
+                      {t("appAccessControl.effectDenyOption")}
                     </Radio.Button>
                   </Radio.Group>
                 </Form.Item>
@@ -156,25 +190,37 @@ export function AppUserACLTab({
               <Col xs={24} sm={10}>
                 <Form.Item
                   name="reason"
-                  label={isZh ? "备注/原因" : "Reason"}
+                  label={t("appAccessControl.reasonLabel")}
                   style={{ marginBottom: 0 }}
                 >
-                  <Input placeholder={isZh ? "可选：如临时外包授权 / 违规封禁" : "Optional reason"} maxLength={200} />
+                  <Input
+                    placeholder={t("appAccessControl.reasonPlaceholder")}
+                    maxLength={200}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={9}>
                 <Form.Item
                   name="expires_at"
-                  label={isZh ? "过期时间（留空则永久）" : "Expires At (optional)"}
+                  label={t("appAccessControl.expiresAtOptionalLabel")}
                   style={{ marginBottom: 0 }}
                 >
                   <DatePicker showTime style={{ width: "100%" }} />
                 </Form.Item>
               </Col>
-              <Col xs={24} sm={5} style={{ display: "flex", alignItems: "flex-end" }}>
+              <Col
+                xs={24}
+                sm={5}
+                style={{ display: "flex", alignItems: "flex-end" }}
+              >
                 <Form.Item style={{ marginBottom: 0, width: "100%" }}>
-                  <Button type="primary" htmlType="submit" block loading={submitting}>
-                    {isZh ? "添加/更新" : "Save Rule"}
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    block
+                    loading={submitting}
+                  >
+                    {t("appAccessControl.saveRuleButton")}
                   </Button>
                 </Form.Item>
               </Col>
@@ -190,10 +236,10 @@ export function AppUserACLTab({
         dataSource={items}
         pagination={false}
         scroll={{ x: "max-content" }}
-        locale={{ emptyText: isZh ? "暂无用户级访问控制规则" : "No user-level ACL rules" }}
+        locale={{ emptyText: t("appAccessControl.emptyRules") }}
         columns={[
           {
-            title: isZh ? "用户" : "User",
+            title: t("appAccessControl.columnUser"),
             key: "user",
             render: (_, row) => (
               <div>
@@ -207,41 +253,41 @@ export function AppUserACLTab({
             ),
           },
           {
-            title: isZh ? "动作" : "Effect",
+            title: t("appAccessControl.columnEffect"),
             dataIndex: "effect",
             width: 100,
             render: (eff: "allow" | "deny") =>
               eff === "allow" ? (
-                <Tag color="green">{isZh ? "允许" : "Allow"}</Tag>
+                <Tag color="green">{t("appAccessControl.tagAllow")}</Tag>
               ) : (
-                <Tag color="red">{isZh ? "拒绝" : "Deny"}</Tag>
+                <Tag color="red">{t("appAccessControl.tagDeny")}</Tag>
               ),
           },
           {
-            title: isZh ? "原因" : "Reason",
+            title: t("appAccessControl.columnReason"),
             dataIndex: "reason",
             render: (v?: string) => v || "-",
           },
           {
-            title: isZh ? "过期时间" : "Expires At",
+            title: t("appAccessControl.columnExpiresAt"),
             dataIndex: "expires_at",
             width: 165,
             render: (v?: string) =>
-              v ? new Date(v).toLocaleString() : isZh ? "永久" : "Never",
+              v ? formatDateTime(v) : t("appAccessControl.neverExpires"),
           },
           ...(canWrite
             ? [
                 {
-                  title: isZh ? "操作" : "Action",
+                  title: t("appAccessControl.columnAction"),
                   key: "action",
                   width: 80,
                   render: (_: unknown, row: AppUserACLItem) => (
                     <Popconfirm
-                      title={isZh ? "确认移除该用户规则？" : "Remove this rule?"}
+                      title={t("appAccessControl.confirmRemoveRule")}
                       onConfirm={() => void handleDelete(row.user_id)}
                     >
                       <Button type="link" danger size="small">
-                        {isZh ? "移除" : "Remove"}
+                        {t("appAccessControl.removeButton")}
                       </Button>
                     </Popconfirm>
                   ),

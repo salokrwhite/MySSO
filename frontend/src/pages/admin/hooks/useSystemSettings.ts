@@ -1,8 +1,12 @@
 import { Form, message } from "antd";
 import type { FormInstance } from "antd";
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { API_BASE } from "../../../api/client";
+import { getPreferredBackendOrigin } from "../../../api/client";
 import { mergePublicSettingsCache } from "../../../publicSettings";
+import {
+  dispatchSiteBrandingUpdated,
+  type SiteBrandingUpdatedDetail,
+} from "../../../siteBranding";
 import { ALL_COUNTRY_CODES } from "../../../utils/countries";
 import { useAdminI18n, type AdminTranslationKey } from "../i18n";
 import {
@@ -10,12 +14,12 @@ import {
   sendTestSMS as sendTestSMSRequest,
   testRedisConnection as testRedisConnectionRequest,
   updateSystemSettings,
+  uploadSiteLogo,
 } from "../services/adminApi";
-import { convertImageToWebp, uploadSiteLogo } from "../utils/imageConverter";
+import { convertImageToWebp } from "../../../utils/imageUpload";
 import type { SettingsTabKey, SystemSettings } from "../types";
 
 export function useSystemSettings(
-  sessionToken: string,
   settings: SystemSettings,
   setSettings: Dispatch<SetStateAction<SystemSettings>>,
   reload: () => Promise<void>,
@@ -24,7 +28,7 @@ export function useSystemSettings(
   activeSettingsTab: SettingsTabKey
 ) {
   const { t } = useAdminI18n();
-  const backendOrigin = useMemo(() => API_BASE.replace(/\/api$/, ""), []);
+  const backendOrigin = useMemo(() => getPreferredBackendOrigin(), []);
   const [messageApi, contextHolder] = message.useMessage();
   const [savingSettings, setSavingSettings] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
@@ -145,7 +149,7 @@ export function useSystemSettings(
       setError(undefined);
       try {
         const nextSettings = { ...settings, ...values };
-        await updateSystemSettings(sessionToken, nextSettings);
+        await updateSystemSettings(nextSettings);
         const sanitizedSettings = {
           ...nextSettings,
           oidc_first_party_client_secret: "",
@@ -165,28 +169,24 @@ export function useSystemSettings(
             : settings.redis_password_configured || Boolean(nextSettings.redis_password),
         };
         setSettings(sanitizedSettings);
-        localStorage.setItem("site_name", nextSettings.site_name);
-        localStorage.setItem("site_name_en", nextSettings.site_name_en || "");
-        localStorage.setItem("site_browser_title", nextSettings.site_browser_title || "");
-        localStorage.setItem("site_browser_title_en", nextSettings.site_browser_title_en || "");
-        localStorage.setItem("site_logo_data_url", nextSettings.site_logo_data_url || "");
         localStorage.setItem("site_footer_text", nextSettings.site_footer_text || "");
         localStorage.setItem("site_icp_record_number", nextSettings.site_icp_record_number || "");
         localStorage.setItem("site_public_security_record_number", nextSettings.site_public_security_record_number || "");
-        window.dispatchEvent(
-          new CustomEvent("site-name-updated", {
-            detail: {
-              siteName: nextSettings.site_name,
-              siteNameEn: nextSettings.site_name_en || "",
-              siteBrowserTitle: nextSettings.site_browser_title || "",
-              siteBrowserTitleEn: nextSettings.site_browser_title_en || "",
-              siteLogoDataUrl: nextSettings.site_logo_data_url || "",
-              siteFooterText: nextSettings.site_footer_text || "",
-              siteICPRecordNumber: nextSettings.site_icp_record_number || "",
-              sitePublicSecurityRecordNumber: nextSettings.site_public_security_record_number || ""
-            }
-          })
-        );
+        const brandingDetail: SiteBrandingUpdatedDetail & {
+          siteFooterText: string;
+          siteICPRecordNumber: string;
+          sitePublicSecurityRecordNumber: string;
+        } = {
+          siteName: nextSettings.site_name,
+          siteNameEn: nextSettings.site_name_en || "",
+          siteBrowserTitle: nextSettings.site_browser_title || "",
+          siteBrowserTitleEn: nextSettings.site_browser_title_en || "",
+          siteLogoDataUrl: nextSettings.site_logo_data_url || "",
+          siteFooterText: nextSettings.site_footer_text || "",
+          siteICPRecordNumber: nextSettings.site_icp_record_number || "",
+          sitePublicSecurityRecordNumber: nextSettings.site_public_security_record_number || "",
+        };
+        dispatchSiteBrandingUpdated(brandingDetail);
         messageApi.success(t(successKey));
         await reload();
       } catch (err) {
@@ -196,7 +196,7 @@ export function useSystemSettings(
         setSavingSettings(false);
       }
     },
-    [messageApi, reload, sessionToken, setError, setSettings, settings, t]
+    [messageApi, reload, setError, setSettings, settings, t]
   );
 
   const saveEmailSettings = useCallback(async () => {
@@ -450,7 +450,7 @@ export function useSystemSettings(
         setError(err instanceof Error ? err.message : t("admin.failedToProcessIcon"));
       }
     },
-    [messageApi, sessionToken, setError, setSettings, siteForm, t]
+    [messageApi, setError, setSettings, siteForm, t]
   );
 
   const clearSiteLogo = useCallback(() => {
@@ -462,27 +462,27 @@ export function useSystemSettings(
     setTestingEmail(true);
     setError(undefined);
     try {
-      await sendTestEmailRequest(sessionToken, testEmail);
+      await sendTestEmailRequest(testEmail);
       messageApi.success(t("admin.testEmailSent"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("admin.testEmailSendFailed"));
     } finally {
       setTestingEmail(false);
     }
-  }, [messageApi, sessionToken, setError, t, testEmail]);
+  }, [messageApi, setError, t, testEmail]);
 
   const sendTestSMS = useCallback(async () => {
     setTestingSMS(true);
     setError(undefined);
     try {
-      await sendTestSMSRequest(sessionToken, testSMSProvider, testSMSPhone, testSMSContent);
+      await sendTestSMSRequest(testSMSProvider, testSMSPhone, testSMSContent);
       messageApi.success(t("admin.testSmsSent"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("admin.testSmsFailed"));
     } finally {
       setTestingSMS(false);
     }
-  }, [messageApi, sessionToken, setError, t, testSMSContent, testSMSPhone, testSMSProvider]);
+  }, [messageApi, setError, t, testSMSContent, testSMSPhone, testSMSProvider]);
 
   const testRedis = useCallback(async () => {
     setTestingRedis(true);
@@ -497,7 +497,7 @@ export function useSystemSettings(
         "redis_tls_enabled",
         "redis_key_prefix",
       ]);
-      const res = await testRedisConnectionRequest(sessionToken, {
+      const res = await testRedisConnectionRequest({
         redis_addr: values.redis_addr || "",
         redis_username: values.redis_username || "",
         redis_password: values.redis_password || "",
@@ -512,7 +512,7 @@ export function useSystemSettings(
     } finally {
       setTestingRedis(false);
     }
-  }, [messageApi, redisForm, sessionToken, setError, t]);
+  }, [messageApi, redisForm, setError, t]);
 
   return {
     backendOrigin,

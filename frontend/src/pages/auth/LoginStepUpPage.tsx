@@ -2,20 +2,16 @@ import { Button, Card, Form, Input, Space, Typography, message } from "antd";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../api/client";
+import { api } from "../../api/client";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
-import { withUpdatedSearch } from "../../utils/urlState";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 
 type StepUpMode = "none" | "email" | "sms" | "email_and_sms";
 
@@ -24,9 +20,14 @@ export function LoginStepUpPage() {
   const [sendingEmail, setSendingEmail] = useState(false);
   const [sendingSMS, setSendingSMS] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const { t, i18n } = useTranslation();
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const { t } = useTranslation();
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
+  const translateError = useAuthErrorTranslator();
   const navigate = useNavigate();
   const location = useLocation();
   const [challengeState] = useState(() =>
@@ -52,6 +53,7 @@ export function LoginStepUpPage() {
   const [smsRemainingSeconds, setSMSRemainingSeconds] = useState(0);
   const [form] = Form.useForm<{ email_otp?: string; sms_otp?: string }>();
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   useEffect(() => {
     if (emailRemainingSeconds <= 0 && smsRemainingSeconds <= 0) {
@@ -77,68 +79,51 @@ export function LoginStepUpPage() {
     return t("auth.loginStepUpEmailDesc", { email: maskedEmailTarget });
   }, [maskedEmailTarget, maskedPhoneTarget, stepUpMode, t]);
 
-  function translateError(messageText: string) {
-    return translateAuthError(messageText, t, messageText);
-  }
-
   async function sendCode(channel: "email" | "sms") {
     if (!challengeToken) {
       messageApi.error(t("auth.loginStepUpExpired"));
       return;
     }
-    if (channel === "email") {
-      setSendingEmail(true);
-    } else {
-      setSendingSMS(true);
-    }
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: channel === "email" ? setSendingEmail : setSendingSMS,
+      captchaContext: {
         flow: "login_step_up",
         purpose: "login_step_up",
         target: `${challengeToken}:${channel}`,
-      });
-      const result = await api<{ cooldown_seconds?: number }>(
-        "/auth/login-step-up/code",
-        {
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/login-step-up/code", {
           method: "POST",
           body: JSON.stringify({
             challenge_token: challengeToken,
             channel,
             ...captchaPayload,
           }),
-        },
-      );
-      if (channel === "email") {
-        setEmailRemainingSeconds(Number(result.cooldown_seconds || 0));
-      } else {
-        setSMSRemainingSeconds(Number(result.cooldown_seconds || 0));
-      }
-      messageApi.success(
-        t(channel === "email" ? "auth.sendOtpCodeSuccess" : "auth.sendPhoneOtpCodeSuccess"),
-      );
-    } catch (error) {
-      if (error instanceof ApiError) {
-        const retryAfterSeconds = Number(error.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          if (channel === "email") {
-            setEmailRemainingSeconds(retryAfterSeconds);
-          } else {
-            setSMSRemainingSeconds(retryAfterSeconds);
-          }
-          return;
+        }),
+      onCooldown: (seconds) => {
+        if (channel === "email") {
+          setEmailRemainingSeconds(seconds);
+        } else {
+          setSMSRemainingSeconds(seconds);
         }
-      }
-      if (isCaptchaCancelledError(error)) {
-        return;
-      }
-      messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));
-    } finally {
-      if (channel === "email") {
-        setSendingEmail(false);
-      } else {
-        setSendingSMS(false);
-      }
-    }
+      },
+      onSuccess: () => {
+        messageApi.success(
+          t(
+            channel === "email"
+              ? "auth.sendOtpCodeSuccess"
+              : "auth.sendPhoneOtpCodeSuccess",
+          ),
+        );
+      },
+      onError: (error) => {
+        messageApi.error(
+          error instanceof Error
+            ? translateError(error.message)
+            : t("auth.loginFailed"),
+        );
+      },
+    });
   }
 
   async function submit(values: { email_otp?: string; sms_otp?: string }) {
@@ -166,18 +151,6 @@ export function LoginStepUpPage() {
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
   }
 
   return (
@@ -262,7 +235,7 @@ export function LoginStepUpPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
     </div>
   );

@@ -30,25 +30,23 @@ import {
   OrgCreationApplicationPanel,
   type OrgCreationApplicationFormValues,
 } from "./OrgCreationApplicationPanel";
+import { useIdentityContextState } from "../../../hooks/useIdentityContextState";
 import {
-  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   readIdentityContext,
   switchActiveIdentity,
   type OrgCreationApplication,
   type OrgCreationAttachment,
   type OrgInvitationItem,
-  type StoredIdentityContext,
   type UserOrgSummary,
 } from "../../../identitySession";
+import { leaveOrganizationAndSync } from "../services/userApi";
 
 export function OrganizationsSection() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [messageApi, contextHolder] = message.useMessage();
-  const [ctx, setCtx] = useState<StoredIdentityContext | null>(() =>
-    readIdentityContext(),
-  );
+  const [ctx, setCtx] = useIdentityContextState({ autoFetch: false });
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
@@ -73,7 +71,7 @@ export function OrganizationsSection() {
         pending_invitations?: OrgInvitationItem[];
       }>("/me/organizations");
       setCtx((prev) => {
-        const base = prev || readIdentityContext();
+        const base = readIdentityContext() || prev;
         return {
           userId: base?.userId || "",
           accountType: base?.accountType || "personal",
@@ -103,7 +101,6 @@ export function OrganizationsSection() {
               }
             : synced,
         );
-        window.dispatchEvent(new CustomEvent(IDENTITY_CONTEXT_UPDATED_EVENT));
       }
     } catch {
       // ignore
@@ -114,13 +111,6 @@ export function OrganizationsSection() {
 
   useEffect(() => {
     void reload();
-    const onUpdated = () => {
-      setCtx(readIdentityContext());
-    };
-    window.addEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
-    return () => {
-      window.removeEventListener(IDENTITY_CONTEXT_UPDATED_EVENT, onUpdated);
-    };
   }, []);
 
   async function handleCreate(values: {
@@ -165,12 +155,8 @@ export function OrganizationsSection() {
   async function handleLeaveOrg(orgId: string) {
     setLeavingOrgId(orgId);
     try {
-      await api(`/me/organizations/${encodeURIComponent(orgId)}/leave`, {
-        method: "POST",
-      });
-      messageApi.success(
-        t("orgSection.leaveSuccess"),
-      );
+      await leaveOrganizationAndSync(orgId);
+      messageApi.success(t("orgSection.leaveSuccess"));
       await reload();
     } catch (err) {
       messageApi.error(

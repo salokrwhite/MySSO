@@ -5,20 +5,17 @@ import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
 import { saveAuthChallenge } from "../../utils/challengeStorage";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
+import { fetchPublicSettings } from "../../publicSettings";
 import { buildFirstPartyRegisterPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { getAllowedCountries } from "../../utils/countries";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
-import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 
 export function RegisterPage() {
   const [messageApi, contextHolder] = message.useMessage();
@@ -33,29 +30,20 @@ export function RegisterPage() {
   const [checkingSettings, setCheckingSettings] = useState(true);
   const [siteFooterText, setSiteFooterText] = useState(localStorage.getItem("site_footer_text") || "");
   const [allowedCountries, setAllowedCountries] = useState<string[] | undefined>(undefined);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const [form] = Form.useForm();
   const email = Form.useWatch("email", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(email, "register");
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
+  const translateSecurityError = useAuthErrorTranslator();
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const countryOptions = getAllowedCountries(i18n.language, allowedCountries);
   const { requestCaptcha, captchaModal } = useCaptchaGate();
-
-  function translateSecurityError(rawMessage: string) {
-    return translateAuthError(rawMessage, t, rawMessage);
-  }
-
-  useEffect(() => {
-    const locale = new URLSearchParams(location.search).get("locale");
-    if (locale) {
-      const normalizedLocale = normalizeAccountLocale(locale);
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-      if (normalizedLocale !== accountLocale) {
-        void i18n.changeLanguage(normalizedLocale);
-      }
-    }
-  }, [accountLocale, i18n, location.search]);
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   useEffect(() => {
     let active = true;
@@ -80,9 +68,8 @@ export function RegisterPage() {
           return;
         }
         messageApi.error(
-          translateAuthError(
+          translateSecurityError(
             err instanceof Error ? err.message : "",
-            t,
             t("auth.registerFailed"),
           ),
         );
@@ -91,21 +78,21 @@ export function RegisterPage() {
     return () => {
       active = false;
     };
-  }, [hasAuthorizationContext, location.pathname, location.search, messageApi, t]);
+  }, [hasAuthorizationContext, location.pathname, location.search, messageApi, t, translateSecurityError]);
 
   useEffect(() => {
     let active = true;
-    void api<{ data?: { allow_user_registration?: boolean; site_footer_text?: string; allowed_countries?: string[] } }>("/public/settings?include=countries")
-      .then((result) => {
+    void fetchPublicSettings({ includeCountries: true })
+      .then((settings) => {
         if (!active) {
           return;
         }
-        setRegistrationAllowed(result.data?.allow_user_registration !== false);
-        const nextSiteFooterText = result.data?.site_footer_text || "";
+        setRegistrationAllowed(settings.allow_user_registration !== false);
+        const nextSiteFooterText = settings.site_footer_text || "";
         setSiteFooterText(nextSiteFooterText);
         localStorage.setItem("site_footer_text", nextSiteFooterText);
-        if (Array.isArray(result.data?.allowed_countries) && result.data.allowed_countries.length > 0) {
-          setAllowedCountries(result.data.allowed_countries);
+        if (Array.isArray(settings.allowed_countries) && settings.allowed_countries.length > 0) {
+          setAllowedCountries(settings.allowed_countries);
         }
       })
       .catch(() => undefined)
@@ -124,33 +111,43 @@ export function RegisterPage() {
       messageApi.warning(t("auth.registerDisabled"));
       return;
     }
+    let values: { country: string; email: string };
     try {
-      setSendingCode(true);
-      const values = await form.validateFields(["country", "email"]);
-      const captchaPayload = await requestCaptcha({
+      values = await form.validateFields(["country", "email"]);
+    } catch {
+      return;
+    }
+    await sendVerificationCode({
+      setSending: setSendingCode,
+      captchaContext: {
         flow: "email_code",
         purpose: "register",
         target: values.email,
-      });
-      const result = await api<{ cooldown_seconds?: number }>("/auth/email-code", {
-        method: "POST",
-        body: JSON.stringify({
-          country: values.country,
-          email: values.email,
-          purpose: "register",
-          ...captchaPayload
-        })
-      });
-      startCooldown(Number(result.cooldown_seconds || 0), values.email);
-      messageApi.success(t("auth.sendRegisterCodeSuccess"));
-    } catch (err) {
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(err instanceof Error ? translateSecurityError(err.message) : t("auth.sendRegisterCodeFailed"));
-    } finally {
-      setSendingCode(false);
-    }
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/email-code", {
+          method: "POST",
+          body: JSON.stringify({
+            country: values.country,
+            email: values.email,
+            purpose: "register",
+            ...captchaPayload,
+          }),
+        }),
+      onCooldown: (seconds) => {
+        startCooldown(seconds, values.email);
+      },
+      onSuccess: () => {
+        messageApi.success(t("auth.sendRegisterCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          err instanceof Error
+            ? translateSecurityError(err.message)
+            : t("auth.sendRegisterCodeFailed"),
+        );
+      },
+    });
   }
 
   async function submit(values: Record<string, string | boolean>) {
@@ -198,18 +195,6 @@ export function RegisterPage() {
     } finally {
       setLoading(false);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale })
-      },
-      { replace: true }
-    );
   }
 
   return (
@@ -350,7 +335,7 @@ export function RegisterPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

@@ -5,7 +5,6 @@ import { createUser as createUserRequest } from "../services/adminApi";
 import type { CreateUserInput } from "../types";
 
 export function useUserCreateActions(
-  sessionToken: string,
   reload: () => Promise<void>,
   setError: (value?: string) => void,
   messageApi: MessageInstance
@@ -18,7 +17,7 @@ export function useUserCreateActions(
       setCreatingUser(true);
       setError(undefined);
       try {
-        await createUserRequest(sessionToken, input);
+        await createUserRequest(input);
         messageApi.success(t("admin.userCreated"));
         await reload();
         return true;
@@ -29,7 +28,7 @@ export function useUserCreateActions(
         setCreatingUser(false);
       }
     },
-    [messageApi, reload, sessionToken, setError, t]
+    [messageApi, reload, setError, t]
   );
 
   return {

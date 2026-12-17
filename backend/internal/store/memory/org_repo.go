@@ -83,7 +83,7 @@ func (s *MemoryStore) ListUserGroupsByOrg(orgID, userID string) ([]domain.OrgGro
 	return items, nil
 }
 
-func (s *MemoryStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error) {
+func (s *MemoryStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int, filters ...string) ([]domain.OrgAccessLog, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if page <= 0 {
@@ -92,6 +92,17 @@ func (s *MemoryStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDelet
 	if pageSize <= 0 {
 		pageSize = 20
 	}
+	kw := ""
+	if len(filters) > 0 {
+		kw = strings.ToLower(strings.TrimSpace(filters[0]))
+	}
+	targetType := ""
+	if len(filters) > 1 {
+		targetType = strings.ToLower(strings.TrimSpace(filters[1]))
+		if targetType == "all" {
+			targetType = ""
+		}
+	}
 	filtered := []domain.OrgAccessLog{}
 	for _, l := range s.developerAccessLogs {
 		if l.OrgID != orgID {
@@ -99,6 +110,28 @@ func (s *MemoryStore) ListOrgAccessLogsByOrgPaginated(orgID string, includeDelet
 		}
 		if !includeDeleted && l.DeletedAt != nil {
 			continue
+		}
+		if targetType == "delegated_app" {
+			if strings.ToLower(l.TargetType) != "app" && strings.TrimSpace(l.AppID) == "" {
+				continue
+			}
+		} else if targetType != "" && strings.ToLower(l.TargetType) != targetType {
+			continue
+		}
+		if kw != "" {
+			actorEmail := ""
+			actorName := ""
+			if u, exists := s.users[l.ActorID]; exists {
+				actorEmail = strings.ToLower(u.Email)
+				actorName = strings.ToLower(u.DisplayName)
+			}
+			if !strings.Contains(strings.ToLower(l.Action), kw) &&
+				!strings.Contains(strings.ToLower(l.TargetType), kw) &&
+				!strings.Contains(strings.ToLower(l.TargetID), kw) &&
+				!strings.Contains(actorEmail, kw) &&
+				!strings.Contains(actorName, kw) {
+				continue
+			}
 		}
 		filtered = append(filtered, l)
 	}
@@ -454,7 +487,7 @@ func (s *MemoryStore) GetOrgMember(orgID, userID string) (domain.OrgMember, erro
 	return m, nil
 }
 
-func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error) {
+func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if page <= 0 {
@@ -465,6 +498,15 @@ func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, 
 	}
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	st := strings.TrimSpace(statusFilter)
+	acctFilter := ""
+	if len(accountTypeFilter) > 0 {
+		switch strings.ToLower(strings.TrimSpace(accountTypeFilter[0])) {
+		case string(domain.AccountTypeManaged):
+			acctFilter = string(domain.AccountTypeManaged)
+		case string(domain.AccountTypePersonal):
+			acctFilter = string(domain.AccountTypePersonal)
+		}
+	}
 	deptPrefix := ""
 	if departmentID != "" {
 		if dept, ok := s.orgDepartments[departmentID]; ok {
@@ -485,6 +527,13 @@ func (s *MemoryStore) ListOrgMembers(orgID string, page, pageSize int, keyword, 
 			m.DisplayName = u.DisplayName
 			m.AccountType = u.AccountType
 			m.UserStatus = u.Status
+		}
+		effAcct := string(m.AccountType)
+		if effAcct == "" {
+			effAcct = string(domain.AccountTypePersonal)
+		}
+		if acctFilter != "" && effAcct != acctFilter {
+			continue
 		}
 		if kw != "" && !strings.Contains(strings.ToLower(m.Email), kw) && !strings.Contains(strings.ToLower(m.DisplayName), kw) && !strings.Contains(strings.ToLower(m.EmployeeNo), kw) {
 			continue
@@ -1018,7 +1067,7 @@ func (s *MemoryStore) ListOrgMemberDepartmentsByUsers(orgID string, userIDs []st
 	return out, nil
 }
 
-func (s *MemoryStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error) {
+func (s *MemoryStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string, accountTypeFilter ...string) ([]domain.OrgMember, int, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -1029,7 +1078,7 @@ func (s *MemoryStore) ListOrgMembersByAllowedDepartments(orgID string, allowedDe
 	for _, did := range allowedDepartmentIDs {
 		allowedSet[did] = struct{}{}
 	}
-	all, _, err := s.ListOrgMembers(orgID, 1, 1000000, keyword, statusFilter, "")
+	all, _, err := s.ListOrgMembers(orgID, 1, 1000000, keyword, statusFilter, "", accountTypeFilter...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -5,7 +5,6 @@ import { batchDeleteApps as batchDeleteAppsRequest } from "../services/adminApi"
 import { useAdminI18n } from "../i18n";
 
 export function useBatchAppActions(
-  sessionToken: string,
   selectedAppIds: string[],
   setSelectedAppIds: (value: string[]) => void,
   reload: () => Promise<void>,
@@ -19,7 +18,7 @@ export function useBatchAppActions(
     setDeletingApps(true);
     setError(undefined);
     try {
-      await batchDeleteAppsRequest(sessionToken, selectedAppIds);
+      await batchDeleteAppsRequest(selectedAppIds);
       messageApi.success(t("admin.deletedSelectedApplications"));
       setSelectedAppIds([]);
       await reload();
@@ -28,7 +27,7 @@ export function useBatchAppActions(
     } finally {
       setDeletingApps(false);
     }
-  }, [messageApi, reload, selectedAppIds, sessionToken, setError, setSelectedAppIds, t]);
+  }, [messageApi, reload, selectedAppIds, setError, setSelectedAppIds, t]);
 
   const confirmBatchDeleteApps = useCallback(() => {
     Modal.confirm({

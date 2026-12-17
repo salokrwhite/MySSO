@@ -125,7 +125,7 @@ export function useAdminData(
       }
 
       if (pageType === "users") {
-        const nextUsers = await fetchAdminUsers(sessionToken, usersQuery);
+        const nextUsers = await fetchAdminUsers(usersQuery);
         setUsers(nextUsers.items);
         setUsersTotal(nextUsers.total);
         return;
@@ -133,7 +133,7 @@ export function useAdminData(
 
       if (pageType === "apps") {
         const [nextApps, nextScopes] = await Promise.all([
-          fetchAdminApps(sessionToken, appsQuery),
+          fetchAdminApps(appsQuery),
           fetchAdminScopes(sessionToken, options),
         ]);
         setApps(nextApps.items);
@@ -143,14 +143,14 @@ export function useAdminData(
       }
 
       if (pageType === "auditLogs") {
-        const nextLogs = await fetchAdminAuditLogs(sessionToken, auditLogsQuery);
+        const nextLogs = await fetchAdminAuditLogs(auditLogsQuery);
         setLogs(nextLogs.items);
         setLogsTotal(nextLogs.total);
         return;
       }
 
       if (pageType === "developerAccessLogs") {
-        const nextLogs = await fetchAdminDeveloperAccessLogs(sessionToken, developerAccessLogsQuery);
+        const nextLogs = await fetchAdminDeveloperAccessLogs(developerAccessLogsQuery);
         setDeveloperAccessLogs(nextLogs.items);
         setDeveloperAccessLogsTotal(nextLogs.total);
         return;
@@ -158,20 +158,20 @@ export function useAdminData(
 
       if (pageType === "riskLogs") {
         const [eventsResult, summariesResult, nextStats] = await Promise.all([
-          fetchAdminRiskEvents(sessionToken, {
+          fetchAdminRiskEvents({
             page: riskLogsQuery?.eventPage,
             pageSize: riskLogsQuery?.eventPageSize,
             userID: riskLogsQuery?.userID,
             eventType: riskLogsQuery?.eventType,
             level: riskLogsQuery?.level,
           }),
-          fetchAdminRiskAccountSummaries(sessionToken, {
+          fetchAdminRiskAccountSummaries({
             page: riskLogsQuery?.accountPage,
             pageSize: riskLogsQuery?.accountPageSize,
             userID: riskLogsQuery?.userID,
             level: riskLogsQuery?.level,
           }),
-          fetchAdminRiskStats(sessionToken),
+          fetchAdminRiskStats(),
         ]);
         setRiskEvents(eventsResult.items);
         setRiskEventsTotal(eventsResult.total);
@@ -182,7 +182,7 @@ export function useAdminData(
       }
 
       if (pageType === "emailSendLogs") {
-        const res = await fetchAdminEmailSendLogs(sessionToken, {
+        const res = await fetchAdminEmailSendLogs({
           page: sendLogsQuery?.emailPage,
           pageSize: sendLogsQuery?.emailPageSize,
           keyword: sendLogsQuery?.emailKeyword,
@@ -195,7 +195,7 @@ export function useAdminData(
       }
 
       if (pageType === "phoneSendLogs") {
-        const res = await fetchAdminPhoneSendLogs(sessionToken, {
+        const res = await fetchAdminPhoneSendLogs({
           page: sendLogsQuery?.phonePage,
           pageSize: sendLogsQuery?.phonePageSize,
           keyword: sendLogsQuery?.phoneKeyword,

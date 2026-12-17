@@ -1,33 +1,37 @@
 import { Modal, Space, Typography } from "antd";
-import type { AccountLocale } from "../../../../i18n/accountLocale";
-import { useDeveloperTranslation } from "../../i18n";
+import type { AccountLocale } from "../i18n/accountLocale";
+import { resolveTwoLocaleWorkspaceLanguage } from "../i18n/workspaceLocale";
 
-type DeveloperLanguageModalProps = {
+export type TwoLocaleModalProps = {
   open: boolean;
-  currentLocale: AccountLocale;
+  currentLocale: AccountLocale | string;
+  title: string;
+  description: string;
+  zhLabel?: string;
+  enLabel?: string;
   onClose: () => void;
   onSelect: (locale: AccountLocale) => void;
 };
 
-const developerLocaleOptions: Array<{
-  value: AccountLocale;
-  labelKey: "zhCN" | "enUS";
-}> = [
-  { value: "zh-CN", labelKey: "zhCN" },
-  { value: "en-US", labelKey: "enUS" },
-];
-
-export function DeveloperLanguageModal({
+export function TwoLocaleModal({
   open,
   currentLocale,
+  title,
+  description,
+  zhLabel = "简体中文",
+  enLabel = "English",
   onClose,
   onSelect,
-}: DeveloperLanguageModalProps) {
-  const { t } = useDeveloperTranslation();
+}: TwoLocaleModalProps) {
+  const effectiveCurrent = resolveTwoLocaleWorkspaceLanguage(currentLocale);
+  const options: Array<{ value: AccountLocale; label: string }> = [
+    { value: "zh-CN", label: zhLabel },
+    { value: "en-US", label: enLabel },
+  ];
 
   return (
     <Modal
-      title={t("appLayout.languageModalTitle")}
+      title={title}
       open={open}
       footer={null}
       onCancel={onClose}
@@ -35,9 +39,7 @@ export function DeveloperLanguageModal({
       centered
     >
       <Space direction="vertical" size={20} style={{ width: "100%" }}>
-        <Typography.Text type="secondary">
-          {t("appLayout.languageModalDesc")}
-        </Typography.Text>
+        <Typography.Text type="secondary">{description}</Typography.Text>
         <div
           style={{
             display: "grid",
@@ -45,8 +47,8 @@ export function DeveloperLanguageModal({
             gap: 12,
           }}
         >
-          {developerLocaleOptions.map((locale) => {
-            const active = locale.value === currentLocale;
+          {options.map((locale) => {
+            const active = locale.value === effectiveCurrent;
 
             return (
               <button
@@ -70,7 +72,7 @@ export function DeveloperLanguageModal({
                   cursor: "pointer",
                 }}
               >
-                {t(`appLayout.languages.${locale.labelKey}`)}
+                {locale.label}
               </button>
             );
           })}

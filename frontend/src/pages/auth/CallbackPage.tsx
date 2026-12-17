@@ -1,13 +1,8 @@
 import { Alert, Button, Card, Space, Typography } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { applyPreferredLocaleFromSession } from "../../i18n/accountLocalePreference";
 import { useTranslation } from "react-i18next";
 import type { TranslateFn } from "../../utils/authErrors";
@@ -29,9 +24,10 @@ import {
   resolvePostLoginDestination,
   resolvePostLoginPath,
 } from "../../identitySession";
-import { sanitizeInternalPath } from "../../utils/safeRedirect";
+import { resolveRoleAwareRedirect } from "../../roleRouting";
 import { translateAuthError } from "../../utils/authErrors";
 import { translateAuthorizeError } from "./authorizeHelpers";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 
 const OIDC_EXCHANGE_LOCK_PREFIX = "oidc_exchange_lock_";
 const OIDC_CALLBACK_TIMEOUT_MS = 15000;
@@ -99,36 +95,41 @@ function resolveCallbackErrorDisplay(
   }
 }
 
-function getRoleHomePathByRole(role?: string) {
-  if (role === "admin") {
-    return "/admin";
-  }
-  return "/me";
-}
+type CallbackExchangeOutcome =
+  | { type: "redirect"; target: string }
+  | { type: "error"; errorState: CallbackErrorState }
+  | { type: "noop" };
+
+const inflightCallbackExchanges = new Map<
+  string,
+  Promise<CallbackExchangeOutcome>
+>();
 
 export function CallbackPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const search = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const [errorState, setErrorState] = useState<CallbackErrorState | null>(null);
   const [retrying, setRetrying] = useState(false);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const accountLocale = normalizeAccountLocale(i18n.language);
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    const nextSearch = new URLSearchParams(location.search);
-    nextSearch.set("locale", nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: `?${nextSearch.toString()}`
-      },
-      { replace: true }
-    );
-  }
+  const handledExchangeKeyRef = useRef<string | null>(null);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl({
+    buildNextSearch: (nextLocale, routerSearch) => {
+      const liveSearch =
+        typeof window !== "undefined" ? window.location.search : routerSearch;
+      const nextSearch = new URLSearchParams(liveSearch);
+      nextSearch.delete("code");
+      nextSearch.delete("state");
+      nextSearch.set("locale", nextLocale);
+      const query = nextSearch.toString();
+      return query ? `?${query}` : "";
+    },
+  });
 
   async function handleRetryLogin() {
     setRetrying(true);
@@ -159,7 +160,7 @@ export function CallbackPage() {
     }
   }
 
-  async function tryRecoverActiveSession() {
+  async function tryRecoverActiveSession(requestedOrg: string): Promise<string | null> {
     try {
       await syncBrowserSessionMetaFromServer();
       const [ctx] = await Promise.all([
@@ -167,25 +168,40 @@ export function CallbackPage() {
         applyPreferredLocaleFromSession().catch(() => undefined),
       ]);
       if (ctx?.userId) {
-        navigate(resolvePostLoginPath(ctx, search.get("org") || ""), { replace: true });
-        return true;
+        return resolvePostLoginPath(ctx, requestedOrg);
       }
     } catch {
       // No active session
     }
-    return false;
+    return null;
   }
 
   useEffect(() => {
     let cancelled = false;
 
-    async function exchangeCode() {
-      setErrorState(null);
+    async function runExchange(): Promise<CallbackExchangeOutcome> {
       const params = new URLSearchParams(location.search);
       const code = params.get("code") || "";
       const state = params.get("state") || "";
+      const requestedOrg = params.get("org") || "";
       const authorizeError = params.get("error") || "";
       const authorizeErrorDescription = params.get("error_description") || "";
+      const exchangeKey = `${code}|${state}|${authorizeError}|${authorizeErrorDescription}`;
+
+      if (
+        handledExchangeKeyRef.current !== null &&
+        !inflightCallbackExchanges.has(exchangeKey) &&
+        (handledExchangeKeyRef.current === exchangeKey ||
+          (!code && !state && !authorizeError && !authorizeErrorDescription))
+      ) {
+        return { type: "noop" };
+      }
+      handledExchangeKeyRef.current = exchangeKey;
+
+      const existingInflight = inflightCallbackExchanges.get(exchangeKey);
+      if (existingInflight) {
+        return existingInflight;
+      }
 
       // Strip sensitive OAuth code/state parameters from the address bar immediately.
       if (code || state) {
@@ -200,133 +216,132 @@ export function CallbackPage() {
       }
       const completedStateKey = state ? `${OIDC_EXCHANGE_LOCK_PREFIX}done:${state}` : "";
 
-      try {
-        if (authorizeError || authorizeErrorDescription) {
-          if (!cancelled) {
-            setErrorState({
-              kind: "authorize",
-              authorizeError,
-              authorizeErrorDescription,
-            });
+      const task = (async (): Promise<CallbackExchangeOutcome> => {
+        try {
+          if (authorizeError || authorizeErrorDescription) {
+            return {
+              type: "error",
+              errorState: {
+                kind: "authorize",
+                authorizeError,
+                authorizeErrorDescription,
+              },
+            };
           }
-          return;
-        }
 
-        if (!code || !state) {
-          if (!cancelled) {
-            setErrorState({ kind: "missing_params" });
+          if (!code || !state) {
+            return {
+              type: "error",
+              errorState: { kind: "missing_params" },
+            };
           }
-          return;
-        }
 
-        const pending = getPendingAuthorization(state);
-        if (!pending) {
-          // Only allow idempotent recovery if this exact state was already exchanged in this tab.
-          if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
-            if (await tryRecoverActiveSession()) {
-              return;
+          const pending = getPendingAuthorization(state);
+          if (!pending) {
+            if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
+              const recoveredPath = await tryRecoverActiveSession(requestedOrg);
+              if (recoveredPath) {
+                return { type: "redirect", target: recoveredPath };
+              }
             }
+            return {
+              type: "error",
+              errorState: { kind: "context_expired" },
+            };
           }
-          if (!cancelled) {
-            setErrorState({ kind: "context_expired" });
-          }
-          return;
-        }
 
-        const exchangeLockKey = `${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`;
-        if (sessionStorage.getItem(exchangeLockKey) === "1") {
-          return;
-        }
-        sessionStorage.setItem(exchangeLockKey, "1");
-        const payload = await api<{
-          id_token?: string;
-        }>("/auth/oidc-exchange", {
-          method: "POST",
-          timeout_ms: OIDC_CALLBACK_TIMEOUT_MS,
-          body: JSON.stringify({
-            code,
-            redirect_uri: pending.redirectUri,
-            code_verifier: pending.codeVerifier
-          })
-        });
-        await validateIDToken(String(payload.id_token || ""), pending);
-        const postLoginRedirect = pending.postLoginRedirect?.trim() || "";
-        clearPendingAuthorization(state);
-        sessionStorage.removeItem(exchangeLockKey);
-        if (completedStateKey) {
-          sessionStorage.setItem(completedStateKey, "1");
-        }
-        if (!cancelled) {
+          const exchangeLockKey = `${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`;
+          if (sessionStorage.getItem(exchangeLockKey) === "1") {
+            return { type: "noop" };
+          }
+          sessionStorage.setItem(exchangeLockKey, "1");
+          const payload = await api<{
+            id_token?: string;
+          }>("/auth/oidc-exchange", {
+            method: "POST",
+            timeout_ms: OIDC_CALLBACK_TIMEOUT_MS,
+            body: JSON.stringify({
+              code,
+              redirect_uri: pending.redirectUri,
+              code_verifier: pending.codeVerifier,
+            }),
+          });
+          await validateIDToken(String(payload.id_token || ""), pending);
+          const postLoginRedirect = pending.postLoginRedirect?.trim() || "";
+          clearPendingAuthorization(state);
+          sessionStorage.removeItem(exchangeLockKey);
+          if (completedStateKey) {
+            sessionStorage.setItem(completedStateKey, "1");
+          }
           await syncBrowserSessionMetaFromServer().catch(() => undefined);
           const [ctx] = await Promise.all([
             fetchAndSyncIdentityContext().catch(() => null),
             applyPreferredLocaleFromSession().catch(() => undefined),
           ]);
-          const requestedOrg = search.get("org") || "";
-          if (ctx) {
-            navigate(
-              resolvePostLoginDestination(ctx, {
+          const destination = ctx
+            ? resolvePostLoginDestination(ctx, {
                 redirect: postLoginRedirect,
                 requestedOrg,
-              }),
-              { replace: true }
-            );
-          } else {
-            navigate(
-              sanitizeInternalPath(
-                postLoginRedirect,
-                getRoleHomePathByRole(readUserRole()),
-              ),
-              { replace: true },
-            );
+              })
+            : resolveRoleAwareRedirect(postLoginRedirect, readUserRole());
+          return { type: "redirect", target: destination };
+        } catch (err) {
+          if (code && state) {
+            sessionStorage.removeItem(`${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`);
           }
-        }
-      } catch (err) {
-        if (code && state) {
-          sessionStorage.removeItem(`${OIDC_EXCHANGE_LOCK_PREFIX}${state}:${code}`);
-        }
-        const rawMessage = err instanceof Error ? err.message : "";
-        if (
-          rawMessage.includes("authorization code expired") ||
-          rawMessage.includes("invalid code") ||
-          rawMessage.includes("pkce")
-        ) {
-          if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
-            if (await tryRecoverActiveSession()) {
-              return;
+          const rawMessage = err instanceof Error ? err.message : "";
+          if (
+            rawMessage.includes("authorization code expired") ||
+            rawMessage.includes("invalid code") ||
+            rawMessage.includes("pkce")
+          ) {
+            if (completedStateKey && sessionStorage.getItem(completedStateKey) === "1") {
+              const recoveredPath = await tryRecoverActiveSession(requestedOrg);
+              if (recoveredPath) {
+                return { type: "redirect", target: recoveredPath };
+              }
             }
+            return {
+              type: "error",
+              errorState: { kind: "context_expired" },
+            };
           }
-          if (!cancelled) {
-            setErrorState({ kind: "context_expired" });
-          }
-          return;
+          const nextRawError =
+            err instanceof Error && err.name === "AbortError" ? "" : rawMessage;
+          return {
+            type: "error",
+            errorState: {
+              kind: "exchange_failed",
+              rawMessage: nextRawError,
+            },
+          };
+        } finally {
+          window.setTimeout(() => {
+            if (inflightCallbackExchanges.get(exchangeKey) === task) {
+              inflightCallbackExchanges.delete(exchangeKey);
+            }
+          }, 5000);
         }
-        const nextRawError =
-          err instanceof Error && err.name === "AbortError" ? "" : rawMessage;
-        if (!cancelled) {
-          setErrorState({
-            kind: "exchange_failed",
-            rawMessage: nextRawError,
-          });
-        }
-      }
+      })();
+
+      inflightCallbackExchanges.set(exchangeKey, task);
+      return task;
     }
 
-    void exchangeCode();
+    void runExchange().then((outcome) => {
+      if (cancelled) {
+        return;
+      }
+      if (outcome.type === "redirect") {
+        navigate(outcome.target, { replace: true });
+      } else if (outcome.type === "error") {
+        setErrorState(outcome.errorState);
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [location.search]);
-
-  useEffect(() => {
-    const locale = search.get("locale");
-    if (!locale) {
-      return;
-    }
-    const normalizedLocale = normalizeAccountLocale(locale);
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-    void i18n.changeLanguage(normalizedLocale);
-  }, [i18n, search]);
+  }, [location.search, navigate]);
 
   if (!errorState) {
     return null;
@@ -368,7 +383,7 @@ export function CallbackPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
     </div>
   );

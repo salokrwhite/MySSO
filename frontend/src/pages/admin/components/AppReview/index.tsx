@@ -6,19 +6,23 @@ import { useMemo, useState } from "react";
 import type { AppItem, AuditLog, ScopeDefinition } from "../../types";
 import { useAdminI18n } from "../../i18n";
 import { BatchActions } from "./BatchActions";
-import { AppTable } from "./AppTable";
+import {
+  AppTable,
+  getAdminAppStatusColor,
+  getAdminAppStatusText,
+} from "./AppTable";
 import { AppAccessControlModal } from "./AppAccessControlModal";
 import { SharedAppPermissionCenterDrawer } from "../../../../components/apps/SharedAppPermissionCenterDrawer";
 import { SharedAppToolbar } from "../../../../components/apps/SharedAppToolbar";
-import { API_BASE } from "../../../../api/client";
+import { getPreferredBackendOrigin } from "../../../../api/client";
+import { formatDateTime } from "../../../../utils/dateTime";
+import { convertImageToSquareWebp } from "../../../../utils/imageUpload";
 import { resolveSafeImageURL } from "../../../../utils/safeRedirect";
-import { convertImageToSquareWebp } from "../../utils/imageConverter";
 import { formatDetailFieldLabel } from "../../utils/logFormat";
 import { deleteAdminAppAuditLogs, uploadAdminAppIcon } from "../../services/adminApi";
 import { DeveloperSecretRevealModal } from "../../../developer/components/common/DeveloperSecretRevealModal";
 
 type AppReviewProps = {
-  sessionToken: string;
   apps: AppItem[];
   appsTotal: number;
   currentPage: number;
@@ -70,7 +74,6 @@ type AppReviewProps = {
 };
 
 export function AppReview({
-  sessionToken,
   apps,
   appsTotal,
   currentPage,
@@ -127,10 +130,10 @@ export function AppReview({
   const [historyRange, setHistoryRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingIcon, setUploadingIcon] = useState(false);
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const iconValue = Form.useWatch("icon_url", editForm) || "";
   const screens = Grid.useBreakpoint();
-  const isMobile = !screens.md;
+  const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
 
   const allowedHistoryActions = useMemo(
     () =>
@@ -220,12 +223,13 @@ export function AppReview({
   }
 
   function formatValue(value: unknown, field?: string) {
+    if (field === "status" && typeof value === "string" && value.trim()) {
+      const rawStatus = String(value);
+      return getAdminAppStatusText(rawStatus, t);
+    }
     const translatedValue = translateDetailValue(value);
     if (typeof translatedValue === "boolean") {
       return translatedValue ? t("admin.on") : t("admin.off");
-    }
-    if (field === "status" && typeof translatedValue === "string") {
-      return getStatusText(translatedValue);
     }
     if (Array.isArray(value)) {
       return Array.isArray(translatedValue)
@@ -253,10 +257,15 @@ export function AppReview({
   }
 
   function renderDetailValue(field: string, value: unknown) {
-    const translated = translateDetailValue(value);
-    if (field === "status" && typeof translated === "string") {
-      return <Tag color={getStatusColor(translated)}>{getStatusText(translated)}</Tag>;
+    if (field === "status" && typeof value === "string" && value.trim()) {
+      const rawStatus = String(value);
+      return (
+        <Tag color={getAdminAppStatusColor(rawStatus)}>
+          {getAdminAppStatusText(rawStatus, t)}
+        </Tag>
+      );
     }
+    const translated = translateDetailValue(value);
     if (typeof translated === "boolean") {
       return <Tag color={translated ? "green" : "default"}>{translated ? t("admin.on") : t("admin.off")}</Tag>;
     }
@@ -331,7 +340,7 @@ export function AppReview({
   }
 
   async function handleEditSubmit() {
-    if (!editingApp && !creatingApp) {
+    if ((!editingApp && !creatingApp) || uploadingIcon) {
       return;
     }
     const values = await editForm.validateFields();
@@ -402,32 +411,6 @@ export function AppReview({
     });
   }
 
-  function getStatusText(status: string) {
-    switch (status) {
-      case "approved":
-        return t("admin.approved");
-      case "rejected":
-        return t("admin.rejected");
-      case "disabled":
-        return t("admin.disabled5");
-      default:
-        return t("admin.pendingReview");
-    }
-  }
-
-  function getStatusColor(status: string) {
-    if (status === "approved") {
-      return "green";
-    }
-    if (status === "rejected") {
-      return "red";
-    }
-    if (status === "disabled") {
-      return "default";
-    }
-    return "gold";
-  }
-
   async function handleIconUpload(file: File) {
     setUploadingIcon(true);
     try {
@@ -476,7 +459,7 @@ export function AppReview({
     }
     setDeletingHistory(true);
     try {
-      const result = await deleteAdminAppAuditLogs(sessionToken, historyApp.id, {
+      const result = await deleteAdminAppAuditLogs(historyApp.id, {
         start_at: historyRange[0].startOf("day").toISOString(),
         end_at: historyRange[1].endOf("day").toISOString(),
       });
@@ -499,7 +482,11 @@ export function AppReview({
     return (
       <Space direction="vertical" size={4} style={{ width: "100%" }}>
         {values.map((value) => (
-          <Typography.Text key={value} copyable={{ text: value }}>
+          <Typography.Text
+            key={value}
+            copyable={{ text: value }}
+            style={{ wordBreak: "break-all" }}
+          >
             {value}
           </Typography.Text>
         ))}
@@ -617,7 +604,6 @@ export function AppReview({
       </Card>
 
       <AppAccessControlModal
-        sessionToken={sessionToken}
         app={accessControlApp}
         onClose={() => setAccessControlApp(undefined)}
         onSaved={onRefresh}
@@ -691,7 +677,12 @@ export function AppReview({
             >
               {t("admin.cancel")}
             </Button>
-            <Button type="primary" loading={submitting} onClick={() => void handleEditSubmit()}>
+            <Button
+              type="primary"
+              loading={submitting}
+              disabled={uploadingIcon}
+              onClick={() => void handleEditSubmit()}
+            >
               {creatingApp ? t("admin.create") : t("admin.save")}
             </Button>
           </Space>
@@ -718,10 +709,14 @@ export function AppReview({
                 {!iconValue ? "ICON" : null}
               </Avatar>
                 <Space direction="vertical" size={4}>
-                  <Upload showUploadList={false} beforeUpload={(file) => {
-                    void handleIconUpload(file);
-                    return false;
-                  }}>
+                  <Upload
+                    accept="image/*"
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      void handleIconUpload(file);
+                      return false;
+                    }}
+                  >
                     <Button icon={<UploadOutlined />} loading={uploadingIcon}>
                       {t("admin.uploadIcon")}
                     </Button>
@@ -803,7 +798,7 @@ export function AppReview({
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.description")}>{detailApp.description || "-"}</Descriptions.Item>
               <Descriptions.Item label={t("admin.currentStatus")}>
-                <Tag color={getStatusColor(detailApp.status)}>{getStatusText(detailApp.status)}</Tag>
+                <Tag color={getAdminAppStatusColor(detailApp.status)}>{getAdminAppStatusText(detailApp.status, t)}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.owner")}>
                 {detailApp.admin_created ? t("admin.createdByAdmin") : t("admin.submittedByDeveloper")}
@@ -819,7 +814,16 @@ export function AppReview({
                 {renderUriList(detailApp.post_logout_redirect_uris)}
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.frontChannelLogoutUri")}>
-                {detailApp.frontchannel_logout_uri || "-"}
+                {detailApp.frontchannel_logout_uri ? (
+                  <Typography.Text
+                    copyable={{ text: detailApp.frontchannel_logout_uri }}
+                    style={{ wordBreak: "break-all" }}
+                  >
+                    {detailApp.frontchannel_logout_uri}
+                  </Typography.Text>
+                ) : (
+                  "-"
+                )}
               </Descriptions.Item>
               <Descriptions.Item label={t("admin.allowGetSessionLogout")}>
                 {detailApp.allow_get_session_logout ? t("admin.enabled4") : t("admin.off")}
@@ -856,7 +860,7 @@ export function AppReview({
               <Descriptions.Item label={t("admin.applicationName")}>{historyApp.name}</Descriptions.Item>
               <Descriptions.Item label="Client ID">{historyApp.client_id}</Descriptions.Item>
               <Descriptions.Item label={t("admin.currentStatus")}>
-                <Tag color={getStatusColor(historyApp.status)}>{getStatusText(historyApp.status)}</Tag>
+                <Tag color={getAdminAppStatusColor(historyApp.status)}>{getAdminAppStatusText(historyApp.status, t)}</Tag>
               </Descriptions.Item>
             </Descriptions>
 
@@ -917,7 +921,7 @@ export function AppReview({
                       <Space size={8} wrap>
                         <Typography.Text strong>{formatAction(log.action)}</Typography.Text>
                         <Typography.Text type="secondary">
-                          {new Date(log.created_at).toLocaleString(locale, { hour12: false })}
+                          {formatDateTime(log.created_at, locale)}
                         </Typography.Text>
                       </Space>
                       {changes.length > 0 ? (

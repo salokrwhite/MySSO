@@ -2,13 +2,18 @@ import { Grid, Spin, message } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../../api/client";
+import { FALLBACK_OIDC_SCOPE_DEFINITIONS } from "../../constants/oidcScopes";
+import type { ScopeDefinition } from "../../types/rbac";
+import { copyTextToClipboard } from "../../utils/clipboard";
 import { useDeveloperTranslation } from "../developer/i18n";
-import type { ScopeDefinition } from "../developer/types";
 import { helpDocToMarkdown } from "../user/help/docToMarkdown";
+import type { HelpDocItem } from "../user/help/types";
 import { OrgDocLayout } from "./docs/OrgDocLayout";
 import { buildOrgExampleDocs, loadOrgExampleDocById } from "./docs/exampleDocs";
-import { buildOrgManualDocs } from "./docs/manualDocs";
-import type { HelpDocItem } from "../user/help/types";
+import {
+  buildOrgManualDocs,
+  type OrgManualScopeItem,
+} from "./docs/manualDocs";
 
 type OrgDocsPanelProps = {
   orgId: string;
@@ -23,14 +28,26 @@ function normalizeDocId(docPath: string): string {
   return normalized;
 }
 
+function normalizeScopeItems(items: ScopeDefinition[]): OrgManualScopeItem[] {
+  return items.map((item) => ({
+    ...item,
+    enabled: item.enabled !== false,
+    developer_selectable:
+      (item as { developer_selectable?: boolean }).developer_selectable !==
+      false,
+  }));
+}
+
 export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
   const { t, ready } = useDeveloperTranslation();
   const navigate = useNavigate();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.lg;
   const [messageApi, contextHolder] = message.useMessage();
-  const [scopes, setScopes] = useState<ScopeDefinition[]>([]);
-  const [loadedExampleDocs, setLoadedExampleDocs] = useState<Record<string, HelpDocItem>>({});
+  const [scopes, setScopes] = useState<OrgManualScopeItem[]>([]);
+  const [loadedExampleDocs, setLoadedExampleDocs] = useState<
+    Record<string, HelpDocItem>
+  >({});
   const currentDocId = normalizeDocId(docPath);
 
   useEffect(() => {
@@ -50,13 +67,27 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
 
   useEffect(() => {
     let active = true;
-    void api<{ scopes?: ScopeDefinition[] }>("/public/settings")
+    void api<{ items?: ScopeDefinition[]; scopes?: ScopeDefinition[] }>(
+      "/public/scopes",
+    )
       .then((res) => {
-        if (active && Array.isArray(res.scopes)) {
-          setScopes(res.scopes);
+        if (!active) return;
+        const list = Array.isArray(res.items)
+          ? res.items
+          : Array.isArray(res.scopes)
+            ? res.scopes
+            : [];
+        if (list.length > 0) {
+          setScopes(normalizeScopeItems(list));
+        } else {
+          setScopes(normalizeScopeItems(FALLBACK_OIDC_SCOPE_DEFINITIONS));
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (active) {
+          setScopes(normalizeScopeItems(FALLBACK_OIDC_SCOPE_DEFINITIONS));
+        }
+      });
     return () => {
       active = false;
     };
@@ -91,10 +122,10 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
   const currentDoc = docs.find((d) => d.id === activeDocId) ?? docs[0];
 
   async function handleCopyMarkdown() {
-    try {
-      await navigator.clipboard.writeText(helpDocToMarkdown(currentDoc));
+    const ok = await copyTextToClipboard(helpDocToMarkdown(currentDoc));
+    if (ok) {
       messageApi.success(t("docsManual.copyMarkdownSuccess"));
-    } catch {
+    } else {
       messageApi.error(t("docsManual.copyMarkdownFailed"));
     }
   }

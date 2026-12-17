@@ -2,23 +2,19 @@ import { Button, Card, Form, Input, Radio, Space, Typography, message } from "an
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../api/client";
+import { api } from "../../api/client";
 import { RecoveryCodesModal } from "../../components/RecoveryCodesModal";
 import { TOTPSetupPanel, type TOTPSetupData } from "../../components/TOTPSetupPanel";
 import { getStoredSiteName } from "../../siteBranding";
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
 import { clearAuthChallenge, readAndStripAuthChallenge } from "../../utils/challengeStorage";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale,
-} from "../../i18n/accountLocale";
-import { withUpdatedSearch } from "../../utils/urlState";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 
 type EnrollmentMFAMethod = "email" | "sms" | "totp";
 
@@ -31,9 +27,14 @@ export function ForcedMFAEnrollmentPage() {
   const [loadingTotpSetup, setLoadingTotpSetup] = useState(false);
   const [pendingRecoveryCodes, setPendingRecoveryCodes] = useState<string[]>([]);
   const [pendingLoginResult, setPendingLoginResult] = useState<LoginFlowResponse | null>(null);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
   const { t, i18n } = useTranslation();
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
+  const translateError = useAuthErrorTranslator();
   const navigate = useNavigate();
   const location = useLocation();
   const [challengeState] = useState(() =>
@@ -57,11 +58,8 @@ export function ForcedMFAEnrollmentPage() {
   }, [challengeState.availableMethods]);
   const [form] = Form.useForm<{ method: EnrollmentMFAMethod; otp: string }>();
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
   const selectedMethod = Form.useWatch("method", form) || availableMethods[0] || "email";
-
-  function translateError(rawMessage: string) {
-    return translateAuthError(rawMessage, t, rawMessage);
-  }
 
   const prepareTOTPSetup = useCallback(async () => {
     if (!challengeToken) {
@@ -85,7 +83,7 @@ export function ForcedMFAEnrollmentPage() {
     } finally {
       setLoadingTotpSetup(false);
     }
-  }, [challengeToken, messageApi, t]);
+  }, [challengeToken, messageApi, t, translateError]);
 
   useEffect(() => {
     if (remainingSeconds <= 0) {
@@ -113,43 +111,42 @@ export function ForcedMFAEnrollmentPage() {
     if (selectedMethod === "totp") {
       return;
     }
-    setSending(true);
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending,
+      captchaContext: {
         flow: "login_mfa_enrollment",
         purpose: "login_mfa_enrollment",
         target: `${challengeToken}:${selectedMethod}`,
-      });
-      const result = await api<{ cooldown_seconds?: number }>(
-        "/auth/login-mfa-enrollment/code",
-        {
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/login-mfa-enrollment/code", {
           method: "POST",
           body: JSON.stringify({
             challenge_token: challengeToken,
             method: selectedMethod,
             ...captchaPayload,
           }),
-        },
-      );
-      setRemainingSeconds(Number(result.cooldown_seconds || 0));
-      messageApi.success(
-        t(selectedMethod === "sms" ? "auth.sendPhoneOtpCodeSuccess" : "auth.sendOtpCodeSuccess"),
-      );
-    } catch (error) {
-      if (error instanceof ApiError) {
-        const retryAfterSeconds = Number(error.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          setRemainingSeconds(retryAfterSeconds);
-          return;
-        }
-      }
-      if (isCaptchaCancelledError(error)) {
-        return;
-      }
-      messageApi.error(error instanceof Error ? translateError(error.message) : t("auth.loginFailed"));
-    } finally {
-      setSending(false);
-    }
+        }),
+      onCooldown: (seconds) => {
+        setRemainingSeconds(seconds);
+      },
+      onSuccess: () => {
+        messageApi.success(
+          t(
+            selectedMethod === "sms"
+              ? "auth.sendPhoneOtpCodeSuccess"
+              : "auth.sendOtpCodeSuccess",
+          ),
+        );
+      },
+      onError: (error) => {
+        messageApi.error(
+          error instanceof Error
+            ? translateError(error.message)
+            : t("auth.loginFailed"),
+        );
+      },
+    });
   }
 
   async function submit(values: { method: EnrollmentMFAMethod; otp: string }) {
@@ -191,18 +188,6 @@ export function ForcedMFAEnrollmentPage() {
     } finally {
       setSubmitting(false);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale }),
-      },
-      { replace: true },
-    );
   }
 
   return (
@@ -327,7 +312,7 @@ export function ForcedMFAEnrollmentPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
 
       <RecoveryCodesModal

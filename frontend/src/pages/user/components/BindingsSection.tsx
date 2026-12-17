@@ -2,10 +2,10 @@ import { Avatar, Button, Grid, Modal, Space, Table, Tag, Typography } from "antd
 import { GlobalOutlined } from "@ant-design/icons";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { API_BASE } from "../../../api/client";
+import { getPreferredBackendOrigin } from "../../../api/client";
 import { resolveSafeImageURL } from "../../../utils/safeRedirect";
 import type { Consent } from "../types";
-import { formatDateTime } from "../utils";
+import { formatDateTime } from "../../../utils/dateTime";
 import { fetchPublicSettings } from "../../../publicSettings";
 
 type BindingsSectionProps = {
@@ -33,21 +33,17 @@ export function BindingsSection({
   const [detailConsent, setDetailConsent] = useState<Consent | null>(null);
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [firstPartyClientID, setFirstPartyClientID] = useState("");
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
-
-  function resolveAssetURL(value: string) {
-    return resolveSafeImageURL(value, backendOrigin);
-  }
+  const backendOrigin = getPreferredBackendOrigin();
 
   function getConsentIconURL(consent: Consent | null) {
     if (!consent) {
       return "";
     }
     if (consent.icon_url?.trim()) {
-      return resolveAssetURL(consent.icon_url);
+      return resolveSafeImageURL(consent.icon_url, backendOrigin);
     }
     if (firstPartyClientID && consent.client_id === firstPartyClientID && siteLogoDataUrl.trim()) {
-      return resolveAssetURL(siteLogoDataUrl);
+      return resolveSafeImageURL(siteLogoDataUrl, backendOrigin);
     }
     return "";
   }

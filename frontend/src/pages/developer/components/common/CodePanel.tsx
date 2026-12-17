@@ -1,4 +1,5 @@
 import { Button, Space, Typography, message } from "antd";
+import { copyTextToClipboard } from "../../../../utils/clipboard";
 import { useDeveloperTranslation } from "../../i18n";
 
 export function CodePanel({
@@ -46,8 +47,13 @@ export function CodePanel({
         <Button
           size="small"
           onClick={() => {
-            void navigator.clipboard.writeText(code);
-            void message.success(t("common.codeCopied"));
+            void copyTextToClipboard(code).then((ok) => {
+              if (ok) {
+                void message.success(t("common.codeCopied"));
+              } else {
+                void message.error(t("common.copyFailed"));
+              }
+            });
           }}
         >
           {t("common.copy")}

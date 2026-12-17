@@ -2,17 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { ApartmentOutlined } from "@ant-design/icons";
 import { Button, Card, Form, Input, Skeleton, Space, Tabs, Typography, message } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
-import { API_BASE, ApiError, api } from "../../api/client";
+import { API_BASE, ApiError, api, getPreferredBackendOrigin } from "../../api/client";
 import { resolveSafeImageURL } from "../../utils/safeRedirect";
 import { fetchPublicSettings } from "../../publicSettings";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
 import { buildFirstPartyLoginPath, needsFirstPartyAuthorizationRefresh } from "./oidc";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
@@ -23,9 +18,12 @@ import { browserSupportsPasskey, getPasskeyAssertion } from "../../utils/webauth
 import { handleLoginFlowResult, type LoginFlowResponse } from "./authLoginFlow";
 import { OrgLoginForm, type OrgLoginFormValues, type OrgLoginMode, type OrgMagicLinkFormValues } from "./OrgLoginForm";
 import { MagicLinkWaitingPanel, type MagicLinkPendingSession } from "./MagicLinkWaitingPanel";
+import { MagicLinkLoginButton } from "./components/MagicLinkLoginButton";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
+import { useAuthErrorTranslator } from "./hooks/useAuthErrorTranslator";
+import { useVerificationCodeSender } from "./hooks/useVerificationCodeSender";
 import { useCaptchaGate } from "../../hooks/useCaptchaGate";
 import { isCaptchaCancelledError } from "../../utils/captcha";
-import { translateAuthError } from "../../utils/authErrors";
 
 type LoginTabKey = "password" | "otp" | "magic" | "sms" | "passkey" | "qr";
 
@@ -125,8 +123,16 @@ function writeStoredMagicPendingSession(session: MagicLinkPendingSession | null)
   }
 }
 
+function buildLoginCooldownTarget(
+  slot: "login_otp" | "magic_link" | "login_sms",
+  target?: string,
+) {
+  const normalized = (target || "").trim().toLowerCase();
+  return normalized ? `${slot}:${normalized}` : "";
+}
+
 export function LoginPage() {
-  const backendOrigin = API_BASE.replace(/\/api$/, "");
+  const backendOrigin = getPreferredBackendOrigin();
   const [messageApi, contextHolder] = message.useMessage();
   const [loading, setLoading] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
@@ -153,9 +159,24 @@ export function LoginPage() {
   const otpEmail = Form.useWatch("email", otpForm) || "";
   const magicEmail = Form.useWatch("email", magicForm) || magicTargetEmail;
   const smsPhone = Form.useWatch("phone", smsForm) || "";
-  const { remainingSeconds, startCooldown } = useEmailCodeCooldown(otpEmail, "login");
-  const { remainingSeconds: magicRemainingSeconds, startCooldown: startMagicCooldown } = useEmailCodeCooldown(magicEmail, "login");
-  const { remainingSeconds: smsRemainingSeconds, startCooldown: startSMSCooldown } = useEmailCodeCooldown(smsPhone, "login");
+  const { remainingSeconds, startCooldown } = useEmailCodeCooldown(
+    buildLoginCooldownTarget("login_otp", otpEmail),
+    "login",
+  );
+  const {
+    remainingSeconds: magicRemainingSeconds,
+    startCooldown: startMagicCooldown,
+  } = useEmailCodeCooldown(
+    buildLoginCooldownTarget("magic_link", magicEmail),
+    "login",
+  );
+  const {
+    remainingSeconds: smsRemainingSeconds,
+    startCooldown: startSMSCooldown,
+  } = useEmailCodeCooldown(
+    buildLoginCooldownTarget("login_sms", smsPhone),
+    "login",
+  );
   const authSearch = buildSearchString(location.search);
   const hasAuthorizationContext = Boolean(searchParams.get("client_id"));
   const requestedTab = searchParams.get("tab");
@@ -177,8 +198,13 @@ export function LoginPage() {
   const [siteName, setSiteName] = useState(getStoredSiteName(i18n.language));
   const [siteLogoDataUrl, setSiteLogoDataUrl] = useState(localStorage.getItem("site_logo_data_url") || "");
   const [siteFooterText, setSiteFooterText] = useState(localStorage.getItem("site_footer_text") || "");
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
-  const accountLocale = normalizeAccountLocale(i18n.language);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
+  const translateLoginError = useAuthErrorTranslator();
   const supportsSMSLogin = accountLocale === "zh-CN" && phoneVerificationEnabled;
   const supportsPasskey = browserSupportsPasskey();
   const enabledLoginTabs: LoginTabKey[] = [
@@ -193,6 +219,7 @@ export function LoginPage() {
     ? loginTab
     : (enabledLoginTabs[0] ?? "password");
   const { requestCaptcha, captchaModal } = useCaptchaGate();
+  const sendVerificationCode = useVerificationCodeSender(requestCaptcha);
 
   function normalizeDownloadUrl(value?: string) {
     const nextValue = value?.trim();
@@ -207,24 +234,9 @@ export function LoginPage() {
     }
   }
 
-  function translateLoginError(rawMessage: string) {
-    return translateAuthError(rawMessage, t, rawMessage);
-  }
-
   function isAccountNotRegisteredError(rawMessage: string) {
     return rawMessage === "user not found";
   }
-
-  useEffect(() => {
-    const locale = searchParams.get("locale");
-    if (locale) {
-      const normalizedLocale = normalizeAccountLocale(locale);
-      localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, normalizedLocale);
-      if (normalizedLocale !== accountLocale) {
-        void i18n.changeLanguage(normalizedLocale);
-      }
-    }
-  }, [accountLocale, i18n, searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -413,36 +425,45 @@ export function LoginPage() {
     };
   }, [activeLoginTab, createQRLoginChallenge, location.search, messageApi, navigate, qrChallenge, t]);
 
-  async function submit(values: Record<string, string>, useOtp = false, captchaPayload: Record<string, unknown> = {}) {
+  async function executePasswordStyleLogin(
+    targetEmail: string,
+    performLogin: (captchaPayload: Record<string, unknown>) => Promise<LoginFlowResponse>,
+  ) {
     setLoading(true);
     try {
-      const result = await api<LoginFlowResponse>(
-        useOtp ? "/auth/login-otp" : "/auth/login",
-        {
-          method: "POST",
-          body: JSON.stringify(
-            useOtp
-              ? { email: values.email, otp: values.otp }
-              : { email: values.email, password: values.password, ...captchaPayload }
-          )
-        }
-      );
-      await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
-    } catch (err) {
-      if (!useOtp && err instanceof ApiError && err.payload.captcha_required) {
+      const attempt = async (captchaPayload: Record<string, unknown>): Promise<void> => {
         try {
-          const nextCaptchaPayload = await requestCaptcha({
-            flow: "password_login_risk",
-            purpose: "risk_login",
-            target: String(values.email || ""),
+          const result = await performLogin(captchaPayload);
+          await handleLoginFlowResult(result, {
+            locationSearch: location.search,
+            navigate,
           });
-          await submit(values, useOtp, nextCaptchaPayload);
-        } catch (captchaErr) {
-          if (captchaErr instanceof Error && captchaErr.message === "captcha cancelled") {
+        } catch (err) {
+          if (err instanceof ApiError && err.payload.captcha_required) {
+            const isMfaFlow =
+              err.payload.captcha_flow === "password_login_mfa" ||
+              err.payload.captcha_purpose === "mfa_login";
+            const captchaFlow = isMfaFlow
+              ? "password_login_mfa"
+              : "password_login_risk";
+            const captchaPurpose = isMfaFlow ? "mfa_login" : "risk_login";
+            const nextCaptchaPayload = await requestCaptcha({
+              flow: captchaFlow,
+              purpose: captchaPurpose,
+              target: String(targetEmail || ""),
+            });
+            if (!nextCaptchaPayload.captcha_ticket) {
+              throw err;
+            }
+            await attempt(nextCaptchaPayload);
             return;
           }
-          messageApi.error(translateLoginError(captchaErr instanceof Error ? captchaErr.message : t("auth.loginFailed")));
+          throw err;
         }
+      };
+      await attempt({});
+    } catch (err) {
+      if (isCaptchaCancelledError(err)) {
         return;
       }
       const nextMessage = err instanceof Error ? err.message : t("auth.loginFailed");
@@ -450,7 +471,41 @@ export function LoginPage() {
         navigate("/install", { replace: true });
         return;
       }
-      if (useOtp && isAccountNotRegisteredError(nextMessage)) {
+      messageApi.error(translateLoginError(nextMessage));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submit(values: Record<string, string>, useOtp = false) {
+    if (!useOtp) {
+      await executePasswordStyleLogin(String(values.email || ""), (captchaPayload) =>
+        api<LoginFlowResponse>("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({
+            email: values.email,
+            password: values.password,
+            ...captchaPayload,
+          }),
+        }),
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await api<LoginFlowResponse>("/auth/login-otp", {
+        method: "POST",
+        body: JSON.stringify({ email: values.email, otp: values.otp }),
+      });
+      await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
+    } catch (err) {
+      const nextMessage = err instanceof Error ? err.message : t("auth.loginFailed");
+      if (nextMessage.includes("system not installed")) {
+        navigate("/install", { replace: true });
+        return;
+      }
+      if (isAccountNotRegisteredError(nextMessage)) {
         navigate(`/register${authSearch}`, { replace: true });
         return;
       }
@@ -460,10 +515,9 @@ export function LoginPage() {
     }
   }
 
-  async function submitOrgLogin(values: OrgLoginFormValues, captchaPayload: Record<string, unknown> = {}) {
-    setLoading(true);
-    try {
-      const result = await api<LoginFlowResponse>("/auth/org-login", {
+  async function submitOrgLogin(values: OrgLoginFormValues) {
+    await executePasswordStyleLogin(String(values.email || ""), (captchaPayload) =>
+      api<LoginFlowResponse>("/auth/org-login", {
         method: "POST",
         body: JSON.stringify({
           mode: values.mode,
@@ -472,34 +526,8 @@ export function LoginPage() {
           password: values.password,
           ...captchaPayload,
         }),
-      });
-      await handleLoginFlowResult(result, { locationSearch: location.search, navigate });
-    } catch (err) {
-      if (err instanceof ApiError && err.payload.captcha_required) {
-        try {
-          const nextCaptchaPayload = await requestCaptcha({
-            flow: "password_login_risk",
-            purpose: "risk_login",
-            target: String(values.email || ""),
-          });
-          await submitOrgLogin(values, nextCaptchaPayload);
-        } catch (captchaErr) {
-          if (captchaErr instanceof Error && captchaErr.message === "captcha cancelled") {
-            return;
-          }
-          messageApi.error(translateLoginError(captchaErr instanceof Error ? captchaErr.message : t("auth.loginFailed")));
-        }
-        return;
-      }
-      const nextMessage = err instanceof Error ? err.message : t("auth.loginFailed");
-      if (nextMessage.includes("system not installed")) {
-        navigate("/install", { replace: true });
-        return;
-      }
-      messageApi.error(translateLoginError(nextMessage));
-    } finally {
-      setLoading(false);
-    }
+      }),
+    );
   }
 
   async function submitSMSLogin(values: Record<string, string>) {
@@ -534,31 +562,36 @@ export function LoginPage() {
       messageApi.error(t("auth.sendOtpCodeEmailRequired"));
       return;
     }
-    setOtpSending(true);
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: setOtpSending,
+      captchaContext: {
         flow: "email_code",
         purpose: "login",
         target: email,
-      });
-      const result = await api<{ cooldown_seconds?: number }>("/auth/email-code", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          purpose: "login",
-          ...captchaPayload
-        })
-      });
-      startCooldown(Number(result.cooldown_seconds || 0), email);
-      messageApi.success(t("auth.sendOtpCodeSuccess"));
-    } catch (err) {
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.sendOtpCodeFailed")));
-    } finally {
-      setOtpSending(false);
-    }
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/email-code", {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            purpose: "login",
+            ...captchaPayload,
+          }),
+        }),
+      onCooldown: (seconds) => {
+        startCooldown(seconds, buildLoginCooldownTarget("login_otp", email));
+      },
+      onSuccess: () => {
+        messageApi.success(t("auth.sendOtpCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateLoginError(
+            err instanceof Error ? err.message : t("auth.sendOtpCodeFailed"),
+          ),
+        );
+      },
+    });
   }
 
   useEffect(() => {
@@ -653,65 +686,57 @@ export function LoginPage() {
       return;
     }
     setMagicTargetEmail(email);
-    setMagicSending(true);
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: setMagicSending,
+      captchaContext: {
         flow: "magic_link",
         purpose: "magic_link",
         target: email,
-      });
-      const result = await api<{
-        cooldown_seconds?: number;
-        poll_token?: string;
-        verify_code?: string;
-        expires_at?: string;
-      }>("/auth/magic-link/send", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          locale: accountLocale,
-          oidc_query: location.search,
-          ...(orgOpts
-            ? {
-                org_mode: orgOpts.mode,
-                org_slug: orgOpts.org_slug || "",
-              }
-            : {}),
-          ...captchaPayload,
+      },
+      send: (captchaPayload) =>
+        api<{
+          cooldown_seconds?: number;
+          poll_token?: string;
+          verify_code?: string;
+          expires_at?: string;
+        }>("/auth/magic-link/send", {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            locale: accountLocale,
+            oidc_query: location.search,
+            ...(orgOpts
+              ? {
+                  org_mode: orgOpts.mode,
+                  org_slug: orgOpts.org_slug || "",
+                }
+              : {}),
+            ...captchaPayload,
+          }),
         }),
-      });
-      startMagicCooldown(Number(result.cooldown_seconds || 0), email);
-      setMagicPendingSession({
-        email,
-        pollToken: result.poll_token || "",
-        verifyCode: result.verify_code || "",
-        expiresAt: result.expires_at || "",
-        status: "pending",
-        orgMode: orgOpts?.mode,
-        orgSlug: orgOpts?.org_slug,
-      });
-      messageApi.success(
-        t("auth.magicLinkSentToast"),
-      );
-    } catch (err) {
-      if (err instanceof ApiError) {
-        const retryAfterSeconds = Number(err.payload.retry_after_seconds || 0);
-        if (retryAfterSeconds > 0) {
-          startMagicCooldown(retryAfterSeconds, email);
-          return;
-        }
-      }
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(
-        translateLoginError(
-          err instanceof Error ? err.message : t("auth.sendOtpCodeFailed"),
-        ),
-      );
-    } finally {
-      setMagicSending(false);
-    }
+      onCooldown: (seconds) => {
+        startMagicCooldown(seconds, buildLoginCooldownTarget("magic_link", email));
+      },
+      onSuccess: (result) => {
+        setMagicPendingSession({
+          email,
+          pollToken: result.poll_token || "",
+          verifyCode: result.verify_code || "",
+          expiresAt: result.expires_at || "",
+          status: "pending",
+          orgMode: orgOpts?.mode,
+          orgSlug: orgOpts?.org_slug,
+        });
+        messageApi.success(t("auth.magicLinkSentToast"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateLoginError(
+            err instanceof Error ? err.message : t("auth.sendOtpCodeFailed"),
+          ),
+        );
+      },
+    });
   }
 
   async function sendSMSLoginCode(phone?: string) {
@@ -719,31 +744,36 @@ export function LoginPage() {
       messageApi.error(t("auth.sendOtpCodePhoneRequired"));
       return;
     }
-    setSMSSending(true);
-    try {
-      const captchaPayload = await requestCaptcha({
+    await sendVerificationCode({
+      setSending: setSMSSending,
+      captchaContext: {
         flow: "sms_code",
         purpose: "login",
         target: phone,
-      });
-      const result = await api<{ cooldown_seconds?: number }>("/auth/sms-code", {
-        method: "POST",
-        body: JSON.stringify({
-          phone,
-          purpose: "login",
-          ...captchaPayload
-        })
-      });
-      startSMSCooldown(Number(result.cooldown_seconds || 0), phone);
-      messageApi.success(t("auth.sendPhoneOtpCodeSuccess"));
-    } catch (err) {
-      if (isCaptchaCancelledError(err)) {
-        return;
-      }
-      messageApi.error(translateLoginError(err instanceof Error ? err.message : t("auth.sendPhoneOtpCodeFailed")));
-    } finally {
-      setSMSSending(false);
-    }
+      },
+      send: (captchaPayload) =>
+        api<{ cooldown_seconds?: number }>("/auth/sms-code", {
+          method: "POST",
+          body: JSON.stringify({
+            phone,
+            purpose: "login",
+            ...captchaPayload,
+          }),
+        }),
+      onCooldown: (seconds) => {
+        startSMSCooldown(seconds, buildLoginCooldownTarget("login_sms", phone));
+      },
+      onSuccess: () => {
+        messageApi.success(t("auth.sendPhoneOtpCodeSuccess"));
+      },
+      onError: (err) => {
+        messageApi.error(
+          translateLoginError(
+            err instanceof Error ? err.message : t("auth.sendPhoneOtpCodeFailed"),
+          ),
+        );
+      },
+    });
   }
 
   async function submitPasskeyLogin() {
@@ -780,18 +810,6 @@ export function LoginPage() {
     } finally {
       setPasskeyLoading(false);
     }
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale })
-      },
-      { replace: true }
-    );
   }
 
   return (
@@ -979,22 +997,10 @@ export function LoginPage() {
                               >
                                 <Input autoComplete="email" />
                               </Form.Item>
-                              <Space direction="vertical" size={12} style={{ width: "100%" }}>
-                                <Typography.Text type="secondary">
-                                  {t("auth.magicLinkLoginHint")}
-                                </Typography.Text>
-                                <Button
-                                  type="primary"
-                                  htmlType="submit"
-                                  block
-                                  loading={magicSending}
-                                  disabled={magicRemainingSeconds > 0}
-                                >
-                                  {magicRemainingSeconds > 0
-                                    ? `${t("auth.sendMagicLink")} (${magicRemainingSeconds}s)`
-                                    : t("auth.sendMagicLink")}
-                                </Button>
-                              </Space>
+                              <MagicLinkLoginButton
+                                sending={magicSending}
+                                remainingSeconds={magicRemainingSeconds}
+                              />
                             </Form>
                           ),
                       },
@@ -1126,7 +1132,7 @@ export function LoginPage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

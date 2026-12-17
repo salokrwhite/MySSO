@@ -1,5 +1,5 @@
-import { Drawer, Grid, Tabs, Typography } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { Drawer, Grid, Tabs, Typography, message } from "antd";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { AppPermissionPreviewTab } from "./permission-center/AppPermissionPreviewTab";
@@ -28,9 +28,23 @@ export function SharedAppPermissionCenterDrawer({
   const { t } = useTranslation();
   const screens = Grid.useBreakpoint();
   const isMobile = Object.keys(screens).length > 0 ? !screens.md : false;
+  const [messageApi, contextHolder] = message.useMessage();
 
+  const [activeTab, setActiveTab] = useState("resources");
   const [resourceTree, setResourceTree] = useState<AppResourceNode[]>([]);
   const [roles, setRoles] = useState<AppRoleItem[]>([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [appliedSessionKey, setAppliedSessionKey] = useState("");
+  const rolesReqSeqRef = useRef(0);
+
+  const sessionKey = open && apiBase ? apiBase : "";
+  if (sessionKey !== appliedSessionKey) {
+    setAppliedSessionKey(sessionKey);
+    setActiveTab("resources");
+    setResourceTree([]);
+    setRoles([]);
+    setRolesLoading(false);
+  }
 
   const handleResourcesChange = useCallback(
     (_items: unknown, nextTree: AppResourceNode[]) => {
@@ -39,26 +53,43 @@ export function SharedAppPermissionCenterDrawer({
     [],
   );
 
-  // Preload roles once on open so switching directly to "Role Bindings" has roles ready
-  // without duplicating the initial /resources request (loaded by the default active Resources tab).
+  const reloadRoles = useCallback(
+    async (showErrorToast = false) => {
+      if (!open || !apiBase) {
+        return;
+      }
+      const seq = ++rolesReqSeqRef.current;
+      setRolesLoading(true);
+      try {
+        const resRoles = await api<{ items: AppRoleItem[] }>(
+          `${apiBase}/roles`,
+        );
+        if (seq !== rolesReqSeqRef.current) return;
+        setRoles(resRoles.items || []);
+      } catch (err) {
+        if (seq !== rolesReqSeqRef.current) return;
+        setRoles([]);
+        if (showErrorToast) {
+          messageApi.error(
+            err instanceof Error ? err.message : t("common.loadingFailed"),
+          );
+        }
+      } finally {
+        if (seq === rolesReqSeqRef.current) {
+          setRolesLoading(false);
+        }
+      }
+    },
+    [apiBase, messageApi, open, t],
+  );
+
   useEffect(() => {
     if (!open || !apiBase) {
+      rolesReqSeqRef.current += 1;
       return;
     }
-    let cancelled = false;
-    void api<{ items: AppRoleItem[] }>(`${apiBase}/roles`)
-      .then((resRoles) => {
-        if (cancelled) return;
-        setRoles(resRoles.items || []);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setRoles([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [apiBase, open]);
+    void reloadRoles(false);
+  }, [apiBase, open, reloadRoles]);
 
   return (
     <Drawer
@@ -83,9 +114,12 @@ export function SharedAppPermissionCenterDrawer({
       destroyOnHidden
       onClose={onClose}
     >
+      {contextHolder}
       {open && apiBase ? (
         <Tabs
-          defaultActiveKey="resources"
+          key={apiBase}
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             {
               key: "resources",
@@ -106,7 +140,9 @@ export function SharedAppPermissionCenterDrawer({
                   apiBase={apiBase}
                   canWrite={canWrite}
                   resourceTree={resourceTree}
-                  onRolesChange={setRoles}
+                  roles={roles}
+                  rolesLoading={rolesLoading}
+                  onReloadRoles={() => reloadRoles(true)}
                 />
               ),
             },
@@ -119,15 +155,14 @@ export function SharedAppPermissionCenterDrawer({
                   orgId={orgId}
                   canWrite={canWrite}
                   roles={roles}
+                  rolesLoading={rolesLoading}
                 />
               ),
             },
             {
               key: "preview",
               label: t("appPermCenter.tabPreview"),
-              children: (
-                <AppPermissionPreviewTab apiBase={apiBase} />
-              ),
+              children: <AppPermissionPreviewTab apiBase={apiBase} />,
             },
           ]}
         />

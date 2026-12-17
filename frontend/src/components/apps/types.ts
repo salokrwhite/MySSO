@@ -1,4 +1,6 @@
-export type SharedAppAccessScope = "all_users" | "org_members" | "restricted_groups";
+import type { SharedAppAccessScope } from "../../types/rbac";
+
+export type { SharedAppAccessScope };
 
 export type SharedAppRecord = {
   id: string;

@@ -7,7 +7,14 @@ import (
 	"mysso/backend/internal/domain"
 	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/rbac"
 )
+
+func hasAllDelegableSectionReadPerms(perms []string) bool {
+	return rbac.HasPermission(perms, domain.PermOrgAppsRead) &&
+		rbac.HasPermission(perms, domain.PermOrgGroupsRead) &&
+		rbac.HasPermission(perms, domain.PermOrgAuditRead)
+}
 
 func (s *Service) ListUserOrgSummaries(userID string) ([]domain.UserOrgSummary, error) {
 	orgs, err := s.store.ListOrganizationsByUser(userID)
@@ -29,20 +36,35 @@ func (s *Service) ListUserOrgSummaries(userID string) ([]domain.UserOrgSummary, 
 			memberStatus = domain.OrgMemberActive
 		}
 		effectivePerms := perms
+		hasDelegatedApps := false
+		hasDelegatedGroups := false
 		if memberStatus != domain.OrgMemberActive {
 			effectivePerms = []string{}
+		} else if !hasAllDelegableSectionReadPerms(effectivePerms) {
+			if delegations, dErr := s.store.ListUserOrgResourceDelegations(o.ID, userID); dErr == nil {
+				for _, d := range delegations {
+					switch d.ResourceType {
+					case domain.OrgResourceTypeApp:
+						hasDelegatedApps = true
+					case domain.OrgResourceTypeGroup:
+						hasDelegatedGroups = true
+					}
+				}
+			}
 		}
 		out = append(out, domain.UserOrgSummary{
-			OrgID:        o.ID,
-			Slug:         o.Slug,
-			Name:         o.Name,
-			LogoURL:      o.LogoURL,
-			OrgType:      o.OrgType,
-			MemberStatus: memberStatus,
-			MemberTitle:  member.Title,
-			Roles:        roleCodes,
-			RoleNames:    roleNames,
-			Permissions:  effectivePerms,
+			OrgID:              o.ID,
+			Slug:               o.Slug,
+			Name:               o.Name,
+			LogoURL:            o.LogoURL,
+			OrgType:            o.OrgType,
+			MemberStatus:       memberStatus,
+			MemberTitle:        member.Title,
+			Roles:              roleCodes,
+			RoleNames:          roleNames,
+			Permissions:        effectivePerms,
+			HasDelegatedApps:   hasDelegatedApps,
+			HasDelegatedGroups: hasDelegatedGroups,
 		})
 	}
 	return out, nil
@@ -85,16 +107,18 @@ func (s *Service) BuildUserIdentities(user domain.User) ([]domain.IdentityOption
 			continue
 		}
 		identities = append(identities, domain.IdentityOption{
-			Type:        "org",
-			OrgID:       orgSummary.OrgID,
-			OrgSlug:     orgSummary.Slug,
-			Name:        orgSummary.Name,
-			LogoURL:     orgSummary.LogoURL,
-			OrgType:     orgSummary.OrgType,
-			Roles:       orgSummary.Roles,
-			RoleNames:   orgSummary.RoleNames,
-			Permissions: orgSummary.Permissions,
-			EntryPath:   fmt.Sprintf("/org/%s/overview", orgSummary.OrgID),
+			Type:               "org",
+			OrgID:              orgSummary.OrgID,
+			OrgSlug:            orgSummary.Slug,
+			Name:               orgSummary.Name,
+			LogoURL:            orgSummary.LogoURL,
+			OrgType:            orgSummary.OrgType,
+			Roles:              orgSummary.Roles,
+			RoleNames:          orgSummary.RoleNames,
+			Permissions:        orgSummary.Permissions,
+			HasDelegatedApps:   orgSummary.HasDelegatedApps,
+			HasDelegatedGroups: orgSummary.HasDelegatedGroups,
+			EntryPath:          fmt.Sprintf("/org/%s/overview", orgSummary.OrgID),
 		})
 	}
 

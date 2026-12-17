@@ -9,18 +9,18 @@ import {
   fetchAndSyncIdentityContext,
   readIdentityContext,
 } from "../../identitySession";
-import { resolveSafeExternalRedirectURL } from "../../utils/safeRedirect";
+import {
+  resolveSafeExternalRedirectURL,
+  resolveSafeImageURL,
+} from "../../utils/safeRedirect";
 import { AccountLanguageModal } from "../../components/AccountLanguageModal";
 import { AuthPageFooter } from "../../components/AuthPageFooter";
 import { DefaultSiteLogoIcon } from "../../components/DefaultSiteLogoIcon";
-import {
-  ACCOUNT_LOCALE_STORAGE_KEY,
-  accountLocaleLabel,
-  normalizeAccountLocale,
-  type AccountLocale
-} from "../../i18n/accountLocale";
+import { accountLocaleLabel } from "../../i18n/accountLocale";
+import { fetchPublicSettings } from "../../publicSettings";
 import { withUpdatedSearch } from "../../utils/urlState";
 import { lazyWithRetry } from "../../utils/lazyWithRetry";
+import { useAccountLocaleControl } from "./hooks/useAccountLocaleControl";
 import { clearAuthorizationSession, getAuthorizationSession } from "./oidc";
 
 const LazyLoginPage = lazyWithRetry(() =>
@@ -37,12 +37,10 @@ import {
   getFaviconURL,
   getRequestedPermissions,
   getUserInitial,
-  resolveAssetURL,
   translateAuthorizeError,
   type CurrentUser,
   type CurrentUserResponse,
   type PublicApp,
-  type PublicSettings,
 } from "./authorizeHelpers";
 
 export function AuthorizePage() {
@@ -89,7 +87,12 @@ export function AuthorizePage() {
   const [activeOrgDisplayName, setActiveOrgDisplayName] = useState("");
   const [contextChangedNotice, setContextChangedNotice] = useState(false);
   const [autoApproveEnabled, setAutoApproveEnabled] = useState(false);
-  const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const {
+    accountLocale,
+    languageModalOpen,
+    setLanguageModalOpen,
+    updateAccountLocale,
+  } = useAccountLocaleControl();
   const interactiveGateVisibleRef = useRef(false);
   interactiveGateVisibleRef.current = showConsent || showAccountPicker;
 
@@ -122,11 +125,11 @@ export function AuthorizePage() {
     [appName, params.client_id, params.redirect_uri]
   );
   const siteLogoUrl = useMemo(
-    () => resolveAssetURL(siteLogoDataUrl, backendOrigin),
+    () => resolveSafeImageURL(siteLogoDataUrl, backendOrigin),
     [backendOrigin, siteLogoDataUrl]
   );
   const uploadedAppIconUrl = useMemo(
-    () => resolveAssetURL(appIconUrl, backendOrigin),
+    () => resolveSafeImageURL(appIconUrl, backendOrigin),
     [appIconUrl, backendOrigin]
   );
   const thirdPartyIconUrl = useMemo(() => getFaviconURL(params.redirect_uri), [params.redirect_uri]);
@@ -153,7 +156,6 @@ export function AuthorizePage() {
     requestsOrgContextScope &&
     identityOptions.length >= 2 &&
     (showAccountPicker || showConsent);
-  const accountLocale = normalizeAccountLocale(i18n.language);
 
   useEffect(() => {
     const syncActiveOrgFromContext = () => {
@@ -219,18 +221,6 @@ export function AuthorizePage() {
       {
         pathname: "/login",
         search: getReauthSearch()
-      },
-      { replace: true }
-    );
-  }
-
-  function updateAccountLocale(nextLocale: AccountLocale) {
-    localStorage.setItem(ACCOUNT_LOCALE_STORAGE_KEY, nextLocale);
-    void i18n.changeLanguage(nextLocale);
-    navigate(
-      {
-        pathname: location.pathname,
-        search: withUpdatedSearch(location.search, { locale: nextLocale })
       },
       { replace: true }
     );
@@ -317,7 +307,7 @@ export function AuthorizePage() {
 
     if (promptValues.has("none")) {
       Promise.all([
-        api<PublicSettings>("/public/settings"),
+        fetchPublicSettings(),
         api<PublicApp>(
           `/public/apps/${encodeURIComponent(params.client_id)}?redirect_uri=${encodeURIComponent(params.redirect_uri)}`,
         ).catch(() => null),
@@ -327,10 +317,10 @@ export function AuthorizePage() {
           if (!active) {
             return;
           }
-          persistSiteBranding(settings.data);
-          setSiteName(resolveSiteNameForLocale(i18n.language, settings.data?.site_name, settings.data?.site_name_en));
-          setSiteLogoDataUrl(settings.data?.site_logo_data_url?.trim() || "");
-          setSiteFooterText(settings.data?.site_footer_text || "");
+          persistSiteBranding(settings);
+          setSiteName(resolveSiteNameForLocale(i18n.language, settings.site_name, settings.site_name_en));
+          setSiteLogoDataUrl(settings.site_logo_data_url?.trim() || "");
+          setSiteFooterText(settings.site_footer_text || "");
           const actOrgId = (syncedCtx.activeOrgId || "").trim();
           setExpectedActiveOrgId(actOrgId);
           const matchedOrg = (syncedCtx.organizations || []).find(
@@ -368,7 +358,7 @@ export function AuthorizePage() {
     }
 
     Promise.all([
-      api<PublicSettings>("/public/settings"),
+      fetchPublicSettings(),
       api<PublicApp>(
         `/public/apps/${encodeURIComponent(params.client_id)}?redirect_uri=${encodeURIComponent(params.redirect_uri)}`,
       ).catch(() => null),
@@ -379,10 +369,10 @@ export function AuthorizePage() {
         if (!active) {
           return;
         }
-        persistSiteBranding(settings.data);
-        setSiteName(resolveSiteNameForLocale(i18n.language, settings.data?.site_name, settings.data?.site_name_en));
-        setSiteLogoDataUrl(settings.data?.site_logo_data_url?.trim() || "");
-        setSiteFooterText(settings.data?.site_footer_text || "");
+        persistSiteBranding(settings);
+        setSiteName(resolveSiteNameForLocale(i18n.language, settings.site_name, settings.site_name_en));
+        setSiteLogoDataUrl(settings.site_logo_data_url?.trim() || "");
+        setSiteFooterText(settings.site_footer_text || "");
         const user = me.user;
         setCurrentUser({
           id: user?.id?.trim() || "",
@@ -652,7 +642,7 @@ export function AuthorizePage() {
     return null;
   }
 
-  const currentUserAvatarURL = currentUser?.avatarURL ? resolveAssetURL(currentUser.avatarURL, backendOrigin) : "";
+  const currentUserAvatarURL = currentUser?.avatarURL ? resolveSafeImageURL(currentUser.avatarURL, backendOrigin) : "";
 
   return (
     <div className="center-page auth-entry-page--glass">
@@ -942,7 +932,7 @@ export function AuthorizePage() {
         title={t("header.languageModalTitle")}
         description={t("header.languageModalDesc")}
         onClose={() => setLanguageModalOpen(false)}
-        onSelect={(locale) => updateAccountLocale(locale)}
+        onSelect={(locale) => void updateAccountLocale(locale)}
       />
       <AuthPageFooter text={siteFooterText} />
     </div>

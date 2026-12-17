@@ -1,6 +1,7 @@
 import { Drawer, List, Space, Tag, Typography } from "antd";
-import type { User } from "../../types";
+import { formatDateTime } from "../../../../utils/dateTime";
 import { useAdminI18n } from "../../i18n";
+import type { User } from "../../types";
 
 type UserAuthorizedAppsModalProps = {
   open: boolean;
@@ -9,33 +10,20 @@ type UserAuthorizedAppsModalProps = {
   onCancel: () => void;
 };
 
-function formatDateTime(value?: string) {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  }).format(date);
-}
-
-export function UserAuthorizedAppsModal({ open, user, isMobile, onCancel }: UserAuthorizedAppsModalProps) {
-  const { t } = useAdminI18n();
+export function UserAuthorizedAppsModal({
+  open,
+  user,
+  isMobile,
+  onCancel,
+}: UserAuthorizedAppsModalProps) {
+  const { t, locale } = useAdminI18n();
   return (
     <Drawer
       title={t("admin.authorizedApplications")}
       open={open}
       placement="right"
       width={isMobile ? "100vw" : 560}
-      destroyOnClose
+      destroyOnHidden
       onClose={onCancel}
     >
       {user ? (
@@ -52,10 +40,14 @@ export function UserAuthorizedAppsModal({ open, user, isMobile, onCancel }: User
                 <List.Item>
                   <div style={{ width: "100%" }}>
                     <Space size={8} wrap style={{ marginBottom: 8 }}>
-                      <Typography.Text strong>{app.app_name || app.client_id}</Typography.Text>
+                      <Typography.Text strong>
+                        {app.app_name || app.client_id}
+                      </Typography.Text>
                       <Tag color="blue">{app.client_id}</Tag>
                       <Typography.Text type="secondary">
-                        {t("admin.authorizedAt", { time: formatDateTime(app.created_at) })}
+                        {t("admin.authorizedAt", {
+                          time: formatDateTime(app.created_at, locale),
+                        })}
                       </Typography.Text>
                     </Space>
                     <div>
@@ -66,7 +58,9 @@ export function UserAuthorizedAppsModal({ open, user, isMobile, onCancel }: User
                           ))}
                         </Space>
                       ) : (
-                        <Typography.Text type="secondary">{t("admin.noScopesRecorded")}</Typography.Text>
+                        <Typography.Text type="secondary">
+                          {t("admin.noScopesRecorded")}
+                        </Typography.Text>
                       )}
                     </div>
                   </div>
@@ -74,7 +68,9 @@ export function UserAuthorizedAppsModal({ open, user, isMobile, onCancel }: User
               )}
             />
           ) : (
-            <Typography.Text type="secondary">{t("admin.noAuthorizedApplications")}</Typography.Text>
+            <Typography.Text type="secondary">
+              {t("admin.noAuthorizedApplications")}
+            </Typography.Text>
           )}
         </>
       ) : null}

@@ -243,7 +243,7 @@ type DeveloperAccessStore interface {
 	BumpAppUserAccessVersion(appID, userID string, updatedAt time.Time) (domain.AppUserAccessVersion, error)
 	BatchBumpAppUsersAccessVersion(appIDs, userIDs []string, updatedAt time.Time) error
 	AppendOrgAccessLog(log domain.OrgAccessLog) error
-	ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error)
+	ListOrgAccessLogsByOrgPaginated(orgID string, includeDeleted bool, page, pageSize int, filters ...string) ([]domain.OrgAccessLog, int, error)
 	ListAllOrgAccessLogsPaginated(includeDeleted bool, page, pageSize int) ([]domain.OrgAccessLog, int, error)
 	HardDeleteOrgAccessLogs(ids []string) error
 }
@@ -334,8 +334,8 @@ type OrganizationStore interface {
 	DeleteOrganization(id string) error
 	UpsertOrgMember(member domain.OrgMember) error
 	GetOrgMember(orgID, userID string) (domain.OrgMember, error)
-	ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string) ([]domain.OrgMember, int, error)
-	ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string) ([]domain.OrgMember, int, error)
+	ListOrgMembers(orgID string, page, pageSize int, keyword, statusFilter, departmentID string, accountTypeFilter ...string) ([]domain.OrgMember, int, error)
+	ListOrgMembersByAllowedDepartments(orgID string, allowedDepartmentIDs []string, includeSelfUserID string, page, pageSize int, keyword, statusFilter string, accountTypeFilter ...string) ([]domain.OrgMember, int, error)
 	DeleteOrgMember(orgID, userID string) error
 	CreateOrgInvitation(inv domain.OrgInvitation) error
 	GetOrgInvitationByID(id string) (domain.OrgInvitation, error)

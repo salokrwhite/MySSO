@@ -21,60 +21,64 @@ type AppInput = {
   scopes: string[];
 };
 
-export function useAppReview(sessionToken: string, reload: () => Promise<void>, setError: (value?: string) => void) {
+export function useAppReview(reload: () => Promise<void>, setError: (value?: string) => void) {
   const { t } = useAdminI18n();
   const createApp = useCallback(
     async (values: AppInput) => {
       try {
-        await createAppRequest(sessionToken, values);
+        await createAppRequest(values);
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToCreateApplication"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const reviewApp = useCallback(
     async (id: string, approved: boolean, comment?: string) => {
       try {
-        await reviewAppRequest(sessionToken, id, approved, comment);
+        await reviewAppRequest(
+          id,
+          approved,
+          comment?.trim() || (approved ? t("admin.approved2") : ""),
+        );
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.reviewFailed"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const deleteApp = useCallback(
     async (id: string) => {
       try {
-        await deleteAppRequest(sessionToken, id);
+        await deleteAppRequest(id);
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToDeleteApplication"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const updateApp = useCallback(
     async (id: string, values: AppInput) => {
       try {
-        await updateAppRequest(sessionToken, id, values);
+        await updateAppRequest(id, values);
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToUpdateApplication"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const resetSecret = useCallback(
     async (id: string): Promise<AppItem | undefined> => {
       try {
-        const app = await resetAdminAppSecret(sessionToken, id);
+        const app = await resetAdminAppSecret(id);
         await reload();
         return app;
       } catch (err) {
@@ -82,19 +86,19 @@ export function useAppReview(sessionToken: string, reload: () => Promise<void>, 
         return undefined;
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   const setDisabled = useCallback(
     async (id: string, disabled: boolean) => {
       try {
-        await setAdminAppDisabled(sessionToken, id, disabled);
+        await setAdminAppDisabled(id, disabled);
         await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : t("admin.failedToUpdateApplicationStatus"));
       }
     },
-    [reload, sessionToken, setError, t]
+    [reload, setError, t]
   );
 
   return { createApp, reviewApp, deleteApp, updateApp, resetSecret, setDisabled };

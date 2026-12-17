@@ -2,16 +2,17 @@ import { Button, Drawer, Form, Grid, Input, Modal, Select, Space, Spin } from "a
 import type { FormInstance } from "antd";
 import { useTranslation } from "react-i18next";
 import { PermissionMatrixPicker } from "../../../../components/PermissionMatrixPicker";
+import type { PermissionMetaItem } from "../../../../types/rbac";
 import { formatBuiltinRoleLabel } from "../../../../utils/roleDisplay";
-import type { PermissionMetaItem, RBACRoleItem } from "../../../org/types";
+import type { AdminRBACRoleItem } from "../../services/adminRolesApi";
 
 type AdminRoleModalsProps = {
-  roles: RBACRoleItem[];
+  roles: AdminRBACRoleItem[];
   catalog: PermissionMetaItem[];
   users: Array<{ id: string; email: string; display_name?: string }>;
   searchingUsers?: boolean;
   onSearchUsers?: (keyword: string) => void;
-  editingRole: RBACRoleItem | null;
+  editingRole: AdminRBACRoleItem | null;
   roleModalOpen: boolean;
   bindModalOpen: boolean;
   submitting: boolean;
@@ -132,7 +133,9 @@ export function AdminRoleModals({
               notFoundContent={searchingUsers ? <Spin size="small" /> : null}
               options={users.map((u) => ({
                 value: u.id,
-                label: u.display_name ? `${u.display_name} (${u.email})` : u.email,
+                label: u.display_name
+                  ? `${u.display_name} (${u.email})`
+                  : u.email,
               }))}
             />
           </Form.Item>

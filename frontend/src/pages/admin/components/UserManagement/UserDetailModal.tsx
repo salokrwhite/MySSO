@@ -1,19 +1,12 @@
 import { Descriptions, Drawer, Tag, Typography } from "antd";
+import { useMemo } from "react";
 import { getCountries } from "../../../../utils/countries";
+import { formatDateTime } from "../../../../utils/dateTime";
 import { useAdminI18n } from "../../i18n";
 import type { User } from "../../types";
 import { getRoleLabel } from "../../utils/roleLabel";
 import { UserStatusTag } from "./UserStatusTag";
-
-function formatCountry(value?: string, locale?: string) {
-  if (!value) {
-    return "-";
-  }
-  const countryLabelByCode = new Map(
-    getCountries(locale).map((item) => [item.value, item.label]),
-  );
-  return countryLabelByCode.get(value) || value;
-}
+import { formatAdminUserGender } from "./UserTable";
 
 type UserDetailModalProps = {
   open: boolean;
@@ -22,24 +15,6 @@ type UserDetailModalProps = {
   onCancel: () => void;
 };
 
-function formatDateTime(value: string | undefined, locale: "zh-CN" | "en-US") {
-  if (!value) {
-    return "-";
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat(locale, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
-}
-
 export function UserDetailModal({
   open,
   user,
@@ -47,6 +22,10 @@ export function UserDetailModal({
   onCancel,
 }: UserDetailModalProps) {
   const { t, tDynamic, locale } = useAdminI18n();
+  const countryLabelByCode = useMemo(
+    () => new Map(getCountries(locale).map((item) => [item.value, item.label])),
+    [locale],
+  );
   const isManagedAccount = Boolean(
     user && (user.is_managed_account || user.account_type === "managed"),
   );
@@ -81,8 +60,12 @@ export function UserDetailModal({
             {t("admin.reviewTheCurrentAccountStatus")}
           </Typography.Paragraph>
           <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label={t("admin.userId")}>{user.id}</Descriptions.Item>
-            <Descriptions.Item label={t("admin.email2")}>{user.email}</Descriptions.Item>
+            <Descriptions.Item label={t("admin.userId")}>
+              {user.id}
+            </Descriptions.Item>
+            <Descriptions.Item label={t("admin.email2")}>
+              {user.email}
+            </Descriptions.Item>
             <Descriptions.Item label={t("admin.displayName")}>
               {user.display_name || "-"}
             </Descriptions.Item>
@@ -90,19 +73,15 @@ export function UserDetailModal({
               {user.phone || "-"}
             </Descriptions.Item>
             <Descriptions.Item label={t("admin.countryRegion")}>
-              {formatCountry(user.country, locale)}
+              {user.country
+                ? countryLabelByCode.get(user.country) || user.country
+                : "-"}
             </Descriptions.Item>
             <Descriptions.Item label={t("admin.locale")}>
               {user.preferred_locale || "-"}
             </Descriptions.Item>
             <Descriptions.Item label={t("admin.gender")}>
-              {user.gender === "male"
-                ? t("admin.male")
-                : user.gender === "female"
-                  ? t("admin.female")
-                  : user.gender === "other"
-                    ? t("admin.other")
-                    : user.gender || "-"}
+              {formatAdminUserGender(user.gender, t)}
             </Descriptions.Item>
             <Descriptions.Item label={t("admin.role")}>
               {getRoleLabel(user.role, tDynamic)}

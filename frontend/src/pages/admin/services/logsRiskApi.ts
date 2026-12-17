@@ -1,6 +1,9 @@
 import { api } from "../../../api/client";
 import type {
+  AdminLoginHistoryItem,
   AdminRiskStats,
+  AdminUserNotificationLogItem,
+  AdminUserOperationLogItem,
   AuditLogListResponse,
   DeveloperAccessLogListResponse,
   EmailSendLogListResponse,
@@ -9,14 +12,21 @@ import type {
   RiskEventListResponse,
   RiskIPBlacklistEntry,
 } from "../types";
+import { dashboardSummaryCache, resetSessionScopedCache } from "./cache";
 
-export async function fetchAdminAuditLogs(
-  sessionToken: string,
+function nonAllFilter(value?: string): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed !== "all" ? trimmed : undefined;
+}
+
+function buildPagedQuery(
+  basePath: string,
   query?: {
     page?: number;
     pageSize?: number;
+    filters?: Record<string, string | undefined>;
   },
-) {
+): string {
   const params = new URLSearchParams();
   if (typeof query?.page === "number" && query.page > 0) {
     params.set("page", String(query.page));
@@ -24,95 +34,98 @@ export async function fetchAdminAuditLogs(
   if (typeof query?.pageSize === "number" && query.pageSize > 0) {
     params.set("page_size", String(query.pageSize));
   }
+  if (query?.filters) {
+    for (const [key, rawValue] of Object.entries(query.filters)) {
+      const trimmed = rawValue?.trim();
+      if (trimmed) {
+        params.set(key, trimmed);
+      }
+    }
+  }
+  return params.size > 0 ? `${basePath}?${params.toString()}` : basePath;
+}
+
+function createLogBulkDeleteApi(resourcePath: string) {
+  return {
+    batchDelete: async (logIds: string[]) => {
+      const res = await api(`${resourcePath}/batch-delete`, {
+        method: "POST",
+        body: JSON.stringify({ log_ids: logIds }),
+      });
+      resetSessionScopedCache(dashboardSummaryCache);
+      return res;
+    },
+    deleteAll: async () => {
+      const res = await api<{ deleted: number }>(`${resourcePath}/delete-all`, {
+        method: "POST",
+      });
+      resetSessionScopedCache(dashboardSummaryCache);
+      return res;
+    },
+  };
+}
+
+export async function fetchAdminAuditLogs(query?: {
+  page?: number;
+  pageSize?: number;
+}) {
   return api<AuditLogListResponse>(
-    `/admin/audit-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/audit-logs", query),
     undefined,
   );
 }
 
-export async function fetchAdminDeveloperAccessLogs(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-  },
-) {
-  const params = new URLSearchParams();
-  if (typeof query?.page === "number" && query.page > 0) {
-    params.set("page", String(query.page));
-  }
-  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
-    params.set("page_size", String(query.pageSize));
-  }
+export async function fetchAdminDeveloperAccessLogs(query?: {
+  page?: number;
+  pageSize?: number;
+}) {
   return api<DeveloperAccessLogListResponse>(
-    `/admin/org-access-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/org-access-logs", query),
     undefined,
   );
 }
 
-export async function fetchAdminRiskEvents(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    userID?: string;
-    eventType?: string;
-    level?: string;
-  },
-) {
-  const params = new URLSearchParams();
-  if (typeof query?.page === "number" && query.page > 0) {
-    params.set("page", String(query.page));
-  }
-  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
-    params.set("page_size", String(query.pageSize));
-  }
-  if (query?.userID?.trim()) {
-    params.set("user_id", query.userID.trim());
-  }
-  if (query?.eventType?.trim() && query.eventType !== "all") {
-    params.set("event_type", query.eventType.trim());
-  }
-  if (query?.level?.trim() && query.level !== "all") {
-    params.set("level", query.level.trim());
-  }
+export async function fetchAdminRiskEvents(query?: {
+  page?: number;
+  pageSize?: number;
+  userID?: string;
+  eventType?: string;
+  level?: string;
+}) {
   return api<RiskEventListResponse>(
-    `/admin/risk/events${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/risk/events", {
+      page: query?.page,
+      pageSize: query?.pageSize,
+      filters: {
+        user_id: query?.userID,
+        event_type: nonAllFilter(query?.eventType),
+        level: nonAllFilter(query?.level),
+      },
+    }),
     undefined,
   );
 }
 
-export async function fetchAdminRiskAccountSummaries(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    userID?: string;
-    level?: string;
-  },
-) {
-  const params = new URLSearchParams();
-  if (typeof query?.page === "number" && query.page > 0) {
-    params.set("page", String(query.page));
-  }
-  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
-    params.set("page_size", String(query.pageSize));
-  }
-  if (query?.userID?.trim()) {
-    params.set("user_id", query.userID.trim());
-  }
-  if (query?.level?.trim() && query.level !== "all") {
-    params.set("level", query.level.trim());
-  }
+export async function fetchAdminRiskAccountSummaries(query?: {
+  page?: number;
+  pageSize?: number;
+  userID?: string;
+  level?: string;
+}) {
   return api<RiskAccountSummaryListResponse>(
-    `/admin/risk/account-summaries${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/risk/account-summaries", {
+      page: query?.page,
+      pageSize: query?.pageSize,
+      filters: {
+        user_id: query?.userID,
+        level: nonAllFilter(query?.level),
+      },
+    }),
     undefined,
   );
 }
 
-export async function fetchAdminRiskStats(
-  sessionToken: string,
-) {
+export async function fetchAdminRiskStats() {
   const result = await api<{ data: AdminRiskStats }>(
     "/admin/risk/stats",
     undefined,
@@ -120,20 +133,20 @@ export async function fetchAdminRiskStats(
   return result.data;
 }
 
-export async function deleteAdminRiskEvents(
-  sessionToken: string,
-  input: { delete_all: boolean; start_at?: string; end_at?: string },
-) {
-  return api<{ deleted: number }>(
-    "/admin/risk/events/delete",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
-  );
+export async function deleteAdminRiskEvents(input: {
+  delete_all: boolean;
+  start_at?: string;
+  end_at?: string;
+}) {
+  const res = await api<{ deleted: number }>("/admin/risk/events/delete", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  resetSessionScopedCache(dashboardSummaryCache);
+  return res;
 }
 
-export async function clearAdminUserRiskProfile(sessionToken: string, userID: string) {
+export async function clearAdminUserRiskProfile(userID: string) {
   return api<{ updated: boolean }>(
     `/admin/risk/users/${encodeURIComponent(userID)}/clear-profile`,
     { method: "POST" },
@@ -141,7 +154,6 @@ export async function clearAdminUserRiskProfile(sessionToken: string, userID: st
 }
 
 export async function markAdminUserRiskFalsePositive(
-  sessionToken: string,
   userID: string,
   input: { note: string; hours: number },
 ) {
@@ -154,7 +166,7 @@ export async function markAdminUserRiskFalsePositive(
   );
 }
 
-export async function fetchAdminRiskIPBlacklist(sessionToken: string) {
+export async function fetchAdminRiskIPBlacklist() {
   const result = await api<{ items: RiskIPBlacklistEntry[] }>(
     "/admin/risk/ip-blacklist",
     undefined,
@@ -162,23 +174,18 @@ export async function fetchAdminRiskIPBlacklist(sessionToken: string) {
   return result.items || [];
 }
 
-export async function addAdminRiskIPBlacklist(
-  sessionToken: string,
-  input: { ip_address: string; reason: string; expires_at?: string },
-) {
-  return api<{ updated: boolean }>(
-    "/admin/risk/ip-blacklist",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
-  );
+export async function addAdminRiskIPBlacklist(input: {
+  ip_address: string;
+  reason: string;
+  expires_at?: string;
+}) {
+  return api<{ updated: boolean }>("/admin/risk/ip-blacklist", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
-export async function removeAdminRiskIPBlacklist(
-  sessionToken: string,
-  ipAddress: string,
-) {
+export async function removeAdminRiskIPBlacklist(ipAddress: string) {
   return api<{ updated: boolean }>(
     `/admin/risk/ip-blacklist?ip=${encodeURIComponent(ipAddress)}`,
     {
@@ -187,220 +194,128 @@ export async function removeAdminRiskIPBlacklist(
   );
 }
 
-export async function fetchAdminEmailSendLogs(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    keyword?: string;
-  },
-) {
-  const params = new URLSearchParams();
-  if (typeof query?.page === "number" && query.page > 0) {
-    params.set("page", String(query.page));
-  }
-  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
-    params.set("page_size", String(query.pageSize));
-  }
-  if (query?.keyword?.trim()) {
-    params.set("keyword", query.keyword.trim());
-  }
+export async function fetchAdminEmailSendLogs(query?: {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+}) {
   return api<EmailSendLogListResponse>(
-    `/admin/send-logs/emails${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/send-logs/emails", {
+      page: query?.page,
+      pageSize: query?.pageSize,
+      filters: { keyword: query?.keyword },
+    }),
     undefined,
   );
 }
 
-export async function fetchAdminPhoneSendLogs(
-  sessionToken: string,
-  query?: {
-    page?: number;
-    pageSize?: number;
-    keyword?: string;
-  },
-) {
-  const params = new URLSearchParams();
-  if (typeof query?.page === "number" && query.page > 0) {
-    params.set("page", String(query.page));
-  }
-  if (typeof query?.pageSize === "number" && query.pageSize > 0) {
-    params.set("page_size", String(query.pageSize));
-  }
-  if (query?.keyword?.trim()) {
-    params.set("keyword", query.keyword.trim());
-  }
+export async function fetchAdminPhoneSendLogs(query?: {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+}) {
   return api<PhoneSendLogListResponse>(
-    `/admin/send-logs/phones${params.size > 0 ? `?${params.toString()}` : ""}`,
+    buildPagedQuery("/admin/send-logs/phones", {
+      page: query?.page,
+      pageSize: query?.pageSize,
+      filters: { keyword: query?.keyword },
+    }),
     undefined,
   );
 }
 
-
-export async function batchDeleteAuditLogs(
-  sessionToken: string,
-  logIds: string[],
-) {
-  return api(
-    "/admin/audit-logs/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ log_ids: logIds }),
-    },
-  );
-}
-
-export async function batchDeleteDeveloperAccessLogs(
-  sessionToken: string,
-  logIds: string[],
-) {
-  return api(
-    "/admin/org-access-logs/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ log_ids: logIds }),
-    },
-  );
-}
-
-export async function batchDeleteEmailSendLogs(
-  sessionToken: string,
-  logIds: string[],
-) {
-  return api(
-    "/admin/send-logs/emails/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ log_ids: logIds }),
-    },
-  );
-}
-
-export async function batchDeletePhoneSendLogs(
-  sessionToken: string,
-  logIds: string[],
-) {
-  return api(
-    "/admin/send-logs/phones/batch-delete",
-    {
-      method: "POST",
-      body: JSON.stringify({ log_ids: logIds }),
-    },
-  );
-}
-
-export async function deleteAllAuditLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/audit-logs/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function deleteAllDeveloperAccessLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/org-access-logs/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function deleteAllEmailSendLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/send-logs/emails/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function deleteAllPhoneSendLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/send-logs/phones/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function fetchAdminUserOperationLogs(
-  sessionToken: string,
-  query: { page: number; pageSize: number; keyword?: string; action?: string },
-) {
-  const params = new URLSearchParams();
-  params.set("page", String(query.page));
-  params.set("page_size", String(query.pageSize));
-  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
-  if (query.action?.trim()) params.set("action", query.action.trim());
-  return api<{ items: import("../types").AdminUserOperationLogItem[]; total: number }>(
-    `/admin/user-operation-logs?${params.toString()}`,
+export async function fetchAdminUserOperationLogs(query: {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  action?: string;
+}) {
+  return api<{ items: AdminUserOperationLogItem[]; total: number }>(
+    buildPagedQuery("/admin/user-operation-logs", {
+      page: query.page,
+      pageSize: query.pageSize,
+      filters: {
+        keyword: query.keyword,
+        action: query.action,
+      },
+    }),
     undefined,
   );
 }
 
-export async function batchDeleteUserOperationLogs(sessionToken: string, logIds: string[]) {
-  return api(
-    "/admin/user-operation-logs/batch-delete",
-    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-  );
-}
-
-export async function deleteAllUserOperationLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/user-operation-logs/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function fetchAdminLoginHistory(
-  sessionToken: string,
-  query: { page: number; pageSize: number; keyword?: string; result?: string },
-) {
-  const params = new URLSearchParams();
-  params.set("page", String(query.page));
-  params.set("page_size", String(query.pageSize));
-  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
-  if (query.result?.trim()) params.set("result", query.result.trim());
-  return api<{ items: import("../types").AdminLoginHistoryItem[]; total: number }>(
-    `/admin/login-history?${params.toString()}`,
+export async function fetchAdminLoginHistory(query: {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  result?: string;
+}) {
+  return api<{ items: AdminLoginHistoryItem[]; total: number }>(
+    buildPagedQuery("/admin/login-history", {
+      page: query.page,
+      pageSize: query.pageSize,
+      filters: {
+        keyword: query.keyword,
+        result: query.result,
+      },
+    }),
     undefined,
   );
 }
 
-export async function batchDeleteLoginHistory(sessionToken: string, logIds: string[]) {
-  return api(
-    "/admin/login-history/batch-delete",
-    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-  );
-}
-
-export async function deleteAllLoginHistory(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/login-history/delete-all",
-    { method: "POST" },
-  );
-}
-
-export async function fetchAdminNotificationLogs(
-  sessionToken: string,
-  query: { page: number; pageSize: number; keyword?: string; type?: string; status?: string },
-) {
-  const params = new URLSearchParams();
-  params.set("page", String(query.page));
-  params.set("page_size", String(query.pageSize));
-  if (query.keyword?.trim()) params.set("keyword", query.keyword.trim());
-  if (query.type?.trim()) params.set("type", query.type.trim());
-  if (query.status?.trim()) params.set("status", query.status.trim());
-  return api<{ items: import("../types").AdminUserNotificationLogItem[]; total: number }>(
-    `/admin/notification-logs?${params.toString()}`,
+export async function fetchAdminNotificationLogs(query: {
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  type?: string;
+  status?: string;
+}) {
+  return api<{ items: AdminUserNotificationLogItem[]; total: number }>(
+    buildPagedQuery("/admin/notification-logs", {
+      page: query.page,
+      pageSize: query.pageSize,
+      filters: {
+        keyword: query.keyword,
+        type: query.type,
+        status: query.status,
+      },
+    }),
     undefined,
   );
 }
 
-export async function batchDeleteNotificationLogs(sessionToken: string, logIds: string[]) {
-  return api(
-    "/admin/notification-logs/batch-delete",
-    { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-  );
-}
+const auditLogsBulkApi = createLogBulkDeleteApi("/admin/audit-logs");
+export const batchDeleteAuditLogs = auditLogsBulkApi.batchDelete;
+export const deleteAllAuditLogs = auditLogsBulkApi.deleteAll;
 
-export async function deleteAllNotificationLogs(sessionToken: string) {
-  return api<{ deleted: number }>(
-    "/admin/notification-logs/delete-all",
-    { method: "POST" },
-  );
-}
+const developerAccessLogsBulkApi = createLogBulkDeleteApi(
+  "/admin/org-access-logs",
+);
+export const batchDeleteDeveloperAccessLogs =
+  developerAccessLogsBulkApi.batchDelete;
+export const deleteAllDeveloperAccessLogs =
+  developerAccessLogsBulkApi.deleteAll;
 
+const emailSendLogsBulkApi = createLogBulkDeleteApi("/admin/send-logs/emails");
+export const batchDeleteEmailSendLogs = emailSendLogsBulkApi.batchDelete;
+export const deleteAllEmailSendLogs = emailSendLogsBulkApi.deleteAll;
+
+const phoneSendLogsBulkApi = createLogBulkDeleteApi("/admin/send-logs/phones");
+export const batchDeletePhoneSendLogs = phoneSendLogsBulkApi.batchDelete;
+export const deleteAllPhoneSendLogs = phoneSendLogsBulkApi.deleteAll;
+
+const userOperationLogsBulkApi = createLogBulkDeleteApi(
+  "/admin/user-operation-logs",
+);
+export const batchDeleteUserOperationLogs =
+  userOperationLogsBulkApi.batchDelete;
+export const deleteAllUserOperationLogs = userOperationLogsBulkApi.deleteAll;
+
+const loginHistoryBulkApi = createLogBulkDeleteApi("/admin/login-history");
+export const batchDeleteLoginHistory = loginHistoryBulkApi.batchDelete;
+export const deleteAllLoginHistory = loginHistoryBulkApi.deleteAll;
+
+const notificationLogsBulkApi = createLogBulkDeleteApi(
+  "/admin/notification-logs",
+);
+export const batchDeleteNotificationLogs = notificationLogsBulkApi.batchDelete;
+export const deleteAllNotificationLogs = notificationLogsBulkApi.deleteAll;

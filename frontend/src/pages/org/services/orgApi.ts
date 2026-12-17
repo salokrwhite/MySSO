@@ -1,4 +1,5 @@
 import { api } from "../../../api/client";
+import { uploadDataUrlImage } from "../../../utils/imageUpload";
 import type {
   AvailableAPIResourceOption,
   OrgAccessLogItem,
@@ -72,10 +73,22 @@ export const orgApi = {
     keyword = "",
     departmentId = "",
     status = "",
-  ) =>
-    api<{ items: OrgMemberItem[]; total: number }>(
-      `/orgs/${orgId}/members?page=${page}&page_size=${pageSize}&keyword=${encodeURIComponent(keyword)}&department_id=${encodeURIComponent(departmentId)}&status=${encodeURIComponent(status)}`,
-    ),
+    accountType = "",
+  ) => {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+      keyword,
+      department_id: departmentId,
+      status,
+    });
+    if (accountType === "managed" || accountType === "personal") {
+      query.set("account_type", accountType);
+    }
+    return api<{ items: OrgMemberItem[]; total: number }>(
+      `/orgs/${orgId}/members?${query.toString()}`,
+    );
+  },
   inviteMember: (
     orgId: string,
     payload: { email: string; role_id?: string; department_id?: string },
@@ -369,31 +382,8 @@ export const orgApi = {
       `/orgs/${orgId}/groups/${encodeURIComponent(groupId)}/delegates/${encodeURIComponent(userId)}`,
       { method: "DELETE" },
     ),
-  uploadAppIcon: async (orgId: string, dataUrl: string): Promise<string> => {
-    const [meta, base64] = dataUrl.split(",");
-    const mimeMatch = meta?.match(/data:([^;]+);base64/);
-    const mime = mimeMatch?.[1] || "image/webp";
-    const binary = atob(base64 || "");
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const formData = new FormData();
-    formData.append("file", new Blob([bytes], { type: mime }), "app-icon.webp");
-    const res = await api<{ data?: { url?: string }; url?: string }>(
-      `/orgs/${orgId}/apps/icon`,
-      {
-        method: "POST",
-        timeout_ms: 30000,
-        body: formData,
-      },
-    );
-    const url = res.data?.url || res.url || "";
-    if (!url) {
-      throw new Error("failed to upload application icon");
-    }
-    return url;
-  },
+  uploadAppIcon: (orgId: string, dataUrl: string): Promise<string> =>
+    uploadDataUrlImage(`/orgs/${orgId}/apps/icon`, dataUrl, "app-icon.webp"),
   createApp: (
     orgId: string,
     payload: {
@@ -530,8 +520,25 @@ export const orgApi = {
       { method: "DELETE" },
     ),
 
-  listAccessLogs: (orgId: string, page = 1, pageSize = 20) =>
-    api<{ items: OrgAccessLogItem[]; total: number }>(
-      `/orgs/${orgId}/access-logs?page=${page}&page_size=${pageSize}`,
-    ),
+  listAccessLogs: (
+    orgId: string,
+    page = 1,
+    pageSize = 20,
+    keyword?: string,
+    targetType?: string,
+  ) => {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+    });
+    if (keyword?.trim()) {
+      query.set("keyword", keyword.trim());
+    }
+    if (targetType?.trim()) {
+      query.set("target_type", targetType.trim());
+    }
+    return api<{ items: OrgAccessLogItem[]; total: number }>(
+      `/orgs/${orgId}/access-logs?${query.toString()}`,
+    );
+  },
 };
