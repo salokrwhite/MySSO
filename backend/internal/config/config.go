@@ -195,27 +195,8 @@ func (c DBConfig) IsConfigured() bool {
 }
 
 func (c DBConfig) DSN() (string, error) {
-	return c.DSNWithMultiStatements(false)
-}
-
-func hasUnsafeDSNToken(val string) bool {
-	return strings.ContainsAny(val, "\r\n\x00")
-}
-
-func validateMySQLDatabaseName(name string) error {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return fmt.Errorf("database name is required")
-	}
-	if hasUnsafeDSNToken(trimmed) || strings.ContainsAny(trimmed, "?&;/\\") {
-		return fmt.Errorf("invalid database name")
-	}
-	return nil
-}
-
-func (c DBConfig) DSNWithMultiStatements(enabled bool) (string, error) {
 	if strings.TrimSpace(c.URL) != "" {
-		return mysqlDSNFromURL(c.URL, enabled)
+		return mysqlDSNFromURL(c.URL)
 	}
 	charset := strings.TrimSpace(c.Charset)
 	if charset == "" {
@@ -246,7 +227,7 @@ func (c DBConfig) DSNWithMultiStatements(enabled bool) (string, error) {
 	myCfg.Addr = net.JoinHostPort(host, port)
 	myCfg.DBName = strings.TrimSpace(c.Name)
 	myCfg.ParseTime = true
-	myCfg.MultiStatements = enabled
+	myCfg.MultiStatements = false
 	myCfg.AllowAllFiles = false
 	myCfg.AllowOldPasswords = false
 	myCfg.AllowCleartextPasswords = false
@@ -259,7 +240,22 @@ func (c DBConfig) DSNWithMultiStatements(enabled bool) (string, error) {
 	return myCfg.FormatDSN(), nil
 }
 
-func mysqlDSNFromURL(raw string, multiStatements bool) (string, error) {
+func hasUnsafeDSNToken(val string) bool {
+	return strings.ContainsAny(val, "\r\n\x00")
+}
+
+func validateMySQLDatabaseName(name string) error {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return fmt.Errorf("database name is required")
+	}
+	if hasUnsafeDSNToken(trimmed) || strings.ContainsAny(trimmed, "?&;/\\") {
+		return fmt.Errorf("invalid database name")
+	}
+	return nil
+}
+
+func mysqlDSNFromURL(raw string) (string, error) {
 	if hasUnsafeDSNToken(raw) {
 		return "", fmt.Errorf("invalid database url")
 	}
@@ -306,7 +302,7 @@ func mysqlDSNFromURL(raw string, multiStatements bool) (string, error) {
 	myCfg.Addr = net.JoinHostPort(host, port)
 	myCfg.DBName = dbName
 	myCfg.ParseTime = true
-	myCfg.MultiStatements = multiStatements
+	myCfg.MultiStatements = false
 	myCfg.AllowAllFiles = false
 	myCfg.AllowOldPasswords = false
 	myCfg.AllowCleartextPasswords = false

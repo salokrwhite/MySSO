@@ -208,7 +208,6 @@ export async function handleLoginFlowResult(
   if (result.requires_phone_binding && result.phone_binding_challenge_token) {
     saveAuthChallenge("phone_binding", {
       challengeToken: result.phone_binding_challenge_token,
-      reason: result.phone_binding_reason || "delayed_login_threshold",
     });
     navigate(
       {

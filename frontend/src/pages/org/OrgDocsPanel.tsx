@@ -65,16 +65,10 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
 
   useEffect(() => {
     let active = true;
-    void api<{ items?: ScopeDefinition[]; scopes?: ScopeDefinition[] }>(
-      "/public/scopes",
-    )
+    void api<{ items?: ScopeDefinition[] }>("/public/scopes")
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res.items)
-          ? res.items
-          : Array.isArray(res.scopes)
-            ? res.scopes
-            : [];
+        const list = Array.isArray(res.items) ? res.items : [];
         if (list.length > 0) {
           setScopes(normalizeScopeItems(list));
         } else {

@@ -101,3 +101,56 @@ func TestApplyBundleToRuntimeDoesNotLockFingerprintOnRedisFailure(t *testing.T) 
 		t.Fatalf("expected stale out-of-order bundle to be ignored, got SMTPHost=%q", gotHost)
 	}
 }
+
+func TestDeliverySenderFingerprintIgnoresSMSTemplateProviderUIState(t *testing.T) {
+	base := SystemSettings{
+		SMSProvider:         "aliyun",
+		SMSTemplateProvider: "disabled",
+		AliyunSMSRegionID:   "cn-hangzhou",
+	}
+	baseFP := computeDeliverySenderFingerprint(base, "smtp_pw", "sms_pw", "aliyun_sk")
+	for _, view := range []string{"aliyun", "smsbao", "disabled"} {
+		mutated := base
+		mutated.SMSTemplateProvider = view
+		if got := computeDeliverySenderFingerprint(mutated, "smtp_pw", "sms_pw", "aliyun_sk"); got != baseFP {
+			t.Fatalf("expected delivery fingerprint not to change when only SMSTemplateProvider=%q changed", view)
+		}
+	}
+
+	if got := normalizeSMSTemplateProvider("  ALIYUN "); got != "aliyun" {
+		t.Fatalf("expected normalized 'aliyun', got %q", got)
+	}
+	if got := normalizeSMSTemplateProvider("smsbao"); got != "smsbao" {
+		t.Fatalf("expected normalized 'smsbao', got %q", got)
+	}
+	if got := normalizeSMSTemplateProvider("unknown_provider"); got != "disabled" {
+		t.Fatalf("expected fallback 'disabled', got %q", got)
+	}
+}
+
+func TestDelegatedSettingsAdminCanSwitchSMSTemplateProviderView(t *testing.T) {
+	st := memory.NewStore()
+	_ = st.UpsertSettings(map[string]string{
+		"oidc_first_party_client_secret": "valid-first-party-secret-123456",
+	})
+	cfg := config.Config{}
+	cfg.OIDC.FirstPartyClientSecret = "valid-first-party-secret-123456"
+	d := &deps.Deps{
+		Cfg:   &cfg,
+		Store: st,
+	}
+	d.InitAtomicRuntime()
+	svc := &SettingsService{deps: d}
+
+	curr, err := svc.GetSystemSettings()
+	if err != nil {
+		t.Fatalf("GetSystemSettings failed: %v", err)
+	}
+	next := curr
+	next.SMSProvider = "" // normalized to "disabled", matching current "disabled"
+	next.SMSTemplateProvider = "aliyun"
+	next.AliyunSMSLoginTemplateCode = "SMS_123456"
+	if err := svc.UpdateSystemSettingsWithPrivilege(next, false); err != nil {
+		t.Fatalf("expected non-super-admin with settings write privilege to update SMSTemplateProvider view and template codes without 403, got: %v", err)
+	}
+}

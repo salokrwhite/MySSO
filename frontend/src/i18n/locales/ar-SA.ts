@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "رمز التحقق لرقم الهاتف غير صحيح أو منتهي الصلاحية",
       managedAccountResetByOrgAdmin: "هذا الحساب مُدار من قبل مؤسسة. يرجى التواصل مع مسؤول المؤسسة لإعادة تعيين كلمة المرور.",
       newPasswordMustBeDifferentFromCurrentPassword: "كلمة المرور الجديدة لا يمكن أن تكون نفس كلمة المرور الحالية",
-      phoneBindingChallengeExpired: "انتهت صلاحية جلسة ربط رقم الهاتف، يرجى تسجيل الدخول مرة أخرى أو إعادة التسجيل قبل المحاولة",
+      phoneBindingChallengeExpired: "انتهت صلاحية جلسة ربط رقم الهاتف، يرجى تسجيل الدخول مرة أخرى قبل المحاولة",
       manualMfaCodeNotSendable: "الحساب الحالي يستخدم رمز MFA يدويًا، لا يدعم الإرسال حاليًا",
       mfaChallengeExpiredOrInvalid: "انتهت صلاحية التحقق الثنائي، يرجى تسجيل الدخول مرة أخرى",
       cooldownActive: "الهدف الحالي للطلبات مرتفع للغاية، يرجى المحاولة لاحقًا",

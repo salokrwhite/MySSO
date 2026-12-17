@@ -199,7 +199,6 @@ func (s *Server) handleRegister(c *gin.Context) {
 		Role:              domain.RoleUser,
 		IP:                c.ClientIP(),
 		DeviceID:          deviceID,
-		Device:            deviceBindingInput(req.DeviceKeyID, req.DevicePublicKey),
 	})
 	if err != nil {
 		if writeSecurityFlowError(c, err) {

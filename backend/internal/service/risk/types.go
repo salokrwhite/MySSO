@@ -19,9 +19,9 @@ const (
 	ActionBlock   = "block"
 )
 
+// ClientInfo carries untrusted client metadata collected from HTTP headers.
+// Self-reported risk scores or levels are intentionally omitted under zero-trust evaluation.
 type ClientInfo struct {
-	Score       int
-	Level       string
 	Fingerprint string
 	Signals     []string
 	ClientType  string

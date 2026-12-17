@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "El código de verificación telefónica es inválido o ha expirado",
       managedAccountResetByOrgAdmin: "Esta cuenta es administrada por una empresa. Solicita al administrador de tu organización restablecer la contraseña.",
       newPasswordMustBeDifferentFromCurrentPassword: "La nueva contraseña debe ser diferente de la contraseña actual",
-      phoneBindingChallengeExpired: "La sesión de vinculación telefónica ha expirado. Por favor inicie sesión o regístrese nuevamente.",
+      phoneBindingChallengeExpired: "La sesión de vinculación telefónica ha expirado. Por favor inicie sesión nuevamente.",
       manualMfaCodeNotSendable: "Esta cuenta usa un código MFA manual y no puede enviar un código",
       mfaChallengeExpiredOrInvalid: "La sesión de verificación de dos factores ha expirado. Por favor inicie sesión nuevamente.",
       cooldownActive: "Este objetivo ha solicitado códigos con demasiada frecuencia. Por favor intente nuevamente más tarde.",

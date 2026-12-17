@@ -79,7 +79,6 @@ type passkeyRegisterVerifyRequest struct {
 	Credential      string `json:"credential"`
 	Name            string `json:"name"`
 	CurrentPassword string `json:"current_password"`
-	CurrentMFACode  string `json:"current_mfa_code"`
 }
 
 type deletePasskeyRequest struct {
@@ -108,8 +107,6 @@ type registerRequest struct {
 	Password          string `json:"password"`
 	AgreementAccepted bool   `json:"agreement_accepted"`
 	PrivacyAccepted   bool   `json:"privacy_accepted"`
-	DeviceKeyID       string `json:"device_key_id"`
-	DevicePublicKey   string `json:"device_public_key"`
 }
 
 type phoneBindingCodeRequest struct {
@@ -479,10 +476,8 @@ type qrLoginScanRequest struct {
 }
 
 type qrLoginConfirmRequest struct {
-	ScanToken       string `json:"scan_token"`
-	Confirm         bool   `json:"confirm"`
-	DeviceKeyID     string `json:"device_key_id"`
-	DevicePublicKey string `json:"device_public_key"`
+	ScanToken string `json:"scan_token"`
+	Confirm   bool   `json:"confirm"`
 }
 
 type uploadSiteLogoResponse struct {

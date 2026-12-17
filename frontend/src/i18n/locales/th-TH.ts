@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "รหัสยืนยันเบอร์โทรศัพท์ไม่ถูกต้องหรือหมดอายุแล้ว",
       managedAccountResetByOrgAdmin: "บัญชีนี้ถูกจัดการโดยองค์กร กรุณาติดต่อผู้ดูแลองค์กรเพื่อรีเซ็ตรหัสผ่าน",
       newPasswordMustBeDifferentFromCurrentPassword: "รหัสผ่านใหม่ต้องแตกต่างจากรหัสผ่านปัจจุบัน",
-      phoneBindingChallengeExpired: "เซสชันการผูกเบอร์โทรศัพท์หมดอายุแล้ว โปรดเข้าสู่ระบบหรือลงทะเบียนอีกครั้ง",
+      phoneBindingChallengeExpired: "เซสชันการผูกเบอร์โทรศัพท์หมดอายุแล้ว โปรดเข้าสู่ระบบอีกครั้ง",
       manualMfaCodeNotSendable: "บัญชีนี้ใช้รหัส MFA แบบกำหนดเองและไม่รองรับการส่งรหัส",
       mfaChallengeExpiredOrInvalid: "เซสชันการตรวจสอบสองขั้นตอนหมดอายุแล้ว โปรดเข้าสู่ระบบอีกครั้ง",
       cooldownActive: "เป้าหมายนี้ขอรหัสยืนยันบ่อยเกินไป โปรดลองอีกครั้งในภายหลัง",

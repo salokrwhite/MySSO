@@ -4,7 +4,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"mysso/backend/internal/service"
 	"net/http"
-	"net/url"
 	"strings"
 )
 
@@ -304,53 +303,6 @@ func (s *Server) handleLogout(c *gin.Context) {
 	}
 	s.clearSessionCookie(c)
 	c.JSON(http.StatusOK, gin.H{"logged_out": true})
-}
-
-func (s *Server) handleBrowserLogout(c *gin.Context) {
-	if !s.requireInstalled(c) {
-		return
-	}
-	if s.rejectCrossSiteUnsafeRequest(c) {
-		return
-	}
-	returnTo := strings.TrimSpace(c.Query("return_to"))
-	if returnTo != "" && s.isAllowedLegacyLogoutReturnTo(returnTo) {
-		result, err := s.services.OAuth.Logout(s.extractSessionToken(c), "", "", "", "")
-		if err == nil {
-			result.PostLogoutRedirectURI = returnTo
-			s.clearSessionCookie(c)
-			c.Redirect(http.StatusFound, s.buildLogoutBridgeURL(result))
-			return
-		}
-	}
-	s.handleOIDCLogout(c)
-}
-
-func (s *Server) isAllowedLegacyLogoutReturnTo(target string) bool {
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return false
-	}
-	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") && !strings.Contains(target, "\\") && !strings.ContainsAny(target, "\r\n\x00") {
-		return true
-	}
-	parsedTarget, err := url.Parse(target)
-	if err != nil {
-		return false
-	}
-	allowedOrigins := []string{strings.TrimRight(s.cfg.HTTP.PublicBase, "/")}
-	if s.services != nil && s.services.Settings != nil {
-		if settings, err := s.services.Settings.GetSystemSettingsReadOnly(); err == nil && settings != nil && strings.TrimSpace(settings.FrontendBaseURL) != "" {
-			allowedOrigins = append(allowedOrigins, strings.TrimRight(strings.TrimSpace(settings.FrontendBaseURL), "/"))
-		}
-	}
-	for _, origin := range allowedOrigins {
-		parsedOrigin, err := url.Parse(origin)
-		if err == nil && strings.EqualFold(parsedOrigin.Scheme, parsedTarget.Scheme) && strings.EqualFold(parsedOrigin.Host, parsedTarget.Host) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Server) handleOrgLogin(c *gin.Context) {

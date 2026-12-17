@@ -226,7 +226,7 @@ func (s *Server) handleCompletePasskeyRegistration(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	item, err := s.services.Passkey.CompleteRegistration(user.ID, req.ChallengeToken, req.Credential, req.Name, req.CurrentPassword, req.CurrentMFACode, c.ClientIP(), deviceID, sessionToken)
+	item, err := s.services.Passkey.CompleteRegistration(user.ID, req.ChallengeToken, req.Credential, req.Name, req.CurrentPassword, c.ClientIP(), deviceID, sessionToken)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
 			return

@@ -112,14 +112,25 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 		if nextSMTPPort == "" {
 			nextSMTPPort = appdefaults.DefaultSMTPPort
 		}
+		currSMTPPort := strings.TrimSpace(currentSettings.SMTPPort)
+		if currSMTPPort == "" {
+			currSMTPPort = appdefaults.DefaultSMTPPort
+		}
 		nextSMSBase := strings.TrimRight(strings.TrimSpace(input.SMSAPIBase), "/")
 		if nextSMSBase == "" {
 			nextSMSBase = strings.TrimRight(appdefaults.DefaultSMSAPIBase, "/")
 		}
 		currSMSBase := strings.TrimRight(strings.TrimSpace(currentSettings.SMSAPIBase), "/")
+		if currSMSBase == "" {
+			currSMSBase = strings.TrimRight(appdefaults.DefaultSMSAPIBase, "/")
+		}
 		nextAliyunEp := strings.TrimSpace(input.AliyunSMSEndpoint)
 		if nextAliyunEp == "" {
 			nextAliyunEp = appdefaults.DefaultAliyunSMSEndpoint
+		}
+		currAliyunEp := strings.TrimSpace(currentSettings.AliyunSMSEndpoint)
+		if currAliyunEp == "" {
+			currAliyunEp = appdefaults.DefaultAliyunSMSEndpoint
 		}
 		isChangingInfra := strings.TrimSpace(input.PublicBaseURL) != strings.TrimSpace(currentSettings.PublicBaseURL) ||
 			strings.TrimSpace(input.FrontendBaseURL) != strings.TrimSpace(currentSettings.FrontendBaseURL) ||
@@ -137,19 +148,18 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 			input.RedisTLSEnabled != currentSettings.RedisTLSEnabled ||
 			input.RedisKeyPrefix != currentSettings.RedisKeyPrefix ||
 			!strings.EqualFold(strings.TrimSpace(input.SMTPHost), strings.TrimSpace(currentSettings.SMTPHost)) ||
-			nextSMTPPort != strings.TrimSpace(currentSettings.SMTPPort) ||
+			nextSMTPPort != currSMTPPort ||
 			strings.TrimSpace(input.SMTPUsername) != strings.TrimSpace(currentSettings.SMTPUsername) ||
 			strings.TrimSpace(input.SMTPPassword) != "" ||
 			strings.TrimSpace(input.SMTPFrom) != strings.TrimSpace(currentSettings.SMTPFrom) ||
 			input.SMTPForceSSL != currentSettings.SMTPForceSSL ||
-			strings.TrimSpace(input.SMSProvider) != strings.TrimSpace(currentSettings.SMSProvider) ||
-			strings.TrimSpace(input.SMSTemplateProvider) != strings.TrimSpace(currentSettings.SMSTemplateProvider) ||
+			!strings.EqualFold(normalizedSMSProvider, strings.TrimSpace(currentSettings.SMSProvider)) ||
 			!strings.EqualFold(nextSMSBase, currSMSBase) ||
 			strings.TrimSpace(input.SMSUsername) != strings.TrimSpace(currentSettings.SMSUsername) ||
 			strings.TrimSpace(input.SMSPassword) != "" ||
 			strings.TrimSpace(input.AliyunSMSAccessKeyID) != strings.TrimSpace(currentSettings.AliyunSMSAccessKeyID) ||
 			strings.TrimSpace(input.AliyunSMSAccessKeySecret) != "" ||
-			!strings.EqualFold(nextAliyunEp, strings.TrimSpace(currentSettings.AliyunSMSEndpoint))
+			!strings.EqualFold(nextAliyunEp, currAliyunEp)
 		if isChangingInfra {
 			return appurl.ErrForbidden
 		}
@@ -292,7 +302,7 @@ func (s *SettingsService) UpdateSystemSettingsWithPrivilege(input SystemSettings
 	input.MagicLinkSubjectTemplateEN = authutil.FallbackSetting(input.MagicLinkSubjectTemplateEN, appdefaults.DefaultMagicLinkSubjectTemplateEN)
 	input.MagicLinkBodyTemplateEN = authutil.FallbackSetting(input.MagicLinkBodyTemplateEN, appdefaults.DefaultMagicLinkBodyTemplateEN)
 	input.SMSProvider = authutil.FallbackSetting(input.SMSProvider, appdefaults.DefaultSMSProvider)
-	input.SMSTemplateProvider = authutil.FallbackSetting(input.SMSTemplateProvider, appdefaults.DefaultSMSTemplateProvider)
+	input.SMSTemplateProvider = normalizeSMSTemplateProvider(input.SMSTemplateProvider)
 	input.SMSLoginTemplate = authutil.FallbackSetting(input.SMSLoginTemplate, appdefaults.DefaultSMSLoginTemplate)
 	input.SMSRegisterTemplate = authutil.FallbackSetting(input.SMSRegisterTemplate, appdefaults.DefaultSMSRegisterTemplate)
 	input.SMSResetPasswordTemplate = authutil.FallbackSetting(input.SMSResetPasswordTemplate, appdefaults.DefaultSMSResetPasswordTemplate)

@@ -37,7 +37,6 @@ type runtimeSenderFingerprintPayload struct {
 	SMTPVerificationCodeTTLMinute int    `json:"smtp_verification_code_ttl_minute"`
 
 	SMSProvider                    string `json:"sms_provider"`
-	SMSTemplateProvider            string `json:"sms_template_provider"`
 	SMSAPIBase                     string `json:"sms_api_base"`
 	SMSUsername                    string `json:"sms_username"`
 	SMSPassword                    string `json:"sms_password"`
@@ -52,6 +51,15 @@ type runtimeSenderFingerprintPayload struct {
 	AliyunSMSResetTemplateCode     string `json:"aliyun_sms_reset_template_code"`
 	AliyunSMSBindPhoneTemplateCode string `json:"aliyun_sms_bind_phone_template_code"`
 	AliyunSMSDeleteTemplateCode    string `json:"aliyun_sms_delete_template_code"`
+}
+
+func normalizeSMSTemplateProvider(raw string) string {
+	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
+	case "disabled", "smsbao", "aliyun":
+		return v
+	default:
+		return appdefaults.DefaultSMSTemplateProvider
+	}
 }
 
 func hashFingerprintPayload(v any) string {
@@ -85,7 +93,6 @@ func computeDeliverySenderFingerprint(sys SystemSettings, smtpPass, smsPass, ali
 		SMTPForceSSL:                   sys.SMTPForceSSL,
 		SMTPVerificationCodeTTLMinute:  sys.SMTPVerificationCodeTTLMinute,
 		SMSProvider:                    strings.TrimSpace(sys.SMSProvider),
-		SMSTemplateProvider:            strings.TrimSpace(sys.SMSTemplateProvider),
 		SMSAPIBase:                     strings.TrimSpace(sys.SMSAPIBase),
 		SMSUsername:                    strings.TrimSpace(sys.SMSUsername),
 		SMSPassword:                    smsPass,
@@ -103,11 +110,15 @@ func computeDeliverySenderFingerprint(sys SystemSettings, smtpPass, smsPass, ali
 	})
 }
 
+func combineRuntimeFingerprints(redisFP, deliveryFP string) string {
+	sum := sha256.Sum256([]byte(redisFP + ":" + deliveryFP))
+	return hex.EncodeToString(sum[:])
+}
+
 func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
 	redisFP := computeRedisRuntimeFingerprint(sys, redisPass)
 	deliveryFP := computeDeliverySenderFingerprint(sys, smtpPass, smsPass, aliyunSecret)
-	sum := sha256.Sum256([]byte(redisFP + ":" + deliveryFP))
-	return hex.EncodeToString(sum[:])
+	return combineRuntimeFingerprints(redisFP, deliveryFP)
 }
 
 func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSettings, error) {
@@ -440,7 +451,7 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		MagicLinkSubjectTemplateEN:           authutil.FallbackSetting(values["magic_link_subject_template_en"], appdefaults.DefaultMagicLinkSubjectTemplateEN),
 		MagicLinkBodyTemplateEN:              authutil.FallbackSetting(values["magic_link_body_template_en"], appdefaults.DefaultMagicLinkBodyTemplateEN),
 		SMSProvider:                          authutil.FallbackSetting(values["sms_provider"], appdefaults.DefaultSMSProvider),
-		SMSTemplateProvider:                  authutil.FallbackSetting(values["sms_template_provider"], appdefaults.DefaultSMSTemplateProvider),
+		SMSTemplateProvider:                  normalizeSMSTemplateProvider(values["sms_template_provider"]),
 		SMSAPIBase:                           authutil.FallbackSetting(values["sms_api_base"], appdefaults.DefaultSMSAPIBase),
 		SMSUsername:                          strings.TrimSpace(values["sms_username"]),
 		SMSPassword:                          "",
@@ -503,7 +514,7 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 
 	redisFP := computeRedisRuntimeFingerprint(sys, redisPassword)
 	deliveryFP := computeDeliverySenderFingerprint(sys, smtpPassword, smsPassword, aliyunSMSAccessKeySecret)
-	fp := computeRuntimeDeliveryFingerprint(sys, smtpPassword, smsPassword, aliyunSMSAccessKeySecret, redisPassword)
+	fp := combineRuntimeFingerprints(redisFP, deliveryFP)
 	return &cachedSystemSettings{
 		seq:                 s.loadSeq.Add(1),
 		loadedAt:            time.Now(),

@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "전화번호 인증 코드가 잘못되었거나 만료되었습니다",
       managedAccountResetByOrgAdmin: "이 계정은 기업 관리 계정입니다. 조직 관리자에게 비밀번호 재설정을 요청해 주세요.",
       newPasswordMustBeDifferentFromCurrentPassword: "새 비밀번호는 현재 비밀번호와 다르게 설정해야 합니다",
-      phoneBindingChallengeExpired: "전화번호 연결 세션이 만료되었습니다. 다시 로그인하거나 다시 등록하세요",
+      phoneBindingChallengeExpired: "전화번호 연결 세션이 만료되었습니다. 다시 로그인하세요",
       manualMfaCodeNotSendable: "현재 계정은 수동 MFA 인증 코드를 사용하므로 일시적으로 보낼 수 없습니다",
       mfaChallengeExpiredOrInvalid: "2단계 인증이 만료되었습니다. 다시 로그인하세요",
       cooldownActive: "현재 대상 요청이 너무 빈번합니다. 나중에 다시 시도하세요",

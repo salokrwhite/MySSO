@@ -235,7 +235,7 @@ func (s *PasskeyService) PrepareRegistration(userID, currentPassword, currentMFA
 	}, nil
 }
 
-func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, _ string, ip, deviceID string, keepSessionToken ...string) (domain.Passkey, error) {
+func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credentialResponse, name, currentPassword, ip, deviceID string, keepSessionToken ...string) (domain.Passkey, error) {
 	user, err := s.deps.Store.GetUser(userID)
 	if err != nil {
 		return domain.Passkey{}, err

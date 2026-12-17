@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "Kode verifikasi nomor telepon salah atau telah kedaluwarsa",
       managedAccountResetByOrgAdmin: "Akun ini dikelola oleh perusahaan. Hubungi administrator organisasi untuk mereset kata sandi.",
       newPasswordMustBeDifferentFromCurrentPassword: "Kata sandi baru tidak boleh sama dengan kata sandi saat ini",
-      phoneBindingChallengeExpired: "Sesi pengikatan nomor telepon telah kedaluwarsa, silakan login kembali atau daftar ulang dan coba lagi",
+      phoneBindingChallengeExpired: "Sesi pengikatan nomor telepon telah kedaluwarsa, silakan login kembali dan coba lagi",
       manualMfaCodeNotSendable: "Akun saat ini menggunakan kode MFA manual, tidak mendukung pengiriman",
       mfaChallengeExpiredOrInvalid: "Verifikasi dua langkah telah kedaluwarsa, silakan login kembali",
       cooldownActive: "Permintaan target saat ini terlalu sering, silakan coba lagi nanti",

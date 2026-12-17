@@ -485,7 +485,7 @@ const locale = {
       newPasswordMustBeDifferentFromCurrentPassword:
         "The new password must be different from the current password",
       phoneBindingChallengeExpired:
-        "The phone binding session expired. Please sign in or register again.",
+        "The phone binding session expired. Please sign in again.",
       manualMfaCodeNotSendable:
         "This account uses a manual MFA code and cannot send a code",
       mfaChallengeExpiredOrInvalid:

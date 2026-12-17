@@ -79,10 +79,7 @@ type PasswordLoginResult struct {
 	RequiresDeletionConfirmation bool
 	DeletionChallengeToken       string
 	DeletionScheduledAt          *time.Time
-	RiskLevel                    string
-	RiskAction                   string
 	RiskMessage                  string
-	RiskScore                    int
 	RecoveryCodes                []string
 	OIDCQuery                    string
 	TargetOrg                    *domain.Organization

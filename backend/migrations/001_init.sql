@@ -608,9 +608,6 @@ VALUES
     ('risk_auto_block_threshold', '90', NOW()),
     ('risk_max_failed_logins', '5', NOW()),
     ('risk_lockout_minutes', '15', NOW()),
-    ('risk_score_window_days', '30', NOW()),
-    ('risk_failed_login_score_weight', '5', NOW()),
-    ('risk_failed_login_score_cap', '30', NOW()),
     ('risk_enable_geo_check', 'true', NOW()),
     ('risk_enable_device_check', 'true', NOW()),
     ('risk_enable_behavior_check', 'true', NOW()),
@@ -619,11 +616,6 @@ VALUES
     ('risk_allow_block_step_up', 'true', NOW()),
     ('risk_trusted_device_days', '30', NOW()),
     ('risk_mitigation_hours', '72', NOW()),
-    ('risk_trusted_device_score_discount', '20', NOW()),
-    ('risk_mitigation_score_discount', '15', NOW()),
-    ('risk_high_risk_geo_discount', '20', NOW()),
-    ('risk_new_device_discount', '10', NOW()),
-    ('risk_ip_change_discount', '8', NOW()),
     ('risk_trusted_ips', '[]', NOW()),
     ('risk_high_risk_countries', '[]', NOW())
 ON DUPLICATE KEY UPDATE

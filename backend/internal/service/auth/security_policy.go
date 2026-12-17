@@ -164,7 +164,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 			} else {
 				assessment := riskservice.Assessment{Score: 100, Level: riskservice.LevelCritical, Action: riskservice.ActionBlock, Message: "Risk assessment is unavailable"}
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+				return PasswordLoginResult{}, fmt.Errorf("access_denied")
 			}
 		}
 		riskConfig := s.risk.Config()
@@ -180,14 +180,14 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 				}
 			} else if !riskBlockCanUseStepUp(assessment) {
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+				return PasswordLoginResult{}, fmt.Errorf("access_denied")
 			} else if opts.RiskStepUpSatisfied && riskConfig.AllowBlockStepUp {
 				assessment.Action = riskservice.ActionAllow
 				assessment.Message = ""
 				_ = s.risk.TrustDeviceAfterVerification(user.ID, clientRisk.Fingerprint, "block_step_up_completed")
 			} else if !riskConfig.AllowBlockStepUp {
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+				return PasswordLoginResult{}, fmt.Errorf("access_denied")
 			} else {
 				assessment.Action = riskservice.ActionStepUp
 				assessment.Message = "Strong verification is required"
@@ -203,7 +203,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 				assessment.Message = "Additional verification is required"
 			} else {
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, &CaptchaRequiredError{
+				return PasswordLoginResult{}, &CaptchaRequiredError{
 					Flow:    "password_login_risk",
 					Purpose: "risk_login",
 				}
@@ -216,10 +216,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 			if result, enforced, err := s.maybeRequireLoginStepUp(user, policy, loginMethod, acr, opts.TargetOrgID, clientRisk); err != nil {
 				return PasswordLoginResult{}, err
 			} else if enforced {
-				result.RiskLevel = assessment.Level
-				result.RiskAction = assessment.Action
 				result.RiskMessage = assessment.Message
-				result.RiskScore = assessment.Score
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
 				return result, nil
 			}
@@ -231,7 +228,7 @@ func (s *AuthService) continuePostAuthenticationWithRiskOptions(user domain.User
 				assessment.Action = riskservice.ActionBlock
 				assessment.Message = "Additional verification is unavailable"
 				s.risk.RecordLogin(user.ID, ip, device.KeyID, clientRisk, assessment, false)
-				return PasswordLoginResult{User: user, RiskLevel: assessment.Level, RiskAction: assessment.Action, RiskMessage: assessment.Message, RiskScore: assessment.Score}, fmt.Errorf("access_denied")
+				return PasswordLoginResult{}, fmt.Errorf("access_denied")
 			}
 		}
 		if assessment.Action != riskservice.ActionAllow && opts.RiskStepUpSatisfied {
@@ -767,8 +764,6 @@ func decodeRiskClient(raw string) riskservice.ClientInfo {
 }
 
 func normalizeRiskClient(client riskservice.ClientInfo) riskservice.ClientInfo {
-	client.Score = 0
-	client.Level = ""
 	client.Fingerprint = strings.TrimSpace(client.Fingerprint)
 	client.ClientType = strings.TrimSpace(client.ClientType)
 	client.UserAgent = strings.TrimSpace(client.UserAgent)

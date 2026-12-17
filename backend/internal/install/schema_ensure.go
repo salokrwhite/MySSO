@@ -666,6 +666,21 @@ func ensureRiskControlTables(db *sql.DB) error {
 			return err
 		}
 	}
+	if _, err := db.Exec(`
+		DELETE FROM system_settings
+		WHERE setting_key IN (?, ?, ?, ?, ?, ?, ?, ?)
+	`,
+		"risk_score_window_days",
+		"risk_failed_login_score_weight",
+		"risk_failed_login_score_cap",
+		"risk_trusted_device_score_discount",
+		"risk_mitigation_score_discount",
+		"risk_high_risk_geo_discount",
+		"risk_new_device_discount",
+		"risk_ip_change_discount",
+	); err != nil {
+		return err
+	}
 	return nil
 }
 

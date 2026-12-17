@@ -1,19 +1,47 @@
 const WEB_FINGERPRINT_KEY = "mysso_web_fingerprint";
 
+let cachedBrowserSeed: string | null = null;
+let cachedTimeZone: string | null = null;
+
 function stableBrowserSeed() {
   if (typeof window === "undefined") {
     return "server";
   }
-  const stored = window.localStorage.getItem(WEB_FINGERPRINT_KEY);
-  if (stored) {
-    return stored;
+  if (cachedBrowserSeed) {
+    return cachedBrowserSeed;
+  }
+  try {
+    const stored = window.localStorage.getItem(WEB_FINGERPRINT_KEY);
+    if (stored) {
+      cachedBrowserSeed = stored;
+      return stored;
+    }
+  } catch {
+    // Ignore storage access errors in strict privacy modes or restricted WebViews.
   }
   const seed =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  window.localStorage.setItem(WEB_FINGERPRINT_KEY, seed);
+  cachedBrowserSeed = seed;
+  try {
+    window.localStorage.setItem(WEB_FINGERPRINT_KEY, seed);
+  } catch {
+    // Fall back to in-memory seed for the current page lifecycle.
+  }
   return seed;
+}
+
+function getResolvedTimeZone() {
+  if (cachedTimeZone !== null) {
+    return cachedTimeZone;
+  }
+  try {
+    cachedTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    cachedTimeZone = "";
+  }
+  return cachedTimeZone;
 }
 
 function hashString(value: string) {
@@ -29,15 +57,13 @@ export function buildRiskHeaders() {
   if (typeof window === "undefined") {
     return {};
   }
+  const timeZone = getResolvedTimeZone();
   const signals: string[] = [];
-  let score = 0;
   if (navigator.webdriver) {
     signals.push("debugger_attached");
-    score += 20;
   }
-  if (Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC") {
+  if (timeZone === "UTC") {
     signals.push("custom_rom");
-    score += 5;
   }
   const fingerprintSource = [
     stableBrowserSeed(),
@@ -46,12 +72,10 @@ export function buildRiskHeaders() {
     screen.width,
     screen.height,
     screen.colorDepth,
-    Intl.DateTimeFormat().resolvedOptions().timeZone
+    timeZone
   ].join("|");
   return {
     "X-Client-Type": "web",
-    "X-Device-Risk-Score": String(Math.min(score, 100)),
-    "X-Device-Risk-Level": score >= 60 ? "high" : score >= 30 ? "medium" : "low",
     "X-Device-Fingerprint": hashString(fingerprintSource),
     "X-Device-Risk-Signals": signals.join(",")
   };

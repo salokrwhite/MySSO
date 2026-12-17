@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "Код подтверждения телефона недействителен или истёк",
       managedAccountResetByOrgAdmin: "Это корпоративная учетная запись. Для сброса пароля обратитесь к администратору организации.",
       newPasswordMustBeDifferentFromCurrentPassword: "Новый пароль должен отличаться от текущего",
-      phoneBindingChallengeExpired: "Сессия привязки телефона истекла. Войдите или зарегистрируйтесь снова.",
+      phoneBindingChallengeExpired: "Сессия привязки телефона истекла. Войдите снова.",
       manualMfaCodeNotSendable: "Этот аккаунт использует ручной MFA-код и не может отправлять коды",
       mfaChallengeExpiredOrInvalid: "Сессия двухфакторной проверки истекла. Войдите снова.",
       cooldownActive: "Слишком частые запросы для данного получателя. Повторите попытку позже.",

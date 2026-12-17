@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "Telefon-Bestätigungscode ungültig oder abgelaufen",
       managedAccountResetByOrgAdmin: "Dieses Konto wird von einem Unternehmen verwaltet. Bitte wenden Sie sich zum Zurücksetzen des Passworts an Ihren Organisationsadministrator.",
       newPasswordMustBeDifferentFromCurrentPassword: "Neues Passwort darf nicht mit dem aktuellen Passwort identisch sein",
-      phoneBindingChallengeExpired: "Telefonbindungs-Sitzung abgelaufen. Bitte melden Sie sich erneut an oder registrieren Sie sich erneut.",
+      phoneBindingChallengeExpired: "Telefonbindungs-Sitzung abgelaufen. Bitte melden Sie sich erneut an.",
       manualMfaCodeNotSendable: "Aktuelles Konto verwendet manuellen MFA-Code, Versand nicht unterstützt",
       mfaChallengeExpiredOrInvalid: "Zweistufige Verifizierung abgelaufen. Bitte melden Sie sich erneut an.",
       cooldownActive: "Zu viele Anfragen für dieses Ziel. Bitte versuchen Sie es später erneut.",

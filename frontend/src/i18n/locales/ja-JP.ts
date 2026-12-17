@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "電話認証コードが無効または期限切れです",
       managedAccountResetByOrgAdmin: "このアカウントは企業管理アカウントです。組織管理者にパスワードのリセットを依頼してください。",
       newPasswordMustBeDifferentFromCurrentPassword: "新しいパスワードは現在のパスワードと異なる必要があります",
-      phoneBindingChallengeExpired: "携帯電話バインドセッションが期限切れになりました。再度ログインするか、再登録してください",
+      phoneBindingChallengeExpired: "携帯電話バインドセッションが期限切れになりました。再度ログインしてください",
       manualMfaCodeNotSendable: "現在のアカウントは手動MFAコードを使用しており、送信することができません",
       mfaChallengeExpiredOrInvalid: "二段階認証が期限切れになりました。もう一度ログインしてください",
       cooldownActive: "現在、このターゲットへのリクエストが頻繁すぎます。後で再試行してください",

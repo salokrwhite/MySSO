@@ -1,7 +1,6 @@
 package http
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -16,23 +15,16 @@ const (
 	maxClientRiskSignals      = 16
 	maxClientRiskSignalLength = 64
 	maxClientFingerprintLen   = 128
-	maxClientRiskLevelLen     = 32
 )
 
 func riskHeaderMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		score, _ := strconv.Atoi(trimHeader(c.GetHeader("X-Device-Risk-Score"), 4))
-		if score < 0 || score > 100 {
-			score = 0
-		}
 		signals := splitHeaderList(c.GetHeader("X-Device-Risk-Signals"))
 		clientType := strings.TrimSpace(c.GetHeader("X-Client-Type"))
 		if clientType == "" {
 			clientType = "web"
 		}
 		c.Set(clientRiskContextKey, riskservice.ClientInfo{
-			Score:       score,
-			Level:       sanitizeRiskLevel(c.GetHeader("X-Device-Risk-Level")),
 			Fingerprint: trimHeader(c.GetHeader("X-Device-Fingerprint"), maxClientFingerprintLen),
 			Signals:     signals,
 			ClientType:  clientType,
@@ -74,6 +66,9 @@ func clientRiskWithServerDevice(c *gin.Context, deviceID string) riskservice.Cli
 
 func splitHeaderList(raw string) []string {
 	raw = trimHeader(raw, maxClientRiskHeaderLength)
+	if raw == "" {
+		return nil
+	}
 	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' || r == ' ' })
 	items := make([]string, 0, len(parts))
 	for _, part := range parts {
@@ -94,16 +89,6 @@ func trimHeader(raw string, maxLen int) string {
 		value = value[:maxLen]
 	}
 	return value
-}
-
-func sanitizeRiskLevel(raw string) string {
-	value := trimHeader(raw, maxClientRiskLevelLen)
-	switch value {
-	case "low", "medium", "high", "critical":
-		return value
-	default:
-		return ""
-	}
 }
 
 func sanitizeRiskSignal(raw string) string {

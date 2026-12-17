@@ -107,6 +107,8 @@ func NewServer(cfg config.Config) (*Server, error) {
 			c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
 			c.Writer.Header().Set("Vary", "Origin")
 		}
+		// Keep legacy X-Device-Risk-Score and X-Device-Risk-Level in Allow-Headers so cached browsers
+		// sending older risk headers never fail CORS OPTIONS preflight requests.
 		c.Writer.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, X-Client-Type, X-Device-Key-ID, X-Device-Timestamp, X-Device-Nonce, X-Device-Body-SHA256, X-Device-Signature, X-Device-Risk-Score, X-Device-Risk-Level, X-Device-Fingerprint, X-Device-Risk-Signals")
 		c.Writer.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		if c.Request.Method == http.MethodOptions {
@@ -195,7 +197,6 @@ func (s *Server) registerRoutes() {
 	s.engine.GET("/oauth2/authorize", s.handleAuthorize)
 	s.engine.GET("/oauth2/logout", s.handleOIDCLogout)
 	s.engine.POST("/oauth2/logout", s.handleOIDCLogout)
-	s.engine.POST("/logout", s.handleBrowserLogout)
 	s.engine.POST("/oauth2/token", s.handleToken)
 	s.engine.POST("/oauth2/revoke", s.handleRevoke)
 	s.engine.GET("/oauth2/userinfo", s.handleUserInfo)

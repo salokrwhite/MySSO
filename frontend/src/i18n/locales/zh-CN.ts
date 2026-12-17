@@ -440,7 +440,7 @@ const locale = {
       newPasswordMustBeDifferentFromCurrentPassword: "新密码不能与当前密码相同",
       managedAccountResetByOrgAdmin: "该账号为企业托管账号，请联系所属组织管理员重置密码",
       phoneBindingChallengeExpired:
-        "绑定手机号会话已失效，请重新登录或重新注册后再试",
+        "绑定手机号会话已失效，请重新登录后再试",
       manualMfaCodeNotSendable: "当前账号使用手动 MFA 验证码，暂不支持发送",
       mfaChallengeExpiredOrInvalid: "二级验证已失效，请重新登录",
       cooldownActive: "当前目标请求过于频繁，请稍后再试",

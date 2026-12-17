@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "Telefon doğrulama kodu geçersiz veya süresi dolmuş",
       managedAccountResetByOrgAdmin: "Bu hesap bir kuruluş tarafından yönetilmektedir. Şifre sıfırlama için kuruluş yöneticinizle iletişime geçin.",
       newPasswordMustBeDifferentFromCurrentPassword: "Yeni parola mevcut paroladan farklı olmalıdır",
-      phoneBindingChallengeExpired: "Telefon bağlama oturumu süresi doldu. Lütfen tekrar giriş yapın veya kaydolun.",
+      phoneBindingChallengeExpired: "Telefon bağlama oturumu süresi doldu. Lütfen tekrar giriş yapın.",
       manualMfaCodeNotSendable: "Bu hesap manuel MFA kodu kullanıyor ve kod gönderilemiyor",
       mfaChallengeExpiredOrInvalid: "İki faktörlü doğrulama oturumu süresi doldu. Lütfen tekrar giriş yapın.",
       cooldownActive: "Bu hedef çok sık kod istemektedir. Lütfen daha sonra yeniden deneyin.",

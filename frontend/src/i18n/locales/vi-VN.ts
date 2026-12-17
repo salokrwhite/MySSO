@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "Mã xác thực số điện thoại sai hoặc đã hết hạn",
       managedAccountResetByOrgAdmin: "Đây là tài khoản do doanh nghiệp quản lý. Vui lòng liên hệ quản trị viên tổ chức để đặt lại mật khẩu.",
       newPasswordMustBeDifferentFromCurrentPassword: "Mật khẩu mới không thể trùng với mật khẩu hiện tại",
-      phoneBindingChallengeExpired: "Phiên liên kết số điện thoại đã hết hạn, vui lòng đăng nhập lại hoặc đăng ký lại để thử",
+      phoneBindingChallengeExpired: "Phiên liên kết số điện thoại đã hết hạn, vui lòng đăng nhập lại để thử",
       manualMfaCodeNotSendable: "Tài khoản hiện tại sử dụng mã MFA thủ công, tạm thời không hỗ trợ gửi",
       mfaChallengeExpiredOrInvalid: "Xác thực cấp hai đã hết hạn, vui lòng đăng nhập lại",
       cooldownActive: "Yêu cầu mục tiêu quá nhiều, vui lòng thử lại sau.",

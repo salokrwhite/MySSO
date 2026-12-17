@@ -215,7 +215,6 @@ type RegisterInput struct {
 	Role              domain.Role
 	IP                string
 	DeviceID          string
-	Device            DeviceBindingInput
 }
 
 type cachedSystemSettings struct {

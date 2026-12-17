@@ -19,13 +19,12 @@ export function PhoneBindingRequiredPage() {
   const [sendingCode, setSendingCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [challengeState] = useState(() =>
-    readAndStripAuthChallenge<{ challengeToken: string; reason: string }>(
+    readAndStripAuthChallenge<{ challengeToken: string }>(
       "phone_binding",
       location.pathname,
       location.search,
       {
         challengeToken: "challenge_token",
-        reason: "reason",
       },
     ),
   );

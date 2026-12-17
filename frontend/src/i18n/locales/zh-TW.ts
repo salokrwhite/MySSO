@@ -403,7 +403,7 @@ const locale = {
       invalidPhoneVerificationCode: "手機號驗證碼錯誤或已過期",
       managedAccountResetByOrgAdmin: "該帳號為企業託管帳號，請聯絡所屬組織管理員重設密碼",
       newPasswordMustBeDifferentFromCurrentPassword: "新密碼不能與當前密碼相同",
-      phoneBindingChallengeExpired: "綁定手機號會話已失效，請重新登入或重新註冊後再試",
+      phoneBindingChallengeExpired: "綁定手機號會話已失效，請重新登入後再試",
       manualMfaCodeNotSendable: "當前帳號使用手動 MFA 驗證碼，暫不支援發送",
       mfaChallengeExpiredOrInvalid: "二級驗證已失效，請重新登入",
       cooldownActive: "當前目標請求過於頻繁，請稍後再試",

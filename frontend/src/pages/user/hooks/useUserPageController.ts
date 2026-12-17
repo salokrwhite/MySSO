@@ -1142,7 +1142,6 @@ export function useUserPageController() {
         credential,
         name: values.name.trim(),
         current_password: values.current_password.trim(),
-        current_mfa_code: values.current_mfa_code?.trim() || "",
       });
       setPasskeys((current) => {
         const nextItems = [result.item, ...current];
