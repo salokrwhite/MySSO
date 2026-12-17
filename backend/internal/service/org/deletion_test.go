@@ -1,6 +1,7 @@
 package org
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -260,5 +261,78 @@ func TestOrganizationDeletionCoolingOffAndIsolation(t *testing.T) {
 	}
 	if _, err := st.GetUser(member.ID); err != nil {
 		t.Fatalf("member personal account must remain intact: %v", err)
+	}
+}
+
+func TestGetOrganizationDeletionCheckExceeding1000MembersExactCount(t *testing.T) {
+	st := memory.NewStore()
+	rbacSvc := rbac.NewService(st)
+	orgSvc := NewService(st, rbacSvc)
+
+	baseTime := time.Now().UTC().Add(-48 * time.Hour)
+	owner := domain.User{
+		ID:          "owner_large",
+		Email:       "owner_large@example.com",
+		DisplayName: "Large Org Owner",
+		Role:        domain.RoleUser,
+		AccountType: domain.AccountTypePersonal,
+		Status:      domain.UserActive,
+		CreatedAt:   baseTime,
+	}
+	if err := st.CreateUser(owner); err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	orgItem, err := orgSvc.CreateOrganization(owner.ID, "Large Org", "large-org", "", "", domain.OrgTypeEnterprise)
+	if err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+	// Ensure owner has the earliest JoinedAt so DESC pagination places owner past page 1 (>1000).
+	if err := st.UpsertOrgMember(domain.OrgMember{
+		ID:        "om_owner_large",
+		OrgID:     orgItem.ID,
+		UserID:    owner.ID,
+		Status:    domain.OrgMemberActive,
+		JoinedAt:  baseTime,
+		UpdatedAt: baseTime,
+	}); err != nil {
+		t.Fatalf("upsert owner member: %v", err)
+	}
+
+	const otherMembers = 1004
+	for i := 0; i < otherMembers; i++ {
+		uid := fmt.Sprintf("member_%04d", i)
+		joined := baseTime.Add(time.Duration(i+1) * time.Second)
+		if err := st.CreateUser(domain.User{
+			ID:          uid,
+			Email:       fmt.Sprintf("m%04d@example.com", i),
+			DisplayName: uid,
+			Role:        domain.RoleUser,
+			AccountType: domain.AccountTypePersonal,
+			Status:      domain.UserActive,
+			CreatedAt:   joined,
+		}); err != nil {
+			t.Fatalf("create user %s: %v", uid, err)
+		}
+		if err := st.UpsertOrgMember(domain.OrgMember{
+			ID:        "om_" + uid,
+			OrgID:     orgItem.ID,
+			UserID:    uid,
+			Status:    domain.OrgMemberActive,
+			JoinedAt:  joined,
+			UpdatedAt: joined,
+		}); err != nil {
+			t.Fatalf("upsert member %s: %v", uid, err)
+		}
+	}
+
+	check, err := orgSvc.GetOrganizationDeletionCheck(orgItem.ID, owner.ID)
+	if err != nil {
+		t.Fatalf("GetOrganizationDeletionCheck failed: %v", err)
+	}
+	if check.OtherMemberCount != otherMembers {
+		t.Fatalf("expected exact OtherMemberCount=%d (excluding owner), got %d", otherMembers, check.OtherMemberCount)
+	}
+	if check.CanDelete {
+		t.Fatalf("expected CanDelete=false while %d other members exist", otherMembers)
 	}
 }

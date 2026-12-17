@@ -86,6 +86,7 @@ func NewServices(cfg config.Config, dataStore store.Store) (*Services, error) {
 	services.User.SetRiskService(services.Risk)
 	services.Auth = auth.New(dependencies, services.Audit, services.Settings, services.User, services.Risk)
 	services.Passkey = passkey.New(dependencies, services.Audit, services.Settings, services.User, services.Risk)
+	services.Passkey.SetAuthService(services.Auth)
 	services.OAuth = oauth.New(dependencies, services.Audit, services.Settings, services.AccessControl)
 	services.OAuth.SetRiskService(services.Risk)
 	services.OAuth.SetRBACService(services.RBAC)

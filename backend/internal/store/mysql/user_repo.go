@@ -513,7 +513,32 @@ func (s *MySQLStore) DeleteUser(id string) error {
 		}
 		return err
 	}
-	if userRole == string(domain.RoleAdmin) && userStatus == string(domain.UserActive) {
+	var targetIsSuperAdmin int
+	err = tx.QueryRow(`
+		SELECT 1
+		FROM users u
+		WHERE u.id = ?
+		  AND u.status = 'active'
+		  AND (
+			EXISTS (
+				SELECT 1 FROM role_bindings rb
+				INNER JOIN roles r ON r.id = rb.role_id
+				WHERE rb.scope = 'platform' AND rb.org_id = '' AND rb.subject_type = 'user' AND rb.subject_id = u.id AND r.code = 'platform_super_admin'
+			)
+			OR (
+				u.role = 'admin'
+				AND NOT EXISTS (
+					SELECT 1 FROM role_bindings rb2
+					WHERE rb2.scope = 'platform' AND rb2.org_id = ''
+				)
+			)
+		  )
+		LIMIT 1
+	`, id).Scan(&targetIsSuperAdmin)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if err == nil && targetIsSuperAdmin == 1 {
 		var otherAdmin int
 		err := tx.QueryRow(`
 			SELECT 1
@@ -527,7 +552,13 @@ func (s *MySQLStore) DeleteUser(id string) error {
 					INNER JOIN roles r ON r.id = rb.role_id
 					WHERE rb.scope = 'platform' AND rb.org_id = '' AND rb.subject_type = 'user' AND rb.subject_id = u.id AND r.code = 'platform_super_admin'
 				)
-				OR u.role = 'admin'
+				OR (
+					u.role = 'admin'
+					AND NOT EXISTS (
+						SELECT 1 FROM role_bindings rb2
+						WHERE rb2.scope = 'platform' AND rb2.org_id = ''
+					)
+				)
 			  )
 			LIMIT 1
 		`, id).Scan(&otherAdmin)

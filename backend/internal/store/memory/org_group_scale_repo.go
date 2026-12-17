@@ -40,7 +40,7 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 	matched := make([]domain.OrgGroupMemberItem, 0)
 	kw := strings.ToLower(strings.TrimSpace(filter.Keyword))
 
-	for uid := range s.developerGroupMembers[groupID] {
+	for uid, addedAt := range s.developerGroupMembers[groupID] {
 		om, ok := s.orgMembers[orgMemberKey(orgID, uid)]
 		if !ok {
 			continue
@@ -116,6 +116,9 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 				continue
 			}
 		}
+		if addedAt.IsZero() {
+			addedAt = om.JoinedAt
+		}
 		matched = append(matched, domain.OrgGroupMemberItem{
 			UserID:        om.UserID,
 			Email:         u.Email,
@@ -126,11 +129,16 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 			EmployeeNo:    om.EmployeeNo,
 			Title:         om.Title,
 			DepartmentIDs: deptIDs,
-			AddedAt:       om.JoinedAt,
+			AddedAt:       addedAt,
 		})
 	}
 
-	sort.Slice(matched, func(i, j int) bool { return matched[i].UserID < matched[j].UserID })
+	sort.Slice(matched, func(i, j int) bool {
+		if !matched[i].AddedAt.Equal(matched[j].AddedAt) {
+			return matched[i].AddedAt.After(matched[j].AddedAt)
+		}
+		return matched[i].UserID < matched[j].UserID
+	})
 	total := len(matched)
 	page := filter.Page
 	if page < 1 {
@@ -151,16 +159,19 @@ func (s *MemoryStore) ListOrgGroupMembersPage(orgID, groupID string, filter doma
 	return matched[start:end], total, summary, nil
 }
 
-func (s *MemoryStore) BatchAddOrgGroupMembers(groupID string, userIDs []string, _ time.Time) (int, error) {
+func (s *MemoryStore) BatchAddOrgGroupMembers(groupID string, userIDs []string, createdAt time.Time) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
 	if s.developerGroupMembers[groupID] == nil {
-		s.developerGroupMembers[groupID] = make(map[string]struct{})
+		s.developerGroupMembers[groupID] = make(map[string]time.Time)
 	}
 	added := 0
 	for _, uid := range userIDs {
 		if _, exists := s.developerGroupMembers[groupID][uid]; !exists {
-			s.developerGroupMembers[groupID][uid] = struct{}{}
+			s.developerGroupMembers[groupID][uid] = createdAt
 			added++
 		}
 	}
@@ -247,17 +258,57 @@ func (s *MemoryStore) FilterOrgMemberUserIDs(orgID string, userIDs []string) ([]
 	return valid, nil
 }
 
-func (s *MemoryStore) ListOrgMemberUserIDsByDepartment(orgID, departmentID string, _ bool) ([]string, error) {
+func (s *MemoryStore) ListOrgMemberUserIDsByDepartment(orgID, departmentID string, includeSub bool) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	ids := make([]string, 0)
+	seen := make(map[string]struct{})
+	if !includeSub {
+		for _, om := range s.orgMembers {
+			if om.OrgID != orgID {
+				continue
+			}
+			for _, d := range s.orgMemberDepartments[orgMemberKey(orgID, om.UserID)] {
+				if d.DepartmentID == departmentID {
+					if _, dup := seen[om.UserID]; !dup {
+						seen[om.UserID] = struct{}{}
+						ids = append(ids, om.UserID)
+					}
+					break
+				}
+			}
+		}
+		return ids, nil
+	}
+
+	dept, ok := s.orgDepartments[departmentID]
+	if !ok || dept.OrgID != orgID {
+		return []string{}, nil
+	}
+	trimmedPath := strings.TrimRight(strings.TrimSpace(dept.Path), "/")
+	prefix := ""
+	if trimmedPath != "" {
+		prefix = trimmedPath + "/"
+	}
+	deptSet := make(map[string]struct{})
+	for _, d := range s.orgDepartments {
+		if d.OrgID != orgID {
+			continue
+		}
+		if d.ID == departmentID || (prefix != "" && strings.HasPrefix(d.Path, prefix)) {
+			deptSet[d.ID] = struct{}{}
+		}
+	}
 	for _, om := range s.orgMembers {
 		if om.OrgID != orgID {
 			continue
 		}
-		for _, d := range s.orgMemberDepartments[orgMemberKey(orgID, om.UserID)] {
-			if d.DepartmentID == departmentID {
-				ids = append(ids, om.UserID)
+		for _, md := range s.orgMemberDepartments[orgMemberKey(orgID, om.UserID)] {
+			if _, match := deptSet[md.DepartmentID]; match {
+				if _, dup := seen[om.UserID]; !dup {
+					seen[om.UserID] = struct{}{}
+					ids = append(ids, om.UserID)
+				}
 				break
 			}
 		}

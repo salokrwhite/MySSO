@@ -52,7 +52,7 @@ func (s *MemoryStore) CreateOrgGroup(group domain.OrgGroup) error {
 	}
 	s.developerGroups[group.ID] = group
 	if _, ok := s.developerGroupMembers[group.ID]; !ok {
-		s.developerGroupMembers[group.ID] = map[string]struct{}{}
+		s.developerGroupMembers[group.ID] = map[string]time.Time{}
 	}
 	return nil
 }
@@ -381,6 +381,15 @@ func (s *MemoryStore) ListAllOrgAccessLogsPaginated(includeDeleted bool, page, p
 		}
 		items = append(items, log)
 	}
+	slices.SortFunc(items, func(a, b domain.OrgAccessLog) int {
+		if b.CreatedAt.After(a.CreatedAt) {
+			return 1
+		}
+		if a.CreatedAt.After(b.CreatedAt) {
+			return -1
+		}
+		return 0
+	})
 	total := len(items)
 	start := (page - 1) * pageSize
 	if start >= total {

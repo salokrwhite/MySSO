@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"sort"
 	"time"
 
 	"mysso/backend/internal/domain"
@@ -56,6 +57,9 @@ func (s *MemoryStore) ListConsentsByUser(userID string) []domain.Consent {
 			consents = append(consents, consent)
 		}
 	}
+	sort.Slice(consents, func(i, j int) bool {
+		return consents[i].CreatedAt.After(consents[j].CreatedAt)
+	})
 	return consents
 }
 
@@ -82,6 +86,13 @@ func (s *MemoryStore) ListConsentsByUsers(userIDs []string) (map[string][]domain
 		}
 		out[consent.UserID] = append(out[consent.UserID], consent)
 	}
+	for uid := range out {
+		list := out[uid]
+		sort.Slice(list, func(i, j int) bool {
+			return list[i].CreatedAt.After(list[j].CreatedAt)
+		})
+		out[uid] = list
+	}
 	return out, nil
 }
 
@@ -104,6 +115,9 @@ func (s *MemoryStore) ListConsentsByClientID(clientID string, includeRevoked boo
 		}
 		consents = append(consents, consent)
 	}
+	sort.Slice(consents, func(i, j int) bool {
+		return consents[i].CreatedAt.After(consents[j].CreatedAt)
+	})
 	return consents, nil
 }
 
@@ -112,7 +126,7 @@ func (s *MemoryStore) RevokeConsent(id string) error {
 	defer s.mu.Unlock()
 	consent, ok := s.consents[id]
 	if !ok {
-		return ErrNotFound
+		return nil
 	}
 	consent.RevokedAt = time.Now().UTC()
 	s.consents[id] = consent
@@ -193,7 +207,7 @@ func (s *MemoryStore) RevokeRefreshToken(value string) error {
 	defer s.mu.Unlock()
 	token, ok := s.refreshTokens[value]
 	if !ok {
-		return ErrNotFound
+		return nil
 	}
 	token.Revoked = true
 	now := time.Now().UTC()

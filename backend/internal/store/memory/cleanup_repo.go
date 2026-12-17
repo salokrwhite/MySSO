@@ -47,7 +47,7 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 	}
 
 	for token, item := range s.authChallenges {
-		if item.ExpiresAt.Before(plan.ExpiredBefore) || item.ConsumedAt != nil {
+		if item.ExpiresAt.Before(plan.ExpiredBefore) || (item.ConsumedAt != nil && item.ConsumedAt.Before(plan.ExpiredBefore)) {
 			delete(s.authChallenges, token)
 		}
 	}
@@ -55,6 +55,20 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 	for tokenHash, item := range s.magicLinkChallenges {
 		if item.ExpiresAt.Before(plan.ExpiredBefore) || (item.ConsumedAt != nil && item.ConsumedAt.Before(plan.ExpiredBefore)) {
 			delete(s.magicLinkChallenges, tokenHash)
+		}
+	}
+
+	pendingDomainCutoff := plan.ExpiredBefore.Add(-72 * time.Hour)
+	for domKey, dom := range s.orgEmailDomains {
+		if dom.Status == domain.OrgEmailDomainPending && dom.CreatedAt.Before(pendingDomainCutoff) {
+			delete(s.orgEmailDomains, domKey)
+		}
+	}
+
+	pendingInvitationCutoff := plan.ExpiredBefore.Add(-7 * 24 * time.Hour)
+	for invKey, inv := range s.orgInvitations {
+		if inv.Status == domain.OrgInvitationPending && inv.ExpiresAt.Before(pendingInvitationCutoff) {
+			delete(s.orgInvitations, invKey)
 		}
 	}
 
@@ -81,6 +95,15 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 	}
 	if !plan.UserOperationLogBefore.IsZero() {
 		s.userOperationLogs = filterUserOperationLogsByCreatedAt(s.userOperationLogs, plan.UserOperationLogBefore)
+	}
+	if !plan.LoginHistoryBefore.IsZero() {
+		filtered := s.loginHistory[:0]
+		for _, item := range s.loginHistory {
+			if !item.CreatedAt.Before(plan.LoginHistoryBefore) {
+				filtered = append(filtered, item)
+			}
+		}
+		s.loginHistory = filtered
 	}
 	if !plan.RiskEventBefore.IsZero() {
 		filtered := s.riskEvents[:0]

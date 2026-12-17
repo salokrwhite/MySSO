@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"sort"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ func (s *MemoryStore) ListPasskeysByUser(userID string) ([]domain.Passkey, error
 			items = append(items, passkey)
 		}
 	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
 	return items, nil
 }
 
@@ -207,6 +211,12 @@ func (s *MemoryStore) ListPasskeyUsageLogsByUser(userID string) []domain.Passkey
 		if item.UserID == userID {
 			items = append(items, item)
 		}
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	if len(items) > 1000 {
+		items = items[:1000]
 	}
 	return items
 }

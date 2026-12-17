@@ -24,7 +24,7 @@ func ensureUserNotificationsTable(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	return ensureIndex(db, "login_history", "idx_login_history_created_at", `ALTER TABLE login_history ADD INDEX idx_login_history_created_at (created_at)`)
+	return nil
 }
 
 func ensureClientAppAccessScopeColumn(db *sql.DB) error {

@@ -39,6 +39,10 @@ func (s *MemoryStore) DeleteAllPhoneSendLogs() (int64, error) {
 	return count, nil
 }
 
+func matchAdminLogUserKeyword(userID, email, kw string) bool {
+	return strings.EqualFold(userID, kw) || (email != "" && strings.HasPrefix(strings.ToLower(email), kw))
+}
+
 func (s *MemoryStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -59,7 +63,7 @@ func (s *MemoryStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyw
 		if u, ok := s.users[l.UserID]; ok {
 			email = u.Email
 		}
-		if kw != "" && !strings.Contains(strings.ToLower(l.UserID), kw) && !strings.Contains(strings.ToLower(email), kw) && !strings.Contains(strings.ToLower(l.Action), kw) {
+		if kw != "" && !matchAdminLogUserKeyword(l.UserID, email, kw) && !strings.Contains(strings.ToLower(l.Action), kw) && !strings.Contains(strings.ToLower(l.TargetID), kw) {
 			continue
 		}
 		filtered = append(filtered, domain.AdminUserOperationLogItem{UserOperationLog: l, UserEmail: email})
@@ -125,7 +129,7 @@ func (s *MemoryStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, 
 		if u, ok := s.users[h.UserID]; ok {
 			email = u.Email
 		}
-		if kw != "" && !strings.Contains(strings.ToLower(h.UserID), kw) && !strings.Contains(strings.ToLower(email), kw) && !strings.Contains(strings.ToLower(h.IPAddress), kw) {
+		if kw != "" && !matchAdminLogUserKeyword(h.UserID, email, kw) && !strings.Contains(strings.ToLower(h.IPAddress), kw) && !strings.Contains(strings.ToLower(h.IPCity), kw) {
 			continue
 		}
 		filtered = append(filtered, domain.AdminLoginHistoryItem{LoginHistory: h, UserEmail: email})
@@ -198,7 +202,7 @@ func (s *MemoryStore) ListAllUserNotificationsPaginated(page, pageSize int, keyw
 		if u, ok := s.users[n.UserID]; ok {
 			email = u.Email
 		}
-		if kw != "" && !strings.Contains(strings.ToLower(n.UserID), kw) && !strings.Contains(strings.ToLower(email), kw) && !strings.Contains(strings.ToLower(n.OrgName), kw) {
+		if kw != "" && !matchAdminLogUserKeyword(n.UserID, email, kw) && !strings.Contains(strings.ToLower(n.OrgName), kw) && !strings.Contains(strings.ToLower(n.Type), kw) {
 			continue
 		}
 		filtered = append(filtered, domain.AdminUserNotificationItem{UserNotification: n, UserEmail: email})

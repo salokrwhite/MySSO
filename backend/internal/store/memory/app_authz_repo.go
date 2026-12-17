@@ -167,6 +167,9 @@ func (s *MemoryStore) ListAppRoleResourceMapByApp(appID string) (map[string][]st
 			continue
 		}
 		set := s.appRoleResources[roleID]
+		if len(set) == 0 {
+			continue
+		}
 		list := make([]string, 0, len(set))
 		for resID := range set {
 			list = append(list, resID)

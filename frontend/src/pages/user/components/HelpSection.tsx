@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Grid, message } from "antd";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
+import { copyTextToClipboard } from "../../../utils/clipboard";
 import { getHelpDocs } from "../help/content";
 import { helpDocToMarkdown } from "../help/docToMarkdown";
 import { HelpDocLayout } from "../help/HelpDocLayout";
@@ -63,10 +64,10 @@ export function HelpSection({
   };
 
   const handleCopyMarkdown = async () => {
-    try {
-      await navigator.clipboard.writeText(helpDocToMarkdown(activeDoc));
+    const ok = await copyTextToClipboard(helpDocToMarkdown(activeDoc));
+    if (ok) {
       messageApi.success(t("help.docsCopySuccess"));
-    } catch {
+    } else {
       messageApi.error(t("help.docsCopyFailed"));
     }
   };

@@ -1,53 +1,90 @@
 import type { ScopeDefinition } from "../types/rbac";
 
-export const DEFAULT_OIDC_SCOPE_KEYS = [
-  "openid",
-  "profile",
-  "email",
-  "phone",
-  "offline_access",
-] as const;
+export type FallbackOidcScopeDefinition = ScopeDefinition & {
+  enabled: boolean;
+  developer_selectable: boolean;
+  builtin: boolean;
+};
 
-export const DEFAULT_MINIMAL_OIDC_SCOPE_KEYS = [
-  "openid",
-  "profile",
-  "email",
-] as const;
-
-export const FALLBACK_OIDC_SCOPE_DEFINITIONS: ScopeDefinition[] = [
+export const FALLBACK_OIDC_SCOPE_DEFINITIONS: FallbackOidcScopeDefinition[] = [
   {
     key: "openid",
     display_name: "OpenID",
-    description: "Authenticate user identity (sub)",
-    builtin: true,
+    description: "OIDC base scope used to identify the user.",
     enabled: true,
+    developer_selectable: true,
+    builtin: true,
   },
   {
     key: "profile",
     display_name: "Profile",
-    description: "Read display name and profile attributes",
-    builtin: true,
+    description: "Allows reading basic public profile fields.",
     enabled: true,
+    developer_selectable: true,
+    builtin: true,
   },
   {
     key: "email",
     display_name: "Email",
-    description: "Read email address and verification status",
-    builtin: true,
+    description: "Allows reading the user's email address.",
     enabled: true,
+    developer_selectable: true,
+    builtin: true,
   },
   {
     key: "phone",
     display_name: "Phone",
-    description: "Read phone number and verification status",
-    builtin: true,
+    description: "Allows reading the user's phone number.",
     enabled: true,
+    developer_selectable: true,
+    builtin: true,
   },
   {
-    key: "offline_access",
-    display_name: "Offline Access",
-    description: "Issue refresh tokens for offline access",
-    builtin: true,
+    key: "country",
+    display_name: "Country",
+    description: "Allows reading the user's country or region.",
     enabled: true,
+    developer_selectable: true,
+    builtin: true,
+  },
+  {
+    key: "role",
+    display_name: "Role",
+    description: "Allows reading user roles.",
+    enabled: true,
+    developer_selectable: true,
+    builtin: true,
+  },
+  {
+    key: "gateway.read",
+    display_name: "Protected API Access",
+    description: "Allows access to platform APIs protected by this scope.",
+    enabled: true,
+    developer_selectable: true,
+    builtin: true,
+  },
+  {
+    key: "org",
+    display_name: "Organization Info",
+    description: "Allows reading active organization ID, slug, name, and departments.",
+    enabled: true,
+    developer_selectable: true,
+    builtin: true,
+  },
+  {
+    key: "groups",
+    display_name: "Organization Groups",
+    description: "Allows reading the user's group memberships in the active organization.",
+    enabled: true,
+    developer_selectable: true,
+    builtin: true,
+  },
+  {
+    key: "roles",
+    display_name: "Organization Roles",
+    description: "Allows reading the user's RBAC role codes in the active organization.",
+    enabled: true,
+    developer_selectable: true,
+    builtin: true,
   },
 ];

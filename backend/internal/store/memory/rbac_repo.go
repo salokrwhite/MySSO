@@ -230,6 +230,9 @@ func (s *MemoryStore) ListRoleBindings(scope domain.RoleScope, orgID string) ([]
 			items = append(items, b)
 		}
 	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
 	return items, nil
 }
 
@@ -268,5 +271,8 @@ func (s *MemoryStore) ListRoleBindingsByRole(roleID string) ([]domain.RoleBindin
 			items = append(items, b)
 		}
 	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
 	return items, nil
 }

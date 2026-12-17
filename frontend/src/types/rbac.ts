@@ -16,6 +16,7 @@ export type ScopeDefinition = {
   builtin?: boolean;
   system?: boolean;
   enabled?: boolean;
+  developer_selectable?: boolean;
   created_at?: string;
   updated_at?: string;
 };

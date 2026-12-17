@@ -21,12 +21,15 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			status VARCHAR(32) NOT NULL DEFAULT 'active',
 			owner_user_id VARCHAR(64) NOT NULL DEFAULT '',
 			settings_json JSON DEFAULT NULL,
+			deletion_requested_at DATETIME DEFAULT NULL,
+			deletion_scheduled_at DATETIME DEFAULT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_organizations_slug (slug),
 			KEY idx_organizations_owner_user_id (owner_user_id),
-			KEY idx_organizations_status (status)
+			KEY idx_organizations_status (status),
+			KEY idx_organizations_deletion_scheduled_at (deletion_scheduled_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		},
 		{
@@ -43,7 +46,8 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_org_member (org_id, user_id),
 			KEY idx_org_members_user_id (user_id),
-			KEY idx_org_members_org_status (org_id, status)
+			KEY idx_org_members_org_joined (org_id, joined_at),
+			KEY idx_org_members_org_status_joined (org_id, status, joined_at)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		},
 		{
@@ -93,7 +97,6 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_org_member_dept (org_id, user_id, department_id),
-			KEY idx_org_member_dept_user (org_id, user_id),
 			KEY idx_org_member_dept_dept (department_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		},
@@ -112,8 +115,7 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
-			UNIQUE KEY uniq_roles_scope_org_code (scope, org_id, code),
-			KEY idx_roles_scope_org (scope, org_id)
+			UNIQUE KEY uniq_roles_scope_org_code (scope, org_id, code)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		},
 		{
@@ -128,7 +130,6 @@ func ensureOrgAndRBACTables(db *sql.DB) error {
 			created_at DATETIME NOT NULL,
 			PRIMARY KEY (id),
 			UNIQUE KEY uniq_role_binding (scope, org_id, subject_type, subject_id, role_id),
-			KEY idx_role_bindings_subject (scope, org_id, subject_type, subject_id),
 			KEY idx_role_bindings_role_id (role_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		},
@@ -226,13 +227,8 @@ func ensureOrgGroupsTenantUniqueIndex(db *sql.DB) error {
 		return err
 	}
 	for _, oldIdx := range []string{"uniq_org_groups_org_name", "uniq_developer_group_owner_name"} {
-		if hasOld, err := indexExists(db, "org_groups", oldIdx); err == nil && hasOld {
-			_, _ = db.Exec(`ALTER TABLE org_groups DROP INDEX ` + oldIdx)
-			activeSchemaMetaMu.Lock()
-			if activeSchemaMeta != nil {
-				delete(activeSchemaMeta.indexes, "org_groups."+oldIdx)
-			}
-			activeSchemaMetaMu.Unlock()
+		if err := dropIndexIfExists(db, "org_groups", oldIdx); err != nil {
+			return err
 		}
 	}
 	return nil

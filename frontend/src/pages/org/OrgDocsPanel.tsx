@@ -32,9 +32,7 @@ function normalizeScopeItems(items: ScopeDefinition[]): OrgManualScopeItem[] {
   return items.map((item) => ({
     ...item,
     enabled: item.enabled !== false,
-    developer_selectable:
-      (item as { developer_selectable?: boolean }).developer_selectable !==
-      false,
+    developer_selectable: item.developer_selectable !== false,
   }));
 }
 

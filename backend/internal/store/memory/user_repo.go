@@ -2,6 +2,7 @@ package memory
 
 import (
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -9,15 +10,34 @@ import (
 	"mysso/backend/internal/domain"
 )
 
+func (s *MemoryStore) hydrateUserLocked(u domain.User) domain.User {
+	if u.AccountType == "" {
+		u.AccountType = domain.AccountTypePersonal
+	}
+	if pol, ok := s.userSecurityPolicies[u.ID]; ok {
+		polCopy := pol
+		polCopy.UserID = u.ID
+		if polCopy.LoginStepUpMode == "" {
+			polCopy.LoginStepUpMode = domain.LoginStepUpModeNone
+		}
+		u.SecurityPolicy = &polCopy
+	}
+	return u
+}
+
 func (s *MemoryStore) FindUserByEmail(email string) (domain.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	id, ok := s.usersByEmail[strings.ToLower(email)]
+	id, ok := s.usersByEmail[strings.ToLower(strings.TrimSpace(email))]
 	if !ok {
 		return domain.User{}, ErrNotFound
 	}
-	return s.users[id], nil
+	u, exists := s.users[id]
+	if !exists {
+		return domain.User{}, ErrNotFound
+	}
+	return s.hydrateUserLocked(u), nil
 }
 
 func (s *MemoryStore) CreateUser(user domain.User) error {
@@ -31,7 +51,10 @@ func (s *MemoryStore) CreateUser(user domain.User) error {
 	if user.AuthVersion < 1 {
 		user.AuthVersion = 1
 	}
-	if !user.EmailVerified && !user.EmailUnverified && (user.AccountType == "" || user.AccountType == domain.AccountTypePersonal) {
+	if user.AccountType == "" {
+		user.AccountType = domain.AccountTypePersonal
+	}
+	if !user.EmailVerified && !user.EmailUnverified && user.AccountType == domain.AccountTypePersonal {
 		user.EmailVerified = true
 	}
 	if user.Status != domain.UserFrozen {
@@ -50,7 +73,7 @@ func (s *MemoryStore) FindUserByPhone(phone string) (domain.User, error) {
 	target := strings.TrimSpace(phone)
 	for _, user := range s.users {
 		if strings.TrimSpace(user.Phone) == target && target != "" {
-			return user, nil
+			return s.hydrateUserLocked(user), nil
 		}
 	}
 	return domain.User{}, ErrNotFound
@@ -64,7 +87,7 @@ func (s *MemoryStore) GetUser(id string) (domain.User, error) {
 	if !ok {
 		return domain.User{}, ErrNotFound
 	}
-	return user, nil
+	return s.hydrateUserLocked(user), nil
 }
 
 func (s *MemoryStore) ListUsers() []domain.User {
@@ -73,8 +96,11 @@ func (s *MemoryStore) ListUsers() []domain.User {
 
 	users := make([]domain.User, 0, len(s.users))
 	for _, user := range s.users {
-		users = append(users, user)
+		users = append(users, s.hydrateUserLocked(user))
 	}
+	sort.Slice(users, func(i, j int) bool {
+		return users[i].CreatedAt.After(users[j].CreatedAt)
+	})
 	return users
 }
 
@@ -91,7 +117,7 @@ func (s *MemoryStore) ListOrgCreationApplications(statusFilter string) ([]domain
 		if normalized != "" && normalized != "all" && strings.ToLower(user.OrgCreationApplication.Status) != normalized {
 			continue
 		}
-		items = append(items, user)
+		items = append(items, s.hydrateUserLocked(user))
 	}
 	return items, nil
 }
@@ -138,7 +164,7 @@ func (s *MemoryStore) ListUsersPaginated(page, pageSize int, emailKeyword, statu
 				continue
 			}
 		}
-		filtered = append(filtered, user)
+		filtered = append(filtered, s.hydrateUserLocked(user))
 	}
 
 	sort.Slice(filtered, func(i, j int) bool {
@@ -183,29 +209,43 @@ func (s *MemoryStore) CountUsers(statusFilter string) (int, error) {
 	return total, nil
 }
 
-func (s *MemoryStore) UpdateUser(user domain.User) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
+func (s *MemoryStore) updateUserLocked(user domain.User) (domain.User, error) {
 	current, ok := s.users[user.ID]
 	if !ok {
-		return ErrNotFound
+		return domain.User{}, ErrNotFound
 	}
 	emailKey := strings.ToLower(strings.TrimSpace(user.Email))
 	if existingID, exists := s.usersByEmail[emailKey]; exists && existingID != user.ID {
-		return errors.New("user already exists")
+		return domain.User{}, errors.New("user already exists")
 	}
 	if user.AuthVersion < 1 {
 		user.AuthVersion = 1
 	}
+	if user.AccountType == "" {
+		user.AccountType = domain.AccountTypePersonal
+	}
 	if user.Status != domain.UserFrozen {
 		user.FreezeSource = ""
+	}
+	user.AvatarURL = current.AvatarURL
+	user.AnnouncementEnabled = current.AnnouncementEnabled
+	user.AnnouncementContent = current.AnnouncementContent
+	if !current.CreatedAt.IsZero() {
+		user.CreatedAt = current.CreatedAt
 	}
 	user.MFARecoveryCodesRemaining = len(user.MFARecoveryCodeHashes)
 	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
 	s.users[user.ID] = user
 	s.usersByEmail[emailKey] = user.ID
-	return nil
+	return current, nil
+}
+
+func (s *MemoryStore) UpdateUser(user domain.User) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.updateUserLocked(user)
+	return err
 }
 
 func (s *MemoryStore) ClaimUserTOTPStep(userID string, step int64) (bool, error) {
@@ -271,7 +311,7 @@ func (s *MemoryStore) GetUsersByIDs(ids []string) (map[string]domain.User, error
 	out := make(map[string]domain.User, len(ids))
 	for _, id := range ids {
 		if u, ok := s.users[id]; ok {
-			out[id] = u
+			out[id] = s.hydrateUserLocked(u)
 		}
 	}
 	return out, nil
@@ -369,24 +409,10 @@ func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	current, ok := s.users[user.ID]
-	if !ok {
-		return ErrNotFound
+	current, err := s.updateUserLocked(user)
+	if err != nil {
+		return err
 	}
-	emailKey := strings.ToLower(strings.TrimSpace(user.Email))
-	if existingID, exists := s.usersByEmail[emailKey]; exists && existingID != user.ID {
-		return errors.New("user already exists")
-	}
-	if user.AuthVersion < 1 {
-		user.AuthVersion = 1
-	}
-	if user.Status != domain.UserFrozen {
-		user.FreezeSource = ""
-	}
-	user.MFARecoveryCodesRemaining = len(user.MFARecoveryCodeHashes)
-	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(current.Email)))
-	s.users[user.ID] = user
-	s.usersByEmail[emailKey] = user.ID
 
 	for token, session := range s.sessions {
 		if session.UserID == user.ID {
@@ -417,16 +443,45 @@ func (s *MemoryStore) UpdateUserAndInvalidateAuth(user domain.User) error {
 		}
 	}
 	for codeID, code := range s.emailCodes {
-		if strings.EqualFold(code.Email, current.Email) || strings.EqualFold(code.Email, user.Email) {
+		if (strings.TrimSpace(current.Email) != "" && strings.EqualFold(code.Email, current.Email)) ||
+			(strings.TrimSpace(user.Email) != "" && strings.EqualFold(code.Email, user.Email)) {
 			delete(s.emailCodes, codeID)
 		}
 	}
 	for codeID, code := range s.smsCodes {
-		if strings.TrimSpace(code.Phone) == strings.TrimSpace(current.Phone) || strings.TrimSpace(code.Phone) == strings.TrimSpace(user.Phone) {
+		if (strings.TrimSpace(current.Phone) != "" && strings.TrimSpace(code.Phone) == strings.TrimSpace(current.Phone)) ||
+			(strings.TrimSpace(user.Phone) != "" && strings.TrimSpace(code.Phone) == strings.TrimSpace(user.Phone)) {
 			delete(s.smsCodes, codeID)
 		}
 	}
 	return nil
+}
+
+func (s *MemoryStore) hasPlatformSuperAdminBindingLocked(userID string) bool {
+	for _, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopePlatform && b.OrgID == "" && b.SubjectType == domain.RoleSubjectUser && b.SubjectID == userID {
+			if r, ok := s.roles[b.RoleID]; ok && r.Code == domain.RoleCodePlatformSuperAdmin {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s *MemoryStore) hasAnyPlatformRoleBindingsLocked() bool {
+	for _, b := range s.roleBindings {
+		if b.Scope == domain.RoleScopePlatform && b.OrgID == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *MemoryStore) isEffectivePlatformSuperAdminLocked(u domain.User, hasPlatformBindings bool) bool {
+	if s.hasPlatformSuperAdminBindingLocked(u.ID) {
+		return true
+	}
+	return !hasPlatformBindings && u.Role == domain.RoleAdmin
 }
 
 func (s *MemoryStore) DeleteUser(id string) error {
@@ -437,22 +492,53 @@ func (s *MemoryStore) DeleteUser(id string) error {
 	if !ok {
 		return ErrNotFound
 	}
+	hasPlatformBindings := s.hasAnyPlatformRoleBindingsLocked()
+	if user.Status == domain.UserActive && s.isEffectivePlatformSuperAdminLocked(user, hasPlatformBindings) {
+		hasOtherSuper := false
+		for uid, u := range s.users {
+			if uid == id || u.Status != domain.UserActive || u.DeletionScheduledAt != nil {
+				continue
+			}
+			if s.isEffectivePlatformSuperAdminLocked(u, hasPlatformBindings) {
+				hasOtherSuper = true
+				break
+			}
+		}
+		if !hasOtherSuper {
+			return fmt.Errorf("cannot delete the last active platform super administrator")
+		}
+	}
+	for _, org := range s.organizations {
+		if org.OwnerUserID == id {
+			return fmt.Errorf("cannot delete user who still owns organizations")
+		}
+	}
+
 	delete(s.users, id)
-	delete(s.usersByEmail, strings.ToLower(user.Email))
+	delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(user.Email)))
 
 	for token, session := range s.sessions {
 		if session.UserID == id {
 			delete(s.sessions, token)
 		}
 	}
-	for codeID, code := range s.emailCodes {
-		if strings.EqualFold(code.Email, user.Email) {
-			delete(s.emailCodes, codeID)
+	if trimmedEmail := strings.TrimSpace(user.Email); trimmedEmail != "" {
+		for codeID, code := range s.emailCodes {
+			if strings.EqualFold(strings.TrimSpace(code.Email), trimmedEmail) {
+				delete(s.emailCodes, codeID)
+			}
+		}
+		for invKey, inv := range s.orgInvitations {
+			if strings.EqualFold(strings.TrimSpace(inv.Email), trimmedEmail) {
+				delete(s.orgInvitations, invKey)
+			}
 		}
 	}
-	for codeID, code := range s.smsCodes {
-		if strings.TrimSpace(code.Phone) == strings.TrimSpace(user.Phone) {
-			delete(s.smsCodes, codeID)
+	if trimmedPhone := strings.TrimSpace(user.Phone); trimmedPhone != "" {
+		for codeID, code := range s.smsCodes {
+			if strings.TrimSpace(code.Phone) == trimmedPhone {
+				delete(s.smsCodes, codeID)
+			}
 		}
 	}
 	for token, challenge := range s.authChallenges {
@@ -493,7 +579,6 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			delete(s.refreshTokens, tokenValue)
 		}
 	}
-	ownedAppIDs := map[string]struct{}{}
 	for appID, app := range s.apps {
 		if app.OwnerUserID != id {
 			continue
@@ -505,8 +590,22 @@ func (s *MemoryStore) DeleteUser(id string) error {
 				continue
 			}
 		}
-		ownedAppIDs[appID] = struct{}{}
 		s.deleteAppCascadeLocked(appID, app.ClientID)
+	}
+	for k, ban := range s.appUserBans {
+		if ban.UserID == id {
+			delete(s.appUserBans, k)
+		}
+	}
+	for k, acl := range s.appUserACLs {
+		if acl.UserID == id {
+			delete(s.appUserACLs, k)
+		}
+	}
+	for k, ver := range s.appUserAccessVersions {
+		if ver.UserID == id {
+			delete(s.appUserAccessVersions, k)
+		}
 	}
 	for groupID, group := range s.developerGroups {
 		if group.OwnerUserID != id {
@@ -533,6 +632,17 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			}
 		}
 	}
+	for _, membersMap := range s.developerGroupMembers {
+		delete(membersMap, id)
+	}
+	filteredAccessLogs := s.developerAccessLogs[:0]
+	for _, log := range s.developerAccessLogs {
+		if log.OwnerUserID == id && strings.TrimSpace(log.OrgID) == "" {
+			continue
+		}
+		filteredAccessLogs = append(filteredAccessLogs, log)
+	}
+	s.developerAccessLogs = filteredAccessLogs
 	for k, m := range s.orgMembers {
 		if m.UserID == id {
 			delete(s.orgMembers, k)
@@ -566,17 +676,6 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			delete(s.roleBindings, bk)
 		}
 	}
-	filteredAuditLogs := s.auditLogs[:0]
-	for _, log := range s.auditLogs {
-		if log.ActorID == id || log.TargetID == id {
-			continue
-		}
-		if _, ownedAppExists := ownedAppIDs[log.TargetID]; ownedAppExists {
-			continue
-		}
-		filteredAuditLogs = append(filteredAuditLogs, log)
-	}
-	s.auditLogs = filteredAuditLogs
 	filteredOperationLogs := s.userOperationLogs[:0]
 	for _, log := range s.userOperationLogs {
 		if log.UserID == id {
@@ -585,6 +684,28 @@ func (s *MemoryStore) DeleteUser(id string) error {
 		filteredOperationLogs = append(filteredOperationLogs, log)
 	}
 	s.userOperationLogs = filteredOperationLogs
+	filteredNotifications := s.userNotifications[:0]
+	for _, n := range s.userNotifications {
+		if n.UserID == id {
+			continue
+		}
+		filteredNotifications = append(filteredNotifications, n)
+	}
+	s.userNotifications = filteredNotifications
+	for k, dp := range s.deviceProfiles {
+		if dp.UserID == id {
+			delete(s.deviceProfiles, k)
+		}
+	}
+	filteredLoginHistory := s.loginHistory[:0]
+	for _, h := range s.loginHistory {
+		if h.UserID == id {
+			continue
+		}
+		filteredLoginHistory = append(filteredLoginHistory, h)
+	}
+	s.loginHistory = filteredLoginHistory
+	delete(s.userPasswordHistories, id)
 	delete(s.userSecurityPolicies, id)
 	return nil
 }
@@ -596,7 +717,7 @@ func (s *MemoryStore) ListUsersPendingDeletionLimited(before time.Time, limit in
 	items := make([]domain.User, 0)
 	for _, user := range s.users {
 		if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(before) {
-			items = append(items, user)
+			items = append(items, s.hydrateUserLocked(user))
 			if limit > 0 && len(items) >= limit {
 				break
 			}

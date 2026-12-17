@@ -62,12 +62,25 @@ const AUTH_REDIRECT_LOOP_ROUTES = new Set<string>([
   "/account-session-conflict",
 ]);
 
+const CHALLENGE_AUTH_EXACT_ROUTES = new Set<string>([
+  "/login/change-password",
+  "/login-mfa",
+  "/login-step-up",
+  "/login-deletion-confirm",
+  "/forced-mfa-enrollment",
+  "/phone-binding-required",
+]);
+
 function normalizePathname(pathname: string): string {
   const trimmed = (pathname || "/").trim();
   if (!trimmed || trimmed === "/") {
     return "/";
   }
   return trimmed.replace(/\/+$/, "") || "/";
+}
+
+export function isChallengeAuthPath(pathname: string): boolean {
+  return CHALLENGE_AUTH_EXACT_ROUTES.has(normalizePathname(pathname));
 }
 
 export function isPublicOrChallengeAuthPath(pathname: string): boolean {

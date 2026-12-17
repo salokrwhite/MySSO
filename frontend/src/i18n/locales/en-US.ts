@@ -142,8 +142,6 @@ const locale = {
       registerDisabled: "Registration is currently disabled",
       registerSuccess:
         "Registration successful. Please sign in with your password.",
-      phoneBindingRequiredAfterRegister:
-        "Registration succeeded. Please bind your phone number to activate the account first.",
       registerFailed: "Registration failed",
       country: "Country",
       countryRequired: "Select a country",
@@ -239,8 +237,6 @@ const locale = {
       sendOtpCodePhoneRequired:
         "Enter your phone number before requesting a code",
       phoneBindingPageTitle: "Bind Phone Number",
-      phoneBindingRegisterDesc:
-        "This account hit the post-registration risk rule. Bind a phone number before continuing.",
       phoneBindingLoginDesc:
         "This account hit the login risk rule. Bind a phone number before continuing.",
       completePhoneBinding: "Bind and Continue",

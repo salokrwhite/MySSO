@@ -177,6 +177,16 @@ func (d *Deps) GetRedisConfig() config.RedisConfig {
 	return config.RedisConfig{}
 }
 
+func (d *Deps) UpdateRuntimeRedisConfig(redisCfg config.RedisConfig) {
+	redisCopy := redisCfg
+	d.redisCfgSnap.Store(&redisCopy)
+	if d.Cfg != nil {
+		d.runtimeMu.Lock()
+		d.Cfg.Redis = redisCfg
+		d.runtimeMu.Unlock()
+	}
+}
+
 func (d *Deps) UpdateRuntimeDelivery(smtpCfg config.SMTPConfig, smsCfg config.SMSConfig, redisCfg config.RedisConfig, mailer notify.Mailer, smsSender notify.SMSSender) {
 	if smtpCfg.VerificationCodeTTL > 0 {
 		d.verifyCodeTTLNs.Store(int64(smtpCfg.VerificationCodeTTL))

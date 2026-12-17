@@ -98,6 +98,18 @@ func (c *stubSchemaConn) ExecContext(_ context.Context, query string, _ []driver
 			}
 		}
 	}
+	if strings.Contains(lower, "alter table") && strings.Contains(lower, "drop index") {
+		fields := strings.Fields(lower)
+		// Expected form: alter table <tbl> drop index <idx>
+		if len(fields) >= 6 && fields[0] == "alter" && fields[1] == "table" && fields[3] == "drop" && fields[4] == "index" {
+			tbl := fields[2]
+			idx := fields[5]
+			if c.state.indexes[tbl] == nil || !c.state.indexes[tbl][idx] {
+				return nil, &gomysql.MySQLError{Number: mysqlErrCantDropKey, Message: "Can't DROP '" + idx + "'; check that column/key exists"}
+			}
+			delete(c.state.indexes[tbl], idx)
+		}
+	}
 	return driver.RowsAffected(1), nil
 }
 
@@ -311,5 +323,72 @@ func TestColumnExistsDoesNotPoisonPartialTableSnapshot(t *testing.T) {
 	hasB, err := columnExists(db, "legacy_tbl", "col_b")
 	if err != nil || !hasB {
 		t.Fatalf("expected col_b to exist without snapshot poisoning, got hasB=%v err=%v", hasB, err)
+	}
+}
+
+func TestDropIndexIfExistsUpdatesSnapshotAndToleratesMissingKey(t *testing.T) {
+	state := newStubSchemaState()
+	state.registerTable(
+		"consents",
+		[]string{"id", "client_id", "created_at"},
+		[]string{"PRIMARY", "idx_consents_client_id", "idx_consents_client_created_at"},
+	)
+	state.registerTable(
+		"roles",
+		[]string{"id", "scope", "org_id", "code"},
+		[]string{"PRIMARY", "uniq_roles_scope_org_code"},
+	)
+	db := openStubSchemaDB(t, state)
+
+	activeSchemaMetaMu.Lock()
+	activeSchemaMeta = &schemaMetadataSnapshot{
+		tables: map[string]bool{
+			"consents": true,
+			"roles":    true,
+		},
+		columns: map[string]bool{},
+		indexes: map[string]bool{
+			"consents.idx_consents_client_id":         true,
+			"consents.idx_consents_client_created_at": true,
+			"roles.uniq_roles_scope_org_code":         true,
+			// Simulate stale snapshot entry where concurrent worker already dropped idx_roles_scope_org (triggers 1091).
+			"roles.idx_roles_scope_org": true,
+		},
+	}
+	activeSchemaMetaMu.Unlock()
+	t.Cleanup(func() {
+		activeSchemaMetaMu.Lock()
+		activeSchemaMeta = nil
+		activeSchemaMetaMu.Unlock()
+	})
+
+	if err := dropIndexIfExists(db, "consents", "idx_consents_client_id"); err != nil {
+		t.Fatalf("dropIndexIfExists failed: %v", err)
+	}
+	if len(state.execLog) != 1 {
+		t.Fatalf("expected 1 DROP INDEX statement, got %d: %v", len(state.execLog), state.execLog)
+	}
+
+	// Second call must hit O(1) snapshot short-circuit with 0 Exec and 0 Query.
+	beforeExec := len(state.execLog)
+	beforeQuery := len(state.queryLog)
+	if err := dropIndexIfExists(db, "consents", "idx_consents_client_id"); err != nil {
+		t.Fatalf("second dropIndexIfExists failed: %v", err)
+	}
+	if len(state.execLog) != beforeExec || len(state.queryLog) != beforeQuery {
+		t.Fatalf("expected 0 SQL on second dropIndexIfExists, got exec=%d query=%d", len(state.execLog)-beforeExec, len(state.queryLog)-beforeQuery)
+	}
+
+	// Concurrent race where DB returns MySQL 1091 must be tolerated idempotently and clear snapshot.
+	if err := dropIndexIfExists(db, "roles", "idx_roles_scope_org"); err != nil {
+		t.Fatalf("expected MySQL 1091 to be tolerated idempotently, got: %v", err)
+	}
+	beforeExec = len(state.execLog)
+	beforeQuery = len(state.queryLog)
+	if err := dropRedundantLegacyIndexes(db); err != nil {
+		t.Fatalf("dropRedundantLegacyIndexes failed: %v", err)
+	}
+	if len(state.execLog) != beforeExec || len(state.queryLog) != beforeQuery {
+		t.Fatalf("expected 0 SQL on subsequent dropRedundantLegacyIndexes, got exec=%d query=%d", len(state.execLog)-beforeExec, len(state.queryLog)-beforeQuery)
 	}
 }

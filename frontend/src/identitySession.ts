@@ -1,6 +1,10 @@
 import { api } from "./api/client";
 import { readBrowserSessionMeta } from "./authSession";
-import { registerSessionCleanupHook } from "./auth/sessionCleanup";
+import {
+  clearTabSessionStorageOnly,
+  registerSessionCleanupHook,
+} from "./auth/sessionCleanup";
+import { isChallengeAuthPath } from "./routes/authRouteMeta";
 import { sanitizeInternalPath } from "./utils/safeRedirect";
 
 export const IDENTITY_CONTEXT_UPDATED_EVENT = "mysso:identity-context-updated";
@@ -146,6 +150,12 @@ function applyIncomingIdentitySync(msg: IdentitySyncMessage | null | undefined) 
       inMemoryIdentityContext = null;
       lastFetchedAtMs = 0;
       sessionStorage.removeItem(IDENTITY_CONTEXT_KEY);
+      if (
+        typeof window !== "undefined" &&
+        !isChallengeAuthPath(window.location.pathname)
+      ) {
+        clearTabSessionStorageOnly();
+      }
       dispatchIdentityContextUpdated();
     }
     return;

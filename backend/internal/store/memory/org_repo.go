@@ -327,13 +327,47 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 			delete(s.orgEmailDomains, domKey)
 		}
 	}
+	for codeKey, code := range s.authCodes {
+		if code.OrgID == id {
+			delete(s.authCodes, codeKey)
+		}
+	}
+	for rtKey, rt := range s.refreshTokens {
+		if rt.OrgID == id {
+			delete(s.refreshTokens, rtKey)
+		}
+	}
+	for k, g := range s.developerGroups {
+		if g.OrgID == id {
+			delete(s.developerGroups, k)
+			delete(s.developerGroupMembers, k)
+			for appID, bindings := range s.appGroupBindings {
+				delete(bindings, k)
+				if len(bindings) == 0 {
+					delete(s.appGroupBindings, appID)
+				}
+			}
+			for bk, b := range s.appRoleBindings {
+				if b.SubjectType == domain.AppRoleSubjectGroup && b.SubjectID == k {
+					delete(s.appRoleBindings, bk)
+				}
+			}
+		}
+	}
+	for appID, app := range s.apps {
+		if app.OrgID == id {
+			s.deleteAppCascadeLocked(appID, app.ClientID)
+		}
+	}
 	now := time.Now().UTC()
 	for uid, u := range s.users {
-		if u.AccountType == domain.AccountTypeManaged && u.HomeOrgID == id {
+		if u.HomeOrgID != id {
+			continue
+		}
+		if u.AccountType == domain.AccountTypeManaged {
 			u.Status = domain.UserFrozen
-			if u.FreezeSource == "" {
-				u.FreezeSource = domain.FreezeSourceOrg
-			}
+			u.FreezeSource = domain.FreezeSourceOrg
+			u.FreezeReason = "Organization deleted"
 			u.AuthVersion++
 			s.users[uid] = u
 			for tok, sess := range s.sessions {
@@ -358,30 +392,9 @@ func (s *MemoryStore) DeleteOrganization(id string) error {
 					delete(s.passkeys, pkID)
 				}
 			}
-		}
-	}
-	for rtKey, rt := range s.refreshTokens {
-		if rt.OrgID == id && !rt.Revoked {
-			rt.Revoked = true
-			rt.RevokedAt = &now
-			s.refreshTokens[rtKey] = rt
-		}
-	}
-	for k, g := range s.developerGroups {
-		if g.OrgID == id {
-			delete(s.developerGroups, k)
-			delete(s.developerGroupMembers, k)
-			for appID, bindings := range s.appGroupBindings {
-				delete(bindings, k)
-				if len(bindings) == 0 {
-					delete(s.appGroupBindings, appID)
-				}
-			}
-		}
-	}
-	for appID, app := range s.apps {
-		if app.OrgID == id {
-			s.deleteAppCascadeLocked(appID, app.ClientID)
+		} else {
+			u.HomeOrgID = ""
+			s.users[uid] = u
 		}
 	}
 	for resID, res := range s.apiResources {

@@ -30,7 +30,6 @@ export function PhoneBindingRequiredPage() {
     ),
   );
   const challengeToken = challengeState.challengeToken;
-  const reason = challengeState.reason;
   const phone = Form.useWatch("phone", form) || "";
   const { remainingSeconds, startCooldown } = useEmailCodeCooldown(phone, "risk_phone_binding");
   const { requestCaptcha, captchaModal } = useCaptchaGate();
@@ -123,7 +122,7 @@ export function PhoneBindingRequiredPage() {
           <div>
             <Typography.Title level={2}>{t("auth.phoneBindingPageTitle")}</Typography.Title>
             <Typography.Text type="secondary">
-              {reason === "post_register" ? t("auth.phoneBindingRegisterDesc") : t("auth.phoneBindingLoginDesc")}
+              {t("auth.phoneBindingLoginDesc")}
             </Typography.Text>
           </div>
 

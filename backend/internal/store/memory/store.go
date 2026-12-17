@@ -47,7 +47,7 @@ type MemoryStore struct {
 	consents              map[string]domain.Consent
 	refreshTokens         map[string]domain.RefreshToken
 	developerGroups       map[string]domain.OrgGroup
-	developerGroupMembers map[string]map[string]struct{}
+	developerGroupMembers map[string]map[string]time.Time
 	appGroupBindings      map[string]map[string]domain.AppGroupBinding
 	appUserBans           map[string]domain.AppUserBan
 	appUserACLs           map[string]domain.AppUserACL
@@ -185,7 +185,7 @@ func NewStore() *MemoryStore {
 		consents:              map[string]domain.Consent{},
 		refreshTokens:         map[string]domain.RefreshToken{},
 		developerGroups:       map[string]domain.OrgGroup{},
-		developerGroupMembers: map[string]map[string]struct{}{},
+		developerGroupMembers: map[string]map[string]time.Time{},
 		appGroupBindings:      map[string]map[string]domain.AppGroupBinding{},
 		appUserBans:           map[string]domain.AppUserBan{},
 		appUserACLs:           map[string]domain.AppUserACL{},
@@ -217,6 +217,7 @@ func NewStore() *MemoryStore {
 			"profile":      {Key: "profile", DisplayName: "公开资料", Description: "允许读取昵称、头像等公开资料。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"email":        {Key: "email", DisplayName: "邮箱资料", Description: "允许读取账号邮箱地址。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"phone":        {Key: "phone", DisplayName: "手机号资料", Description: "允许读取账号绑定手机号。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+			"country":      {Key: "country", DisplayName: "国家/地区资料", Description: "允许读取账号注册的国家/地区。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"role":         {Key: "role", DisplayName: "账号角色信息", Description: "允许读取账号当前角色标识，例如 user、developer、admin。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"org":          {Key: "org", DisplayName: "Organization Info", Description: "Access active organization ID, slug, and name", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 			"groups":       {Key: "groups", DisplayName: "Organization Groups", Description: "Access user's custom group memberships in the active organization", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},

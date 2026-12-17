@@ -34,6 +34,7 @@ type PasskeyService struct {
 	settings *settings.Service
 	user     *user.Service
 	risk     *riskservice.Service
+	auth     *auth.Service
 }
 
 type Service = PasskeyService
@@ -44,6 +45,10 @@ func New(dependencies *deps.Deps, auditService *audit.Service, settingsService *
 		riskSvc = riskService[0]
 	}
 	return &PasskeyService{deps: dependencies, audit: auditService, settings: settingsService, user: userService, risk: riskSvc}
+}
+
+func (s *PasskeyService) SetAuthService(authService *auth.Service) {
+	s.auth = authService
 }
 
 type PreparePasskeyOptionsResult struct {
@@ -465,8 +470,10 @@ func (s *PasskeyService) CompleteLoginWithRisk(challengeToken, credentialRespons
 		clientRisk.ClientType = "web"
 	}
 
-	authSvc := auth.New(s.deps, s.audit, s.settings, s.user, s.risk)
-	return authSvc.ContinuePostAuthenticationWithOrgAndRisk(
+	if s.auth == nil {
+		return auth.PasswordLoginResult{}, fmt.Errorf("passkey authentication service is not initialized")
+	}
+	return s.auth.ContinuePostAuthenticationWithOrgAndRisk(
 		loginUser,
 		ip,
 		"passkey",

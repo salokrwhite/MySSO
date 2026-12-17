@@ -141,7 +141,6 @@ const locale = {
       registerPageTitle: "用户注册",
       registerDisabled: "当前系统不允许注册",
       registerSuccess: "注册成功，请使用密码登录。",
-      phoneBindingRequiredAfterRegister: "注册成功，请先绑定手机号激活账号。",
       registerFailed: "注册失败",
       country: "国家",
       countryRequired: "请选择国家",
@@ -226,8 +225,6 @@ const locale = {
       sendPhoneBindingCodeFailed: "绑定手机号验证码发送失败",
       sendOtpCodePhoneRequired: "请输入手机号后再发送验证码",
       phoneBindingPageTitle: "绑定手机号激活账号",
-      phoneBindingRegisterDesc:
-        "该账号已命中注册后立即绑定风控，请先完成手机号绑定后再继续使用。",
       phoneBindingLoginDesc:
         "该账号已触发登录风控，请先完成手机号绑定后再继续使用。",
       completePhoneBinding: "完成绑定并继续",

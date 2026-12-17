@@ -24,28 +24,27 @@ func (s *Service) GetOrganizationDeletionCheck(orgID, actorUserID string) (OrgDe
 	if err != nil {
 		return OrgDeletionCheck{}, err
 	}
-	apps := s.store.ListAppsByOrg(orgID)
-	members, totalMembers, err := s.store.ListOrgMembers(orgID, 1, 1000, "", "", "")
+	return s.evaluateOrganizationDeletionCheck(orgItem, actorUserID)
+}
+
+func (s *Service) evaluateOrganizationDeletionCheck(orgItem domain.Organization, actorUserID string) (OrgDeletionCheck, error) {
+	apps := s.store.ListAppsByOrg(orgItem.ID)
+	_, totalMembers, err := s.store.ListOrgMembers(orgItem.ID, 1, 1, "", "", "")
 	if err != nil {
 		return OrgDeletionCheck{}, err
 	}
-	otherCount := 0
-	ownerInList := false
-	for _, m := range members {
-		if m.UserID == orgItem.OwnerUserID {
-			ownerInList = true
-			continue
+	otherCount := totalMembers
+	if ownerID := strings.TrimSpace(orgItem.OwnerUserID); ownerID != "" && totalMembers > 0 {
+		matched, filterErr := s.store.FilterOrgMemberUserIDs(orgItem.ID, []string{ownerID})
+		if filterErr != nil {
+			return OrgDeletionCheck{}, filterErr
 		}
-		otherCount++
+		if len(matched) > 0 {
+			otherCount = totalMembers - 1
+		}
 	}
-	if totalMembers > len(members) {
-		extra := totalMembers - len(members)
-		if !ownerInList {
-			// Conservative count if pagination exceeded 1000
-			otherCount += extra
-		} else {
-			otherCount += extra
-		}
+	if otherCount < 0 {
+		otherCount = 0
 	}
 
 	isOwner := strings.TrimSpace(actorUserID) != "" && orgItem.OwnerUserID == actorUserID
@@ -80,7 +79,7 @@ func (s *Service) RequestOrganizationDeletion(orgID, actorUserID, confirmName st
 		return domain.Organization{}, fmt.Errorf("organization confirmation name does not match")
 	}
 
-	check, err := s.GetOrganizationDeletionCheck(orgID, actorUserID)
+	check, err := s.evaluateOrganizationDeletionCheck(orgItem, actorUserID)
 	if err != nil {
 		return domain.Organization{}, err
 	}
@@ -131,7 +130,7 @@ func (s *Service) CleanupExpiredDeletionRequests() error {
 		return err
 	}
 	for _, orgItem := range orgs {
-		check, chkErr := s.GetOrganizationDeletionCheck(orgItem.ID, orgItem.OwnerUserID)
+		check, chkErr := s.evaluateOrganizationDeletionCheck(orgItem, orgItem.OwnerUserID)
 		if chkErr != nil || check.AppCount > 0 || check.OtherMemberCount > 0 {
 			continue
 		}

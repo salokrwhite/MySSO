@@ -20,6 +20,9 @@ func DefaultScopeDefinitions() []domain.ScopeDefinition {
 		{Key: "country", DisplayName: "国家/地区资料", Description: "允许读取账号注册的国家/地区。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "role", DisplayName: "账号角色信息", Description: "允许读取账号当前角色标识，例如 user、developer、admin。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 		{Key: "gateway.read", DisplayName: "网关受保护资源读取", Description: "允许访问系统里受 scope 保护的网关或 API 资源。", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+		{Key: "org", DisplayName: "Organization Info", Description: "Access active organization ID, slug, and name", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+		{Key: "groups", DisplayName: "Organization Groups", Description: "Access user's custom group memberships in the active organization", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
+		{Key: "roles", DisplayName: "Organization Roles", Description: "Access user's assigned roles in the active organization", Enabled: true, DeveloperSelectable: true, System: true, UpdatedAt: now},
 	}
 }
 

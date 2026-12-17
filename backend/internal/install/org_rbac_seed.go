@@ -83,24 +83,6 @@ func seedBuiltinPlatformRoles(db *sql.DB) error {
 		}
 	}
 
-	orgScopes := []struct {
-		key  string
-		name string
-		desc string
-	}{
-		{"org", "Organization Info", "Access active organization ID, slug, and name"},
-		{"groups", "Organization Groups", "Access user's custom group memberships in the active organization"},
-		{"roles", "Organization Roles", "Access user's assigned roles in the active organization"},
-	}
-	for _, sc := range orgScopes {
-		if _, err := db.Exec(`
-			INSERT IGNORE INTO scope_definitions (scope_key, display_name, description, enabled, developer_selectable, is_system, updated_at)
-			VALUES (?, ?, ?, 1, 1, 1, ?)
-		`, sc.key, sc.name, sc.desc, now); err != nil {
-			return err
-		}
-	}
-
 	// Ensure every legacy/initial active platform admin (users.role = 'admin') who has no platform RBAC role binding
 	// yet is bound to role_platform_super_admin, preventing super-admin lockout when delegating roles.
 	var superRoleID string

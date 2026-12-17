@@ -209,11 +209,8 @@ func (s *Server) handleRegister(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{
-		"created":                       true,
-		"user":                          result.User,
-		"requires_phone_binding":        result.RequiresPhoneBinding,
-		"phone_binding_challenge_token": result.PhoneBindingChallengeToken,
-		"phone_binding_reason":          result.PhoneBindingReason,
+		"created": true,
+		"user":    result.User,
 	})
 }
 

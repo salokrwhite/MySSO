@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "../../api/client";
 import { useEmailCodeCooldown } from "../../utils/emailCodeCooldown";
 import { buildSearchString, getSafeRedirect, pickAllowedSearchParams, withUpdatedSearch } from "../../utils/urlState";
-import { saveAuthChallenge } from "../../utils/challengeStorage";
 import { accountLocaleLabel } from "../../i18n/accountLocale";
 import { useTranslation } from "react-i18next";
 import { fetchPublicSettings } from "../../publicSettings";
@@ -157,11 +156,7 @@ export function RegisterPage() {
     }
     setLoading(true);
     try {
-      const result = await api<{
-        requires_phone_binding?: boolean;
-        phone_binding_challenge_token?: string;
-        phone_binding_reason?: string;
-      }>("/auth/register", {
+      await api("/auth/register", {
         method: "POST",
         body: JSON.stringify({
           country: values.country,
@@ -172,15 +167,6 @@ export function RegisterPage() {
           privacy_accepted: values.legal_consent === true
         })
       });
-      if (result.requires_phone_binding && result.phone_binding_challenge_token) {
-        messageApi.success(t("auth.phoneBindingRequiredAfterRegister"));
-        saveAuthChallenge("phone_binding", {
-          challengeToken: result.phone_binding_challenge_token,
-          reason: result.phone_binding_reason || "post_register",
-        });
-        navigate(`/phone-binding-required${authSearch}`, { replace: true });
-        return;
-      }
       messageApi.success(t("auth.registerSuccess"));
       setTimeout(
         () =>

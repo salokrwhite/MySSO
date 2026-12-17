@@ -115,7 +115,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureCleanupIndexes,
 		ensureConsentIndexes,
 		ensureOrgAccessIndexes,
-		ensureEmailLookupIndexes,
 		ensureStabilityIndexes,
 		ensureVerificationCodesTable,
 		ensureAuthChallengesTable,
@@ -145,6 +144,7 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 		ensureOpenAPIM2MAndDelegationSchema,
 		ensureAppPermissionCenterSchema,
 		cleanupOrphanOrgResourcesAndDelegations,
+		dropRedundantLegacyIndexes,
 	}
 	for _, step := range schemaSteps {
 		if err := step(db); err != nil {

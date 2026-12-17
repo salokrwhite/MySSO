@@ -270,7 +270,9 @@ CREATE TABLE `org_resource_delegations` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_org_res_delegation` (`org_id`,`resource_type`,`resource_id`,`user_id`),
   KEY `idx_org_res_delegation_user` (`org_id`,`user_id`,`resource_type`),
-  KEY `idx_org_res_delegation_res` (`org_id`,`resource_type`,`resource_id`)
+  KEY `idx_org_res_delegation_res` (`org_id`,`resource_type`,`resource_id`),
+  KEY `idx_org_res_delegation_res_only` (`resource_type`,`resource_id`),
+  KEY `idx_org_res_delegation_user_only` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `app_resources` (
@@ -552,6 +554,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `email` (`email`),
   KEY `idx_users_phone` (`phone`),
   KEY `idx_users_role` (`role`),
+  KEY `idx_users_home_org_id` (`home_org_id`),
   KEY `idx_users_status_del_created` (`status`,`deletion_scheduled_at`,`created_at`),
   KEY `idx_users_org_creation_status` (`org_creation_status`,`updated_at`),
   KEY `idx_users_created_at` (`created_at`),
@@ -563,10 +566,13 @@ INSERT INTO `scope_definitions` (`scope_key`, `display_name`, `description`, `en
 ('country', '国家/地区资料', '允许读取账号注册的国家/地区。', 1, 1, 1, NOW()),
 ('email', '邮箱资料', '允许读取账号邮箱地址。', 1, 1, 1, NOW()),
 ('gateway.read', '网关受保护资源读取', '允许访问系统里受 scope 保护的网关或 API 资源。', 1, 1, 1, NOW()),
+('groups', 'Organization Groups', 'Access user''s custom group memberships in the active organization', 1, 1, 1, NOW()),
 ('openid', '基础登录', '确认用户身份并建立 OIDC 登录会话。', 1, 1, 1, NOW()),
+('org', 'Organization Info', 'Access active organization ID, slug, and name', 1, 1, 1, NOW()),
 ('phone', '手机号资料', '允许读取账号绑定手机号。', 1, 1, 1, NOW()),
 ('profile', '公开资料', '允许读取昵称、头像等公开资料。', 1, 1, 1, NOW()),
-('role', '账号角色信息', '允许读取账号当前角色标识，例如 user、developer、admin。', 1, 1, 1, NOW());
+('role', '账号角色信息', '允许读取账号当前角色标识，例如 user、developer、admin。', 1, 1, 1, NOW()),
+('roles', 'Organization Roles', 'Access user''s assigned roles in the active organization', 1, 1, 1, NOW());
 
 INSERT INTO system_settings (setting_key, setting_value, updated_at)
 VALUES
@@ -679,7 +685,8 @@ CREATE TABLE IF NOT EXISTS `org_invitations` (
   KEY `idx_org_invitations_org_status` (`org_id`,`status`),
   KEY `idx_org_invitations_org_created` (`org_id`,`created_at`),
   KEY `idx_org_invitations_role_status` (`role_id`,`status`),
-  KEY `idx_org_invitations_email_status` (`email`,`status`)
+  KEY `idx_org_invitations_email_status` (`email`,`status`),
+  KEY `idx_org_invitations_status_expires` (`status`,`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `org_departments` (
@@ -776,7 +783,8 @@ CREATE TABLE IF NOT EXISTS `org_email_domains` (
   PRIMARY KEY (`org_id`,`domain`),
   UNIQUE KEY `uniq_org_email_domains_verified` (`verified_domain`),
   KEY `idx_org_email_domains_domain` (`domain`),
-  KEY `idx_org_email_domains_org_status` (`org_id`,`status`)
+  KEY `idx_org_email_domains_org_status` (`org_id`,`status`),
+  KEY `idx_org_email_domains_status_created` (`status`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `user_risk_summaries` (

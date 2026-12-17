@@ -2,6 +2,7 @@ import { CopyOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Button, Space, Spin, Typography, message } from "antd";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyTextToClipboard } from "../utils/clipboard";
 
 export type TOTPSetupData = {
   setup_token: string;
@@ -57,15 +58,11 @@ export function TOTPSetupPanel({ setup, loading = false, onRefresh }: TOTPSetupP
     if (!setup?.secret) {
       return;
     }
-    try {
-      await navigator.clipboard.writeText(setup.secret);
-      messageApi.success(
-        t("security.totpSecretCopied"),
-      );
-    } catch {
-      messageApi.error(
-        t("common.copyFailed"),
-      );
+    const ok = await copyTextToClipboard(setup.secret);
+    if (ok) {
+      messageApi.success(t("security.totpSecretCopied"));
+    } else {
+      messageApi.error(t("common.copyFailed"));
     }
   }
 

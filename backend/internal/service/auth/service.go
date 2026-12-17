@@ -91,10 +91,7 @@ type PasswordLoginResult struct {
 }
 
 type RegisterResult struct {
-	User                       domain.User
-	RequiresPhoneBinding       bool
-	PhoneBindingChallengeToken string
-	PhoneBindingReason         string
+	User domain.User
 }
 
 func (s *AuthService) CurrentUser(sessionToken string) (domain.User, domain.Session, error) {

@@ -26,7 +26,8 @@ import { clearAuthorizationSession, getAuthorizationSession } from "./oidc";
 const LazyLoginPage = lazyWithRetry(() =>
   import("./LoginPage").then((m) => ({ default: m.LoginPage })),
 );
-import { clearBrowserSessionMeta, readFirstPartySessionContext, readSessionToken, readUserRole } from "../../authSession";
+import { performUnauthorizedLocalCleanup } from "../../auth/sessionCleanup";
+import { readFirstPartySessionContext, readSessionToken, readUserRole } from "../../authSession";
 import { getRoleHomePath } from "../../roleRouting";
 import { getStoredSiteName, persistSiteBranding, resolveSiteNameForLocale } from "../../siteBranding";
 
@@ -199,7 +200,8 @@ export function AuthorizePage() {
   }, [showConsent, params.client_id, params.redirect_uri, params.scope, expectedActiveOrgId]);
 
   function clearLocalSession() {
-    clearBrowserSessionMeta();
+    clearAuthorizationSession();
+    performUnauthorizedLocalCleanup();
   }
 
   function getRoleHome() {
@@ -342,12 +344,16 @@ export function AuthorizePage() {
           }
           const isUnauthorized =
             err instanceof ApiError && err.status === 401;
+          if (isUnauthorized) {
+            clearLocalSession();
+            setError("login_required");
+            setCheckingPageState(false);
+            return;
+          }
           setError(
-            isUnauthorized
-              ? "login_required"
-              : err instanceof Error
-                ? err.message
-                : "failed to load authorization settings",
+            err instanceof Error
+              ? err.message
+              : "failed to load authorization settings",
           );
           setCheckingPageState(false);
         });
@@ -639,7 +645,7 @@ export function AuthorizePage() {
   }
 
   if (checkingPageState) {
-    return null;
+    return <>{contextHolder}</>;
   }
 
   const currentUserAvatarURL = currentUser?.avatarURL ? resolveSafeImageURL(currentUser.avatarURL, backendOrigin) : "";

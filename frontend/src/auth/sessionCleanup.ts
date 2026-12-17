@@ -81,12 +81,12 @@ export function clearTabSessionStorageOnly() {
   } catch {
     // ignore storage errors
   }
+  clearAuthChallenge();
 }
 
 export function clearAllLocalSessionState() {
   clearBrowserSessionStorageOnly();
   clearTabSessionStorageOnly();
-  clearAuthChallenge();
 }
 
 export function broadcastGlobalSessionCleared(

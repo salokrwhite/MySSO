@@ -17,16 +17,96 @@ import (
 	"mysso/backend/internal/service/common/orgdomain"
 )
 
+type runtimeRedisFingerprintPayload struct {
+	RedisEnabled    bool   `json:"redis_enabled"`
+	RedisAddr       string `json:"redis_addr"`
+	RedisUsername   string `json:"redis_username"`
+	RedisPassword   string `json:"redis_password"`
+	RedisDB         int    `json:"redis_db"`
+	RedisTLSEnabled bool   `json:"redis_tls_enabled"`
+	RedisKeyPrefix  string `json:"redis_key_prefix"`
+}
+
+type runtimeSenderFingerprintPayload struct {
+	SMTPHost                      string `json:"smtp_host"`
+	SMTPPort                      string `json:"smtp_port"`
+	SMTPUsername                  string `json:"smtp_username"`
+	SMTPPassword                  string `json:"smtp_password"`
+	SMTPFrom                      string `json:"smtp_from"`
+	SMTPForceSSL                  bool   `json:"smtp_force_ssl"`
+	SMTPVerificationCodeTTLMinute int    `json:"smtp_verification_code_ttl_minute"`
+
+	SMSProvider                    string `json:"sms_provider"`
+	SMSTemplateProvider            string `json:"sms_template_provider"`
+	SMSAPIBase                     string `json:"sms_api_base"`
+	SMSUsername                    string `json:"sms_username"`
+	SMSPassword                    string `json:"sms_password"`
+	SMSSignature                   string `json:"sms_signature"`
+	AliyunSMSAccessKeyID           string `json:"aliyun_sms_access_key_id"`
+	AliyunSMSAccessKeySecret       string `json:"aliyun_sms_access_key_secret"`
+	AliyunSMSEndpoint              string `json:"aliyun_sms_endpoint"`
+	AliyunSMSRegionID              string `json:"aliyun_sms_region_id"`
+	AliyunSMSSignName              string `json:"aliyun_sms_sign_name"`
+	AliyunSMSLoginTemplateCode     string `json:"aliyun_sms_login_template_code"`
+	AliyunSMSRegisterTemplateCode  string `json:"aliyun_sms_register_template_code"`
+	AliyunSMSResetTemplateCode     string `json:"aliyun_sms_reset_template_code"`
+	AliyunSMSBindPhoneTemplateCode string `json:"aliyun_sms_bind_phone_template_code"`
+	AliyunSMSDeleteTemplateCode    string `json:"aliyun_sms_delete_template_code"`
+}
+
+func hashFingerprintPayload(v any) string {
+	encoded, err := json.Marshal(v)
+	if err != nil {
+		encoded = []byte(fmt.Sprintf("%+v", v))
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+func computeRedisRuntimeFingerprint(sys SystemSettings, redisPass string) string {
+	return hashFingerprintPayload(runtimeRedisFingerprintPayload{
+		RedisEnabled:    sys.RedisEnabled,
+		RedisAddr:       strings.TrimSpace(sys.RedisAddr),
+		RedisUsername:   strings.TrimSpace(sys.RedisUsername),
+		RedisPassword:   redisPass,
+		RedisDB:         sys.RedisDB,
+		RedisTLSEnabled: sys.RedisTLSEnabled,
+		RedisKeyPrefix:  sys.RedisKeyPrefix,
+	})
+}
+
+func computeDeliverySenderFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret string) string {
+	return hashFingerprintPayload(runtimeSenderFingerprintPayload{
+		SMTPHost:                       strings.TrimSpace(sys.SMTPHost),
+		SMTPPort:                       strings.TrimSpace(sys.SMTPPort),
+		SMTPUsername:                   strings.TrimSpace(sys.SMTPUsername),
+		SMTPPassword:                   smtpPass,
+		SMTPFrom:                       strings.TrimSpace(sys.SMTPFrom),
+		SMTPForceSSL:                   sys.SMTPForceSSL,
+		SMTPVerificationCodeTTLMinute:  sys.SMTPVerificationCodeTTLMinute,
+		SMSProvider:                    strings.TrimSpace(sys.SMSProvider),
+		SMSTemplateProvider:            strings.TrimSpace(sys.SMSTemplateProvider),
+		SMSAPIBase:                     strings.TrimSpace(sys.SMSAPIBase),
+		SMSUsername:                    strings.TrimSpace(sys.SMSUsername),
+		SMSPassword:                    smsPass,
+		SMSSignature:                   strings.TrimSpace(sys.SMSSignature),
+		AliyunSMSAccessKeyID:           strings.TrimSpace(sys.AliyunSMSAccessKeyID),
+		AliyunSMSAccessKeySecret:       aliyunSecret,
+		AliyunSMSEndpoint:              strings.TrimSpace(sys.AliyunSMSEndpoint),
+		AliyunSMSRegionID:              strings.TrimSpace(sys.AliyunSMSRegionID),
+		AliyunSMSSignName:              strings.TrimSpace(sys.AliyunSMSSignName),
+		AliyunSMSLoginTemplateCode:     strings.TrimSpace(sys.AliyunSMSLoginTemplateCode),
+		AliyunSMSRegisterTemplateCode:  strings.TrimSpace(sys.AliyunSMSRegisterTemplateCode),
+		AliyunSMSResetTemplateCode:     strings.TrimSpace(sys.AliyunSMSResetTemplateCode),
+		AliyunSMSBindPhoneTemplateCode: strings.TrimSpace(sys.AliyunSMSBindPhoneTemplateCode),
+		AliyunSMSDeleteTemplateCode:    strings.TrimSpace(sys.AliyunSMSDeleteTemplateCode),
+	})
+}
+
 func computeRuntimeDeliveryFingerprint(sys SystemSettings, smtpPass, smsPass, aliyunSecret, redisPass string) string {
-	raw := fmt.Sprintf(
-		"redis:%v|%s|%s|%s|%d|%v|%s||smtp:%s|%s|%s|%s|%s|%v|%d||sms:%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s",
-		sys.RedisEnabled, sys.RedisAddr, sys.RedisUsername, redisPass, sys.RedisDB, sys.RedisTLSEnabled, sys.RedisKeyPrefix,
-		sys.SMTPHost, sys.SMTPPort, sys.SMTPUsername, smtpPass, sys.SMTPFrom, sys.SMTPForceSSL, sys.SMTPVerificationCodeTTLMinute,
-		sys.SMSProvider, sys.SMSTemplateProvider, sys.SMSAPIBase, sys.SMSUsername, smsPass, sys.SMSSignature,
-		sys.AliyunSMSAccessKeyID, aliyunSecret, sys.AliyunSMSEndpoint, sys.AliyunSMSRegionID, sys.AliyunSMSSignName,
-		sys.AliyunSMSLoginTemplateCode, sys.AliyunSMSBindPhoneTemplateCode,
-	)
-	sum := sha256.Sum256([]byte(raw))
+	redisFP := computeRedisRuntimeFingerprint(sys, redisPass)
+	deliveryFP := computeDeliverySenderFingerprint(sys, smtpPass, smsPass, aliyunSecret)
+	sum := sha256.Sum256([]byte(redisFP + ":" + deliveryFP))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -421,8 +501,11 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		RedisRuntimeActive:                   runtimekv.Default().IsRedisActive(),
 	}
 
+	redisFP := computeRedisRuntimeFingerprint(sys, redisPassword)
+	deliveryFP := computeDeliverySenderFingerprint(sys, smtpPassword, smsPassword, aliyunSMSAccessKeySecret)
 	fp := computeRuntimeDeliveryFingerprint(sys, smtpPassword, smsPassword, aliyunSMSAccessKeySecret, redisPassword)
 	return &cachedSystemSettings{
+		seq:                 s.loadSeq.Add(1),
 		loadedAt:            time.Now(),
 		value:               sys,
 		rawFirstPartySecret: oidcFirstPartyClientSecret,
@@ -430,6 +513,8 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		rawSMSPassword:      smsPassword,
 		rawAliyunSecret:     aliyunSMSAccessKeySecret,
 		rawRedisPassword:    redisPassword,
+		redisFingerprint:    redisFP,
+		deliveryFingerprint: deliveryFP,
 		runtimeFingerprint:  fp,
 	}, nil
 }

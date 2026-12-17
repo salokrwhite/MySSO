@@ -150,11 +150,6 @@ func ensureConsentIndexes(db *sql.DB) error {
 		},
 		{
 			table: "consents",
-			index: "idx_consents_client_id",
-			query: `ALTER TABLE consents ADD INDEX idx_consents_client_id (client_id)`,
-		},
-		{
-			table: "consents",
 			index: "idx_consents_client_created_at",
 			query: `ALTER TABLE consents ADD INDEX idx_consents_client_created_at (client_id, created_at)`,
 		},
@@ -206,39 +201,6 @@ func ensureOrgGroupScaleIndexes(db *sql.DB) error {
 		"idx_org_members_org_empno",
 		`ALTER TABLE org_members ADD INDEX idx_org_members_org_empno (org_id, employee_no)`,
 	)
-}
-
-func ensureEmailLookupIndexes(db *sql.DB) error {
-	indexes := []struct {
-		table string
-		index string
-		query string
-	}{
-		{
-			table: "verification_codes",
-			index: "idx_verification_latest",
-			query: `ALTER TABLE verification_codes ADD INDEX idx_verification_latest (channel, target, purpose, created_at)`,
-		},
-		{
-			table: "verification_codes",
-			index: "idx_verification_lookup",
-			query: `ALTER TABLE verification_codes ADD INDEX idx_verification_lookup (channel, target, purpose, code, consumed, expires_at)`,
-		},
-	}
-
-	for _, item := range indexes {
-		exists, err := tableExists(db, item.table)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			continue
-		}
-		if err := ensureIndex(db, item.table, item.index, item.query); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func ensureStabilityIndexes(db *sql.DB) error {
@@ -466,7 +428,6 @@ func ensureAppUserAccessStatesTable(db *sql.DB) error {
 			ban_updated_at DATETIME NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY (app_id, user_id),
-			INDEX idx_app_user_access_states_user_id (user_id),
 			INDEX idx_app_user_access_states_user_app_ban (user_id, app_id, ban_id, ban_expires_at),
 			INDEX idx_app_user_access_states_app_ban_updated_at (app_id, ban_updated_at),
 			INDEX idx_app_user_access_states_ban_expires_at (ban_expires_at)
@@ -479,7 +440,6 @@ func ensureAppUserAccessStatesTable(db *sql.DB) error {
 		name  string
 		query string
 	}{
-		{name: "idx_app_user_access_states_user_id", query: `ALTER TABLE app_user_access_states ADD INDEX idx_app_user_access_states_user_id (user_id)`},
 		{name: "idx_app_user_access_states_user_app_ban", query: `ALTER TABLE app_user_access_states ADD INDEX idx_app_user_access_states_user_app_ban (user_id, app_id, ban_id, ban_expires_at)`},
 		{name: "idx_app_user_access_states_app_ban_updated_at", query: `ALTER TABLE app_user_access_states ADD INDEX idx_app_user_access_states_app_ban_updated_at (app_id, ban_updated_at)`},
 		{name: "idx_app_user_access_states_ban_expires_at", query: `ALTER TABLE app_user_access_states ADD INDEX idx_app_user_access_states_ban_expires_at (ban_expires_at)`},
@@ -521,6 +481,9 @@ func seedDefaultScopeDefinitions(db *sql.DB) error {
 		{"phone", "手机号资料", "允许读取账号绑定手机号。", true},
 		{"country", "国家/地区资料", "允许读取账号注册的国家/地区。", true},
 		{"role", "账号角色信息", "允许读取账号当前角色标识，例如 user、developer、admin。", true},
+		{"org", "Organization Info", "Access active organization ID, slug, and name", true},
+		{"groups", "Organization Groups", "Access user's custom group memberships in the active organization", true},
+		{"roles", "Organization Roles", "Access user's assigned roles in the active organization", true},
 		{"gateway.read", "网关受保护资源读取", "允许访问系统里受 scope 保护的网关或 API 资源。", true},
 	}
 	for _, item := range items {
@@ -649,9 +612,6 @@ func ensureRiskControlTables(db *sql.DB) error {
 		}
 	}
 	if err := ensureIndex(db, "risk_events", "idx_risk_events_identifier_created_at", `ALTER TABLE risk_events ADD INDEX idx_risk_events_identifier_created_at (identifier_hash, created_at)`); err != nil {
-		return err
-	}
-	if err := ensureIndex(db, "risk_events", "idx_risk_events_user_created_id", `ALTER TABLE risk_events ADD INDEX idx_risk_events_user_created_id (user_id, created_at, id)`); err != nil {
 		return err
 	}
 	if err := ensureIndex(db, "login_history", "idx_login_history_created_at", `ALTER TABLE login_history ADD INDEX idx_login_history_created_at (created_at)`); err != nil {
@@ -813,7 +773,9 @@ func ensureOpenAPIM2MAndDelegationSchema(db *sql.DB) error {
 			PRIMARY KEY (id),
 			UNIQUE KEY uq_org_res_delegation (org_id, resource_type, resource_id, user_id),
 			KEY idx_org_res_delegation_user (org_id, user_id, resource_type),
-			KEY idx_org_res_delegation_res (org_id, resource_type, resource_id)
+			KEY idx_org_res_delegation_res (org_id, resource_type, resource_id),
+			KEY idx_org_res_delegation_res_only (resource_type, resource_id),
+			KEY idx_org_res_delegation_user_only (user_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 	`); err != nil {
 		return err
@@ -894,6 +856,42 @@ func ensureAppPermissionCenterSchema(db *sql.DB) error {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 	`); err != nil {
 		return err
+	}
+	return nil
+}
+
+func dropRedundantLegacyIndexes(db *sql.DB) error {
+	items := []struct {
+		table         string
+		coveringIndex string
+		legacyIndex   string
+	}{
+		{"consents", "idx_consents_client_created_at", "idx_consents_client_id"},
+		{"app_user_access_states", "idx_app_user_access_states_user_app_ban", "idx_app_user_access_states_user_id"},
+		{"risk_events", "idx_risk_events_user_created_at", "idx_risk_events_user_created_id"},
+		{"org_members", "idx_org_members_org_status_joined", "idx_org_members_org_status"},
+		{"roles", "uniq_roles_scope_org_code", "idx_roles_scope_org"},
+		{"role_bindings", "uniq_role_binding", "idx_role_bindings_subject"},
+		{"org_member_departments", "uniq_org_member_dept", "idx_org_member_dept_user"},
+	}
+	for _, item := range items {
+		hasTable, err := tableExists(db, item.table)
+		if err != nil {
+			return err
+		}
+		if !hasTable {
+			continue
+		}
+		covered, err := indexExists(db, item.table, item.coveringIndex)
+		if err != nil {
+			return err
+		}
+		if !covered {
+			continue
+		}
+		if err := dropIndexIfExists(db, item.table, item.legacyIndex); err != nil {
+			return err
+		}
 	}
 	return nil
 }

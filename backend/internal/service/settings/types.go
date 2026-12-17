@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -218,6 +219,7 @@ type RegisterInput struct {
 }
 
 type cachedSystemSettings struct {
+	seq                 uint64
 	loadedAt            time.Time
 	value               SystemSettings
 	rawFirstPartySecret string
@@ -225,14 +227,21 @@ type cachedSystemSettings struct {
 	rawSMSPassword      string
 	rawAliyunSecret     string
 	rawRedisPassword    string
+	redisFingerprint    string
+	deliveryFingerprint string
 	runtimeFingerprint  string
 }
 
 type SettingsService struct {
-	deps                   *deps.Deps
-	cache                  atomic.Pointer[cachedSystemSettings]
-	loadSF                 runtimekv.SingleFlight[*cachedSystemSettings]
-	lastRuntimeFingerprint atomic.Pointer[string]
+	deps                    *deps.Deps
+	cache                   atomic.Pointer[cachedSystemSettings]
+	loadSF                  runtimekv.SingleFlight[*cachedSystemSettings]
+	loadSeq                 atomic.Uint64
+	runtimeSyncMu           sync.Mutex
+	lastAppliedSeq          uint64
+	lastRedisFingerprint    atomic.Pointer[string]
+	lastDeliveryFingerprint atomic.Pointer[string]
+	lastRuntimeFingerprint  atomic.Pointer[string]
 }
 
 type Service = SettingsService

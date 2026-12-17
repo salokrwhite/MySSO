@@ -12,6 +12,7 @@ const (
 	mysqlErrTableExists     uint16 = 1050
 	mysqlErrDuplicateColumn uint16 = 1060
 	mysqlErrDuplicateKey    uint16 = 1061
+	mysqlErrCantDropKey     uint16 = 1091
 )
 
 func isMySQLErrorCode(err error, codes ...uint16) bool {
@@ -231,6 +232,51 @@ func ensureIndex(db *sql.DB, tableName, indexName, createQuery string) error {
 	activeSchemaMetaMu.Lock()
 	if activeSchemaMeta != nil && activeSchemaMeta.tables[tKey] {
 		activeSchemaMeta.indexes[key] = true
+	}
+	activeSchemaMetaMu.Unlock()
+	return nil
+}
+
+func isSafeSchemaIdentifier(ident string) bool {
+	if ident == "" {
+		return false
+	}
+	for i := 0; i < len(ident); i++ {
+		ch := ident[i]
+		if (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func dropIndexIfExists(db *sql.DB, tableName, indexName string) error {
+	trimmedTable := strings.TrimSpace(tableName)
+	trimmedIndex := strings.TrimSpace(indexName)
+	tKey := strings.ToLower(trimmedTable)
+	idxKey := strings.ToLower(trimmedIndex)
+	if !isSafeSchemaIdentifier(trimmedTable) || !isSafeSchemaIdentifier(trimmedIndex) {
+		return errors.New("valid table and index identifiers are required")
+	}
+	hasTable, err := tableExists(db, trimmedTable)
+	if err != nil || !hasTable {
+		return err
+	}
+	exists, err := indexExists(db, trimmedTable, trimmedIndex)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	// #nosec G202 -- trimmedTable and trimmedIndex are validated internal alphanumeric schema identifiers.
+	if _, err := db.Exec("ALTER TABLE `" + trimmedTable + "` DROP INDEX `" + trimmedIndex + "`"); err != nil && !isMySQLErrorCode(err, mysqlErrCantDropKey) {
+		return err
+	}
+	activeSchemaMetaMu.Lock()
+	if activeSchemaMeta != nil {
+		delete(activeSchemaMeta.indexes, tKey+"."+idxKey)
 	}
 	activeSchemaMetaMu.Unlock()
 	return nil
