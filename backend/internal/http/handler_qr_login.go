@@ -18,7 +18,7 @@ func (s *Server) handleCreateQRLoginChallenge(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	if ok, retryAfter := s.rateLimiter.allow("qr-login:create:"+c.ClientIP(), 30, time.Minute, time.Now().UTC()); !ok {
+	if ok, retryAfter := s.rateLimiter.allow("qr-login:create:"+c.ClientIP(), 30, time.Minute); !ok {
 		secs := int(math.Ceil(retryAfter.Seconds()))
 		if secs < 1 {
 			secs = 1

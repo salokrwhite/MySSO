@@ -51,12 +51,6 @@ func NewServer(cfg config.Config) (*Server, error) {
 
 	installer := installsvc.NewService(cfg)
 	status := installer.Status()
-	if err := cfg.ValidateInstallSecurity(status.Installed); err != nil {
-		if db != nil {
-			_ = db.Close()
-		}
-		return nil, err
-	}
 	var services *service.Services
 	if status.Installed {
 		if db == nil {

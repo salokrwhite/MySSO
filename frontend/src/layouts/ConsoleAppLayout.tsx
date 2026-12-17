@@ -44,13 +44,14 @@ import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
 import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   hasOrgPermission,
   hasPlatformPermission,
   readIdentityContext,
   type StoredIdentityContext,
 } from "../identitySession";
-import { IDENTITY_CONTEXT_UPDATED_EVENT, NotificationBell } from "../components/NotificationBell";
+import { NotificationBell } from "../components/NotificationBell";
 import { buildSearchString, withUpdatedSearch } from "../utils/urlState";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
 import {

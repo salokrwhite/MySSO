@@ -442,7 +442,7 @@ export function useSystemSettings(
       setError(undefined);
       try {
         const dataUrl = await convertImageToWebp(file);
-        const fileUrl = await uploadSiteLogo(dataUrl, sessionToken);
+        const fileUrl = await uploadSiteLogo(dataUrl);
         siteForm.setFieldValue("site_logo_data_url", fileUrl);
         setSettings((current) => ({ ...current, site_logo_data_url: fileUrl }));
         messageApi.success(t("admin.theIconHasBeenConverted"));

@@ -371,7 +371,6 @@ const zhCN: Record<AdminTranslationKey, string> = {
   "admin.applicationIcon": "站点图标",
   "admin.applicationManagement": "应用管理",
   "admin.applicationName": "应用名称",
-  "admin.applicationReview": "应用审核",
   "admin.applicationWillBePermanentlyDeleted": "应用“{{name}}”会被硬删除，相关授权数据也会一并清理，删除后不可恢复。",
   "admin.appliesToAuditLogsDeveloper": "覆盖平台审计日志与用户操作日志（7~3650 天）。",
   "admin.appliesToOrgAuditLogs": "覆盖组织工作台「操作与访问日志」（7~3650 天）。",

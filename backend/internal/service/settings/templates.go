@@ -7,6 +7,7 @@ import (
 
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/notify"
+	"mysso/backend/internal/service/common/authutil"
 	"mysso/backend/internal/service/common/templateutil"
 )
 
@@ -203,16 +204,16 @@ func (s *SettingsService) BuildMagicLinkEmailContent(email, country, locale, mag
 
 	if sys, err := s.GetSystemSettingsReadOnly(); err == nil && sys != nil {
 		if language == "en" {
-			subjectTemplate = authutilFallbackTemplate(sys.MagicLinkSubjectTemplateEN, appdefaults.DefaultMagicLinkSubjectTemplateEN)
-			bodyTemplate = authutilFallbackTemplate(sys.MagicLinkBodyTemplateEN, appdefaults.DefaultMagicLinkBodyTemplateEN)
+			subjectTemplate = authutil.FallbackSetting(sys.MagicLinkSubjectTemplateEN, appdefaults.DefaultMagicLinkSubjectTemplateEN)
+			bodyTemplate = authutil.FallbackSetting(sys.MagicLinkBodyTemplateEN, appdefaults.DefaultMagicLinkBodyTemplateEN)
 			if strings.TrimSpace(sys.SiteNameEN) != "" {
 				siteName = strings.TrimSpace(sys.SiteNameEN)
 			} else if strings.TrimSpace(sys.SiteName) != "" {
 				siteName = strings.TrimSpace(sys.SiteName)
 			}
 		} else {
-			subjectTemplate = authutilFallbackTemplate(sys.MagicLinkSubjectTemplate, appdefaults.DefaultMagicLinkSubjectTemplate)
-			bodyTemplate = authutilFallbackTemplate(sys.MagicLinkBodyTemplate, appdefaults.DefaultMagicLinkBodyTemplate)
+			subjectTemplate = authutil.FallbackSetting(sys.MagicLinkSubjectTemplate, appdefaults.DefaultMagicLinkSubjectTemplate)
+			bodyTemplate = authutil.FallbackSetting(sys.MagicLinkBodyTemplate, appdefaults.DefaultMagicLinkBodyTemplate)
 			if strings.TrimSpace(sys.SiteName) != "" {
 				siteName = strings.TrimSpace(sys.SiteName)
 			}
@@ -229,13 +230,6 @@ func (s *SettingsService) BuildMagicLinkEmailContent(email, country, locale, mag
 		"{{verify_code}}": strings.TrimSpace(verifyCode),
 	}
 	return templateutil.RenderTemplate(subjectTemplate, replacements), templateutil.RenderTemplate(bodyTemplate, replacements)
-}
-
-func authutilFallbackTemplate(raw, fallback string) string {
-	if strings.TrimSpace(raw) == "" {
-		return fallback
-	}
-	return raw
 }
 
 func verificationEmailLanguage(country string) string {

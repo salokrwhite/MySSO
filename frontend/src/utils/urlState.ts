@@ -3,7 +3,6 @@ import { sanitizeInternalPath } from "./safeRedirect";
 export const AUTHORIZED_QUERY_KEYS = [
   "locale",
   "redirect",
-  "from",
   "tab",
   "client_id",
   "redirect_uri",

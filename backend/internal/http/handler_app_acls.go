@@ -3,7 +3,6 @@ package http
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -16,19 +15,6 @@ type upsertAppUserACLRequest struct {
 	Effect     string `json:"effect"`
 	Reason     string `json:"reason"`
 	ExpiresAt  string `json:"expires_at"`
-}
-
-func parseOptionalACLTime(raw string) (*time.Time, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return nil, nil
-	}
-	parsed, err := time.Parse(time.RFC3339, trimmed)
-	if err != nil {
-		return nil, err
-	}
-	utc := parsed.UTC()
-	return &utc, nil
 }
 
 func (s *Server) handleOrgListAppUserACLs(c *gin.Context) {
@@ -55,10 +41,14 @@ func (s *Server) handleOrgUpsertAppUserACL(c *gin.Context) {
 	if identifier == "" {
 		identifier = strings.TrimSpace(req.UserID)
 	}
-	expiresAt, err := parseOptionalACLTime(req.ExpiresAt)
+	expiresAt, err := parseOptionalRFC3339(req.ExpiresAt)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid expires_at format; expected RFC3339"})
 		return
+	}
+	if expiresAt != nil {
+		utc := expiresAt.UTC()
+		expiresAt = &utc
 	}
 	item, err := s.services.Org.UpsertOrgAppUserACL(orgItem.ID, appID, user.ID, identifier, domain.AppUserACLEffect(strings.ToLower(strings.TrimSpace(req.Effect))), req.Reason, expiresAt)
 	if err != nil {
@@ -102,10 +92,14 @@ func (s *Server) handleAdminUpsertAppUserACL(c *gin.Context) {
 	if identifier == "" {
 		identifier = strings.TrimSpace(req.UserID)
 	}
-	expiresAt, err := parseOptionalACLTime(req.ExpiresAt)
+	expiresAt, err := parseOptionalRFC3339(req.ExpiresAt)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid expires_at format; expected RFC3339"})
 		return
+	}
+	if expiresAt != nil {
+		utc := expiresAt.UTC()
+		expiresAt = &utc
 	}
 	item, err := s.services.Admin.UpsertAppUserACL(actor.UserID, appID, identifier, domain.AppUserACLEffect(strings.ToLower(strings.TrimSpace(req.Effect))), req.Reason, expiresAt)
 	if err != nil {

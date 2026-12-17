@@ -62,7 +62,7 @@ func (s *Server) handleAdminListUserOperationLogs(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteUserOperationLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchAuditLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -98,7 +98,7 @@ func (s *Server) handleAdminListLoginHistory(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteLoginHistory(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchAuditLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -135,7 +135,7 @@ func (s *Server) handleAdminListNotificationLogs(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteNotificationLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchAuditLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

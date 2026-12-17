@@ -30,10 +30,10 @@ import { formatOrgApiError } from "../../../utils/orgErrorMessage";
 import type { TranslateFn } from "../../../utils/authErrors";
 import { translateAccountError } from "../utils/accountErrors";
 import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   switchActiveIdentity,
 } from "../../../identitySession";
-import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 
 type DeleteAccountValues = {
   current_password: string;

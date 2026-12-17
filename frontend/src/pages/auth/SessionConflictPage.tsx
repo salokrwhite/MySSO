@@ -75,9 +75,6 @@ export function SessionConflictPage() {
     if (!meta) {
       return "-";
     }
-    if (meta.displayName && meta.email) {
-      return meta.email;
-    }
     return meta.email || meta.userId || meta.role;
   }
 

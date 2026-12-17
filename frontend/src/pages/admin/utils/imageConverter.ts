@@ -58,7 +58,7 @@ export async function convertImageToSquareWebp(file: File, size: number): Promis
   }
 }
 
-export async function uploadSiteLogo(dataUrl: string, _sessionToken?: string): Promise<string> {
+export async function uploadSiteLogo(dataUrl: string): Promise<string> {
   const formData = new FormData();
   const [meta, base64] = dataUrl.split(",", 2);
   const mime = meta.match(/data:(.*?);base64/)?.[1] || "image/webp";

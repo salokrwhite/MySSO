@@ -8,8 +8,8 @@ import (
 	"mysso/backend/internal/notify"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/common/appurl"
-	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/authutil"
+	"mysso/backend/internal/service/common/orgdomain"
 	"mysso/backend/internal/service/common/passwordpolicy"
 	"mysso/backend/internal/service/common/templateutil"
 	riskservice "mysso/backend/internal/service/risk"
@@ -279,7 +279,7 @@ func (s *AuthService) SendPublicEmailVerificationCode(email, country, purpose st
 	if rem := authutil.DefaultAttemptLimiter.RemainingCooldownSeconds("email", email, purposeKey); rem > 0 {
 		return defaultCooldown, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
 	}
-	cooldownSeconds, err := s.sendEmailVerificationCode(email, country, purpose, true)
+	cooldownSeconds, err := s.sendEmailVerificationCode(email, country, purpose)
 	if shouldMaskPublicVerificationError(err) {
 		authutil.DefaultAttemptLimiter.MarkCooldown("email", email, purposeKey, defaultCooldown)
 		return defaultCooldown, nil
@@ -297,7 +297,7 @@ func (s *AuthService) SendPublicSMSVerificationCode(phone, purpose string) (int,
 	if rem := authutil.DefaultAttemptLimiter.RemainingCooldownSeconds("sms", phone, purposeKey); rem > 0 {
 		return defaultCooldown, &settings.VerificationCooldownError{RetryAfterSeconds: rem}
 	}
-	cooldownSeconds, err := s.sendSMSVerificationCode(phone, purpose, true)
+	cooldownSeconds, err := s.sendSMSVerificationCode(phone, purpose)
 	if shouldMaskPublicVerificationError(err) {
 		authutil.DefaultAttemptLimiter.MarkCooldown("sms", phone, purposeKey, defaultCooldown)
 		return defaultCooldown, nil
@@ -306,10 +306,10 @@ func (s *AuthService) SendPublicSMSVerificationCode(phone, purpose string) (int,
 }
 
 func (s *AuthService) SendEmailVerificationCode(email, country, purpose string) (int, error) {
-	return s.sendEmailVerificationCode(email, country, purpose, true)
+	return s.sendEmailVerificationCode(email, country, purpose)
 }
 
-func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, enforceCooldown bool) (int, error) {
+func (s *AuthService) sendEmailVerificationCode(email, country, purpose string) (int, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	country = strings.ToUpper(strings.TrimSpace(country))
 	purpose = strings.ToLower(strings.TrimSpace(purpose))
@@ -394,7 +394,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 			return cooldownSeconds, settings.VerificationDailyLimitError(now)
 		}
 	}
-	if enforceCooldown && cooldownSeconds > 0 {
+	if cooldownSeconds > 0 {
 		if latest, err := s.deps.Store.GetLatestEmailVerificationCode(email, purpose); err == nil {
 			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
 			if nextAvailableAt.After(now) {
@@ -410,7 +410,7 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 		}
 	}
 	clearEmailCooldown := func() {
-		if enforceCooldown && cooldownSeconds > 0 {
+		if cooldownSeconds > 0 {
 			authutil.DefaultAttemptLimiter.ClearCooldown("email", email, purpose)
 		}
 	}
@@ -457,10 +457,10 @@ func (s *AuthService) sendEmailVerificationCode(email, country, purpose string, 
 }
 
 func (s *AuthService) SendSMSVerificationCode(phone, purpose string) (int, error) {
-	return s.sendSMSVerificationCode(phone, purpose, true)
+	return s.sendSMSVerificationCode(phone, purpose)
 }
 
-func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCooldown bool) (int, error) {
+func (s *AuthService) sendSMSVerificationCode(phone, purpose string) (int, error) {
 	if s.settings != nil && !s.settings.IsPhoneVerificationEnabled() {
 		return 0, fmt.Errorf("phone verification is disabled")
 	}
@@ -510,7 +510,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 			return cooldownSeconds, settings.VerificationDailyLimitError(now)
 		}
 	}
-	if enforceCooldown && cooldownSeconds > 0 {
+	if cooldownSeconds > 0 {
 		if latest, err := s.deps.Store.GetLatestSMSVerificationCode(phone, purpose); err == nil {
 			nextAvailableAt := latest.CreatedAt.Add(time.Duration(cooldownSeconds) * time.Second)
 			if nextAvailableAt.After(now) {
@@ -526,7 +526,7 @@ func (s *AuthService) sendSMSVerificationCode(phone, purpose string, enforceCool
 		}
 	}
 	clearSMSCooldown := func() {
-		if enforceCooldown && cooldownSeconds > 0 {
+		if cooldownSeconds > 0 {
 			authutil.DefaultAttemptLimiter.ClearCooldown("sms", phone, purpose)
 		}
 	}

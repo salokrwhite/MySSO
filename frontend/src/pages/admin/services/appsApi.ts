@@ -31,7 +31,6 @@ export async function fetchAdminApps(
   return api<AppListResponse>(
     `/admin/apps${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -42,7 +41,6 @@ export async function fetchAdminAppAccessControl(
   return api<AdminAppAccessControl>(
     `/admin/apps/${appID}/access-control`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -60,7 +58,6 @@ export async function updateAdminAppAccessControl(
       method: "PUT",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -71,7 +68,6 @@ export async function fetchAdminAppAuditLogs(
   const result = await api<{ items: AuditLog[] }>(
     `/admin/apps/${appID}/audit-logs`,
     undefined,
-    sessionToken,
   );
   return result.items;
 }
@@ -87,7 +83,6 @@ export async function deleteAdminAppAuditLogs(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -115,7 +110,6 @@ export async function reviewApp(
               : "Please provide more information"),
       }),
     },
-    sessionToken,
   );
 }
 
@@ -138,7 +132,6 @@ export async function createApp(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -162,7 +155,6 @@ export async function updateApp(
       method: "PUT",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -170,7 +162,6 @@ export async function resetAdminAppSecret(sessionToken: string, id: string) {
   return api<AppItem>(
     `/admin/apps/${id}/reset-secret`,
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -185,7 +176,6 @@ export async function setAdminAppDisabled(
       method: "POST",
       body: JSON.stringify({ disabled }),
     },
-    sessionToken,
   );
 }
 
@@ -207,7 +197,6 @@ export async function uploadAdminAppIcon(
       method: "POST",
       body: formData,
     },
-    sessionToken,
   );
   return payload?.data?.url || "";
 }
@@ -218,7 +207,6 @@ export async function deleteApp(sessionToken: string, id: string) {
     {
       method: "DELETE",
     },
-    sessionToken,
   );
 }
 
@@ -229,7 +217,6 @@ export async function batchDeleteApps(sessionToken: string, appIds: string[]) {
       method: "POST",
       body: JSON.stringify({ app_ids: appIds }),
     },
-    sessionToken,
   );
 }
 

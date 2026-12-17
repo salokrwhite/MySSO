@@ -7,7 +7,7 @@ import (
 )
 
 func (s *Server) handleAdminHardDeleteOrgAccessLogs(c *gin.Context) {
-	var req batchOrgAccessLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

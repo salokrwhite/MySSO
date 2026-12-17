@@ -126,7 +126,7 @@ export function SharedAppPermissionCenterDrawer({
               key: "preview",
               label: t("appPermCenter.tabPreview"),
               children: (
-                <AppPermissionPreviewTab apiBase={apiBase} orgId={orgId} />
+                <AppPermissionPreviewTab apiBase={apiBase} />
               ),
             },
           ]}

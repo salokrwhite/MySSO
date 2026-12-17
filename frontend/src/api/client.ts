@@ -321,7 +321,7 @@ async function fetchWithTimeout(input: string, init: ApiRequestInit) {
   }
 }
 
-export async function api<T>(path: string, init?: ApiRequestInit, _sessionToken?: string): Promise<T> {
+export async function api<T>(path: string, init?: ApiRequestInit): Promise<T> {
   assertNoCrossTabAccountConflict(path, init?.method);
   const headers = new Headers(init?.headers || {});
   Object.entries(buildRiskHeaders()).forEach(([key, value]) => {

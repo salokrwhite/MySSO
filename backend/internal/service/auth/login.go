@@ -180,9 +180,6 @@ func (s *AuthService) LoginWithOTPWithRisk(email, otp, ip, deviceID string, clie
 	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
 		return PasswordLoginResult{}, fmt.Errorf("invalid credentials")
 	}
-	if user.DeletionScheduledAt != nil && !user.DeletionScheduledAt.After(time.Now().UTC()) {
-		return PasswordLoginResult{}, fmt.Errorf("invalid otp code")
-	}
 	if err := s.deps.Store.ConsumeEmailVerificationCode(verification.ID); err != nil {
 		return PasswordLoginResult{}, err
 	}

@@ -155,10 +155,6 @@ func (h *NotificationHub) Subscribe(userID string) (*sseClient, func()) {
 	return client, unsubscribe
 }
 
-func (h *NotificationHub) disconnectUserLocal(userID string) {
-	h.disconnectUserLocalWithPayload(userID, nil)
-}
-
 func (h *NotificationHub) disconnectUserLocalWithPayload(userID string, finalPayload []byte) {
 	userID = strings.TrimSpace(userID)
 	if h == nil || userID == "" {

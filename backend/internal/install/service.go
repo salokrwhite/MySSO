@@ -119,7 +119,7 @@ func (s *Service) Complete(req CompleteRequest) (config.Config, error) {
 	defer db.Close()
 
 	installed, err := isInstalled(db)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err != nil {
 		return config.Config{}, err
 	}
 	if installed {

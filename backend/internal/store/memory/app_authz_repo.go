@@ -28,16 +28,6 @@ func (s *MemoryStore) ListAppResources(appID string) ([]domain.AppResource, erro
 	return out, nil
 }
 
-func (s *MemoryStore) GetAppResource(id string) (domain.AppResource, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	r, ok := s.appResources[strings.TrimSpace(id)]
-	if !ok {
-		return domain.AppResource{}, ErrNotFound
-	}
-	return r, nil
-}
-
 func (s *MemoryStore) CreateAppResource(res domain.AppResource) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

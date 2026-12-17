@@ -156,19 +156,6 @@ func (s *MemoryStore) DeleteSession(token string) error {
 	return nil
 }
 
-func (s *MemoryStore) DeleteSessionByID(sessionID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sid := strings.TrimSpace(sessionID)
-	for token, session := range s.sessions {
-		if session.EffectiveSessionID() == sid {
-			delete(s.sessions, token)
-			return nil
-		}
-	}
-	return ErrNotFound
-}
-
 func (s *MemoryStore) DeleteOtherSessions(userID, keepToken string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,18 +163,6 @@ func (s *MemoryStore) DeleteOtherSessions(userID, keepToken string) error {
 	keep := strings.TrimSpace(keepToken)
 	for token, sess := range s.sessions {
 		if sess.UserID == uid && (keep == "" || token != keep) {
-			delete(s.sessions, token)
-		}
-	}
-	return nil
-}
-
-func (s *MemoryStore) DeleteSessionsByUser(userID string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	uid := strings.TrimSpace(userID)
-	for token, sess := range s.sessions {
-		if sess.UserID == uid {
 			delete(s.sessions, token)
 		}
 	}

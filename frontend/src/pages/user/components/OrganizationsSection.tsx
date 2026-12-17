@@ -31,6 +31,7 @@ import {
   type OrgCreationApplicationFormValues,
 } from "./OrgCreationApplicationPanel";
 import {
+  IDENTITY_CONTEXT_UPDATED_EVENT,
   fetchAndSyncIdentityContext,
   readIdentityContext,
   switchActiveIdentity,
@@ -40,7 +41,6 @@ import {
   type StoredIdentityContext,
   type UserOrgSummary,
 } from "../../../identitySession";
-import { IDENTITY_CONTEXT_UPDATED_EVENT } from "../../../components/NotificationBell";
 
 export function OrganizationsSection() {
   const { t } = useTranslation();

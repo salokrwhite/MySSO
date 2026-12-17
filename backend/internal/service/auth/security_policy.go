@@ -373,12 +373,6 @@ func (s *AuthService) maybeRequireMFAEnrollment(user domain.User, policy domain.
 	if !policy.ForceMFAEnrollmentNextLogin && opts.ForceOrgMFA && authutil.IsMultiFactorOrPasskeyACR(acr) {
 		return PasswordLoginResult{}, false, nil
 	}
-	if !authutil.SupportsUserMFA(user) {
-		if err := s.clearUserSecurityPolicy(user.ID, false, false, true); err != nil {
-			return PasswordLoginResult{}, false, err
-		}
-		return PasswordLoginResult{}, false, nil
-	}
 	if authutil.EffectiveUserMFAEnabled(user) {
 		if err := s.clearUserSecurityPolicy(user.ID, false, false, true); err != nil {
 			return PasswordLoginResult{}, false, err
@@ -457,9 +451,6 @@ func resolveStepUpModeForUser(user domain.User, desired domain.LoginStepUpMode, 
 }
 
 func AvailableMFAEnrollmentMethods(user domain.User, flags ...bool) []string {
-	if !authutil.SupportsUserMFA(user) {
-		return nil
-	}
 	allowTOTP := true
 	if len(flags) > 0 {
 		allowTOTP = flags[0]
@@ -663,9 +654,6 @@ func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method
 	}
 	if method == "totp" && s.settings != nil && !s.settings.IsTOTPMFAEnabled() {
 		return PasswordLoginResult{}, fmt.Errorf("totp mfa is disabled")
-	}
-	if !authutil.SupportsUserMFA(user) {
-		return PasswordLoginResult{}, fmt.Errorf("mfa is disabled for admin accounts")
 	}
 	attempt := authAttemptAuditContext{
 		Kind:       "login_mfa_enrollment",

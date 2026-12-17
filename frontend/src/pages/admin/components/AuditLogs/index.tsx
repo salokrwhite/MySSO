@@ -52,7 +52,6 @@ export function AuditLogsPanel({
       />
       <AuditLogTable
         logs={logs}
-        cardless
         pagination={{
           current: currentPage,
           pageSize,

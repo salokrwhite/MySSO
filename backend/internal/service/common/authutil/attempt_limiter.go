@@ -130,9 +130,6 @@ func IsMultiFactorOrPasskeyACR(acr string) bool {
 func UserHasMFAOrPasskey(dataStore interface {
 	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
 }, user domain.User) bool {
-	if !SupportsUserMFA(user) {
-		return true
-	}
 	if EffectiveUserMFAEnabled(user) {
 		return true
 	}
@@ -147,9 +144,6 @@ func UserHasMFAOrPasskey(dataStore interface {
 func SessionSatisfiesOrgMFA(dataStore interface {
 	ListPasskeysByUser(userID string) ([]domain.Passkey, error)
 }, user domain.User, sessionACR string) bool {
-	if !SupportsUserMFA(user) {
-		return true
-	}
 	if !UserHasMFAOrPasskey(dataStore, user) {
 		return false
 	}

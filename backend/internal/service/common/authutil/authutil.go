@@ -45,12 +45,8 @@ func DerivePKCEChallenge(verifier string) string {
 	return base64.RawURLEncoding.EncodeToString(hash[:])
 }
 
-func SupportsUserMFA(_ domain.User) bool {
-	return true
-}
-
 func EffectiveUserMFAEnabled(user domain.User) bool {
-	if !SupportsUserMFA(user) || !user.MFAEnabled {
+	if !user.MFAEnabled {
 		return false
 	}
 	if strings.EqualFold(strings.TrimSpace(user.MFAMethod), "totp") && strings.TrimSpace(user.MFASecret) == "" {

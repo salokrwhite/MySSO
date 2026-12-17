@@ -45,9 +45,9 @@ func (s *Server) requireCaptchaForCodeSend(c *gin.Context, ctx captchaContext, p
 }
 
 func (s *Server) buildCaptchaChallengeRequest(c *gin.Context, ctx captchaContext) (captcha.ChallengeRequest, bool) {
-	flow := normalizeCaptchaToken(ctx.Flow)
-	purpose := normalizeCaptchaToken(ctx.Purpose)
-	target := normalizeCaptchaTarget(ctx.Target)
+	flow := normalizeCaptchaValue(ctx.Flow)
+	purpose := normalizeCaptchaValue(ctx.Purpose)
+	target := normalizeCaptchaValue(ctx.Target)
 	if !isAllowedCaptchaContext(flow, purpose) || target == "" {
 		return captcha.ChallengeRequest{}, false
 	}
@@ -72,11 +72,7 @@ func (s *Server) buildCaptchaChallengeRequest(c *gin.Context, ctx captchaContext
 	}, true
 }
 
-func normalizeCaptchaToken(value string) string {
-	return strings.ToLower(strings.TrimSpace(value))
-}
-
-func normalizeCaptchaTarget(value string) string {
+func normalizeCaptchaValue(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
@@ -123,7 +119,7 @@ func (s *Server) allowCaptchaRate(c *gin.Context, scope string, limit int) bool 
 	if limit <= 0 {
 		return true
 	}
-	allowed, retryAfter := s.rateLimiter.allow("captcha:"+scope+":"+c.ClientIP(), limit, time.Minute, time.Now().UTC())
+	allowed, retryAfter := s.rateLimiter.allow("captcha:"+scope+":"+c.ClientIP(), limit, time.Minute)
 	if !allowed {
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"error":               "captcha request rate limit exceeded",

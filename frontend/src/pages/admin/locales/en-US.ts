@@ -369,7 +369,6 @@ const enUS = {
   "admin.applicationIcon": "Application Icon",
   "admin.applicationManagement": "Application Management",
   "admin.applicationName": "Application Name",
-  "admin.applicationReview": "Application Review",
   "admin.applicationWillBePermanentlyDeleted": "Application \"{{name}}\" will be permanently deleted. Related authorization data will also be removed, and this action cannot be undone.",
   "admin.appliesToAuditLogsDeveloper": "Applies to platform audit logs and user operation logs (7-3650 days).",
   "admin.appliesToOrgAuditLogs": "Applies to Organization Workspace audit & access logs (7-3650 days).",

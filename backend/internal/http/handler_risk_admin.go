@@ -51,23 +51,17 @@ func (s *Server) handleAdminDeleteRiskEvents(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "deleting all risk events is disabled; only logs older than 7 days can be cleaned"})
 		return
 	}
-	var startAt *time.Time
-	var endAt *time.Time
-	if !req.DeleteAll {
-		start, err := parseOptionalRiskTime(req.StartAt)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "start_at must be RFC3339"})
-			return
-		}
-		end, err := parseOptionalRiskTime(req.EndAt)
-		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "end_at must be RFC3339"})
-			return
-		}
-		startAt = start
-		endAt = end
+	startAt, err := parseOptionalRFC3339(req.StartAt)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "start_at must be RFC3339"})
+		return
 	}
-	deleted, err := s.services.Risk.DeleteRiskEvents(req.DeleteAll, startAt, endAt)
+	endAt, err := parseOptionalRFC3339(req.EndAt)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "end_at must be RFC3339"})
+		return
+	}
+	deleted, err := s.services.Risk.DeleteRiskEvents(false, startAt, endAt)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -224,18 +218,6 @@ func (s *Server) handleAdminRemoveIPBlacklist(c *gin.Context) {
 	}
 	s.services.Audit.Record(admin.ID, admin.Role, "admin.risk.ip_blacklist.remove", ip, nil)
 	c.JSON(http.StatusOK, gin.H{"updated": true})
-}
-
-func parseOptionalRiskTime(raw string) (*time.Time, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return nil, nil
-	}
-	parsed, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return nil, err
-	}
-	return &parsed, nil
 }
 
 func queryInt(c *gin.Context, key string, fallback int) int {

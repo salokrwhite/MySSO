@@ -149,12 +149,12 @@ func (s *Server) handleUpdateUser(c *gin.Context) {
 		Password:            req.Password,
 		ForcePasswordChange: req.ForcePasswordChange,
 		Role:                domain.Role(req.Role),
-		Status:            domain.UserStatus(req.Status),
-		FreezeReason:      req.FreezeReason,
-		Country:           req.Country,
-		Gender:            req.Gender,
-		CanCreateOrg:      req.CanCreateOrg,
-		ActorIsSuperAdmin: actor.IsOwnerOrSuper,
+		Status:              domain.UserStatus(req.Status),
+		FreezeReason:        req.FreezeReason,
+		Country:             req.Country,
+		Gender:              req.Gender,
+		CanCreateOrg:        req.CanCreateOrg,
+		ActorIsSuperAdmin:   actor.IsOwnerOrSuper,
 	})
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -650,7 +650,7 @@ func (s *Server) handlePhoneSendLogs(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteEmailSendLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchSendLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -664,7 +664,7 @@ func (s *Server) handleBatchDeleteEmailSendLogs(c *gin.Context) {
 
 func (s *Server) handleBatchDeletePhoneSendLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchSendLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -678,7 +678,7 @@ func (s *Server) handleBatchDeletePhoneSendLogs(c *gin.Context) {
 
 func (s *Server) handleBatchDeleteAuditLogs(c *gin.Context) {
 	admin := c.MustGet("user").(domain.User)
-	var req batchAuditLogsRequest
+	var req batchLogIDsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return

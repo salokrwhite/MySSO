@@ -19,7 +19,6 @@ export async function fetchAdminPolicies(
       const result = await api<{ items: Policy[] }>(
         "/admin/gateway-policies",
         undefined,
-        sessionToken,
       );
       return result.items;
     },
@@ -38,7 +37,6 @@ export async function fetchAdminScopes(
       const result = await api<{ items: ScopeDefinition[] }>(
         "/admin/scopes",
         undefined,
-        sessionToken,
       );
       return result.items;
     },
@@ -57,7 +55,6 @@ export async function fetchAdminSystemSettings(
       const result = await api<{ data: SystemSettings }>(
         "/admin/system-settings",
         undefined,
-        sessionToken,
       );
       return { ...defaultSettings, ...result.data };
     },
@@ -76,7 +73,6 @@ export async function updateSystemSettings(
       method: "PUT",
       body: JSON.stringify(settings),
     },
-    sessionToken,
   );
 }
 
@@ -94,7 +90,6 @@ export async function upsertScope(
       method,
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -104,7 +99,6 @@ export async function deleteScope(sessionToken: string, key: string) {
     {
       method: "DELETE",
     },
-    sessionToken,
   );
 }
 
@@ -115,7 +109,6 @@ export async function sendTestEmail(sessionToken: string, email: string) {
       method: "POST",
       body: JSON.stringify({ email }),
     },
-    sessionToken,
   );
 }
 
@@ -131,7 +124,6 @@ export async function sendTestSMS(
       method: "POST",
       body: JSON.stringify({ provider, phone, content }),
     },
-    sessionToken,
   );
 }
 
@@ -153,6 +145,5 @@ export async function testRedisConnection(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }

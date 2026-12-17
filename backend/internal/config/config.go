@@ -417,10 +417,3 @@ func looksLikePlaceholderSecret(value string) bool {
 	value = strings.ToLower(strings.TrimSpace(value))
 	return value == "demo-secret" || value == "123456" || strings.Contains(value, "change-me")
 }
-
-func (c Config) ValidateInstallSecurity(installed bool) error {
-	if installed || !c.Install.Enabled {
-		return nil
-	}
-	return nil
-}

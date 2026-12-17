@@ -111,10 +111,6 @@ func (s *Service) bumpAndRevokeTokensForApp(app domain.ClientApp) {
 	runtimekv.Default().PublishInvalidation("gateway_app", app.ClientID)
 }
 
-func (s *Service) ListOrgApps(orgID string) []domain.ClientApp {
-	return s.store.ListAppsByOrg(orgID)
-}
-
 func (s *Service) ListOrgAppsForActor(actor rbac.ActorContext, orgID string) []domain.ClientApp {
 	all := s.store.ListAppsByOrg(orgID)
 	if actor.IsOwnerOrSuper || (rbac.HasPermission(actor.Perms, domain.PermOrgAppsRead) && rbac.EffectiveScopeFor(actor.ScopeMap, domain.PermOrgAppsRead) == domain.RoleDataScopeAll) {

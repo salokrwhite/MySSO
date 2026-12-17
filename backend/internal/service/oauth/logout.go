@@ -101,12 +101,11 @@ func (s *OAuthService) userHasActiveConsentForClient(userID, clientID string) bo
 	return false
 }
 
-func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, referer string) (string, bool) {
+func (s *OAuthService) ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, referer string) (string, bool) {
 	resolvedClientID, _, err := s.resolveLogoutClientAndSubject(strings.TrimSpace(clientID), strings.TrimSpace(idTokenHint))
 	if err != nil {
 		return "", false
 	}
-	_ = postLogoutRedirectURI
 	refererOrigin := urlOrigin(referer)
 	if refererOrigin == "" {
 		return "", false

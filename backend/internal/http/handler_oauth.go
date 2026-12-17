@@ -196,15 +196,14 @@ func (s *Server) handleToken(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	now := time.Now().UTC()
-	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_token:"+c.ClientIP(), 120, time.Minute, now); !ok {
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_token:"+c.ClientIP(), 120, time.Minute); !ok {
 		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many token requests"})
 		return
 	}
 	clientID, clientSecret := oauthClientCredentials(c)
 	if clientID != "" && s.services != nil && s.services.OAuth != nil && s.services.OAuth.ClientExists(clientID) {
-		if ok, retryAfter := s.rateLimiter.allow("oauth-token:"+c.ClientIP()+":"+clientID, 60, time.Minute, now); !ok {
+		if ok, retryAfter := s.rateLimiter.allow("oauth-token:"+c.ClientIP()+":"+clientID, 60, time.Minute); !ok {
 			c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many token requests"})
 			return
@@ -277,8 +276,7 @@ func (s *Server) handleRevoke(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	now := time.Now().UTC()
-	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_revoke:"+c.ClientIP(), 120, time.Minute, now); !ok {
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_revoke:"+c.ClientIP(), 120, time.Minute); !ok {
 		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many revoke requests"})
 		return
@@ -343,7 +341,7 @@ func (s *Server) handleOIDCLogout(c *gin.Context) {
 
 	sessionToken := s.extractSessionToken(c)
 	if c.Request.Method == http.MethodGet && strings.TrimSpace(sessionToken) != "" && idTokenHint == "" {
-		resolvedClientID, ok := s.services.OAuth.ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, postLogoutRedirectURI, c.GetHeader("Referer"))
+		resolvedClientID, ok := s.services.OAuth.ResolveAllowedGetSessionLogoutClientID(sessionToken, clientID, idTokenHint, c.GetHeader("Referer"))
 		if !ok {
 			userID, confirmClientID, appName, verifiedRedirect := s.services.OAuth.ResolveLogoutConfirmContext(sessionToken, clientID, postLogoutRedirectURI, c.GetHeader("Referer"))
 			if userID != "" {
@@ -379,8 +377,7 @@ func (s *Server) handleIntrospect(c *gin.Context) {
 	if !s.requireInstalled(c) {
 		return
 	}
-	now := time.Now().UTC()
-	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_introspect:"+c.ClientIP(), 240, time.Minute, now); !ok {
+	if ok, retryAfter := s.rateLimiter.allow("ip:oauth_introspect:"+c.ClientIP(), 240, time.Minute); !ok {
 		c.Header("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many introspect requests"})
 		return

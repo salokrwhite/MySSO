@@ -27,15 +27,7 @@ const enUS = {
   common: {
     copy: "Copy",
     codeCopied: "Code copied",
-    refresh: "Refresh",
-    save: "Save",
-    cancel: "Cancel",
     confirm: "Confirm",
-    edit: "Edit",
-    loadingFailed: "Failed to load",
-  },
-  profile: {
-    createdAt: "Created At",
   },
   console: {
     secretNotice:

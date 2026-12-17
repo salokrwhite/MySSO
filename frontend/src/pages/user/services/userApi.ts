@@ -114,7 +114,7 @@ export async function fetchUserAccountOverview(sessionToken?: string) {
   if (cache.inflight) {
     return cache.inflight;
   }
-  cache.inflight = api<UserAccountOverview>("/me", undefined, sessionToken)
+  cache.inflight = api<UserAccountOverview>("/me", undefined)
     .then((result) => {
       cache.value = result;
       return result;
@@ -136,7 +136,6 @@ export async function fetchUserSection(
   const result = await api<UserAccountOverview>(
     `/me/${section}`,
     undefined,
-    sessionToken,
   );
   updateUserOverviewCache(result.user, sessionToken);
   return result;
@@ -153,7 +152,7 @@ export async function fetchUserConsents(
   if (cache.inflight) {
     return cache.inflight;
   }
-  cache.inflight = api<{ items: Consent[] }>("/consents", undefined, sessionToken)
+  cache.inflight = api<{ items: Consent[] }>("/consents", undefined)
     .then((result) => {
       cache.value = result.items;
       return result.items;
@@ -175,7 +174,7 @@ export async function fetchUserPasskeys(
   if (cache.inflight) {
     return cache.inflight;
   }
-  cache.inflight = api<{ items: PasskeyItem[] }>("/me/passkeys", undefined, sessionToken)
+  cache.inflight = api<{ items: PasskeyItem[] }>("/me/passkeys", undefined)
     .then((result) => {
       cache.value = result.items;
       return result.items;
@@ -214,7 +213,6 @@ export async function updateUserProfile(
       method: "PUT",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -238,21 +236,6 @@ export async function sendPhoneCode(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
-  );
-}
-
-export async function updateUserEmail(
-  sessionToken: string | undefined,
-  payload: Record<string, unknown>,
-) {
-  return api<{ user: CurrentUser }>(
-    "/me/profile",
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-    sessionToken,
   );
 }
 
@@ -266,7 +249,6 @@ export async function updateUserPhone(
       method: "PUT",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -280,7 +262,6 @@ export async function updateUserPassword(
       method: "PUT",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -294,7 +275,6 @@ export async function updateUserMFA(
       method: "PUT",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -308,7 +288,6 @@ export async function beginUserTOTPSetup(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -322,7 +301,6 @@ export async function regenerateUserTOTPRecoveryCodes(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -336,7 +314,6 @@ export async function sendCurrentMFACodeRequest(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -350,7 +327,6 @@ export async function preparePasskeyRegistration(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -364,7 +340,6 @@ export async function verifyPasskeyRegistration(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -379,7 +354,6 @@ export async function deletePasskeyRequest(
       method: "DELETE",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 
@@ -403,7 +377,7 @@ export async function revokeConsentRequest(
   sessionToken: string | undefined,
   id: string,
 ) {
-  return api<void>(`/consents/${id}/revoke`, { method: "POST" }, sessionToken);
+  return api<void>(`/consents/${id}/revoke`, { method: "POST" });
 }
 
 export async function revokeBatchConsentsRequest(
@@ -416,7 +390,6 @@ export async function revokeBatchConsentsRequest(
       method: "POST",
       body: JSON.stringify({ consent_ids: consentIds }),
     },
-    sessionToken,
   );
 }
 
@@ -435,7 +408,6 @@ export async function deleteAccountRequest(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    sessionToken,
   );
 }
 

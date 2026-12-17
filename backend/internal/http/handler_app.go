@@ -49,7 +49,7 @@ func (s *Server) handlePublicAppByClientID(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing client_id"})
 		return
 	}
-	app, err := s.services.Apps.GetAppByClientID(clientID)
+	app, err := s.services.Apps.FindAppByClientID(clientID)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "application not found"})
 		return

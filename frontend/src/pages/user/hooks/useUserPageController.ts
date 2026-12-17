@@ -57,7 +57,6 @@ import {
   updateUserConsentsCache,
   updateUserOverviewCache,
   updateUserPasskeysCache,
-  updateUserEmail,
   updateUserMFA,
   updateUserPassword,
   updateUserPhone,
@@ -112,8 +111,6 @@ export function useUserPageController() {
   const [consents, setConsents] = useState<Consent[]>([]);
   const [error, setError] = useState<string>();
   const [passkeys, setPasskeys] = useState<PasskeyItem[]>([]);
-  const [passkeysLoaded, setPasskeysLoaded] = useState(false);
-  const [consentsLoaded, setConsentsLoaded] = useState(false);
   const [revokingConsentId, setRevokingConsentId] = useState<string>();
   const [selectedConsentIds, setSelectedConsentIds] = useState<string[]>([]);
   const [batchRevoking, setBatchRevoking] = useState(false);
@@ -388,7 +385,6 @@ export function useUserPageController() {
       const items = await fetchUserConsents(sessionToken, { force });
       setConsents(items);
       updateUserConsentsCache(items, sessionToken);
-      setConsentsLoaded(true);
       setSelectedConsentIds((current) =>
         current.filter((id) => items.some((item) => item.id === id)),
       );
@@ -415,7 +411,6 @@ export function useUserPageController() {
       const items = await fetchUserPasskeys(sessionToken, { force });
       setPasskeys(items);
       updateUserPasskeysCache(items, sessionToken);
-      setPasskeysLoaded(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         void redirectToLogin();
@@ -513,7 +508,6 @@ export function useUserPageController() {
     }
     if (!passkeyLoginEnabled) {
       setPasskeys([]);
-      setPasskeysLoaded(true);
       return;
     }
     void loadPasskeys(true);
@@ -852,7 +846,7 @@ export function useUserPageController() {
     try {
       setSavingEmail(true);
       setError(undefined);
-      const result = await updateUserEmail(sessionToken, {
+      const result = await updateUserProfile(sessionToken, {
         email: values.email.trim(),
         code: values.code.trim(),
         current_password: values.current_password.trim(),

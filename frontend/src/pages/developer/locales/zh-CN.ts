@@ -27,15 +27,7 @@ const zhCN = {
   common: {
     copy: "复制",
     codeCopied: "代码已复制",
-    refresh: "刷新",
-    save: "保存",
-    cancel: "取消",
     confirm: "确认",
-    edit: "编辑",
-    loadingFailed: "加载失败",
-  },
-  profile: {
-    createdAt: "注册时间",
   },
   console: {
     secretNotice:

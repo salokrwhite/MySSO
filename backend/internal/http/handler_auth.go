@@ -71,11 +71,11 @@ func buildLoginFlowPayload(result service.PasswordLoginResult) (gin.H, bool) {
 	}
 	if result.RequiresPasswordChange {
 		payload := gin.H{
-			"requires_password_change":       true,
+			"requires_password_change":        true,
 			"password_change_challenge_token": result.PasswordChangeChallengeToken,
-			"password_change_reason":         result.PasswordChangeReason,
-			"password_age_days":              result.PasswordAgeDays,
-			"password_max_age_days":          result.PasswordMaxAgeDays,
+			"password_change_reason":          result.PasswordChangeReason,
+			"password_age_days":               result.PasswordAgeDays,
+			"password_max_age_days":           result.PasswordMaxAgeDays,
 		}
 		attachExtraLoginFlowMeta(payload, result)
 		return payload, false
@@ -183,10 +183,6 @@ func (s *Server) handleLogin(c *gin.Context) {
 			return
 		}
 		if writeSecurityFlowError(c, err) {
-			return
-		}
-		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
@@ -482,10 +478,6 @@ func (s *Server) handleOrgLogin(c *gin.Context) {
 		if writeSecurityFlowError(c, err) {
 			return
 		}
-		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
-			return
-		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
@@ -656,10 +648,6 @@ func (s *Server) handlePollMagicLink(c *gin.Context) {
 	)
 	if err != nil {
 		if writeSecurityFlowError(c, err) {
-			return
-		}
-		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
 			return
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})

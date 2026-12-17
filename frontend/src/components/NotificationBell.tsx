@@ -45,7 +45,6 @@ import {
 import { formatOrgApiError } from "../utils/orgErrorMessage";
 import { resolveSafeImageURL } from "../utils/safeRedirect";
 
-export { IDENTITY_CONTEXT_UPDATED_EVENT };
 const SSE_HIDDEN_CLOSE_DELAY_MS = 60_000;
 
 export type SystemNotificationItem = {

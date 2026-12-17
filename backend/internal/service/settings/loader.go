@@ -58,7 +58,6 @@ func (s *SettingsService) loadSystemSettingsBundleFromStore() (*cachedSystemSett
 		"enable_passkey_login",
 		"enable_totp_mfa",
 		"enable_phone_verification",
-		"require_phone_code_for_account_deletion",
 		"org_blocked_email_domains",
 		"enable_qr_login",
 		"app_current_version_code",

@@ -545,11 +545,7 @@ type batchUsersRequest struct {
 	UserIDs []string `json:"user_ids"`
 }
 
-type batchAuditLogsRequest struct {
-	LogIDs []string `json:"log_ids"`
-}
-
-type batchSendLogsRequest struct {
+type batchLogIDsRequest struct {
 	LogIDs []string `json:"log_ids"`
 }
 
@@ -567,10 +563,6 @@ type upsertScopeRequest struct {
 
 type batchConsentsRequest struct {
 	ConsentIDs []string `json:"consent_ids"`
-}
-
-type batchOrgAccessLogsRequest struct {
-	LogIDs []string `json:"log_ids"`
 }
 
 type batchFreezeUsersRequest struct {

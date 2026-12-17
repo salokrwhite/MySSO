@@ -14,10 +14,6 @@ import (
 	"mysso/backend/internal/service/settings"
 )
 
-func createLoginSession(dependencies *deps.Deps, auditService *audit.Service, userData domain.User, ip, acr string, binding ...settings.DeviceBindingInput) (domain.Session, domain.User, error) {
-	return createLoginSessionWithMeta(dependencies, auditService, userData, ip, acr, "", "", 24*time.Hour, binding...)
-}
-
 func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Service, userData domain.User, ip, acr, userAgent, clientType string, ttl time.Duration, binding ...settings.DeviceBindingInput) (domain.Session, domain.User, error) {
 	if !authutil.AllowsAuthenticatedAccess(userData) {
 		return domain.Session{}, domain.User{}, fmt.Errorf("user status is %s", userData.Status)
@@ -69,9 +65,9 @@ func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Ser
 			publicBaseURL = strings.TrimSpace(dependencies.Cfg.HTTP.PublicBase)
 		}
 		dependencies.Store.AppendUserOperationLog(domain.UserOperationLog{
-			ID:     uuid.NewString(),
-			UserID: uid,
-			Action: "user.login",
+			ID:       uuid.NewString(),
+			UserID:   uid,
+			Action:   "user.login",
 			TargetID: uid,
 			Detail: map[string]any{
 				"ip":                ip,

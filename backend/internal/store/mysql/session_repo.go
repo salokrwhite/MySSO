@@ -229,21 +229,6 @@ func (s *MySQLStore) DeleteSession(token string) error {
 	return nil
 }
 
-func (s *MySQLStore) DeleteSessionByID(sessionID string) error {
-	sid := strings.TrimSpace(sessionID)
-	if sid == "" {
-		return ErrNotFound
-	}
-	result, err := s.db.Exec(`DELETE FROM sessions WHERE session_id = ?`, sid)
-	if err != nil {
-		return err
-	}
-	if affected, _ := result.RowsAffected(); affected == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
 func (s *MySQLStore) DeleteOtherSessions(userID, keepToken string) error {
 	uid := strings.TrimSpace(userID)
 	if uid == "" {
@@ -255,14 +240,5 @@ func (s *MySQLStore) DeleteOtherSessions(userID, keepToken string) error {
 		return err
 	}
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token <> ?`, uid, keep)
-	return err
-}
-
-func (s *MySQLStore) DeleteSessionsByUser(userID string) error {
-	uid := strings.TrimSpace(userID)
-	if uid == "" {
-		return nil
-	}
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, uid)
 	return err
 }

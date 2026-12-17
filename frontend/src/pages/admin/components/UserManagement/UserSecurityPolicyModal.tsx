@@ -30,7 +30,6 @@ export function UserSecurityPolicyModal({
   const { t } = useAdminI18n();
   const [requireReenrollNextLogin, setRequireReenrollNextLogin] = useState(true);
   const watchForcePhoneBinding = Form.useWatch("force_phone_binding_next_login", form);
-  const watchStepUpMode = Form.useWatch("login_step_up_mode", form);
   const smsOnlyUnavailable = Boolean(
     policy &&
       policy.phone_verification_enabled !== false &&
@@ -205,11 +204,9 @@ export function UserSecurityPolicyModal({
               label={t("admin.loginStepUpVerification")}
               name="login_step_up_mode"
               extra={
-                smsOnlyUnavailable && watchStepUpMode === "sms"
+                smsOnlyUnavailable
                   ? t("admin.smsStepUpRequiresPhoneOrBinding")
-                  : smsOnlyUnavailable
-                    ? t("admin.smsStepUpRequiresPhoneOrBinding")
-                    : undefined
+                  : undefined
               }
             >
               <Radio.Group>

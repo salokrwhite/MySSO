@@ -20,7 +20,6 @@ import type { AppResourceNode, UserAppPermissionsResult } from "./types";
 
 type AppPermissionPreviewTabProps = {
   apiBase: string;
-  orgId?: string;
 };
 
 type UserOption = {

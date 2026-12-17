@@ -27,7 +27,6 @@ export async function fetchAdminAuditLogs(
   return api<AuditLogListResponse>(
     `/admin/audit-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -48,7 +47,6 @@ export async function fetchAdminDeveloperAccessLogs(
   return api<DeveloperAccessLogListResponse>(
     `/admin/org-access-logs${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -81,7 +79,6 @@ export async function fetchAdminRiskEvents(
   return api<RiskEventListResponse>(
     `/admin/risk/events${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -110,7 +107,6 @@ export async function fetchAdminRiskAccountSummaries(
   return api<RiskAccountSummaryListResponse>(
     `/admin/risk/account-summaries${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -120,7 +116,6 @@ export async function fetchAdminRiskStats(
   const result = await api<{ data: AdminRiskStats }>(
     "/admin/risk/stats",
     undefined,
-    sessionToken,
   );
   return result.data;
 }
@@ -135,7 +130,6 @@ export async function deleteAdminRiskEvents(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -143,7 +137,6 @@ export async function clearAdminUserRiskProfile(sessionToken: string, userID: st
   return api<{ updated: boolean }>(
     `/admin/risk/users/${encodeURIComponent(userID)}/clear-profile`,
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -158,7 +151,6 @@ export async function markAdminUserRiskFalsePositive(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -166,7 +158,6 @@ export async function fetchAdminRiskIPBlacklist(sessionToken: string) {
   const result = await api<{ items: RiskIPBlacklistEntry[] }>(
     "/admin/risk/ip-blacklist",
     undefined,
-    sessionToken,
   );
   return result.items || [];
 }
@@ -181,7 +172,6 @@ export async function addAdminRiskIPBlacklist(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -194,7 +184,6 @@ export async function removeAdminRiskIPBlacklist(
     {
       method: "DELETE",
     },
-    sessionToken,
   );
 }
 
@@ -219,7 +208,6 @@ export async function fetchAdminEmailSendLogs(
   return api<EmailSendLogListResponse>(
     `/admin/send-logs/emails${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -244,7 +232,6 @@ export async function fetchAdminPhoneSendLogs(
   return api<PhoneSendLogListResponse>(
     `/admin/send-logs/phones${params.size > 0 ? `?${params.toString()}` : ""}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -259,7 +246,6 @@ export async function batchDeleteAuditLogs(
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
     },
-    sessionToken,
   );
 }
 
@@ -273,7 +259,6 @@ export async function batchDeleteDeveloperAccessLogs(
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
     },
-    sessionToken,
   );
 }
 
@@ -287,7 +272,6 @@ export async function batchDeleteEmailSendLogs(
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
     },
-    sessionToken,
   );
 }
 
@@ -301,7 +285,6 @@ export async function batchDeletePhoneSendLogs(
       method: "POST",
       body: JSON.stringify({ log_ids: logIds }),
     },
-    sessionToken,
   );
 }
 
@@ -309,7 +292,6 @@ export async function deleteAllAuditLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/audit-logs/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -317,7 +299,6 @@ export async function deleteAllDeveloperAccessLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/org-access-logs/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -325,7 +306,6 @@ export async function deleteAllEmailSendLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/send-logs/emails/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -333,7 +313,6 @@ export async function deleteAllPhoneSendLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/send-logs/phones/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -349,7 +328,6 @@ export async function fetchAdminUserOperationLogs(
   return api<{ items: import("../types").AdminUserOperationLogItem[]; total: number }>(
     `/admin/user-operation-logs?${params.toString()}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -357,7 +335,6 @@ export async function batchDeleteUserOperationLogs(sessionToken: string, logIds:
   return api(
     "/admin/user-operation-logs/batch-delete",
     { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-    sessionToken,
   );
 }
 
@@ -365,7 +342,6 @@ export async function deleteAllUserOperationLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/user-operation-logs/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -381,7 +357,6 @@ export async function fetchAdminLoginHistory(
   return api<{ items: import("../types").AdminLoginHistoryItem[]; total: number }>(
     `/admin/login-history?${params.toString()}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -389,7 +364,6 @@ export async function batchDeleteLoginHistory(sessionToken: string, logIds: stri
   return api(
     "/admin/login-history/batch-delete",
     { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-    sessionToken,
   );
 }
 
@@ -397,7 +371,6 @@ export async function deleteAllLoginHistory(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/login-history/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 
@@ -414,7 +387,6 @@ export async function fetchAdminNotificationLogs(
   return api<{ items: import("../types").AdminUserNotificationLogItem[]; total: number }>(
     `/admin/notification-logs?${params.toString()}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -422,7 +394,6 @@ export async function batchDeleteNotificationLogs(sessionToken: string, logIds: 
   return api(
     "/admin/notification-logs/batch-delete",
     { method: "POST", body: JSON.stringify({ log_ids: logIds }) },
-    sessionToken,
   );
 }
 
@@ -430,7 +401,6 @@ export async function deleteAllNotificationLogs(sessionToken: string) {
   return api<{ deleted: number }>(
     "/admin/notification-logs/delete-all",
     { method: "POST" },
-    sessionToken,
   );
 }
 

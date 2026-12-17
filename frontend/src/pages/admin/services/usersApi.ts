@@ -44,7 +44,6 @@ export async function fetchAdminUsers(
   return api<UserListResponse>(
     path,
     undefined,
-    sessionToken,
   );
 }
 
@@ -59,7 +58,6 @@ export async function fetchAdminDashboardSummary(
       const result = await api<{ data: AdminDashboardSummary }>(
         "/admin/dashboard-summary",
         undefined,
-        sessionToken,
       );
       return result.data;
     },
@@ -80,7 +78,6 @@ export async function freezeUser(
       method: "POST",
       body: JSON.stringify({ frozen, reason }),
     },
-    sessionToken,
   );
 }
 
@@ -91,7 +88,6 @@ export async function createUser(sessionToken: string, input: CreateUserInput) {
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -106,7 +102,6 @@ export async function updateUser(
       method: "PUT",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -117,7 +112,6 @@ export async function getUserSecurityPolicy(
   return api<UserSecurityPolicy>(
     `/admin/users/${id}/security-policy`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -132,7 +126,6 @@ export async function updateUserSecurityPolicy(
       method: "PUT",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 
@@ -149,7 +142,6 @@ export async function disableUserMFA(
         require_reenroll_next_login: requireReenrollNextLogin,
       }),
     },
-    sessionToken,
   );
 }
 
@@ -165,7 +157,6 @@ export async function batchFreezeUsers(
       method: "POST",
       body: JSON.stringify({ user_ids: userIds, frozen, reason }),
     },
-    sessionToken,
   );
 }
 
@@ -179,7 +170,6 @@ export async function batchDeleteUsers(
       method: "POST",
       body: JSON.stringify({ user_ids: userIds }),
     },
-    sessionToken,
   );
 }
 
@@ -195,7 +185,6 @@ export async function updateUserAnnouncement(
       method: "POST",
       body: JSON.stringify({ enabled, content }),
     },
-    sessionToken,
   );
 }
 
@@ -212,7 +201,6 @@ export async function listUserOperationLogs(
   return api<UserOperationLogListResponse>(
     `/admin/users/${userId}/operation-logs?${params.toString()}`,
     undefined,
-    sessionToken,
   );
 }
 
@@ -227,7 +215,6 @@ export async function deleteUserOperationLogs(
       method: "POST",
       body: JSON.stringify(input),
     },
-    sessionToken,
   );
 }
 

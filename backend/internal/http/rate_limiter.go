@@ -15,7 +15,7 @@ func newInMemoryRateLimiter() *inMemoryRateLimiter {
 	return &inMemoryRateLimiter{}
 }
 
-func (l *inMemoryRateLimiter) allow(key string, limit int, window time.Duration, _ time.Time) (bool, time.Duration) {
+func (l *inMemoryRateLimiter) allow(key string, limit int, window time.Duration) (bool, time.Duration) {
 	return runtimekv.Default().AllowRateLimit("http", key, limit, window)
 }
 

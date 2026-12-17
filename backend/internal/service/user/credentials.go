@@ -184,9 +184,6 @@ func (s *UserService) SendCurrentMFACode(userID, currentPassword, ip, deviceID s
 			targetMethod = "email"
 		}
 	} else {
-		if !authutil.SupportsUserMFA(user) {
-			return 0, "", fmt.Errorf("mfa is disabled for admin accounts")
-		}
 		if targetMethod != "email" && targetMethod != "sms" {
 			return 0, "", fmt.Errorf("unsupported mfa method")
 		}

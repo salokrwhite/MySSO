@@ -19,11 +19,11 @@ var (
 )
 
 type CleanupPlan struct {
-	ExpiredBefore          time.Time
-	RevokedConsentBefore   time.Time
-	PasskeyUsageLogBefore  time.Time
-	EmailSendLogBefore     time.Time
-	PhoneSendLogBefore     time.Time
+	ExpiredBefore            time.Time
+	RevokedConsentBefore     time.Time
+	PasskeyUsageLogBefore    time.Time
+	EmailSendLogBefore       time.Time
+	PhoneSendLogBefore       time.Time
 	AuditLogBefore           time.Time
 	DeveloperAccessLogBefore time.Time
 	UserOperationLogBefore   time.Time
@@ -158,9 +158,7 @@ type SessionStore interface {
 	ClearSessionsActiveOrgByUser(userID, orgID string) error
 	ClearSessionsActiveOrgByOrg(orgID string) error
 	DeleteSession(token string) error
-	DeleteSessionByID(sessionID string) error
 	DeleteOtherSessions(userID, keepToken string) error
-	DeleteSessionsByUser(userID string) error
 }
 
 type QRLoginStore interface {
@@ -398,7 +396,6 @@ type OrgDelegationStore interface {
 
 type AppAuthzStore interface {
 	ListAppResources(appID string) ([]domain.AppResource, error)
-	GetAppResource(id string) (domain.AppResource, error)
 	CreateAppResource(res domain.AppResource) error
 	UpdateAppResource(res domain.AppResource) error
 	DeleteAppResource(appID, id string) error

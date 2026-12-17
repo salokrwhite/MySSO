@@ -110,10 +110,6 @@ func (s *AppsService) ReviewApp(adminID, appID string, approved bool, comment st
 	return app, nil
 }
 
-func (s *AppsService) GetAppByClientID(clientID string) (domain.ClientApp, error) {
-	return s.deps.Store.FindAppByClientID(strings.TrimSpace(clientID))
-}
-
 func (s *AppsService) ListOrgSelectableScopes() []domain.ScopeDefinition {
 	items := scopeutil.ListScopeDefinitionsWithFallback(s.deps.Store)
 	filtered := make([]domain.ScopeDefinition, 0, len(items))
@@ -134,10 +130,6 @@ func (s *AppsService) ListEnabledScopes() []domain.ScopeDefinition {
 		}
 	}
 	return filtered
-}
-
-func (s *AppsService) ValidateRequestedScopes(scopes []string, developerOnly bool) ([]string, error) {
-	return s.ValidateRequestedScopesForGrants(scopes, developerOnly, true)
 }
 
 func (s *AppsService) ValidateRequestedScopesForGrants(scopes []string, developerOnly bool, requireOpenID bool) ([]string, error) {

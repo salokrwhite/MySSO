@@ -38,29 +38,6 @@ func (s *MySQLStore) ListAppResources(appID string) ([]domain.AppResource, error
 	return items, rows.Err()
 }
 
-func (s *MySQLStore) GetAppResource(id string) (domain.AppResource, error) {
-	var r domain.AppResource
-	var resType string
-	err := s.db.QueryRow(`
-		SELECT id, app_id, COALESCE(parent_id, ''), code, name, type, COALESCE(http_method, ''), COALESCE(path, ''),
-		       sort_order, enabled, COALESCE(description, ''), COALESCE(meta_json, ''), created_at, updated_at
-		FROM app_resources
-		WHERE id = ?
-	`, strings.TrimSpace(id)).Scan(
-		&r.ID, &r.AppID, &r.ParentID, &r.Code, &r.Name, &resType,
-		&r.HTTPMethod, &r.Path, &r.SortOrder, &r.Enabled,
-		&r.Description, &r.MetaJSON, &r.CreatedAt, &r.UpdatedAt,
-	)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return domain.AppResource{}, ErrNotFound
-		}
-		return domain.AppResource{}, err
-	}
-	r.Type = domain.AppResourceType(resType)
-	return r, nil
-}
-
 func (s *MySQLStore) CreateAppResource(res domain.AppResource) error {
 	_, err := s.db.Exec(`
 		INSERT INTO app_resources (id, app_id, parent_id, code, name, type, http_method, path, sort_order, enabled, description, meta_json, created_at, updated_at)

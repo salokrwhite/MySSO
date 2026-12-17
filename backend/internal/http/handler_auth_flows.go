@@ -230,10 +230,6 @@ func (s *Server) handleCompleteLoginMFAEnrollment(c *gin.Context) {
 		if writeSecurityFlowError(c, err) {
 			return
 		}
-		if strings.Contains(err.Error(), "access_denied") {
-			c.JSON(http.StatusForbidden, gin.H{"error": "access_denied"})
-			return
-		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

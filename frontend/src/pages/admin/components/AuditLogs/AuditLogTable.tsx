@@ -11,24 +11,20 @@ import {
   getLogActionColor,
   summarizeDetail
 } from "../../utils/logFormat";
-import { useAdminI18n, type AdminTranslationKey } from "../../i18n";
+import { useAdminI18n } from "../../i18n";
 
 type AuditLogTableProps = {
   logs: AuditLog[];
-  title?: AdminTranslationKey;
   pagination?: false | TablePaginationConfig;
   rowSelection?: TableRowSelection<AuditLog>;
   loading?: boolean;
-  cardless?: boolean;
 };
 
 export function AuditLogTable({
   logs,
-  title = "admin.recentAuditLogs",
   pagination,
   rowSelection,
-  loading = false,
-  cardless = false
+  loading = false
 }: AuditLogTableProps) {
   const { t, tDynamic } = useAdminI18n();
   const screens = Grid.useBreakpoint();
@@ -295,9 +291,5 @@ export function AuditLogTable({
     </>
   );
 
-  if (cardless) {
-    return table;
-  }
-
-  return <Card title={t(title)}>{table}</Card>;
+  return table;
 }
