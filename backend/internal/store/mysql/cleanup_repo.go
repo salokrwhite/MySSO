@@ -37,7 +37,7 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 		statements = append(statements, struct {
 			query string
 			args  []any
-		}{query: `DELETE FROM user_operation_logs WHERE action LIKE 'passkey\_usage.%' ESCAPE '\\' AND created_at < ? LIMIT 5000`, args: []any{plan.PasskeyUsageLogBefore}})
+		}{query: `DELETE FROM audit_logs WHERE category = 'user_operation' AND action LIKE 'passkey\_usage.%' ESCAPE '\\' AND created_at < ? LIMIT 5000`, args: []any{plan.PasskeyUsageLogBefore}})
 	}
 	if !plan.EmailSendLogBefore.IsZero() {
 		statements = append(statements, struct {
@@ -62,12 +62,6 @@ func (s *MySQLStore) CleanupRuntimeData(plan CleanupPlan) error {
 			query string
 			args  []any
 		}{query: `DELETE FROM org_audit_logs WHERE created_at < ? LIMIT 5000`, args: []any{plan.DeveloperAccessLogBefore}})
-	}
-	if !plan.UserOperationLogBefore.IsZero() {
-		statements = append(statements, struct {
-			query string
-			args  []any
-		}{query: `DELETE FROM user_operation_logs WHERE created_at < ? LIMIT 5000`, args: []any{plan.UserOperationLogBefore}})
 	}
 	if !plan.LoginHistoryBefore.IsZero() {
 		statements = append(statements, struct {

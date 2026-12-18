@@ -7,13 +7,15 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MySQLStore) AppendAudit(log domain.AuditLog) {
+	log = store.NormalizeAuditLog(log)
 	_, _ = s.db.Exec(`
-		INSERT INTO audit_logs (id, actor_id, actor_role, action, target_id, detail_json, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-	`, log.ID, log.ActorID, log.ActorRole, log.Action, log.TargetID, mustJSON(log.Detail), log.CreatedAt)
+		INSERT INTO audit_logs (id, category, scope, actor_id, actor_role, subject_user_id, action, target_id, detail_json, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, log.ID, log.Category, log.Scope, log.ActorID, string(log.ActorRole), log.SubjectUserID, log.Action, log.TargetID, mustJSON(log.Detail), log.CreatedAt)
 }
 
 func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, int, error) {
@@ -24,15 +26,16 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 		pageSize = 10
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs LIMIT ?) bounded`, adminLogsBoundedCountLimit).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs WHERE category = ? LIMIT ?) bounded`, domain.AuditLogCategoryAudit, adminLogsBoundedCountLimit).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	rows, err := s.db.Query(`
-		SELECT id, actor_id, actor_role, action, target_id, detail_json, created_at
+		SELECT id, category, scope, actor_id, actor_role, subject_user_id, action, target_id, detail_json, created_at
 		FROM audit_logs
+		WHERE category = ?
 		ORDER BY created_at DESC
 		LIMIT ? OFFSET ?
-	`, pageSize, (page-1)*pageSize)
+	`, domain.AuditLogCategoryAudit, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -41,10 +44,12 @@ func (s *MySQLStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog, 
 	items := make([]domain.AuditLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.AuditLog
+		var role string
 		var detail sql.NullString
-		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Category, &item.Scope, &item.ActorID, &role, &item.SubjectUserID, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
+		item.ActorRole = domain.Role(role)
 		if detail.Valid {
 			item.Detail = parseMap(detail.String)
 		}
@@ -67,19 +72,19 @@ func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize 
 		pageSize = 200
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs WHERE target_id = ? LIMIT ?) bounded`, targetID, adminLogsBoundedCountLimit).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM (SELECT 1 FROM audit_logs WHERE target_id = ? AND category = ? LIMIT ?) bounded`, targetID, domain.AuditLogCategoryAudit, adminLogsBoundedCountLimit).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []domain.AuditLog{}, 0, nil
 	}
 	rows, err := s.db.Query(`
-		SELECT id, actor_id, actor_role, action, target_id, detail_json, created_at
+		SELECT id, category, scope, actor_id, actor_role, subject_user_id, action, target_id, detail_json, created_at
 		FROM audit_logs
-		WHERE target_id = ?
+		WHERE target_id = ? AND category = ?
 		ORDER BY created_at DESC
 		LIMIT ? OFFSET ?
-	`, targetID, pageSize, (page-1)*pageSize)
+	`, targetID, domain.AuditLogCategoryAudit, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -88,10 +93,12 @@ func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize 
 	items := make([]domain.AuditLog, 0, pageSize)
 	for rows.Next() {
 		var item domain.AuditLog
+		var role string
 		var detail sql.NullString
-		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorRole, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Category, &item.Scope, &item.ActorID, &role, &item.SubjectUserID, &item.Action, &item.TargetID, &detail, &item.CreatedAt); err != nil {
 			return nil, 0, err
 		}
+		item.ActorRole = domain.Role(role)
 		if detail.Valid {
 			item.Detail = parseMap(detail.String)
 		}
@@ -102,36 +109,75 @@ func (s *MySQLStore) ListAuditByTargetPaginated(targetID string, page, pageSize 
 
 func (s *MySQLStore) CountAuditLogs() (int, error) {
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit_logs`).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit_logs WHERE category = ?`, domain.AuditLogCategoryAudit).Scan(&total); err != nil {
 		return 0, err
 	}
 	return total, nil
 }
 
 func (s *MySQLStore) DeleteAuditLogs(ids []string) error {
-	return s.deleteRowsByIDs("audit_logs", "id", ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		clause, args := inPlaceholders(chunk)
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		// Hide dual-visible rows from the audit view while keeping them in user operation logs.
+		updateSQL := `UPDATE audit_logs SET category = ?, scope = ? WHERE category = ? AND subject_user_id <> '' AND id IN (` + clause + `)`
+		updateArgs := append([]any{domain.AuditLogCategoryUserOperation, domain.AuditLogScopeUser, domain.AuditLogCategoryAudit}, args...)
+		// #nosec G202 -- clause contains only fixed '?' placeholders; SQL fragments are constants.
+		if _, err := tx.Exec(updateSQL, updateArgs...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		deleteSQL := `DELETE FROM audit_logs WHERE category = ? AND id IN (` + clause + `)`
+		deleteArgs := append([]any{domain.AuditLogCategoryAudit}, args...)
+		// #nosec G202 -- clause contains only fixed '?' placeholders; SQL fragments are constants.
+		if _, err := tx.Exec(deleteSQL, deleteArgs...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *time.Time) (int64, error) {
-	query := `DELETE FROM audit_logs WHERE target_id = ?`
-	args := []any{targetID}
+	where := `target_id = ? AND category = ?`
+	queryArgs := []any{targetID, domain.AuditLogCategoryAudit}
+	timeClause := ""
 	if startAt != nil {
-		query += ` AND created_at >= ?`
-		args = append(args, *startAt)
+		timeClause += ` AND created_at >= ?`
+		queryArgs = append(queryArgs, *startAt)
 	}
 	if endAt != nil {
-		query += ` AND created_at <= ?`
-		args = append(args, *endAt)
+		timeClause += ` AND created_at <= ?`
+		queryArgs = append(queryArgs, *endAt)
 	}
-	query += ` LIMIT 5000`
-	return s.execChunkedDelete(query, args, adminLogHardDeleteChunkSize, 0, 5*time.Millisecond)
+
+	var cleared int64
+	updateArgs := append([]any{domain.AuditLogCategoryUserOperation, domain.AuditLogScopeUser}, queryArgs...)
+	// #nosec G202 -- where and timeClause contain only fixed predicates with '?' placeholders.
+	updateSQL := `UPDATE audit_logs SET category = ?, scope = ? WHERE ` + where + timeClause + ` AND subject_user_id <> '' LIMIT 5000`
+	converted, err := s.chunkedHardUpdate(updateSQL, updateArgs, 5*time.Millisecond)
+	if err != nil {
+		return 0, err
+	}
+	cleared += converted
+
+	// #nosec G202 -- where and timeClause contain only fixed predicates with '?' placeholders.
+	deleteSQL := `DELETE FROM audit_logs WHERE ` + where + timeClause + ` LIMIT 5000`
+	deleted, err := s.execChunkedDelete(deleteSQL, queryArgs, adminLogHardDeleteChunkSize, 0, 5*time.Millisecond)
+	return cleared + deleted, err
 }
 
 func (s *MySQLStore) AppendUserOperationLog(log domain.UserOperationLog) {
-	_, _ = s.db.Exec(`
-		INSERT INTO user_operation_logs (id, user_id, action, target_id, detail_json, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, log.ID, log.UserID, log.Action, log.TargetID, mustJSON(log.Detail), log.CreatedAt)
+	s.AppendAudit(store.UserOperationToAuditLog(log))
 }
 
 func (s *MySQLStore) ListUserOperationLogs(userID string, page, pageSize int) ([]domain.UserOperationLog, int, error) {
@@ -143,14 +189,14 @@ func (s *MySQLStore) ListUserOperationLogs(userID string, page, pageSize int) ([
 	}
 
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM user_operation_logs WHERE user_id = ?`, userID).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM audit_logs WHERE subject_user_id = ?`, userID).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
 	rows, err := s.db.Query(`
-		SELECT id, user_id, action, target_id, detail_json, created_at
-		FROM user_operation_logs
-		WHERE user_id = ?
+		SELECT id, subject_user_id, action, target_id, detail_json, created_at
+		FROM audit_logs
+		WHERE subject_user_id = ?
 		ORDER BY created_at DESC
 		LIMIT ? OFFSET ?
 	`, userID, pageSize, (page-1)*pageSize)
@@ -175,21 +221,45 @@ func (s *MySQLStore) ListUserOperationLogs(userID string, page, pageSize int) ([
 }
 
 func (s *MySQLStore) DeleteUserOperationLogs(userID string, startAt, endAt *time.Time) (int64, error) {
-	query := `DELETE FROM user_operation_logs WHERE user_id = ?`
-	args := []any{userID}
+	timeClause := ""
+	updateArgs := []any{domain.AuditLogScopePlatform, domain.AuditLogCategoryAudit, userID}
+	deleteArgs := []any{domain.AuditLogCategoryUserOperation, userID}
 	if startAt != nil {
-		query += ` AND created_at >= ?`
-		args = append(args, *startAt)
+		timeClause += ` AND created_at >= ?`
+		updateArgs = append(updateArgs, *startAt)
+		deleteArgs = append(deleteArgs, *startAt)
 	}
 	if endAt != nil {
-		query += ` AND created_at <= ?`
-		args = append(args, *endAt)
+		timeClause += ` AND created_at <= ?`
+		updateArgs = append(updateArgs, *endAt)
+		deleteArgs = append(deleteArgs, *endAt)
 	}
-	result, err := s.db.Exec(query, args...)
+
+	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
 	}
-	return result.RowsAffected()
+	defer func() { _ = tx.Rollback() }()
+
+	// #nosec G202 -- timeClause contains only fixed predicates with '?' placeholders.
+	updateSQL := `UPDATE audit_logs SET subject_user_id = '', scope = ? WHERE category = ? AND subject_user_id = ?` + timeClause
+	updateRes, err := tx.Exec(updateSQL, updateArgs...)
+	if err != nil {
+		return 0, err
+	}
+	hidden, _ := updateRes.RowsAffected()
+
+	// #nosec G202 -- timeClause contains only fixed predicates with '?' placeholders.
+	deleteSQL := `DELETE FROM audit_logs WHERE category = ? AND subject_user_id = ?` + timeClause
+	deleteRes, err := tx.Exec(deleteSQL, deleteArgs...)
+	if err != nil {
+		return 0, err
+	}
+	deleted, _ := deleteRes.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return hidden + deleted, nil
 }
 
 func (s *MySQLStore) AppendEmailSendLog(log domain.EmailSendLog) {

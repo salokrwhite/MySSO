@@ -755,8 +755,7 @@ func (s *AdminService) UpdateUserSecurityPolicy(adminID, userID string, input Up
 		"force_password_change_next_login": current.ForcePasswordChangeNextLogin,
 		"login_step_up_mode":               current.LoginStepUpMode,
 	}
-	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.security_policy.update", userID, detail)
-	s.deps.AppendUserOperationLog(userID, "admin.user.security_policy.update", userID, detail)
+	s.audit.RecordUserAudit(adminID, domain.RoleAdmin, userID, "admin.user.security_policy.update", userID, detail)
 	return s.buildUserSecurityPolicyView(user, current, s.isTOTPMFAEnabled(), phoneEnabled), nil
 }
 
@@ -809,7 +808,6 @@ func (s *AdminService) DisableUserMFA(adminID string, actorIsSuperAdmin bool, us
 		"mfa_enabled":                 false,
 		"require_reenroll_next_login": requireReenroll,
 	}
-	s.audit.Record(adminID, domain.RoleAdmin, "admin.user.mfa.disable", user.ID, detail)
-	s.deps.AppendUserOperationLog(user.ID, "admin.user.mfa.disable", user.ID, detail)
+	s.audit.RecordUserAudit(adminID, domain.RoleAdmin, user.ID, "admin.user.mfa.disable", user.ID, detail)
 	return s.GetUserSecurityPolicy(user.ID)
 }

@@ -10,9 +10,22 @@ import (
 func (s *MemoryStore) DeleteAllAuditLogs() (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	count := int64(len(s.auditLogs))
-	s.auditLogs = nil
-	return count, nil
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
+	var cleared int64
+	for _, log := range s.auditLogs {
+		if !isAuditViewLog(log) {
+			kept = append(kept, log)
+			continue
+		}
+		cleared++
+		if log.SubjectUserID != "" {
+			log.Category = domain.AuditLogCategoryUserOperation
+			log.Scope = domain.AuditLogScopeUser
+			kept = append(kept, log)
+		}
+	}
+	s.auditLogs = kept
+	return cleared, nil
 }
 
 func (s *MemoryStore) HardDeleteAllOrgAccessLogs() (int64, error) {
@@ -55,7 +68,11 @@ func (s *MemoryStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyw
 	kw := strings.ToLower(strings.TrimSpace(keyword))
 	act := strings.TrimSpace(action)
 	filtered := make([]domain.AdminUserOperationLogItem, 0)
-	for _, l := range s.userOperationLogs {
+	for _, a := range s.auditLogs {
+		if a.SubjectUserID == "" {
+			continue
+		}
+		l := auditLogToUserOperation(a)
 		if act != "" && l.Action != act {
 			continue
 		}
@@ -88,22 +105,41 @@ func (s *MemoryStore) DeleteUserOperationLogsByIDs(ids []string) error {
 	for _, id := range ids {
 		drop[id] = struct{}{}
 	}
-	kept := s.userOperationLogs[:0]
-	for _, l := range s.userOperationLogs {
-		if _, ok := drop[l.ID]; !ok {
-			kept = append(kept, l)
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
+	for _, a := range s.auditLogs {
+		if _, ok := drop[a.ID]; ok && a.SubjectUserID != "" {
+			if a.Category == domain.AuditLogCategoryUserOperation {
+				continue
+			}
+			a.SubjectUserID = ""
+			a.Scope = domain.AuditLogScopePlatform
 		}
+		kept = append(kept, a)
 	}
-	s.userOperationLogs = kept
+	s.auditLogs = kept
 	return nil
 }
 
 func (s *MemoryStore) DeleteAllUserOperationLogs() (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	count := int64(len(s.userOperationLogs))
-	s.userOperationLogs = nil
-	return count, nil
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
+	var changed int64
+	for _, a := range s.auditLogs {
+		if a.SubjectUserID == "" {
+			kept = append(kept, a)
+			continue
+		}
+		changed++
+		if a.Category == domain.AuditLogCategoryUserOperation {
+			continue
+		}
+		a.SubjectUserID = ""
+		a.Scope = domain.AuditLogScopePlatform
+		kept = append(kept, a)
+	}
+	s.auditLogs = kept
+	return changed, nil
 }
 
 func (s *MemoryStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, result string) ([]domain.AdminLoginHistoryItem, int, error) {

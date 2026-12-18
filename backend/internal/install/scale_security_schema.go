@@ -128,7 +128,6 @@ func ensureHighScaleIndexesAndTables(db *sql.DB) error {
 		{"org_invitations", "idx_org_invitations_role_status", `ALTER TABLE org_invitations ADD INDEX idx_org_invitations_role_status (role_id, status)`},
 		{"login_history", "idx_login_history_user_success_created", `ALTER TABLE login_history ADD INDEX idx_login_history_user_success_created (user_id, success, created_at)`},
 		{"login_history", "idx_login_history_success_created", `ALTER TABLE login_history ADD INDEX idx_login_history_success_created (success, created_at)`},
-		{"user_operation_logs", "idx_user_operation_logs_action_created", `ALTER TABLE user_operation_logs ADD INDEX idx_user_operation_logs_action_created (action, created_at)`},
 		{"user_notifications", "idx_user_notif_type_created", `ALTER TABLE user_notifications ADD INDEX idx_user_notif_type_created (type, created_at)`},
 		{"consents", "idx_consents_client_revoked_user_created", `ALTER TABLE consents ADD INDEX idx_consents_client_revoked_user_created (client_id, revoked_at, user_id, created_at)`},
 		{"verification_codes", "idx_verification_channel_target_created", `ALTER TABLE verification_codes ADD INDEX idx_verification_channel_target_created (channel, target, created_at)`},

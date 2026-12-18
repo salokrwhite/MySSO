@@ -53,11 +53,7 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 		if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 			return domain.User{}, nil, err
 		}
-		s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
-			"enabled": false,
-			"method":  "",
-		})
-		s.deps.AppendUserOperationLog(user.ID, "user.profile.update_mfa", user.ID, map[string]any{
+		s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_mfa", user.ID, map[string]any{
 			"enabled": false,
 			"method":  "",
 		})
@@ -113,11 +109,7 @@ func (s *UserService) UpdateUserMFAWithTOTP(userID string, enabled bool, method,
 	}
 	s.UpgradeSessionACRToMFA(keepToken)
 	s.clearForceMFAEnrollmentIfSet(user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
-		"enabled": true,
-		"method":  method,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_mfa", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_mfa", user.ID, map[string]any{
 		"enabled": true,
 		"method":  method,
 	})
@@ -277,11 +269,7 @@ func (s *UserService) UpdateUserEmail(userID, email, code, currentPassword, ip, 
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 		return domain.User{}, err
 	}
-	s.audit.Record(user.ID, user.Role, "user.profile.update_email", user.ID, map[string]any{
-		"previous_email": previousEmail,
-		"email":          email,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_email", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_email", user.ID, map[string]any{
 		"previous_email": previousEmail,
 		"email":          email,
 	})
@@ -387,11 +375,7 @@ func (s *UserService) UpdateUserPhoneWithSession(userID, phone, code, currentPho
 			return domain.User{}, err
 		}
 	}
-	s.audit.Record(user.ID, user.Role, "user.profile.update_phone", user.ID, map[string]any{
-		"previous_phone": previousPhone,
-		"phone":          phone,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_phone", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_phone", user.ID, map[string]any{
 		"previous_phone": previousPhone,
 		"phone":          phone,
 	})
@@ -490,8 +474,7 @@ func (s *UserService) UpdateUserPassword(userID, currentPassword, newPassword, i
 	}
 	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
 	s.clearForcePasswordChangePolicy(user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_password", user.ID, nil)
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_password", user.ID, nil)
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_password", user.ID, nil)
 	return nil
 }
 
@@ -566,10 +549,7 @@ func (s *UserService) ResetUserPasswordByEmail(email, code, newPassword, ip, dev
 	passwordpolicy.RecordPasswordHistory(s.deps.Store, user.ID, passwordHash, pwdPolicy.HistoryCount)
 	s.clearForcePasswordChangePolicy(user.ID)
 	s.resetUserAttempt(attempt)
-	s.audit.Record(user.ID, user.Role, "user.password.reset_by_email", user.ID, map[string]any{
-		"email": email,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.password.reset_by_email", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.password.reset_by_email", user.ID, map[string]any{
 		"email": email,
 	})
 	return nil
@@ -626,7 +606,6 @@ func (s *UserService) ConfirmCurrentEmailVerification(userID, code, ip, deviceID
 	if err := s.deps.Store.UpdateUser(user); err != nil {
 		return domain.User{}, err
 	}
-	s.audit.Record(user.ID, user.Role, "user.email.verify", user.ID, map[string]any{"email": user.Email})
-	s.deps.AppendUserOperationLog(user.ID, "user.email.verify", user.ID, map[string]any{"email": user.Email})
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.email.verify", user.ID, map[string]any{"email": user.Email})
 	return user, nil
 }

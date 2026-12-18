@@ -45,6 +45,7 @@ import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
 import { OidcLogoutForm } from "../components/OidcLogoutForm";
 import {
+  fetchAndSyncIdentityContext,
   hasOrgPermission,
   hasPlatformPermission,
 } from "../identitySession";
@@ -419,12 +420,21 @@ export function ConsoleAppLayout() {
   const roleTitle = isOrgRoute
     ? activeOrgSummary?.name || t("orgWorkspace.workspaceTitle")
     : adminT("admin.adminConsole");
-  const roleLabel = isAdminRoute
-    ? currentRole === "admin"
-      ? adminT("admin.administrator")
-      : t("common.currentAccount")
-    : t("common.currentAccount");
+  const accountEmail = (identityCtx?.email || "").trim();
+  const roleLabel = isOrgRoute
+    ? accountEmail || t("common.currentAccount")
+    : isAdminRoute
+      ? currentRole === "admin"
+        ? adminT("admin.administrator")
+        : accountEmail || t("common.currentAccount")
+      : accountEmail || t("common.currentAccount");
   const headerTitleText = isCompactHeader ? roleTitle : `${siteName} ${roleTitle}`;
+
+  useEffect(() => {
+    if (identityCtx && !accountEmail) {
+      void fetchAndSyncIdentityContext({ force: true }).catch(() => undefined);
+    }
+  }, [accountEmail, identityCtx]);
 
   const siteLogoUrl = useMemo(
     () => resolveSafeImageURL(siteLogoDataUrl, backendOrigin),
@@ -611,7 +621,21 @@ export function ConsoleAppLayout() {
               <Button type="text" className="app-header-user">
                 <Space size={6}>
                   <UserOutlined />
-                  {isCompactHeader ? null : <span>{roleLabel}</span>}
+                  {isCompactHeader ? null : (
+                    <span
+                      title={roleLabel}
+                      style={{
+                        display: "inline-block",
+                        maxWidth: 220,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                        verticalAlign: "bottom",
+                      }}
+                    >
+                      {roleLabel}
+                    </span>
+                  )}
                   <DownOutlined />
                 </Space>
               </Button>

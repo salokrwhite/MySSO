@@ -93,9 +93,6 @@ func (s *MemoryStore) CleanupRuntimeData(plan CleanupPlan) error {
 		}
 		s.developerAccessLogs = filtered
 	}
-	if !plan.UserOperationLogBefore.IsZero() {
-		s.userOperationLogs = filterUserOperationLogsByCreatedAt(s.userOperationLogs, plan.UserOperationLogBefore)
-	}
 	if !plan.LoginHistoryBefore.IsZero() {
 		filtered := s.loginHistory[:0]
 		for _, item := range s.loginHistory {
@@ -164,16 +161,6 @@ func filterPhoneSendLogsByCreatedAt(items []domain.PhoneSendLog, cutoff time.Tim
 
 func filterAuditLogsByCreatedAt(items []domain.AuditLog, cutoff time.Time) []domain.AuditLog {
 	filtered := make([]domain.AuditLog, 0, len(items))
-	for _, item := range items {
-		if !item.CreatedAt.Before(cutoff) {
-			filtered = append(filtered, item)
-		}
-	}
-	return filtered
-}
-
-func filterUserOperationLogsByCreatedAt(items []domain.UserOperationLog, cutoff time.Time) []domain.UserOperationLog {
-	filtered := make([]domain.UserOperationLog, 0, len(items))
 	for _, item := range items {
 		if !item.CreatedAt.Before(cutoff) {
 			filtered = append(filtered, item)

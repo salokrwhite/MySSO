@@ -70,7 +70,7 @@ func normalizePage(page, pageSize, defaultSize, maxSize int) (int, int) {
 }
 
 func (s *MySQLStore) queryBoundedUserJoinedLogPage(
-	table, alias, selectCols, whereSQL string,
+	table, alias, userColumn, selectCols, whereSQL string,
 	whereArgs []any,
 	page, pageSize int,
 ) (*sql.Rows, int, error) {
@@ -91,7 +91,7 @@ func (s *MySQLStore) queryBoundedUserJoinedLogPage(
 		SELECT ` + selectCols + `
 		FROM (SELECT id FROM ` + table + ` ` + alias + whereSQL + ` ORDER BY ` + alias + `.created_at DESC, ` + alias + `.id DESC LIMIT ? OFFSET ?) page_ids
 		INNER JOIN ` + table + ` ` + alias + ` ON ` + alias + `.id = page_ids.id
-		LEFT JOIN users u ON u.id = ` + alias + `.user_id
+		LEFT JOIN users u ON u.id = ` + alias + `.` + userColumn + `
 		ORDER BY ` + alias + `.created_at DESC, ` + alias + `.id DESC`
 	listArgs := append(append([]any{}, whereArgs...), pageSize, offset)
 	rows, err := s.db.Query(listQuery, listArgs...)

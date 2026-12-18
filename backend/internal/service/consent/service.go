@@ -39,18 +39,15 @@ func (s *ConsentService) revokeOneConsent(userID string, consent domain.Consent,
 			return err
 		}
 	}
-	var auditDetail map[string]any
 	opDetail := map[string]any{
 		"client_id": consent.ClientID,
 		"app_name":  consent.AppName,
 		"scopes":    consent.Scopes,
 	}
 	if batch {
-		auditDetail = map[string]any{"batch": true}
 		opDetail["batch"] = true
 	}
-	s.audit.Record(userID, domain.RoleUser, "oauth.consent.revoke", consent.ID, auditDetail)
-	s.deps.AppendUserOperationLog(userID, "oauth.consent.revoke", consent.ID, opDetail)
+	s.audit.RecordUserAudit(userID, domain.RoleUser, userID, "oauth.consent.revoke", consent.ID, opDetail)
 	return nil
 }
 

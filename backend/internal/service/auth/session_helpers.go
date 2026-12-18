@@ -48,9 +48,8 @@ func createLoginSessionWithMeta(dependencies *deps.Deps, auditService *audit.Ser
 	if err := dependencies.Store.CreateSession(session); err != nil {
 		return domain.Session{}, domain.User{}, err
 	}
-	auditService.Record(userData.ID, userData.Role, "user.login", userData.ID, map[string]any{"ip": ip, "acr": acr})
 	uid := userData.ID
-	dependencies.AppendUserOperationLogAt(uid, "user.login", uid, now, func() map[string]any {
+	auditService.RecordUserAuditAt(userData.ID, userData.Role, uid, "user.login", uid, now, func() map[string]any {
 		settingsMap, _ := dependencies.Store.GetSettings("site_name", "frontend_base_url", "public_base_url")
 		siteName := strings.TrimSpace(settingsMap["site_name"])
 		if siteName == "" {

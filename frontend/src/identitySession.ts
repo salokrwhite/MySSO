@@ -94,6 +94,7 @@ export type UserNotification = {
 
 export type StoredIdentityContext = {
   userId: string;
+  email?: string;
   accountType: AccountType;
   homeOrgId: string;
   canCreateOrg: boolean;
@@ -449,6 +450,7 @@ export async function fetchAndSyncIdentityContext(options?: {
           : null;
       const ctx: StoredIdentityContext = {
         userId: res.user?.id || "",
+        email: res.user?.email || prev?.email || "",
         accountType: res.user?.account_type || "personal",
         homeOrgId: res.user?.home_org_id || "",
         canCreateOrg:

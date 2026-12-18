@@ -276,20 +276,23 @@ func (s *MySQLStore) AppendPasskeyUsageLog(log domain.PasskeyUsageLog) error {
 		FailureReason: log.FailureReason,
 	})
 	_, err := s.db.Exec(`
-		INSERT INTO user_operation_logs (id, user_id, action, target_id, detail_json, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`, log.ID, log.UserID, passkeyUsageActionPrefix+strings.TrimSpace(log.EventType), log.PasskeyID, string(detail), log.CreatedAt)
+		INSERT INTO audit_logs (
+			id, category, scope, actor_id, actor_role, subject_user_id, action, target_id, detail_json, created_at
+		)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, log.ID, domain.AuditLogCategoryUserOperation, domain.AuditLogScopeUser, log.UserID, string(domain.RoleUser), log.UserID,
+		passkeyUsageActionPrefix+strings.TrimSpace(log.EventType), log.PasskeyID, string(detail), log.CreatedAt)
 	return err
 }
 
 func (s *MySQLStore) ListPasskeyUsageLogsByUser(userID string) []domain.PasskeyUsageLog {
 	rows, err := s.db.Query(`
-		SELECT id, user_id, action, target_id, detail_json, created_at
-		FROM user_operation_logs
-		WHERE user_id = ? AND action LIKE ? ESCAPE '\\'
+		SELECT id, subject_user_id, action, target_id, detail_json, created_at
+		FROM audit_logs
+		WHERE subject_user_id = ? AND category = ? AND action LIKE ? ESCAPE '\\'
 		ORDER BY created_at DESC
 		LIMIT 1000
-	`, userID, escapeLikePattern(passkeyUsageActionPrefix)+"%")
+	`, userID, domain.AuditLogCategoryUserOperation, escapeLikePattern(passkeyUsageActionPrefix)+"%")
 	if err != nil {
 		return nil
 	}

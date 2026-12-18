@@ -108,11 +108,7 @@ func (s *UserService) completeUserTOTPEnablement(
 	}
 	s.UpgradeSessionACRToMFA(keepSessionToken)
 	s.clearForceMFAEnrollmentIfSet(user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_mfa", user.ID, map[string]any{
-		"enabled": true,
-		"method":  "totp",
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_mfa", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_mfa", user.ID, map[string]any{
 		"enabled": true,
 		"method":  "totp",
 	})
@@ -148,10 +144,7 @@ func (s *UserService) RegenerateTOTPRecoveryCodes(userID, currentPassword, curre
 	if err := s.deps.Store.UpdateUser(user); err != nil {
 		return domain.User{}, nil, err
 	}
-	s.audit.Record(user.ID, user.Role, "user.mfa.recovery_codes.regenerate", user.ID, map[string]any{
-		"count": len(plainCodes),
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.mfa.recovery_codes.regenerate", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.mfa.recovery_codes.regenerate", user.ID, map[string]any{
 		"count": len(plainCodes),
 	})
 	return user, plainCodes, nil

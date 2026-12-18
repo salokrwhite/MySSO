@@ -64,7 +64,6 @@ func (s *UserService) CleanupRuntimeData() error {
 		sendDuration := time.Duration(sendDays) * 24 * time.Hour
 		plan.AuditLogBefore = now.Add(-auditDuration)
 		plan.DeveloperAccessLogBefore = now.Add(-orgAuditDuration)
-		plan.UserOperationLogBefore = now.Add(-auditDuration)
 		plan.LoginHistoryBefore = now.Add(-riskDuration)
 		plan.PasskeyUsageLogBefore = now.Add(-riskDuration)
 		plan.RiskEventBefore = now.Add(-time.Duration(effectiveRiskDays) * 24 * time.Hour)

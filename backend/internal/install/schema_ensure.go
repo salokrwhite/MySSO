@@ -124,11 +124,6 @@ func ensureCleanupIndexes(db *sql.DB) error {
 			index: "idx_audit_logs_created_at",
 			query: `ALTER TABLE audit_logs ADD INDEX idx_audit_logs_created_at (created_at)`,
 		},
-		{
-			table: "user_operation_logs",
-			index: "idx_user_operation_logs_created_at",
-			query: `ALTER TABLE user_operation_logs ADD INDEX idx_user_operation_logs_created_at (created_at)`,
-		},
 	}
 
 	for _, item := range indexes {

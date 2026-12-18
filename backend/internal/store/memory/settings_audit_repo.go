@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"mysso/backend/internal/domain"
+	"mysso/backend/internal/store"
 )
 
 func (s *MemoryStore) AppendAudit(log domain.AuditLog) {
+	log = store.NormalizeAuditLog(log)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.auditLogs = append([]domain.AuditLog{log}, s.auditLogs...)
@@ -25,7 +27,16 @@ func (s *MemoryStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog,
 	if pageSize <= 0 {
 		pageSize = 10
 	}
-	total := len(s.auditLogs)
+	all := make([]domain.AuditLog, 0, len(s.auditLogs))
+	for _, log := range s.auditLogs {
+		if isAuditViewLog(log) {
+			all = append(all, log)
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		return all[i].CreatedAt.After(all[j].CreatedAt)
+	})
+	total := len(all)
 	start := (page - 1) * pageSize
 	if start >= total {
 		return []domain.AuditLog{}, total, nil
@@ -34,17 +45,23 @@ func (s *MemoryStore) ListAuditPaginated(page, pageSize int) ([]domain.AuditLog,
 	if end > total {
 		end = total
 	}
-	items := slices.Clone(s.auditLogs)
-	sort.SliceStable(items, func(i, j int) bool {
-		return items[i].CreatedAt.After(items[j].CreatedAt)
-	})
-	return items[start:end], total, nil
+	return slices.Clone(all[start:end]), total, nil
+}
+
+func isAuditViewLog(log domain.AuditLog) bool {
+	return log.Category == "" || log.Category == domain.AuditLogCategoryAudit
 }
 
 func (s *MemoryStore) CountAuditLogs() (int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return len(s.auditLogs), nil
+	count := 0
+	for _, log := range s.auditLogs {
+		if isAuditViewLog(log) {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func (s *MemoryStore) listAuditByTarget(targetID string) []domain.AuditLog {
@@ -52,7 +69,7 @@ func (s *MemoryStore) listAuditByTarget(targetID string) []domain.AuditLog {
 	defer s.mu.RUnlock()
 	items := []domain.AuditLog{}
 	for _, log := range s.auditLogs {
-		if log.TargetID == targetID {
+		if log.TargetID == targetID && isAuditViewLog(log) {
 			items = append(items, log)
 		}
 	}
@@ -97,14 +114,19 @@ func (s *MemoryStore) DeleteAuditLogs(ids []string) error {
 		idSet[id] = struct{}{}
 	}
 
-	filtered := s.auditLogs[:0]
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
 	for _, log := range s.auditLogs {
-		if _, shouldDelete := idSet[log.ID]; shouldDelete {
+		if _, selected := idSet[log.ID]; selected && isAuditViewLog(log) {
+			if log.SubjectUserID != "" {
+				log.Category = domain.AuditLogCategoryUserOperation
+				log.Scope = domain.AuditLogScopeUser
+				kept = append(kept, log)
+			}
 			continue
 		}
-		filtered = append(filtered, log)
+		kept = append(kept, log)
 	}
-	s.auditLogs = filtered
+	s.auditLogs = kept
 	return nil
 }
 
@@ -112,31 +134,36 @@ func (s *MemoryStore) DeleteAuditLogsByTarget(targetID string, startAt, endAt *t
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	filtered := s.auditLogs[:0]
-	var deleted int64
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
+	var cleared int64
 	for _, log := range s.auditLogs {
-		if log.TargetID != targetID {
-			filtered = append(filtered, log)
+		if log.TargetID != targetID || !isAuditViewLog(log) {
+			kept = append(kept, log)
 			continue
 		}
 		if startAt != nil && log.CreatedAt.Before(*startAt) {
-			filtered = append(filtered, log)
+			kept = append(kept, log)
 			continue
 		}
 		if endAt != nil && log.CreatedAt.After(*endAt) {
-			filtered = append(filtered, log)
+			kept = append(kept, log)
 			continue
 		}
-		deleted++
+		cleared++
+		if log.SubjectUserID != "" {
+			log.Category = domain.AuditLogCategoryUserOperation
+			log.Scope = domain.AuditLogScopeUser
+			kept = append(kept, log)
+		}
 	}
-	s.auditLogs = filtered
-	return deleted, nil
+	s.auditLogs = kept
+	return cleared, nil
 }
 
 func (s *MemoryStore) AppendUserOperationLog(log domain.UserOperationLog) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.userOperationLogs = append([]domain.UserOperationLog{log}, s.userOperationLogs...)
+	s.auditLogs = append([]domain.AuditLog{store.UserOperationToAuditLog(log)}, s.auditLogs...)
 }
 
 func (s *MemoryStore) ListUserOperationLogs(userID string, page, pageSize int) ([]domain.UserOperationLog, int, error) {
@@ -144,9 +171,9 @@ func (s *MemoryStore) ListUserOperationLogs(userID string, page, pageSize int) (
 	defer s.mu.RUnlock()
 
 	filtered := make([]domain.UserOperationLog, 0)
-	for _, log := range s.userOperationLogs {
-		if log.UserID == userID {
-			filtered = append(filtered, log)
+	for _, log := range s.auditLogs {
+		if log.SubjectUserID == userID && log.SubjectUserID != "" {
+			filtered = append(filtered, auditLogToUserOperation(log))
 		}
 	}
 	sort.SliceStable(filtered, func(i, j int) bool {
@@ -171,29 +198,46 @@ func (s *MemoryStore) ListUserOperationLogs(userID string, page, pageSize int) (
 	return slices.Clone(filtered[start:end]), total, nil
 }
 
+func auditLogToUserOperation(log domain.AuditLog) domain.UserOperationLog {
+	return domain.UserOperationLog{
+		ID:        log.ID,
+		UserID:    log.SubjectUserID,
+		Action:    log.Action,
+		TargetID:  log.TargetID,
+		Detail:    log.Detail,
+		CreatedAt: log.CreatedAt,
+	}
+}
+
 func (s *MemoryStore) DeleteUserOperationLogs(userID string, startAt, endAt *time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	filtered := s.userOperationLogs[:0]
-	var deleted int64
-	for _, log := range s.userOperationLogs {
-		if log.UserID != userID {
-			filtered = append(filtered, log)
+	kept := make([]domain.AuditLog, 0, len(s.auditLogs))
+	var changed int64
+	for _, log := range s.auditLogs {
+		if log.SubjectUserID != userID || log.SubjectUserID == "" {
+			kept = append(kept, log)
 			continue
 		}
 		if startAt != nil && log.CreatedAt.Before(*startAt) {
-			filtered = append(filtered, log)
+			kept = append(kept, log)
 			continue
 		}
 		if endAt != nil && log.CreatedAt.After(*endAt) {
-			filtered = append(filtered, log)
+			kept = append(kept, log)
 			continue
 		}
-		deleted++
+		changed++
+		if log.Category == domain.AuditLogCategoryUserOperation {
+			continue
+		}
+		log.SubjectUserID = ""
+		log.Scope = domain.AuditLogScopePlatform
+		kept = append(kept, log)
 	}
-	s.userOperationLogs = filtered
-	return deleted, nil
+	s.auditLogs = kept
+	return changed, nil
 }
 
 func (s *MemoryStore) AppendEmailSendLog(log domain.EmailSendLog) {

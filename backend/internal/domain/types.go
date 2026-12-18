@@ -534,14 +534,24 @@ type RefreshToken struct {
 	RevokedAt       *time.Time `json:"revoked_at,omitempty"`
 }
 
+const (
+	AuditLogCategoryAudit         = "audit"
+	AuditLogCategoryUserOperation = "user_operation"
+	AuditLogScopePlatform         = "platform"
+	AuditLogScopeUser             = "user"
+)
+
 type AuditLog struct {
-	ID        string         `json:"id"`
-	ActorID   string         `json:"actor_id"`
-	ActorRole Role           `json:"actor_role"`
-	Action    string         `json:"action"`
-	TargetID  string         `json:"target_id"`
-	Detail    map[string]any `json:"detail"`
-	CreatedAt time.Time      `json:"created_at"`
+	ID            string         `json:"id"`
+	Category      string         `json:"category,omitempty"`
+	Scope         string         `json:"scope,omitempty"`
+	ActorID       string         `json:"actor_id"`
+	ActorRole     Role           `json:"actor_role"`
+	SubjectUserID string         `json:"subject_user_id,omitempty"`
+	Action        string         `json:"action"`
+	TargetID      string         `json:"target_id"`
+	Detail        map[string]any `json:"detail"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 type UserOperationLog struct {

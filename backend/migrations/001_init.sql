@@ -1,13 +1,19 @@
 CREATE TABLE `audit_logs` (
   `id` varchar(64) NOT NULL,
+  `category` varchar(32) NOT NULL DEFAULT 'audit',
+  `scope` varchar(32) NOT NULL DEFAULT 'platform',
   `actor_id` varchar(64) NOT NULL,
   `actor_role` varchar(32) NOT NULL,
+  `subject_user_id` varchar(64) NOT NULL DEFAULT '',
   `action` varchar(128) NOT NULL,
   `target_id` varchar(64) NOT NULL,
   `detail_json` json DEFAULT NULL,
   `created_at` datetime NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_audit_logs_created_at` (`created_at`),
+  KEY `idx_audit_logs_category_created` (`category`,`created_at`),
+  KEY `idx_audit_logs_subject_created` (`subject_user_id`,`created_at`),
+  KEY `idx_audit_logs_action_created` (`action`,`created_at`),
   KEY `idx_audit_logs_target_created` (`target_id`,`created_at`),
   KEY `idx_audit_logs_actor_created` (`actor_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -410,19 +416,6 @@ CREATE TABLE `system_settings` (
   `setting_value` text NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`setting_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE `user_operation_logs` (
-  `id` varchar(64) NOT NULL,
-  `user_id` varchar(64) NOT NULL,
-  `action` varchar(128) NOT NULL,
-  `target_id` varchar(64) NOT NULL DEFAULT '',
-  `detail_json` json DEFAULT NULL,
-  `created_at` datetime NOT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_user_operation_logs_user_created_at` (`user_id`,`created_at`),
-  KEY `idx_user_operation_logs_action_created` (`action`,`created_at`),
-  KEY `idx_user_operation_logs_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE `risk_events` (

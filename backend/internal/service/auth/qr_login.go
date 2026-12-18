@@ -252,11 +252,7 @@ func (s *AuthService) ConfirmQRLogin(scanToken, sessionToken, ip, userAgent stri
 		s.cleanupQRLoginFlowResult(flow)
 		return QRLoginStatusResult{}, err
 	}
-	s.audit.Record(flow.User.ID, flow.User.Role, "user.qr_login.confirm", flow.User.ID, map[string]any{
-		"target_ip":    targetIP,
-		"confirmer_ip": strings.TrimSpace(ip),
-	})
-	s.deps.AppendUserOperationLog(flow.User.ID, "user.qr_login.confirm", flow.User.ID, map[string]any{
+	s.audit.RecordUserAudit(flow.User.ID, flow.User.Role, flow.User.ID, "user.qr_login.confirm", flow.User.ID, map[string]any{
 		"target_ip":    targetIP,
 		"confirmer_ip": strings.TrimSpace(ip),
 	})

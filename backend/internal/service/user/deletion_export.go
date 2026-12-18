@@ -205,10 +205,7 @@ func (s *UserService) RequestUserDeletion(userID, currentPassword, emailCode, ph
 	if err := s.InvalidateAuthForSecurityEvent(&user); err != nil {
 		return domain.User{}, err
 	}
-	s.audit.Record(user.ID, user.Role, "user.account.deletion_requested", user.ID, map[string]any{
-		"deletion_scheduled_at": deletionAt,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.account.deletion_requested", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.account.deletion_requested", user.ID, map[string]any{
 		"deletion_scheduled_at": deletionAt,
 	})
 	return user, nil
@@ -308,10 +305,7 @@ func (s *UserService) ExportUserDataCSVWithMFA(userID, currentPassword, mfaCode,
 		return nil, "", err
 	}
 
-	s.audit.Record(user.ID, user.Role, "user.privacy.export_data", user.ID, map[string]any{
-		"consent_count": len(consents),
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.privacy.export_data", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.privacy.export_data", user.ID, map[string]any{
 		"consent_count": len(consents),
 	})
 

@@ -179,10 +179,7 @@ func (s *AuthService) CompletePasswordChangeChallenge(
 		return PasswordLoginResult{}, err
 	}
 
-	s.audit.Record(user.ID, user.Role, "user.security_policy.force_password_change_completed", user.ID, map[string]any{
-		"reason": challenge.Reason,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.security_policy.force_password_change_completed", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.security_policy.force_password_change_completed", user.ID, map[string]any{
 		"reason": challenge.Reason,
 	})
 	s.resetAuthAttempt(attempt)

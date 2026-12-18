@@ -682,10 +682,7 @@ func (s *AuthService) CompleteForcedMFAEnrollmentWithTOTP(challengeToken, method
 	if err := s.clearUserSecurityPolicy(user.ID, false, false, true); err != nil {
 		return PasswordLoginResult{}, err
 	}
-	s.audit.Record(user.ID, user.Role, "user.security_policy.force_mfa_enrollment_completed", user.ID, map[string]any{
-		"method": method,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.security_policy.force_mfa_enrollment_completed", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.security_policy.force_mfa_enrollment_completed", user.ID, map[string]any{
 		"method": method,
 	})
 	s.resetAuthAttempt(attempt)

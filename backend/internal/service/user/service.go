@@ -47,10 +47,7 @@ func (s *UserService) UpdateUserPreferredLocale(userID, preferredLocale string) 
 		return domain.User{}, err
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_preferred_locale", user.ID, map[string]any{
-		"preferred_locale": preferredLocale,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_preferred_locale", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_preferred_locale", user.ID, map[string]any{
 		"preferred_locale": preferredLocale,
 	})
 	return user, nil
@@ -70,10 +67,7 @@ func (s *UserService) UpdateUserDisplayName(userID, displayName string) (domain.
 		return domain.User{}, err
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_display_name", user.ID, map[string]any{
-		"display_name": displayName,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_display_name", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_display_name", user.ID, map[string]any{
 		"display_name": displayName,
 	})
 	return user, nil
@@ -93,10 +87,7 @@ func (s *UserService) UpdateUserGender(userID, gender string) (domain.User, erro
 		return domain.User{}, err
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
-	s.audit.Record(user.ID, user.Role, "user.profile.update_gender", user.ID, map[string]any{
-		"gender": normalizedGender,
-	})
-	s.deps.AppendUserOperationLog(user.ID, "user.profile.update_gender", user.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.profile.update_gender", user.ID, map[string]any{
 		"gender": normalizedGender,
 	})
 	return user, nil

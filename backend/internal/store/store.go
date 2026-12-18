@@ -27,7 +27,6 @@ type CleanupPlan struct {
 	PhoneSendLogBefore       time.Time
 	AuditLogBefore           time.Time
 	DeveloperAccessLogBefore time.Time
-	UserOperationLogBefore   time.Time
 	LoginHistoryBefore       time.Time
 	RiskEventBefore          time.Time
 	UserNotificationBefore   time.Time

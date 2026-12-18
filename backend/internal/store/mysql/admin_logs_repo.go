@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"mysso/backend/internal/domain"
 )
@@ -17,8 +18,38 @@ func (s *MySQLStore) chunkedHardDelete(query string, args ...any) (int64, error)
 	return s.execChunkedDelete(query, args, adminLogHardDeleteChunkSize, 0, 0)
 }
 
+func (s *MySQLStore) chunkedHardUpdate(query string, args []any, pause time.Duration) (int64, error) {
+	var total int64
+	for {
+		res, err := s.db.Exec(query, args...)
+		if err != nil {
+			return total, err
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += affected
+		if affected < adminLogHardDeleteChunkSize {
+			return total, nil
+		}
+		if pause > 0 {
+			time.Sleep(pause)
+		}
+	}
+}
+
 func (s *MySQLStore) DeleteAllAuditLogs() (int64, error) {
-	return s.chunkedHardDelete(`DELETE FROM audit_logs LIMIT 5000`)
+	converted, err := s.chunkedHardUpdate(
+		`UPDATE audit_logs SET category = ?, scope = ? WHERE category = ? AND subject_user_id <> '' LIMIT 5000`,
+		[]any{domain.AuditLogCategoryUserOperation, domain.AuditLogScopeUser, domain.AuditLogCategoryAudit},
+		5*time.Millisecond,
+	)
+	if err != nil {
+		return converted, err
+	}
+	deleted, err := s.chunkedHardDelete(`DELETE FROM audit_logs WHERE category = ? LIMIT 5000`, domain.AuditLogCategoryAudit)
+	return converted + deleted, err
 }
 
 func (s *MySQLStore) HardDeleteAllOrgAccessLogs() (int64, error) {
@@ -77,7 +108,7 @@ func appendLogUserIDOrClause(col string, kw string, matchedUserIDs []string, ext
 func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keyword, action string) ([]domain.AdminUserOperationLogItem, int, error) {
 	page, pageSize = normalizePage(page, pageSize, 20, 100)
 
-	where := make([]string, 0, 2)
+	where := []string{`l.subject_user_id <> ''`}
 	args := make([]any, 0, 8)
 	if trimmedAction := strings.TrimSpace(action); trimmedAction != "" {
 		where = append(where, `l.action = ?`)
@@ -85,18 +116,15 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 	}
 	if kw := strings.TrimSpace(keyword); kw != "" {
 		matchedUserIDs := s.resolveUserIDsByEmailPrefix(kw, 200)
-		clause, kwArgs := appendLogUserIDOrClause("l.user_id", kw, matchedUserIDs, []string{"l.action", "l.target_id"})
+		clause, kwArgs := appendLogUserIDOrClause("l.subject_user_id", kw, matchedUserIDs, []string{"l.action", "l.target_id"})
 		where = append(where, clause)
 		args = append(args, kwArgs...)
 	}
-	whereSQL := ""
-	if len(where) > 0 {
-		whereSQL = " WHERE " + strings.Join(where, " AND ")
-	}
+	whereSQL := " WHERE " + strings.Join(where, " AND ")
 
 	rows, total, err := s.queryBoundedUserJoinedLogPage(
-		"user_operation_logs", "l",
-		`l.id, l.user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at`,
+		"audit_logs", "l", "subject_user_id",
+		`l.id, l.subject_user_id, COALESCE(u.email, ''), l.action, l.target_id, COALESCE(CAST(l.detail_json AS CHAR), ''), l.created_at`,
 		whereSQL, args, page, pageSize,
 	)
 	if err != nil {
@@ -126,11 +154,47 @@ func (s *MySQLStore) ListAllUserOperationLogsPaginated(page, pageSize int, keywo
 }
 
 func (s *MySQLStore) DeleteUserOperationLogsByIDs(ids []string) error {
-	return s.deleteRowsByIDs("user_operation_logs", "id", ids)
+	if len(ids) == 0 {
+		return nil
+	}
+	for _, chunk := range chunkStrings(ids, defaultSQLInBatchSize) {
+		clause, args := inPlaceholders(chunk)
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		updateSQL := `UPDATE audit_logs SET subject_user_id = '', scope = ? WHERE category = ? AND subject_user_id <> '' AND id IN (` + clause + `)`
+		updateArgs := append([]any{domain.AuditLogScopePlatform, domain.AuditLogCategoryAudit}, args...)
+		// #nosec G202 -- clause contains only fixed '?' placeholders; SQL fragments are constants.
+		if _, err := tx.Exec(updateSQL, updateArgs...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		deleteSQL := `DELETE FROM audit_logs WHERE category = ? AND id IN (` + clause + `)`
+		deleteArgs := append([]any{domain.AuditLogCategoryUserOperation}, args...)
+		// #nosec G202 -- clause contains only fixed '?' placeholders; SQL fragments are constants.
+		if _, err := tx.Exec(deleteSQL, deleteArgs...); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *MySQLStore) DeleteAllUserOperationLogs() (int64, error) {
-	return s.chunkedHardDelete(`DELETE FROM user_operation_logs LIMIT 5000`)
+	hidden, err := s.chunkedHardUpdate(
+		`UPDATE audit_logs SET subject_user_id = '', scope = ? WHERE category = ? AND subject_user_id <> '' LIMIT 5000`,
+		[]any{domain.AuditLogScopePlatform, domain.AuditLogCategoryAudit},
+		5*time.Millisecond,
+	)
+	if err != nil {
+		return hidden, err
+	}
+	deleted, err := s.chunkedHardDelete(`DELETE FROM audit_logs WHERE category = ? LIMIT 5000`, domain.AuditLogCategoryUserOperation)
+	return hidden + deleted, err
 }
 
 func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, result string) ([]domain.AdminLoginHistoryItem, int, error) {
@@ -156,7 +220,7 @@ func (s *MySQLStore) ListAllLoginHistoryPaginated(page, pageSize int, keyword, r
 	}
 
 	rows, total, err := s.queryBoundedUserJoinedLogPage(
-		"login_history", "h",
+		"login_history", "h", "user_id",
 		`h.id, h.user_id, COALESCE(u.email, ''), h.ip_address, h.ip_country, h.ip_region, h.ip_city, h.device_fingerprint, h.device_key_id, h.client_type, h.risk_score, h.risk_level, h.success, h.created_at`,
 		whereSQL, args, page, pageSize,
 	)
@@ -219,7 +283,7 @@ func (s *MySQLStore) ListAllUserNotificationsPaginated(page, pageSize int, keywo
 	}
 
 	rows, total, err := s.queryBoundedUserJoinedLogPage(
-		"user_notifications", "n",
+		"user_notifications", "n", "user_id",
 		`n.id, n.user_id, COALESCE(u.email, ''), n.category, n.type, n.org_id, n.org_name, n.title, COALESCE(n.body, ''), COALESCE(n.payload_json, ''), n.read_at, n.deleted_at, n.created_at`,
 		whereSQL, args, page, pageSize,
 	)

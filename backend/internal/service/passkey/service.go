@@ -312,8 +312,7 @@ func (s *PasskeyService) CompleteRegistration(userID, challengeToken, credential
 		s.user.UpgradeSessionACRToMFA(keepSessionToken[0])
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
-	s.audit.Record(user.ID, user.Role, "user.passkey.create", user.ID, map[string]any{"passkey_id": passkey.ID})
-	s.deps.AppendUserOperationLog(user.ID, "user.passkey.create", passkey.ID, map[string]any{
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.passkey.create", passkey.ID, map[string]any{
 		"passkey_id": passkey.ID,
 		"name":       passkey.Name,
 	})
@@ -338,8 +337,7 @@ func (s *PasskeyService) DeletePasskey(userID, passkeyID, currentPassword, curre
 		return fmt.Errorf("passkey not found")
 	}
 	runtimekv.Default().PublishInvalidation("gateway_user", user.ID)
-	s.audit.Record(user.ID, user.Role, "user.passkey.delete", user.ID, map[string]any{"passkey_id": passkeyID})
-	s.deps.AppendUserOperationLog(user.ID, "user.passkey.delete", passkeyID, map[string]any{"passkey_id": passkeyID})
+	s.audit.RecordUserAudit(user.ID, user.Role, user.ID, "user.passkey.delete", passkeyID, map[string]any{"passkey_id": passkeyID})
 	return nil
 }
 

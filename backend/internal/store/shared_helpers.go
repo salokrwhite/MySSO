@@ -29,6 +29,36 @@ func NormalizeAppClientSecret(secret string) (string, error) {
 	return security.HashPassword(secret)
 }
 
+func NormalizeAuditLog(log domain.AuditLog) domain.AuditLog {
+	if strings.TrimSpace(log.Category) == "" {
+		log.Category = domain.AuditLogCategoryAudit
+	}
+	if strings.TrimSpace(log.Scope) == "" {
+		if log.Category == domain.AuditLogCategoryUserOperation || strings.TrimSpace(log.SubjectUserID) != "" {
+			log.Scope = domain.AuditLogScopeUser
+		} else {
+			log.Scope = domain.AuditLogScopePlatform
+		}
+	}
+	log.SubjectUserID = strings.TrimSpace(log.SubjectUserID)
+	return log
+}
+
+func UserOperationToAuditLog(log domain.UserOperationLog) domain.AuditLog {
+	return NormalizeAuditLog(domain.AuditLog{
+		ID:            log.ID,
+		Category:      domain.AuditLogCategoryUserOperation,
+		Scope:         domain.AuditLogScopeUser,
+		ActorID:       log.UserID,
+		ActorRole:     domain.RoleUser,
+		SubjectUserID: log.UserID,
+		Action:        log.Action,
+		TargetID:      log.TargetID,
+		Detail:        log.Detail,
+		CreatedAt:     log.CreatedAt,
+	})
+}
+
 func MarshalAuthChallengePayload(value any) (string, error) {
 	data, err := json.Marshal(value)
 	if err != nil {

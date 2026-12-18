@@ -689,14 +689,20 @@ func (s *MemoryStore) DeleteUser(id string) error {
 			delete(s.roleBindings, bk)
 		}
 	}
-	filteredOperationLogs := s.userOperationLogs[:0]
-	for _, log := range s.userOperationLogs {
-		if log.UserID == id {
+	keptAuditLogs := make([]domain.AuditLog, 0, len(s.auditLogs))
+	for _, log := range s.auditLogs {
+		if log.SubjectUserID != id || log.SubjectUserID == "" {
+			keptAuditLogs = append(keptAuditLogs, log)
 			continue
 		}
-		filteredOperationLogs = append(filteredOperationLogs, log)
+		if log.Category == domain.AuditLogCategoryUserOperation {
+			continue
+		}
+		log.SubjectUserID = ""
+		log.Scope = domain.AuditLogScopePlatform
+		keptAuditLogs = append(keptAuditLogs, log)
 	}
-	s.userOperationLogs = filteredOperationLogs
+	s.auditLogs = keptAuditLogs
 	filteredNotifications := s.userNotifications[:0]
 	for _, n := range s.userNotifications {
 		if n.UserID == id {

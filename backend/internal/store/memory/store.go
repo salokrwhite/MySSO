@@ -55,7 +55,6 @@ type MemoryStore struct {
 	appUserAccessVersions map[string]domain.AppUserAccessVersion
 	developerAccessLogs   []domain.OrgAccessLog
 	auditLogs             []domain.AuditLog
-	userOperationLogs     []domain.UserOperationLog
 	emailSendLogs         []domain.EmailSendLog
 	phoneSendLogs         []domain.PhoneSendLog
 	riskEvents            []domain.RiskEvent
@@ -193,7 +192,6 @@ func NewStore() *MemoryStore {
 		appUserAccessVersions: map[string]domain.AppUserAccessVersion{},
 		developerAccessLogs:   []domain.OrgAccessLog{},
 		auditLogs:             []domain.AuditLog{},
-		userOperationLogs:     []domain.UserOperationLog{},
 		emailSendLogs:         []domain.EmailSendLog{},
 		phoneSendLogs:         []domain.PhoneSendLog{},
 		riskEvents:            []domain.RiskEvent{},
