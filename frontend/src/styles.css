@@ -18,6 +18,18 @@ body {
   overscroll-behavior-y: none;
 }
 
+html[data-surface="user"],
+html[data-surface="user"] body {
+  background: #f4f1ed;
+  background-color: #f4f1ed;
+}
+
+html[data-surface="console"],
+html[data-surface="console"] body {
+  background: #f5f7fa;
+  background-color: #f5f7fa;
+}
+
 #root {
   min-height: 100vh;
   min-height: 100dvh;
@@ -825,7 +837,9 @@ body {
 
 .user-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   background: linear-gradient(180deg, #f7f5f2 0%, #f4f1ed 100%);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .user-shell-header {
@@ -1584,10 +1598,15 @@ body {
   .user-shell-header {
     height: auto;
     line-height: 1.4;
-    padding: 18px 18px 16px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 18px 14px;
     align-items: center;
     flex-direction: row;
     gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
 
   .user-shell-links {
@@ -1623,7 +1642,7 @@ body {
   }
 
   .user-shell-content {
-    padding: 16px;
+    padding: 16px 16px max(24px, calc(env(safe-area-inset-bottom, 0px) + 16px));
     flex: 1 1 auto;
     min-height: 0;
   }

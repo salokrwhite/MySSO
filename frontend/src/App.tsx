@@ -382,6 +382,35 @@ export function App() {
   }, [i18n.language, isTwoLocaleWorkspace]);
 
   useEffect(() => {
+    if (typeof document === "undefined") {
+      return;
+    }
+    const pathname = location.pathname || "/";
+    let surface: "auth" | "user" | "console" = "auth";
+    let themeColor = "#e6effb";
+    if (pathname === "/me" || pathname.startsWith("/me/")) {
+      surface = "user";
+      themeColor = "#f7f5f2";
+    } else if (
+      pathname === "/admin" ||
+      pathname.startsWith("/admin/") ||
+      pathname === "/org" ||
+      pathname.startsWith("/org/")
+    ) {
+      surface = "console";
+      themeColor = "#f5f7fa";
+    }
+    document.documentElement.dataset.surface = surface;
+    let themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!themeMeta) {
+      themeMeta = document.createElement("meta");
+      themeMeta.name = "theme-color";
+      document.head.appendChild(themeMeta);
+    }
+    themeMeta.content = themeColor;
+  }, [location.pathname]);
+
+  useEffect(() => {
     if (isTwoLocaleWorkspace) {
       if (typeof document !== "undefined") {
         document.documentElement.dir = "ltr";
