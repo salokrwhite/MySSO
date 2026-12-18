@@ -14,7 +14,10 @@
           var pathname = (window.location && window.location.pathname) || "/";
           var surface = "auth";
           var themeColor = "#e6effb";
-          if (pathname === "/me" || pathname.indexOf("/me/") === 0) {
+          if (pathname === "/me/help" || pathname.indexOf("/me/help/") === 0) {
+            surface = "help";
+            themeColor = "#ffffff";
+          } else if (pathname === "/me" || pathname.indexOf("/me/") === 0) {
             surface = "user";
             themeColor = "#f7f5f2";
           } else if (

@@ -446,10 +446,11 @@ func (s *OAuthService) IntrospectWithIP(clientID, clientSecret, accessToken, ip 
 	if err != nil {
 		return nil, err
 	}
-	claims, err := s.ValidateAccessTokenClaims(accessToken)
+	validation, err := s.ValidateAccessTokenForGateway(accessToken, strings.TrimSpace(client.OrgID))
 	if err != nil {
 		return map[string]any{"active": false}, nil
 	}
+	claims := validation.Claims
 	authorizedParty := claimString(claims["azp"])
 	if authorizedParty == "" || authorizedParty != client.ClientID {
 		return map[string]any{"active": false}, nil

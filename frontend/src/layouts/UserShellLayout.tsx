@@ -1,7 +1,7 @@
 import { MenuOutlined } from "@ant-design/icons";
 import { Button, Drawer, Layout, Space } from "antd";
 import { useTranslation } from "react-i18next";
-import { Outlet } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import { AccountLanguageModal } from "../components/AccountLanguageModal";
 import { DefaultSiteLogoIcon } from "../components/DefaultSiteLogoIcon";
 import { IdentitySwitcher } from "../components/IdentitySwitcher";
@@ -42,9 +42,13 @@ export function UserShellLayout({
   onLogout,
 }: UserShellLayoutProps) {
   const { t, i18n } = useTranslation();
+  const location = useLocation();
+  const isHelpRoute =
+    location.pathname === "/me/help" ||
+    location.pathname.startsWith("/me/help/");
 
   return (
-    <Layout className="user-shell">
+    <Layout className={`user-shell${isHelpRoute ? " user-shell--help" : ""}`}>
       <Header className="user-shell-header">
         <div className="user-shell-brand" onClick={onNavigateHome}>
           <span className={`user-shell-brand-mark${siteLogoUrl ? "" : " user-shell-brand-mark--default"}`}>
@@ -101,7 +105,9 @@ export function UserShellLayout({
           )}
         </Space>
       </Header>
-      <Content className="user-shell-content">
+      <Content
+        className={`user-shell-content${isHelpRoute ? " user-shell-content--help" : ""}`}
+      >
         <Outlet />
       </Content>
       <Drawer

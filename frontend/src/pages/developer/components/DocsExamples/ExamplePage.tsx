@@ -12,6 +12,8 @@ export interface ExamplePageProps {
   verifyIdTokenCode: string;
   userInfoCode: string;
   refreshCode: string;
+  m2mCode: string;
+  appPermissionsCode: string;
   introspectCode: string;
   revokeCode: string;
   logoutCode: string;
@@ -37,6 +39,8 @@ export function buildExampleDocItem(
     verifyIdTokenCode,
     userInfoCode,
     refreshCode,
+    m2mCode,
+    appPermissionsCode,
     introspectCode,
     revokeCode,
     logoutCode,
@@ -94,6 +98,18 @@ export function buildExampleDocItem(
         heading: t("docsExamples.refreshTitle"),
         content: <CodePanel language={language} code={refreshCode} />,
         markdown: mdFence(language, refreshCode),
+      },
+      {
+        id: "m2m",
+        heading: t("docsExamples.m2mTitle"),
+        content: <CodePanel language={language} code={m2mCode} />,
+        markdown: mdFence(language, m2mCode),
+      },
+      {
+        id: "app-permissions",
+        heading: t("docsExamples.appPermissionsTitle"),
+        content: <CodePanel language={language} code={appPermissionsCode} />,
+        markdown: mdFence(language, appPermissionsCode),
       },
       {
         id: "introspect",

@@ -389,6 +389,7 @@ end`;
                 color: "#e2e8f0",
                 fontSize: 12,
                 overflowX: "auto",
+                overflowY: "hidden",
               }}
             >
               {nginxSnippet}
@@ -421,6 +422,7 @@ end`;
                 color: "#e2e8f0",
                 fontSize: 12,
                 overflowX: "auto",
+                overflowY: "hidden",
               }}
             >
               {traefikSnippet}
@@ -453,6 +455,7 @@ end`;
                 color: "#e2e8f0",
                 fontSize: 12,
                 overflowX: "auto",
+                overflowY: "hidden",
               }}
             >
               {apacheSnippet}

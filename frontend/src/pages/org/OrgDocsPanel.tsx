@@ -122,6 +122,23 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
     }
   }
 
+  const groupLabel = (() => {
+    const id = currentDoc.id;
+    if (id === "examples" || id.startsWith("examples/")) {
+      return t("menu.docsExamples");
+    }
+    if (id === "quickstart" || id === "auth-tokens" || id === "scopes-claims") {
+      return t("menu.docsGroupBasics");
+    }
+    if (id === "m2m-openapi" || id === "gateway-auth" || id === "app-permissions") {
+      return t("menu.docsGroupServices");
+    }
+    if (id === "logout-session" || id === "access-control" || id === "troubleshooting") {
+      return t("menu.docsGroupSecurity");
+    }
+    return t("menu.docsManual");
+  })();
+
   return (
     <>
       {contextHolder}
@@ -129,6 +146,8 @@ export function OrgDocsPanel({ orgId, docPath }: OrgDocsPanelProps) {
         docs={docs}
         doc={currentDoc}
         activeDocId={currentDoc.id}
+        rootLabel={t("menu.integration")}
+        groupLabel={groupLabel}
         isMobile={isMobile}
         onSelectDoc={handleSelectDoc}
         onCopyMarkdown={() => void handleCopyMarkdown()}

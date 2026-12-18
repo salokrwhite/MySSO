@@ -1,18 +1,8 @@
-import {
-  ApartmentOutlined,
-  ArrowLeftOutlined,
-  BookOutlined,
-  CustomerServiceOutlined,
-  QuestionCircleOutlined,
-  SafetyCertificateOutlined,
-  SecurityScanOutlined,
-} from "@ant-design/icons";
 import type { MenuProps } from "antd";
 import type { HelpDocsLang } from "./types";
 
 const LABELS: Record<HelpDocsLang, Record<string, string>> = {
   "zh-CN": {
-    "help-back": "返回账号中心",
     "getting-started": "快速上手",
     overview: "账号中心简介",
     "login-methods": "登录方式说明",
@@ -30,7 +20,6 @@ const LABELS: Record<HelpDocsLang, Record<string, string>> = {
     contact: "联系我们",
   },
   "zh-TW": {
-    "help-back": "返回帳號中心",
     "getting-started": "快速上手",
     overview: "帳號中心簡介",
     "login-methods": "登入方式說明",
@@ -48,7 +37,6 @@ const LABELS: Record<HelpDocsLang, Record<string, string>> = {
     contact: "聯絡我們",
   },
   en: {
-    "help-back": "Back to Account Center",
     "getting-started": "Getting Started",
     overview: "Account Center Overview",
     "login-methods": "Sign-In Methods",
@@ -67,14 +55,62 @@ const LABELS: Record<HelpDocsLang, Record<string, string>> = {
   },
 };
 
+const DOC_GROUP_MAP: Record<string, string> = {
+  overview: "getting-started",
+  "login-methods": "getting-started",
+  "login-issues": "account-security-group",
+  "account-protection": "account-security-group",
+  "profile-bindings": "account-security-group",
+  "app-authorization": "authorization-privacy-group",
+  "privacy-data": "authorization-privacy-group",
+  "org-overview": "organizations-group",
+  "org-usage": "organizations-group",
+};
+
+export function getHelpDocGroupLabel(
+  lang: HelpDocsLang,
+  docId: string,
+): string | null {
+  const groupKey = DOC_GROUP_MAP[docId];
+  if (!groupKey) {
+    return null;
+  }
+  return LABELS[lang][groupKey] ?? null;
+}
+
+export function getHelpLayoutChromeLabels(lang: HelpDocsLang) {
+  if (lang === "zh-TW") {
+    return {
+      prevDoc: "上一篇",
+      nextDoc: "下一篇",
+      collapseSidebar: "收起目錄",
+      expandSidebar: "展開目錄",
+      directory: "文檔目錄",
+    };
+  }
+  if (lang === "en") {
+    return {
+      prevDoc: "Previous",
+      nextDoc: "Next",
+      collapseSidebar: "Collapse sidebar",
+      expandSidebar: "Expand sidebar",
+      directory: "Contents",
+    };
+  }
+  return {
+    prevDoc: "上一篇",
+    nextDoc: "下一篇",
+    collapseSidebar: "收起目录",
+    expandSidebar: "展开目录",
+    directory: "文档目录",
+  };
+}
+
 export function buildHelpDocsMenuItems(lang: HelpDocsLang): MenuProps["items"] {
   const l = LABELS[lang];
   return [
-    { key: "help-back", icon: <ArrowLeftOutlined />, label: l["help-back"] },
-    { type: "divider" },
     {
       key: "getting-started",
-      icon: <BookOutlined />,
       label: l["getting-started"],
       children: [
         { key: "overview", label: l.overview },
@@ -83,7 +119,6 @@ export function buildHelpDocsMenuItems(lang: HelpDocsLang): MenuProps["items"] {
     },
     {
       key: "account-security-group",
-      icon: <SafetyCertificateOutlined />,
       label: l["account-security-group"],
       children: [
         { key: "login-issues", label: l["login-issues"] },
@@ -93,7 +128,6 @@ export function buildHelpDocsMenuItems(lang: HelpDocsLang): MenuProps["items"] {
     },
     {
       key: "authorization-privacy-group",
-      icon: <SecurityScanOutlined />,
       label: l["authorization-privacy-group"],
       children: [
         { key: "app-authorization", label: l["app-authorization"] },
@@ -102,14 +136,13 @@ export function buildHelpDocsMenuItems(lang: HelpDocsLang): MenuProps["items"] {
     },
     {
       key: "organizations-group",
-      icon: <ApartmentOutlined />,
       label: l["organizations-group"],
       children: [
         { key: "org-overview", label: l["org-overview"] },
         { key: "org-usage", label: l["org-usage"] },
       ],
     },
-    { key: "faq", icon: <QuestionCircleOutlined />, label: l.faq },
-    { key: "contact", icon: <CustomerServiceOutlined />, label: l.contact },
+    { key: "faq", label: l.faq },
+    { key: "contact", label: l.contact },
   ];
 }

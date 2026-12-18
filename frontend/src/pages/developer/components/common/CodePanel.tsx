@@ -65,6 +65,7 @@ export function CodePanel({
           padding: "16px 18px",
           whiteSpace: "pre-wrap",
           overflowX: "auto",
+          overflowY: "hidden",
           color: "#e2e8f0",
           fontSize: 13,
           lineHeight: 1.7,

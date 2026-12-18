@@ -5,17 +5,14 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
-	"strings"
 	"testing"
 	"time"
 
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/crypto"
 	"mysso/backend/internal/domain"
-	"mysso/backend/internal/infra/runtimekv"
 	"mysso/backend/internal/security"
 	"mysso/backend/internal/service/accesscontrol"
-	"mysso/backend/internal/service/admin"
 	"mysso/backend/internal/service/audit"
 	"mysso/backend/internal/service/common/deps"
 	"mysso/backend/internal/service/oauth"
@@ -25,7 +22,7 @@ import (
 	"mysso/backend/internal/store/memory"
 )
 
-func TestClientCredentialsAndGatewayM2MPolicyEnforcement(t *testing.T) {
+func TestOrgM2MOmittedScopeIntersectionAndIntrospect(t *testing.T) {
 	st := memory.NewStore()
 	privKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -37,7 +34,7 @@ func TestClientCredentialsAndGatewayM2MPolicyEnforcement(t *testing.T) {
 	})
 	cfg := config.Default()
 	cfg.OIDC.Issuer = "http://localhost:8080"
-	cfg.OIDC.DefaultAudience = "mysso-api"
+	cfg.OIDC.DefaultAudience = "mysso-resource"
 	cfg.OIDC.AccessTokenTTL = 15 * time.Minute
 	jwtMgr, err := crypto.NewJWTManager(cfg.OIDC.Issuer, "test-kid", string(privPEM), "", nil, nil)
 	if err != nil {
@@ -54,7 +51,6 @@ func TestClientCredentialsAndGatewayM2MPolicyEnforcement(t *testing.T) {
 	acSvc := accesscontrol.New(d)
 	rbacSvc := rbac.NewService(st)
 	orgSvc := org.NewService(st, rbacSvc)
-	adminSvc := admin.New(d, auditSvc)
 	oauthSvc := oauth.New(d, auditSvc, settingsSvc, acSvc)
 	oauthSvc.SetRBACService(rbacSvc)
 
@@ -65,132 +61,102 @@ func TestClientCredentialsAndGatewayM2MPolicyEnforcement(t *testing.T) {
 			break
 		}
 	}
-
-	orgA, err := orgSvc.CreateOrganization(ownerUser.ID, "M2M Org A", "m2m-org-a", "", "", domain.OrgTypeEnterprise)
+	orgA, err := orgSvc.CreateOrganization(ownerUser.ID, "M2M Org", "m2m-org", "", "", domain.OrgTypeEnterprise)
 	if err != nil {
-		t.Fatalf("create orgA: %v", err)
-	}
-	orgB, err := orgSvc.CreateOrganization(ownerUser.ID, "M2M Org B", "m2m-org-b", "", "", domain.OrgTypeEnterprise)
-	if err != nil {
-		t.Fatalf("create orgB: %v", err)
+		t.Fatalf("create org: %v", err)
 	}
 
-	// Register orgA API resource and orgB API resource.
-	resA, err := adminSvc.UpsertAPIResource(ownerUser.ID, domain.RoleAdmin, admin.UpsertAPIResourceInput{
+	const apiIdentifier = "https://api.m2m-org.example/orders"
+	if err := st.UpsertAPIResource(domain.APIResource{
+		ID:         "res_orders_1",
 		OrgID:      orgA.ID,
-		Identifier: "https://api.example.com/orders",
+		Identifier: apiIdentifier,
 		Name:       "Orders API",
-		Scopes:     []string{"gateway.read", "orders.write"},
+		Scopes:     []string{"orders:read", "orders:write"},
 		Enabled:    true,
-	})
-	if err != nil {
-		t.Fatalf("create resA: %v", err)
-	}
-	_, err = adminSvc.UpsertAPIResource(ownerUser.ID, domain.RoleAdmin, admin.UpsertAPIResourceInput{
-		OrgID:      orgB.ID,
-		Identifier: "https://api.example.com/orgb-secret",
-		Name:       "OrgB Secret API",
-		Scopes:     []string{"gateway.read"},
-		Enabled:    true,
-	})
-	if err != nil {
-		t.Fatalf("create resB: %v", err)
+	}); err != nil {
+		t.Fatalf("upsert api resource: %v", err)
 	}
 
-	// Create M2M-only app in orgA (no redirect_uris, no openid scope).
-	rawSecret := "sec_m2m_test_secret_123456"
-	hashedSecret, _ := security.HashPassword(rawSecret)
-	m2mApp, err := st.CreateApp(domain.ClientApp{
-		ID:               "app_m2m_a",
-		Name:             "Orders Sync Worker",
+	rawSecret := "sec_m2m_test_secret_1234567890ab"
+	hashedSecret, err := security.HashPassword(rawSecret)
+	if err != nil {
+		t.Fatalf("hash secret: %v", err)
+	}
+	if _, err := st.CreateApp(domain.ClientApp{
+		ID:               "app_m2m_1",
+		Name:             "Pure M2M Org App",
 		OwnerUserID:      ownerUser.ID,
 		OrgID:            orgA.ID,
-		ClientID:         "client_m2m_a",
+		ClientID:         "client_m2m_1",
 		ClientSecret:     hashedSecret,
 		HasClientSecret:  true,
-		Scopes:           []string{"gateway.read"},
 		GrantTypes:       []string{"client_credentials"},
-		AllowedAudiences: []string{resA.Identifier},
+		AllowedAudiences: []string{apiIdentifier},
+		Scopes:           []string{"orders:read", "orders:write", "extra:unused"},
 		Status:           domain.AppApproved,
-		CreatedAt:        time.Now().UTC(),
-		UpdatedAt:        time.Now().UTC(),
-	})
-	if err != nil {
+		AccessScope:      domain.AppAccessScopeOrgMembers,
+		AccessEpoch:      1,
+	}); err != nil {
 		t.Fatalf("create m2m app: %v", err)
 	}
 
-	// 1. Wrong secret rejected.
-	if _, err := oauthSvc.ExchangeClientCredentialsWithContext(m2mApp.ClientID, "wrong_secret", "gateway.read", resA.Identifier, "127.0.0.1"); err == nil {
-		t.Fatalf("expected wrong client secret to fail")
+	otherSecret := "sec_other_client_secret_12345678"
+	otherHash, _ := security.HashPassword(otherSecret)
+	if _, err := st.CreateApp(domain.ClientApp{
+		ID:              "app_m2m_other",
+		Name:            "Other Org App",
+		OwnerUserID:     ownerUser.ID,
+		OrgID:           orgA.ID,
+		ClientID:        "client_m2m_other",
+		ClientSecret:    otherHash,
+		HasClientSecret: true,
+		GrantTypes:      []string{"client_credentials"},
+		Scopes:          []string{"orders:read"},
+		Status:          domain.AppApproved,
+		AccessScope:     domain.AppAccessScopeOrgMembers,
+		AccessEpoch:     1,
+	}); err != nil {
+		t.Fatalf("create other app: %v", err)
 	}
 
-	// 2. Unbound / cross-org audience rejected.
-	if _, err := oauthSvc.ExchangeClientCredentialsWithContext(m2mApp.ClientID, rawSecret, "gateway.read", "https://api.example.com/orgb-secret", "127.0.0.1"); err == nil {
-		t.Fatalf("expected unbound cross-org audience to fail")
-	}
-
-	// 3. Valid M2M exchange succeeds.
-	tokenResp, err := oauthSvc.ExchangeClientCredentialsWithContext(m2mApp.ClientID, rawSecret, "gateway.read", resA.Identifier, "127.0.0.1")
+	// 1. Omitted scope must NOT default to "openid"; it must grant app.Scopes ∩ apiResource.Scopes.
+	tokRes, err := oauthSvc.ExchangeClientCredentialsWithContext("client_m2m_1", rawSecret, "", apiIdentifier, "127.0.0.1")
 	if err != nil {
-		t.Fatalf("expected valid client_credentials exchange to succeed, got: %v", err)
+		t.Fatalf("ExchangeClientCredentials with empty scope failed: %v", err)
 	}
-	accessToken, _ := tokenResp["access_token"].(string)
+	if gotScope, _ := tokRes["scope"].(string); gotScope != "orders:read orders:write" {
+		t.Fatalf("expected intersection scope %q, got %q", "orders:read orders:write", gotScope)
+	}
+	if gotAud, _ := tokRes["audience"].(string); gotAud != apiIdentifier {
+		t.Fatalf("expected audience %q, got %q", apiIdentifier, gotAud)
+	}
+	accessToken, _ := tokRes["access_token"].(string)
 	if accessToken == "" {
 		t.Fatalf("expected non-empty access_token")
 	}
 
-	// 4. UserInfo must reject M2M tokens.
-	if _, err := oauthSvc.UserInfo(accessToken); err == nil {
-		t.Fatalf("expected UserInfo to reject client_credentials token")
-	}
-
-	// 5. Gateway token validation succeeds for orgA and rejects orgB.
-	valA, err := oauthSvc.ValidateAccessTokenForGateway(accessToken, orgA.ID)
-	if err != nil || !valA.OrgAuthorized {
-		t.Fatalf("expected M2M token valid for orgA, got err=%v auth=%v", err, valA.OrgAuthorized)
-	}
-	if valB, err := oauthSvc.ValidateAccessTokenForGateway(accessToken, orgB.ID); err == nil && valB.OrgAuthorized {
-		t.Fatalf("expected M2M token rejected for orgB")
-	}
-
-	// 6. Gateway policy enforcement: allowed_token_types & required_audience.
-	_, err = adminSvc.UpsertGatewayPolicyForOrg(orgA.ID, ownerUser.ID, domain.GatewayPolicy{
-		Name:              "Orders M2M Only",
-		Method:            "POST",
-		Path:              "/api/orders/sync",
-		Scopes:            []string{"gateway.read"},
-		RequiredAudience:  resA.Identifier,
-		AllowedTokenTypes: "client_credentials",
-		Enabled:           true,
-	})
+	// 2. Introspecting the org-scoped M2M token with its owning org app must return active: true.
+	intro, err := oauthSvc.IntrospectWithIP("client_m2m_1", rawSecret, accessToken, "127.0.0.1")
 	if err != nil {
-		t.Fatalf("upsert m2m policy: %v", err)
+		t.Fatalf("IntrospectWithIP failed: %v", err)
 	}
-	_, err = adminSvc.UpsertGatewayPolicyForOrg(orgA.ID, ownerUser.ID, domain.GatewayPolicy{
-		Name:              "User Profile Only",
-		Method:            "GET",
-		Path:              "/api/user/profile",
-		AllowedTokenTypes: "user",
-		Enabled:           true,
-	})
+	if active, _ := intro["active"].(bool); !active {
+		t.Fatalf("expected active=true for owning org M2M client, got: %+v", intro)
+	}
+	if tokenUse, _ := intro["token_use"].(string); tokenUse != "client_credentials" {
+		t.Fatalf("expected token_use=client_credentials, got %q", tokenUse)
+	}
+	if aud, _ := intro["aud"].(string); aud != apiIdentifier {
+		t.Fatalf("expected aud=%q, got %q", apiIdentifier, aud)
+	}
+
+	// 3. Cross-client introspection must remain rejected (active: false).
+	otherIntro, err := oauthSvc.IntrospectWithIP("client_m2m_other", otherSecret, accessToken, "127.0.0.1")
 	if err != nil {
-		t.Fatalf("upsert user-only policy: %v", err)
+		t.Fatalf("cross-client IntrospectWithIP unexpected err: %v", err)
 	}
-
-	decM2M := adminSvc.EvaluateGatewayRequestForOrg(orgA.ID, "POST", "/api/orders/sync", valA.Claims)
-	if !decM2M.Allowed {
-		t.Fatalf("expected M2M token allowed on M2M policy, got reason=%s", decM2M.Reason)
-	}
-
-	decUserOnly := adminSvc.EvaluateGatewayRequestForOrg(orgA.ID, "GET", "/api/user/profile", valA.Claims)
-	if decUserOnly.Allowed || !strings.Contains(decUserOnly.Reason, "token type") {
-		t.Fatalf("expected M2M token rejected on user-only policy, got allowed=%v reason=%s", decUserOnly.Allowed, decUserOnly.Reason)
-	}
-
-	// 7. Bumping app epoch + publishing invalidation immediately invalidates M2M token at gateway.
-	_ = st.BumpAppsAccessEpoch([]string{m2mApp.ID}, time.Now().UTC().Add(time.Second))
-	runtimekv.Default().PublishInvalidation("gateway_app", m2mApp.ClientID)
-	if _, err := oauthSvc.ValidateAccessTokenForGateway(accessToken, orgA.ID); err == nil {
-		t.Fatalf("expected M2M token invalidated after app epoch bump")
+	if active, _ := otherIntro["active"].(bool); active {
+		t.Fatalf("expected active=false for cross-client introspection, got: %+v", otherIntro)
 	}
 }

@@ -24,6 +24,12 @@ html[data-surface="user"] body {
   background-color: #f4f1ed;
 }
 
+html[data-surface="help"],
+html[data-surface="help"] body {
+  background: #ffffff;
+  background-color: #ffffff;
+}
+
 html[data-surface="console"],
 html[data-surface="console"] body {
   background: #f5f7fa;
@@ -740,6 +746,48 @@ html[data-surface="console"] body {
   font-size: 18px;
 }
 
+@keyframes consoleNavSwapIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.console-nav-swap {
+  animation: consoleNavSwapIn 0.28s ease;
+}
+
+.console-nav-swap .ant-menu-item {
+  transition: background-color 0.2s ease, color 0.2s ease, padding-left 0.2s ease;
+}
+
+.docs-nav-wrap .ant-menu-item,
+.docs-nav-wrap .ant-menu-submenu-title {
+  height: auto !important;
+  min-height: 40px;
+  align-items: flex-start;
+  padding-top: 9px !important;
+  padding-bottom: 9px !important;
+  line-height: 1.35;
+}
+
+.docs-nav-wrap .ant-menu-title-content {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.docs-nav-wrap .ant-menu-item-icon,
+.docs-nav-wrap .ant-menu-submenu-arrow {
+  margin-top: 2px;
+}
+
 .app-header {
   background: rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(14px);
@@ -812,6 +860,7 @@ html[data-surface="console"] body {
 .developer-docs-scroll {
   width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .developer-docs-descriptions {
@@ -833,6 +882,18 @@ html[data-surface="console"] body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+.app-content--docs {
+  padding: 0 !important;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+@media (max-width: 991px) {
+  .app-content--docs {
+    overflow: auto;
+  }
 }
 
 .user-shell {
@@ -2076,10 +2137,29 @@ html[data-surface="console"] body {
 .docs-nav-wrap .ant-menu-item,
 .docs-nav-wrap .ant-menu-submenu-title {
   height: auto !important;
-  min-height: 40px;
+  min-height: 38px;
   align-items: flex-start;
-  padding-top: 9px !important;
-  padding-bottom: 9px !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+.docs-nav-wrap .ant-menu-submenu-title {
+  font-weight: 600;
+  color: #1f2733;
+  font-size: 13.5px;
+}
+
+.docs-nav-wrap .ant-menu-sub .ant-menu-item {
+  padding-left: 28px !important;
+  font-size: 13.5px;
+  color: #4b5563;
+  border-radius: 6px;
+}
+
+.docs-nav-wrap .ant-menu-sub .ant-menu-item-selected {
+  background: #edf4ff !important;
+  color: #1677ff !important;
+  font-weight: 500;
 }
 
 .docs-nav-wrap .ant-menu-title-content {
@@ -2096,39 +2176,366 @@ html[data-surface="console"] body {
 }
 
 .account-page--help {
-  max-width: 1440px;
-  margin: 0 auto;
-  height: auto;
-  padding: 8px 0 0;
-}
-
-.account-help-card {
-  background: #ffffff !important;
-}
-
-.account-help-card .ant-card-body {
-  padding: 20px 24px;
-}
-
-.account-help-footer {
-  height: 36px;
-  margin: 0 0 -28px 0;
+  max-width: none;
+  width: 100%;
+  margin: 0;
   padding: 0;
+  background: #ffffff;
+}
+
+.user-shell--help {
+  background: #ffffff;
+}
+
+.user-shell--help .user-shell-header {
+  background: #ffffff;
+  border-bottom: 1px solid #e8eaed;
+}
+
+.user-shell-content--help {
+  padding: 0 !important;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+/* Aliyun Help Docs style 3-column layout */
+.aliyun-docs-shell {
+  display: flex;
+  width: 100%;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.aliyun-docs-sider {
+  position: relative;
+  width: 272px;
+  flex: 0 0 272px;
+  height: 100%;
+  background: #fafafa;
+  border-right: 1px solid #e8eaed;
+  transition: width 0.2s ease, flex-basis 0.2s ease;
+}
+
+.aliyun-docs-sider--collapsed {
+  width: 0;
+  flex: 0 0 0;
+  border-right-color: transparent;
+}
+
+.aliyun-docs-sider-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.aliyun-docs-sider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid #eef0f3;
+  flex-shrink: 0;
+}
+
+.aliyun-docs-sider-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #181818;
+  letter-spacing: -0.01em;
+}
+
+.aliyun-docs-back-link {
+  padding-inline: 4px !important;
+  font-size: 12px !important;
+  color: #5b6577 !important;
+}
+
+.aliyun-docs-back-link:hover {
+  color: #1677ff !important;
+}
+
+.aliyun-docs-sider-search {
+  padding: 12px 14px 10px;
+  flex-shrink: 0;
+}
+
+.aliyun-docs-sider-tree {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px 24px;
+}
+
+.aliyun-docs-menu {
+  border-inline-end: none !important;
+  background: transparent !important;
+}
+
+.aliyun-docs-menu .ant-menu-submenu-title {
+  font-weight: 600;
+  color: #262626;
+  font-size: 13.5px;
+}
+
+.aliyun-docs-menu .ant-menu-item {
+  color: #4b5563;
+  font-size: 13.5px;
+  border-radius: 6px;
+  margin-block: 2px !important;
+}
+
+.aliyun-docs-menu .ant-menu-item-selected {
+  background: #edf4ff !important;
+  color: #1677ff !important;
+  font-weight: 500;
+}
+
+.aliyun-docs-sider-toggle {
+  position: absolute;
+  top: 50%;
+  right: -13px;
+  transform: translateY(-50%);
+  z-index: 12;
+  width: 26px;
+  height: 44px;
+  border: 1px solid #e5e7eb;
+  border-radius: 0 8px 8px 0;
+  background: #ffffff;
+  color: #6b7280;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 2px 0 8px rgba(15, 23, 42, 0.05);
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.aliyun-docs-sider-toggle:hover {
+  color: #1677ff;
+  border-color: #1677ff;
+  background: #f8fbff;
+}
+
+.aliyun-docs-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #ffffff;
+}
+
+.aliyun-docs-main-inner {
+  width: 100%;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 24px 32px 56px;
+}
+
+.aliyun-docs-top-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.aliyun-docs-copy-btn {
+  color: #5b6577 !important;
+  font-size: 13px !important;
+}
+
+.aliyun-docs-copy-btn:hover {
+  color: #1677ff !important;
+}
+
+.aliyun-docs-article-header {
+  padding-bottom: 16px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.aliyun-docs-h1 {
+  margin: 0 !important;
+  font-size: 28px !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+  color: #181818 !important;
+  letter-spacing: -0.02em;
+}
+
+.aliyun-docs-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.aliyun-docs-section {
+  scroll-margin-top: 24px;
+}
+
+.aliyun-docs-h2 {
+  margin: 0 0 14px !important;
+  font-size: 19px !important;
+  line-height: 1.45 !important;
+  font-weight: 600 !important;
+  color: #1f2733 !important;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f2f4f7;
+}
+
+.aliyun-docs-section-body {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: #333c4a;
+}
+
+.aliyun-docs-pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 44px;
+  padding-top: 24px;
+  border-top: 1px solid #eef0f3;
+}
+
+.aliyun-docs-pager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 18px;
+  border: 1px solid #e8eaed;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aliyun-docs-pager-card--next {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.aliyun-docs-pager-card:hover {
+  border-color: #1677ff;
+  background: #fafcff;
+  box-shadow: 0 4px 14px rgba(22, 119, 255, 0.08);
+}
+
+.aliyun-docs-pager-meta {
+  font-size: 12px;
+  color: #8a94a6;
+}
+
+.aliyun-docs-pager-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2733;
+}
+
+.aliyun-docs-pager-card:hover .aliyun-docs-pager-title {
+  color: #1677ff;
+}
+
+.aliyun-docs-filing-footer {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid #f2f4f7;
+  font-size: 12.5px;
+}
+
+.aliyun-docs-toc {
+  width: 248px;
+  flex: 0 0 248px;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 24px 20px 28px 16px;
+  background: #ffffff;
+}
+
+.aliyun-docs-toc-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1f2733;
+  letter-spacing: 0.02em;
+  padding: 0 0 10px 12px;
+}
+
+.aliyun-docs-toc-list {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #eceef2;
+}
+
+.aliyun-docs-toc-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  padding: 5px 8px 5px 12px;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
   font-size: 13px;
+  line-height: 1.5;
+  color: #5b6577;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.aliyun-docs-toc-item:hover {
+  color: #1677ff;
+}
+
+.aliyun-docs-toc-item--active {
+  color: #1677ff;
+  border-left-color: #1677ff;
+  font-weight: 500;
+}
+
+.aliyun-docs-mobile {
+  background: #ffffff;
+  min-height: 100%;
+}
+
+.aliyun-docs-mobile-bar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid #e8eaed;
+}
+
+.aliyun-docs-mobile-body {
+  padding: 16px 16px max(32px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+}
+
+.aliyun-docs-breadcrumb-row {
+  margin-bottom: 12px;
 }
 
 @media (max-width: 991px) {
-  .account-page--help {
-    padding: 4px 0 12px;
+  .user-shell-content--help {
+    overflow: visible;
   }
 
-  .account-help-card .ant-card-body {
-    padding: 16px;
+  .aliyun-docs-h1 {
+    font-size: 22px !important;
   }
 
-  .account-help-footer {
-    height: auto;
-    margin: 0;
-    padding-top: 16px;
+  .aliyun-docs-pager {
+    grid-template-columns: 1fr;
   }
 }

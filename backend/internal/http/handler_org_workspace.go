@@ -14,14 +14,20 @@ import (
 )
 
 type orgSettingsPatchRequest struct {
-	RequireMFA                          *bool `json:"require_mfa"`
-	EnablePasswordLogin                 *bool `json:"enable_password_login"`
-	EnableMagicLinkLogin                *bool `json:"enable_magic_link_login"`
-	EnablePasskeyLogin                  *bool `json:"enable_passkey_login"`
-	EnableQRLogin                       *bool `json:"enable_qr_login"`
-	RestrictAppLoginToOrg               *bool `json:"restrict_app_login_to_org"`
-	PasswordMaxAgeDays                  *int  `json:"password_max_age_days"`
-	RestrictEmailDomainPlatformRegister *bool `json:"restrict_email_domain_platform_register"`
+	RequireMFA                          *bool   `json:"require_mfa"`
+	EnablePasswordLogin                 *bool   `json:"enable_password_login"`
+	EnableMagicLinkLogin                *bool   `json:"enable_magic_link_login"`
+	EnablePasskeyLogin                  *bool   `json:"enable_passkey_login"`
+	EnableQRLogin                       *bool   `json:"enable_qr_login"`
+	RestrictAppLoginToOrg               *bool   `json:"restrict_app_login_to_org"`
+	PasswordMaxAgeDays                  *int    `json:"password_max_age_days"`
+	RestrictEmailDomainPlatformRegister *bool   `json:"restrict_email_domain_platform_register"`
+	LoginIPAllowlist                    *string `json:"login_ip_allowlist"`
+	LoginTimeWindowEnabled              *bool   `json:"login_time_window_enabled"`
+	LoginTimeWindowStart                *string `json:"login_time_window_start"`
+	LoginTimeWindowEnd                  *string `json:"login_time_window_end"`
+	LoginTimeWindowDays                 *string `json:"login_time_window_days"`
+	LoginTimeWindowTimezone             *string `json:"login_time_window_timezone"`
 }
 
 func mergeOrgSettingsPatch(base domain.OrgSettings, patch *orgSettingsPatchRequest) *domain.OrgSettings {
@@ -52,6 +58,24 @@ func mergeOrgSettingsPatch(base domain.OrgSettings, patch *orgSettingsPatchReque
 	}
 	if patch.RestrictEmailDomainPlatformRegister != nil {
 		merged.RestrictEmailDomainPlatformRegister = *patch.RestrictEmailDomainPlatformRegister
+	}
+	if patch.LoginIPAllowlist != nil {
+		merged.LoginIPAllowlist = *patch.LoginIPAllowlist
+	}
+	if patch.LoginTimeWindowEnabled != nil {
+		merged.LoginTimeWindowEnabled = *patch.LoginTimeWindowEnabled
+	}
+	if patch.LoginTimeWindowStart != nil {
+		merged.LoginTimeWindowStart = *patch.LoginTimeWindowStart
+	}
+	if patch.LoginTimeWindowEnd != nil {
+		merged.LoginTimeWindowEnd = *patch.LoginTimeWindowEnd
+	}
+	if patch.LoginTimeWindowDays != nil {
+		merged.LoginTimeWindowDays = *patch.LoginTimeWindowDays
+	}
+	if patch.LoginTimeWindowTimezone != nil {
+		merged.LoginTimeWindowTimezone = *patch.LoginTimeWindowTimezone
 	}
 	return &merged
 }

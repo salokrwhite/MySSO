@@ -80,19 +80,35 @@ func (s *OAuthService) ExchangeClientCredentialsWithContext(clientID, clientSecr
 		}
 	}
 
-	requestedScopes := authutil.ParseScope(rawScope)
-	grantedScopes := make([]string, 0, len(requestedScopes))
+	var requestedScopes []string
+	if strings.TrimSpace(rawScope) != "" {
+		requestedScopes = authutil.ParseScope(rawScope)
+	}
+	grantedScopes := make([]string, 0, len(allowedScopeSet))
 	if len(requestedScopes) > 0 {
+		seen := make(map[string]struct{}, len(requestedScopes))
 		for _, sc := range requestedScopes {
 			if _, ok := allowedScopeSet[sc]; !ok {
 				return nil, fmt.Errorf("invalid_scope: %s", sc)
 			}
+			if _, dup := seen[sc]; dup {
+				continue
+			}
+			seen[sc] = struct{}{}
 			grantedScopes = append(grantedScopes, sc)
 		}
 	} else {
+		seen := make(map[string]struct{}, len(allowedScopeSet))
 		for _, sc := range app.Scopes {
 			trimmed := strings.TrimSpace(sc)
+			if trimmed == "" {
+				continue
+			}
+			if _, dup := seen[trimmed]; dup {
+				continue
+			}
 			if _, ok := allowedScopeSet[trimmed]; ok {
+				seen[trimmed] = struct{}{}
 				grantedScopes = append(grantedScopes, trimmed)
 			}
 		}

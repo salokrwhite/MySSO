@@ -386,9 +386,12 @@ export function App() {
       return;
     }
     const pathname = location.pathname || "/";
-    let surface: "auth" | "user" | "console" = "auth";
+    let surface: "auth" | "user" | "help" | "console" = "auth";
     let themeColor = "#e6effb";
-    if (pathname === "/me" || pathname.startsWith("/me/")) {
+    if (pathname === "/me/help" || pathname.startsWith("/me/help/")) {
+      surface = "help";
+      themeColor = "#ffffff";
+    } else if (pathname === "/me" || pathname.startsWith("/me/")) {
       surface = "user";
       themeColor = "#f7f5f2";
     } else if (

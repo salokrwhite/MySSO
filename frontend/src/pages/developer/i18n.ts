@@ -12,15 +12,23 @@ const remoteLocaleEnabled = import.meta.env.VITE_REMOTE_LOCALE === "1";
 type DeveloperLocale = "zh-CN" | "en-US";
 type DeveloperMessages = {
   menu: {
+    backToWorkspace: string;
     integration: string;
     docsManual: string;
+    docsGroupBasics: string;
+    docsGroupServices: string;
+    docsGroupSecurity: string;
     docsQuickstart: string;
     docsAuthTokens: string;
+    docsM2MOpenAPI: string;
     docsScopesClaims: string;
+    docsGatewayAuth: string;
+    docsAppPermissions: string;
     docsLogoutSession: string;
     docsAccessControl: string;
     docsTroubleshooting: string;
     docsExamples: string;
+    docsExamplesOverview: string;
   };
 };
 
@@ -58,28 +66,44 @@ const localeLoaders = remoteLocaleEnabled ? remoteLocaleLoaders : localLocaleLoa
 const fallbackMessages: Record<DeveloperLocale, DeveloperMessages> = {
   "zh-CN": {
     menu: {
+      backToWorkspace: "返回工作台",
       integration: "对接文档",
       docsManual: "开发手册",
-      docsQuickstart: "快速开始与端点",
+      docsGroupBasics: "入门与认证",
+      docsGroupServices: "服务端与网关鉴权",
+      docsGroupSecurity: "会话、治理与排障",
+      docsQuickstart: "快速入门",
       docsAuthTokens: "授权与令牌",
-      docsScopesClaims: "Scope 与用户信息",
+      docsM2MOpenAPI: "OpenAPI 与 M2M",
+      docsScopesClaims: "Scope 与 Claims",
+      docsGatewayAuth: "网关鉴权（ForwardAuth）",
+      docsAppPermissions: "应用权限中心",
       docsLogoutSession: "单点登出与会话",
-      docsAccessControl: "访问控制与权限",
-      docsTroubleshooting: "错误码与上线检查",
+      docsAccessControl: "访问控制与组织策略",
+      docsTroubleshooting: "错误码、限流与上线检查",
       docsExamples: "语言示例",
+      docsExamplesOverview: "示例总览",
     },
   },
   "en-US": {
     menu: {
+      backToWorkspace: "Back to Workspace",
       integration: "Integration Docs",
       docsManual: "Developer Manual",
-      docsQuickstart: "Quick Start & Endpoints",
+      docsGroupBasics: "Getting Started & Auth",
+      docsGroupServices: "Services & Gateway",
+      docsGroupSecurity: "Sessions, Policies & Ops",
+      docsQuickstart: "Quick Start",
       docsAuthTokens: "Authorization & Tokens",
+      docsM2MOpenAPI: "OpenAPI & M2M",
       docsScopesClaims: "Scopes & Claims",
+      docsGatewayAuth: "Gateway Auth (ForwardAuth)",
+      docsAppPermissions: "App Permission Center",
       docsLogoutSession: "Logout & Sessions",
-      docsAccessControl: "Access Control",
-      docsTroubleshooting: "Errors & Checklist",
+      docsAccessControl: "Access Control & Org Policies",
+      docsTroubleshooting: "Errors, Rate Limits & Checklist",
       docsExamples: "Language Examples",
+      docsExamplesOverview: "Examples Overview",
     },
   },
 };

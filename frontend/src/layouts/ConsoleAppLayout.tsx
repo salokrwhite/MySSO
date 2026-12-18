@@ -2,6 +2,7 @@ import {
   ApartmentOutlined,
   ApiOutlined,
   AppstoreOutlined,
+  ArrowLeftOutlined,
   BarChartOutlined,
   BookOutlined,
   DesktopOutlined,
@@ -29,6 +30,7 @@ import {
   Grid,
   Layout,
   Menu,
+  type MenuProps,
   Space,
   Typography,
 } from "antd";
@@ -131,6 +133,34 @@ export function ConsoleAppLayout() {
     ? !screens.md
     : typeof window !== "undefined" && window.innerWidth < 768;
   const isCompactHeader = isMobile || (hasMeasuredScreens && !screens.lg);
+  const isOrgRoute = location.pathname.startsWith("/org/");
+  const activeOrgId = isOrgRoute
+    ? location.pathname.split("/").filter(Boolean)[1] || ""
+    : "";
+  const isOrgDocsRoute =
+    isOrgRoute &&
+    Boolean(activeOrgId) &&
+    /^\/org\/[^/]+\/docs(\/|$)/.test(location.pathname);
+  const lastOrgWorkspacePathRef = useRef<string>("");
+  useEffect(() => {
+    if (isOrgRoute && activeOrgId && !isOrgDocsRoute) {
+      lastOrgWorkspacePathRef.current = location.pathname;
+    }
+  }, [activeOrgId, isOrgDocsRoute, isOrgRoute, location.pathname]);
+
+  const [docsOpenKeys, setDocsOpenKeys] = useState<string[]>([]);
+  const lastDocsOrgIdRef = useRef<string>(activeOrgId);
+
+  useEffect(() => {
+    if (!isOrgDocsRoute || !activeOrgId) {
+      return;
+    }
+    if (lastDocsOrgIdRef.current !== activeOrgId) {
+      lastDocsOrgIdRef.current = activeOrgId;
+      setDocsOpenKeys([]);
+    }
+  }, [activeOrgId, isOrgDocsRoute]);
+
   const selectedMenuKey = useMemo(() => {
     if (location.pathname === "/admin/send-logs/emails") {
       return "/admin/send-logs/emails";
@@ -144,6 +174,9 @@ export function ConsoleAppLayout() {
     if (/^\/org\/[^/]+\/docs(\/manual)?\/?$/.test(location.pathname)) {
       const orgId = location.pathname.split("/").filter(Boolean)[1] || "";
       return `/org/${orgId}/docs/quickstart`;
+    }
+    if (/^\/org\/[^/]+\/docs\/.+/.test(location.pathname)) {
+      return location.pathname.replace(/\/+$/, "");
     }
     return location.pathname;
   }, [location.pathname]);
@@ -160,19 +193,8 @@ export function ConsoleAppLayout() {
     ) {
       return ["/admin/logs"];
     }
-    if (location.pathname.startsWith("/org/") && location.pathname.includes("/docs")) {
-      const base = `/org/${location.pathname.split("/").filter(Boolean)[1] || ""}`;
-      if (location.pathname.includes("/docs/examples")) {
-        return [`${base}/integration`, `${base}/docs/examples-menu`];
-      }
-      return [`${base}/integration`, `${base}/docs/manual-menu`];
-    }
     return [];
   }, [location.pathname]);
-  const isOrgRoute = location.pathname.startsWith("/org/");
-  const activeOrgId = isOrgRoute
-    ? location.pathname.split("/").filter(Boolean)[1] || ""
-    : "";
   const [identityCtx] = useIdentityContextState({ refreshKey: activeOrgId });
 
   const activeOrgSummary = identityCtx?.organizations.find(
@@ -184,9 +206,122 @@ export function ConsoleAppLayout() {
   const hasDelegatedGroups = Boolean(activeOrgSummary?.has_delegated_groups);
   const hasLoadedOrgSummary = Boolean(activeOrgSummary);
 
-  const menuItems = useMemo(() => {
+  const menuItems = useMemo<MenuProps["items"]>(() => {
     if (isOrgRoute && activeOrgId) {
       const base = `/org/${activeOrgId}`;
+      if (isOrgDocsRoute) {
+        return [
+          {
+            key: "docs-back",
+            icon: <ArrowLeftOutlined />,
+            label: developerTranslationsReady
+              ? t("menu.backToWorkspace", { ns: "developer" })
+              : developerFallback.menu.backToWorkspace,
+          },
+          { type: "divider" },
+          {
+            key: `${base}/docs/group-basics`,
+            label: developerTranslationsReady
+              ? t("menu.docsGroupBasics", { ns: "developer" })
+              : developerFallback.menu.docsGroupBasics,
+            children: [
+              {
+                key: `${base}/docs/quickstart`,
+                label: developerTranslationsReady
+                  ? t("menu.docsQuickstart", { ns: "developer" })
+                  : developerFallback.menu.docsQuickstart,
+              },
+              {
+                key: `${base}/docs/auth-tokens`,
+                label: developerTranslationsReady
+                  ? t("menu.docsAuthTokens", { ns: "developer" })
+                  : developerFallback.menu.docsAuthTokens,
+              },
+              {
+                key: `${base}/docs/scopes-claims`,
+                label: developerTranslationsReady
+                  ? t("menu.docsScopesClaims", { ns: "developer" })
+                  : developerFallback.menu.docsScopesClaims,
+              },
+            ],
+          },
+          {
+            key: `${base}/docs/group-services`,
+            label: developerTranslationsReady
+              ? t("menu.docsGroupServices", { ns: "developer" })
+              : developerFallback.menu.docsGroupServices,
+            children: [
+              {
+                key: `${base}/docs/m2m-openapi`,
+                label: developerTranslationsReady
+                  ? t("menu.docsM2MOpenAPI", { ns: "developer" })
+                  : developerFallback.menu.docsM2MOpenAPI,
+              },
+              {
+                key: `${base}/docs/gateway-auth`,
+                label: developerTranslationsReady
+                  ? t("menu.docsGatewayAuth", { ns: "developer" })
+                  : developerFallback.menu.docsGatewayAuth,
+              },
+              {
+                key: `${base}/docs/app-permissions`,
+                label: developerTranslationsReady
+                  ? t("menu.docsAppPermissions", { ns: "developer" })
+                  : developerFallback.menu.docsAppPermissions,
+              },
+            ],
+          },
+          {
+            key: `${base}/docs/group-security`,
+            label: developerTranslationsReady
+              ? t("menu.docsGroupSecurity", { ns: "developer" })
+              : developerFallback.menu.docsGroupSecurity,
+            children: [
+              {
+                key: `${base}/docs/logout-session`,
+                label: developerTranslationsReady
+                  ? t("menu.docsLogoutSession", { ns: "developer" })
+                  : developerFallback.menu.docsLogoutSession,
+              },
+              {
+                key: `${base}/docs/access-control`,
+                label: developerTranslationsReady
+                  ? t("menu.docsAccessControl", { ns: "developer" })
+                  : developerFallback.menu.docsAccessControl,
+              },
+              {
+                key: `${base}/docs/troubleshooting`,
+                label: developerTranslationsReady
+                  ? t("menu.docsTroubleshooting", { ns: "developer" })
+                  : developerFallback.menu.docsTroubleshooting,
+              },
+            ],
+          },
+          {
+            key: `${base}/docs/examples-menu`,
+            label: developerTranslationsReady
+              ? t("menu.docsExamples", { ns: "developer" })
+              : developerFallback.menu.docsExamples,
+            children: [
+              {
+                key: `${base}/docs/examples`,
+                label: developerTranslationsReady
+                  ? t("menu.docsExamplesOverview", { ns: "developer" })
+                  : developerFallback.menu.docsExamplesOverview,
+              },
+              { key: `${base}/docs/examples/go`, label: "Go" },
+              { key: `${base}/docs/examples/csharp`, label: "C#" },
+              { key: `${base}/docs/examples/php`, label: "PHP" },
+              { key: `${base}/docs/examples/java`, label: "Java" },
+              { key: `${base}/docs/examples/nodejs`, label: "Node.js" },
+              { key: `${base}/docs/examples/python`, label: "Python" },
+              { key: `${base}/docs/examples/ruby`, label: "Ruby" },
+              { key: `${base}/docs/examples/rust`, label: "Rust" },
+            ],
+          },
+        ];
+      }
+
       const canOrg = (perm: string) =>
         hasLoadedOrgSummary && hasOrgPermission(orgPerms, perm);
       const list = [
@@ -257,80 +392,12 @@ export function ConsoleAppLayout() {
           visible: canOrg("org.settings:read"),
         },
         {
-          key: `${base}/integration`,
+          key: `${base}/docs/quickstart`,
           icon: <BookOutlined />,
           label: developerTranslationsReady
             ? t("menu.integration", { ns: "developer" })
             : developerFallback.menu.integration,
           visible: true,
-          children: [
-            {
-              key: `${base}/docs/manual-menu`,
-              label: developerTranslationsReady
-                ? t("menu.docsManual", { ns: "developer" })
-                : developerFallback.menu.docsManual,
-              children: [
-                {
-                  key: `${base}/docs/quickstart`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsQuickstart", { ns: "developer" })
-                    : developerFallback.menu.docsQuickstart,
-                },
-                {
-                  key: `${base}/docs/auth-tokens`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsAuthTokens", { ns: "developer" })
-                    : developerFallback.menu.docsAuthTokens,
-                },
-                {
-                  key: `${base}/docs/scopes-claims`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsScopesClaims", { ns: "developer" })
-                    : developerFallback.menu.docsScopesClaims,
-                },
-                {
-                  key: `${base}/docs/logout-session`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsLogoutSession", { ns: "developer" })
-                    : developerFallback.menu.docsLogoutSession,
-                },
-                {
-                  key: `${base}/docs/access-control`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsAccessControl", { ns: "developer" })
-                    : developerFallback.menu.docsAccessControl,
-                },
-                {
-                  key: `${base}/docs/troubleshooting`,
-                  label: developerTranslationsReady
-                    ? t("menu.docsTroubleshooting", { ns: "developer" })
-                    : developerFallback.menu.docsTroubleshooting,
-                },
-              ],
-            },
-            {
-              key: `${base}/docs/examples-menu`,
-              label: developerTranslationsReady
-                ? t("menu.docsExamples", { ns: "developer" })
-                : developerFallback.menu.docsExamples,
-              children: [
-                {
-                  key: `${base}/docs/examples`,
-                  label: developerTranslationsReady
-                    ? t("pageMeta.docsExamples.title", { ns: "developer" })
-                    : developerFallback.menu.docsExamples,
-                },
-                { key: `${base}/docs/examples/go`, label: "Go" },
-                { key: `${base}/docs/examples/csharp`, label: "C#" },
-                { key: `${base}/docs/examples/php`, label: "PHP" },
-                { key: `${base}/docs/examples/java`, label: "Java" },
-                { key: `${base}/docs/examples/nodejs`, label: "Node.js" },
-                { key: `${base}/docs/examples/python`, label: "Python" },
-                { key: `${base}/docs/examples/ruby`, label: "Ruby" },
-                { key: `${base}/docs/examples/rust`, label: "Rust" },
-              ],
-            },
-          ],
         },
       ];
       return list.filter((i) => i.visible).map(({ visible: _v, ...rest }) => rest);
@@ -411,6 +478,7 @@ export function ConsoleAppLayout() {
     hasDelegatedApps,
     hasDelegatedGroups,
     hasLoadedOrgSummary,
+    isOrgDocsRoute,
     isOrgRoute,
     orgPerms,
     platformPerms,
@@ -484,6 +552,51 @@ export function ConsoleAppLayout() {
     logoutFormRef.current?.submit();
   }
 
+  function handleMenuClick(key: string) {
+    if (key === "docs-back" && activeOrgId) {
+      const prev = lastOrgWorkspacePathRef.current;
+      const target =
+        prev && prev.startsWith(`/org/${activeOrgId}/`)
+          ? prev
+          : `/org/${activeOrgId}/overview`;
+      navigate(`${target}${sharedSearch}`);
+      return;
+    }
+    navigate(`${key}${sharedSearch}`);
+  }
+
+  const navMode = isOrgDocsRoute ? "org-docs" : isOrgRoute ? "org-main" : "admin";
+
+  function renderSideMenu(closeMobileDrawer: boolean) {
+    return (
+      <div
+        key={navMode}
+        className={`console-nav-swap${isOrgDocsRoute ? " docs-nav-wrap" : ""}`}
+      >
+        <Menu
+          className="app-side-menu"
+          mode="inline"
+          selectedKeys={[selectedMenuKey]}
+          {...(isOrgDocsRoute
+            ? {
+                openKeys: docsOpenKeys,
+                onOpenChange: (keys) => setDocsOpenKeys(keys),
+              }
+            : {
+                defaultOpenKeys: openMenuKeys,
+              })}
+          items={menuItems}
+          onClick={({ key }) => {
+            if (closeMobileDrawer) {
+              setMobileNavOpen(false);
+            }
+            handleMenuClick(String(key));
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <Layout className="app-shell">
       {!isMobile ? (
@@ -507,14 +620,7 @@ export function ConsoleAppLayout() {
             )}
             {!collapsed ? <span>{siteName}</span> : null}
           </div>
-          <Menu
-            className="app-side-menu"
-            mode="inline"
-            selectedKeys={[selectedMenuKey]}
-            defaultOpenKeys={openMenuKeys}
-            items={menuItems}
-            onClick={({ key }) => navigate(`${key}${sharedSearch}`)}
-          />
+          {renderSideMenu(false)}
         </Sider>
       ) : (
         <Drawer
@@ -538,17 +644,7 @@ export function ConsoleAppLayout() {
             )}
             <span>{siteName}</span>
           </div>
-          <Menu
-            className="app-side-menu"
-            mode="inline"
-            selectedKeys={[selectedMenuKey]}
-            defaultOpenKeys={openMenuKeys}
-            items={menuItems}
-            onClick={({ key }) => {
-              setMobileNavOpen(false);
-              navigate(`${key}${sharedSearch}`);
-            }}
-          />
+          {renderSideMenu(true)}
         </Drawer>
       )}
       <Layout className="app-main-shell">
@@ -642,7 +738,9 @@ export function ConsoleAppLayout() {
             </Dropdown>
           </div>
         </Header>
-        <Content className="app-content">
+        <Content
+          className={`app-content${isOrgDocsRoute ? " app-content--docs" : ""}`}
+        >
           <NotificationBell headless />
           <Outlet />
         </Content>

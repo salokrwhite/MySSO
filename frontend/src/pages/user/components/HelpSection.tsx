@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Grid, message } from "antd";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
@@ -6,20 +6,24 @@ import { copyTextToClipboard } from "../../../utils/clipboard";
 import { getHelpDocs } from "../help/content";
 import { helpDocToMarkdown } from "../help/docToMarkdown";
 import { HelpDocLayout } from "../help/HelpDocLayout";
-import { buildHelpDocsMenuItems } from "../help/menu";
+import {
+  buildHelpDocsMenuItems,
+  getHelpDocGroupLabel,
+  getHelpLayoutChromeLabels,
+} from "../help/menu";
 import { resolveHelpDocsLang } from "../help/types";
 
 type HelpSectionProps = {
   siteName?: string;
   sharedSearch?: string;
-  bottomOffset?: number;
+  footerSlot?: ReactNode;
   onBackToAccount?: () => void;
 };
 
 export function HelpSection({
   siteName = "",
   sharedSearch = "",
-  bottomOffset = 76,
+  footerSlot,
   onBackToAccount,
 }: HelpSectionProps) {
   const { t, i18n } = useTranslation();
@@ -27,7 +31,10 @@ export function HelpSection({
   const navigate = useNavigate();
   const { docId } = useParams<{ docId?: string }>();
   const screens = Grid.useBreakpoint();
-  const isMobile = !screens.lg;
+  const isMobile =
+    Object.keys(screens).length > 0
+      ? !screens.lg
+      : typeof window !== "undefined" && window.innerWidth < 992;
 
   const docsLang = resolveHelpDocsLang(i18n.language);
   const docs = useMemo(
@@ -36,6 +43,10 @@ export function HelpSection({
   );
   const menuItems = useMemo(
     () => buildHelpDocsMenuItems(docsLang),
+    [docsLang],
+  );
+  const chromeLabels = useMemo(
+    () => getHelpLayoutChromeLabels(docsLang),
     [docsLang],
   );
 
@@ -47,6 +58,11 @@ export function HelpSection({
   const activeDoc = useMemo(
     () => docs.find((item) => item.id === activeDocId) ?? docs[0],
     [activeDocId, docs],
+  );
+
+  const groupLabel = useMemo(
+    () => getHelpDocGroupLabel(docsLang, activeDocId),
+    [activeDocId, docsLang],
   );
 
   const handleSelectDoc = (id: string) => {
@@ -80,8 +96,10 @@ export function HelpSection({
         doc={activeDoc}
         menuItems={menuItems}
         activeDocId={activeDocId}
+        groupLabel={groupLabel}
+        chromeLabels={chromeLabels}
         isMobile={isMobile}
-        bottomOffset={bottomOffset}
+        footerSlot={footerSlot}
         onSelectDoc={handleSelectDoc}
         onBackToAccount={handleBackToAccount}
         onCopyMarkdown={() => void handleCopyMarkdown()}

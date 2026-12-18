@@ -1,0 +1,117 @@
+export const appPermissionsZh = {
+  model: {
+    heading: "权限模型与配置入口",
+    p1: "应用权限中心为单个业务应用提供独立于组织管理角色的细粒度 RBAC 能力。入口位于 `应用接入` -> 目标应用 -> `权限管理`。所有权限在请求时实时计算，不写入 JWT。",
+    colLayer: "模型层级",
+    colFields: "核心属性",
+    colDesc: "设计说明与控制台来源",
+    layerResource: "资源树（`resource_tree`）",
+    fieldsResource:
+      "`type`（`menu` / `button` / `api`）、`code`、`http_method`、`path`、`sort_order`、`meta_json`、`enabled`",
+    descResource:
+      "应用内的树形权限资源定义。每个节点拥有应用内唯一且区分大小写的权限编码 `code`（例如 `order:list`），可按需关联后端接口 `http_method` 与 `path`、配置前端路由/图标元信息 `meta_json`，并通过 `enabled` 开关即时启停（停用节点不会出现在生效权限中）。",
+    layerRole: "应用角色（App Roles）",
+    fieldsRole: "`code`、`name`、关联资源权限集合",
+    descRole:
+      "面向当前业务应用的角色抽象（例如 `order_manager`、`auditor`），用于聚合一组已启用的资源节点权限。",
+    layerBinding: "角色绑定（Role Bindings）",
+    fieldsBinding: "`user`、`group`、`department` 三类主体",
+    descBinding:
+      "将应用角色授予三类主体：个人账号 `user`（来自 `成员与邀请`）、组织自定义用户组 `group`（来自 `自定义用户组`）以及组织部门 `department`（来自 `部门架构`）。`department` 绑定通过 `include_sub_departments` 控制是否向下继承子部门（默认 `true`，可设为 `false` 关闭继承）。",
+    constraintsTitle: "字段校验约束与角色绑定规则",
+    constraintsBullets: {
+      b1: "编码与文本长度限制：资源与角色 `code` 须满足正则 `^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`；`name` 最长 `128` 字节；`path` 最长 `255` 字节；`description` 最长 `500` 字符；`meta_json` 必须为合法 JSON 且不超过 `4096` 字节。",
+      b2: "`http_method` 与树深度限制：`http_method` 仅在 `type == \"api\"` 时生效，可选 `ANY`、`GET`、`POST`、`PUT`、`PATCH`、`DELETE`、`HEAD`、`OPTIONS`（`menu` / `button` 节点会被强制清空）；资源树最大嵌套深度为 `20` 层，且不允许删除仍存在子节点的资源。",
+      b3: "角色绑定范围与幂等语义：`group` 与 `department` 绑定仅支持组织应用；组织应用创建 `user` 绑定时要求目标用户为当前组织的活跃成员；重复提交相同 `(role_id, subject_type, subject_id)` 时会就地更新（upsert）而非报错。",
+    },
+    previewTitle: "使用“生效权限预览”验证授权结果",
+    previewDesc:
+      "完成资源、角色与绑定配置后，可在 `应用接入` -> 目标应用 -> `权限管理` -> `生效权限预览` 中选择任意组织成员，实时查看其合并个人、用户组与部门继承后的最终 `roles`、`permissions` 与 `resource_tree`。",
+  },
+  userApi: {
+    heading: "用户态查询 GET /api/app/permissions",
+    p1: "适用于前端 BFF 或已登录客户端获取当前登录用户在当前应用下的菜单树、按钮权限与 API 权限点。MySSO 会自动从令牌的 `azp` 声明解析目标应用，无需额外传入 `client_id`。",
+    colProp: "接口属性",
+    colValue: "规范说明",
+    propEndpoint: "接口地址",
+    propMethod: "HTTP 方法",
+    propAuth: "认证方式",
+    valAuth: "`Authorization: Bearer <user_access_token>`（仅限用户态 Access Token）",
+    propM2M: "M2M 令牌限制",
+    valM2M:
+      "拒绝 `client_credentials` 令牌：平台 M2M 令牌返回 `403 Forbidden`，指向组织 API 资源的组织 M2M 令牌返回 `401 Unauthorized`",
+    propApp: "目标应用定位",
+    valApp: "自动从 JWT 令牌中的 `azp`（`client_id`）声明提取",
+    propRateLimit: "限流策略",
+    valRateLimit: "单来源 IP `120 req/min`",
+    curlTitle: "cURL 调用示例（用户态查询）",
+  },
+  serverApi: {
+    heading: "服务端查询 GET /api/app/users/{userId}/permissions",
+    p1: "适用于业务后端微服务、BFF 或网关截断降级场景，由应用服务端按用户唯一标识查询指定用户在当前应用下的生效权限。路径参数 `{userId}` 必须填写用户的 OIDC `sub`。",
+    colProp: "接口属性",
+    colValue: "规范说明",
+    propEndpoint: "接口地址",
+    propPathParam: "路径参数 `userId`",
+    valPathParam: "目标用户的不可变 OIDC `sub` UUID",
+    propErrorBehavior: "异常用户响应",
+    valErrorBehavior:
+      "若 `userId` 不存在、账号非活跃或未通过应用 5 层访问控制，统一返回 `403 Forbidden`（而非 `404`）",
+    propRateLimit: "限流策略",
+    valRateLimit: "单来源 IP `240 req/min`",
+    authTitle: "支持的三种服务端认证方式（按优先级）",
+    colPriority: "优先级",
+    colMethod: "认证方式",
+    colHeader: "请求头格式",
+    colRecommend: "适用场景与建议",
+    m1Name: "M2M Bearer 令牌",
+    m1Rec:
+      "微服务架构首选，无需在每次业务请求中传输静态 `client_secret`。内部通过 `ValidateSelfAppM2MToken` 校验，无需特定 Scope 或 Audience——仅校验 `client_credentials`、`app.Status == approved` 与 `app_epoch`，且严格限定只能查询令牌所属应用（`client_id`）。",
+    m2Name: "HTTP Basic 认证",
+    m2Rec: "标准机密客户端凭据格式，适合传统后端服务快速接入。",
+    m3Name: "自定义客户端请求头",
+    m3Rec: "当 `Authorization` 请求头已被中间代理占用时作为替代方案。",
+    curlTitle: "cURL 调用示例（三种服务端认证方式）",
+  },
+  response: {
+    heading: "响应数据结构",
+    p1: "用户态接口与服务端接口返回完全一致的 JSON 结构：扁平的 `roles` / `permissions` 数组便于服务端 `O(1)` 鉴权，剪枝排序后的 `resource_tree` 便于前端直接渲染动态菜单。",
+    colField: "字段名",
+    colType: "类型",
+    colDesc: "说明",
+    fAppId: "应用在 MySSO 内部的唯一 ID。",
+    fClientId: "应用的 OIDC `client_id`。",
+    fUserId: "目标用户的 `sub` UUID。",
+    fRoles:
+      "用户合并个人、用户组与部门绑定后的生效应用角色摘要数组（`{id, code, name}`），按 `code` 升序排列。",
+    fPermissions: "所有生效角色下已启用资源的去重权限编码数组（区分大小写）。",
+    fResourceTree:
+      "按 `sort_order` 升序排列的剪枝资源树。为保持菜单层级完整，已授权节点的未直接授权但处于启用状态的祖先节点也会保留在 `resource_tree` 中（但不会加入 `permissions`）。",
+    fNodeId: "资源节点 ID、所属应用 `app_id` 与父节点 `parent_id`（根节点为空字符串）。",
+    fNodeType: "资源类型：`menu`（菜单）、`button`（按钮）或 `api`（接口）。",
+    fNodeCodeName: "权限编码 `code`（与 `permissions` 一致）及前端显示名称 `name`。",
+    fNodeHttp:
+      "后端接口 HTTP 方法与路径（`omitempty`；`http_method` 仅在 `type == \"api\"` 时有值，非 `api` 节点恒为空并省略）。",
+    fNodeSort: "同级排序权重（升序）与启用状态 `enabled`。",
+    fNodeMeta: "可选的 JSON 字符串（`omitempty`），用于透传前端路由路径、图标、徽标等自定义元数据。",
+    fNodeTimestamps: "资源节点的创建时间与最近更新时间（RFC3339 时间戳，始终序列化）。",
+    fNodeChildren: "子节点数组（`omitempty`，叶子节点省略该字段），支持多级菜单及下属按钮、接口嵌套。",
+    treeSemanticsTitle: "资源树祖先保留与停用节点提升规则",
+    treeSemanticsDesc:
+      "已授权节点的未授权但已启用祖先会保留在 `resource_tree` 中以维持前端菜单层级，但不会被加入 `permissions[]`。停用资源（`enabled: false`）会同时从 `permissions[]` 与 `resource_tree` 中剔除；若父节点被停用而其已授权子节点仍处于启用状态，该子节点会保留在 `permissions[]` 中，并在 `resource_tree` 中自动提升为根节点。",
+    jsonTitle: "完整 JSON 响应示例",
+  },
+  caching: {
+    heading: "缓存策略与网关截断降级模式",
+    p1: "MySSO 服务端对生效权限结果内置了 `30s` TTL、最多 `8,192` 条目的内存缓存，并结合 SingleFlight 防缓存击穿与事件驱动实时失效机制：只要应用的角色绑定、角色资源授权、资源树定义、组织用户组成员关系或部门架构发生任意变更，MySSO 会立即失效受影响的缓存条目，确保权限回收与调整秒级生效。",
+    patternsTitle: "推荐业务接入模式",
+    steps: {
+      s1: "前端动态菜单与按钮控制：用户完成 OIDC 登录后，通过 BFF 使用用户态 Access Token 调用 `GET /api/app/permissions`；依据 `resource_tree` 渲染导航菜单，并依据 `permissions` 集合（区分大小写）控制页面按钮显隐。",
+      s2: "后端与网关高并发鉴权：在 `网关策略` 中为受保护路由配置 `required_app_permissions`，将无权限请求在网关层提前拦截；常规请求直接读取网关透传的 `X-MySSO-App-Roles` 与 `X-MySSO-App-Permissions`。",
+      s3: "超长响应头截断降级：当上游服务检测到 `X-MySSO-App-Permissions-Truncated: true`（单头超过 `2048` 字节被省略）时，使用 M2M 凭据回源调用 `GET /api/app/users/{userId}/permissions` 获取完整权限，并按 `(client_id, user_id)` 维度在本地缓存 15–30 秒。",
+    },
+    ttlCalloutTitle: "下游本地缓存 TTL 建议",
+    ttlCalloutDesc:
+      "建议下游业务服务的本地权限缓存 TTL 控制在 15–30 秒以内，与 MySSO 内部缓存窗口保持一致。请勿将权限结果长期缓存在会话或 Redis 中（如数小时），以免权限收回或部门调动无法及时生效。",
+  },
+};

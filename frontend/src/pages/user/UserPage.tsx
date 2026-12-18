@@ -33,44 +33,48 @@ export function UserPage() {
       controller.siteICPRecordNumber ||
         controller.sitePublicSecurityRecordNumber,
     );
+    const filingFooterNode = hasFilingFooter ? (
+      <div className="account-footer-note aliyun-docs-filing-footer">
+        {controller.siteICPRecordNumber ? (
+          <a
+            href="https://beian.miit.gov.cn/"
+            target="_blank"
+            rel="noreferrer"
+            className="account-footer-link"
+          >
+            {controller.siteICPRecordNumber}
+          </a>
+        ) : null}
+        {controller.sitePublicSecurityRecordNumber ? (
+          <a
+            href={`https://beian.mps.gov.cn/#/query/webSearch?code=${controller.publicSecurityRecordQueryCode}`}
+            target="_blank"
+            rel="noreferrer"
+            className="account-footer-link"
+          >
+            {controller.sitePublicSecurityRecordNumber}
+          </a>
+        ) : null}
+      </div>
+    ) : null;
     return (
       <div className="account-page account-page--help">
         {controller.contextHolder}
         {controller.captchaModal}
-        <Card className="account-content-card account-help-card" variant="borderless">
-          <Suspense fallback={<div style={{ padding: 48, textAlign: "center" }}><Spin /></div>}>
-            <HelpSection
-              siteName={controller.siteName}
-              sharedSearch={controller.sharedSearch}
-              bottomOffset={56}
-              onBackToAccount={() => controller.openSection("security")}
-            />
-          </Suspense>
-        </Card>
-        {hasFilingFooter ? (
-          <div className="account-footer-note account-help-footer">
-            {controller.siteICPRecordNumber ? (
-              <a
-                href="https://beian.miit.gov.cn/"
-                target="_blank"
-                rel="noreferrer"
-                className="account-footer-link"
-              >
-                {controller.siteICPRecordNumber}
-              </a>
-            ) : null}
-            {controller.sitePublicSecurityRecordNumber ? (
-              <a
-                href={`https://beian.mps.gov.cn/#/query/webSearch?code=${controller.publicSecurityRecordQueryCode}`}
-                target="_blank"
-                rel="noreferrer"
-                className="account-footer-link"
-              >
-                {controller.sitePublicSecurityRecordNumber}
-              </a>
-            ) : null}
-          </div>
-        ) : null}
+        <Suspense
+          fallback={
+            <div style={{ padding: 64, textAlign: "center" }}>
+              <Spin />
+            </div>
+          }
+        >
+          <HelpSection
+            siteName={controller.siteName}
+            sharedSearch={controller.sharedSearch}
+            footerSlot={filingFooterNode}
+            onBackToAccount={() => controller.openSection("security")}
+          />
+        </Suspense>
       </div>
     );
   }

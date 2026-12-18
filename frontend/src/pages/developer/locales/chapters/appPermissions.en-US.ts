@@ -1,0 +1,117 @@
+export const appPermissionsEn = {
+  model: {
+    heading: "Permission Model & Console Configuration",
+    p1: "The App Permission Center provides application-scoped fine-grained RBAC independent of organization admin roles. Manage it under `Applications` -> target application -> `Permissions`. Effective permissions are computed in real time and are never embedded inside JWTs.",
+    colLayer: "Model Layer",
+    colFields: "Key Attributes",
+    colDesc: "Behavior & Console Source",
+    layerResource: "Resources (`resource_tree`)",
+    fieldsResource:
+      "`type` (`menu` / `button` / `api`), `code`, `http_method`, `path`, `sort_order`, `meta_json`, `enabled`",
+    descResource:
+      "Hierarchical permission tree scoped to an application. Each node has a unique, case-sensitive permission `code` (e.g., `order:list`), optional `http_method` and `path` metadata, custom frontend `meta_json` (routes/icons), and an `enabled` toggle (disabled nodes are excluded from effective results).",
+    layerRole: "App Roles",
+    fieldsRole: "`code`, `name`, assigned resource set",
+    descRole:
+      "Application-scoped role definitions (e.g., `order_manager`, `auditor`) that aggregate a set of enabled resource permissions.",
+    layerBinding: "Role Bindings",
+    fieldsBinding: "3 subject types: `user`, `group`, `department`",
+    descBinding:
+      "Binds App Roles to individual users (`user`, from `Members & Invitations`), custom organization groups (`group`, from `Custom Groups`), or organization departments (`department`, from `Departments`). Department bindings support `include_sub_departments` (defaults to `true`; can be set to `false` to disable sub-department inheritance).",
+    constraintsTitle: "Validation Constraints & Binding Rules",
+    constraintsBullets: {
+      b1: "Code & field size limits: resource and role `code` must match `^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`; `name` max `128` bytes; `path` max `255` bytes; `description` max `500` characters; `meta_json` must be valid JSON up to `4096` bytes.",
+      b2: "`http_method` & tree depth limits: `http_method` accepts `ANY`, `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, or `OPTIONS` only when `type == \"api\"` (forced empty for `menu` and `button`); maximum tree depth is `20`, and resources that still have children cannot be deleted.",
+      b3: "Binding scope & idempotency: `group` and `department` bindings are only supported for organization apps; `user` bindings on org apps require active organization membership; duplicate `(role_id, subject_type, subject_id)` bindings upsert in place.",
+    },
+    previewTitle: "Verify Computed Access with Effective Permissions Preview",
+    previewDesc:
+      "After configuring resources, roles, and bindings, open `Applications` -> target app -> `Permissions` -> `Effective Permissions Preview` to select any organization member and inspect their merged `roles`, `permissions`, and `resource_tree` in real time.",
+  },
+  userApi: {
+    heading: "User-Context Query (GET /api/app/permissions)",
+    p1: "Use this endpoint from your BFF or authenticated client to fetch the signed-in user's menus, button controls, and API permissions for the current application. MySSO resolves the target application automatically from the token's `azp` claim.",
+    colProp: "Property",
+    colValue: "Specification",
+    propEndpoint: "Endpoint",
+    propMethod: "HTTP Method",
+    propAuth: "Authentication",
+    valAuth: "`Authorization: Bearer <user_access_token>` (User Access Token only)",
+    propM2M: "M2M Token Restriction",
+    valM2M:
+      "Rejects `client_credentials` tokens: platform M2M tokens receive `403 Forbidden`, while org M2M tokens targeting org API resources receive `401 Unauthorized`",
+    propApp: "Target Application",
+    valApp: "Derived automatically from the JWT `azp` (`client_id`) claim",
+    propRateLimit: "Rate Limit",
+    valRateLimit: "`120 req/min` per client IP",
+    curlTitle: "cURL Example (User-Context Query)",
+  },
+  serverApi: {
+    heading: "Server-to-Server Query (GET /api/app/users/{userId}/permissions)",
+    p1: "Use this endpoint from backend microservices, BFFs, or gateway truncation fallbacks to query any user's effective permissions within the calling application. Replace `{userId}` with the user's OIDC `sub`.",
+    colProp: "Property",
+    colValue: "Specification",
+    propEndpoint: "Endpoint",
+    propPathParam: "Path Parameter `userId`",
+    valPathParam: "Target user's immutable OIDC `sub` UUID",
+    propErrorBehavior: "Denied / Missing User Status",
+    valErrorBehavior:
+      "Returns `403 Forbidden` (not `404`) if `userId` does not exist, is inactive, or fails 5-layer app access control",
+    propRateLimit: "Rate Limit",
+    valRateLimit: "`240 req/min` per client IP",
+    authTitle: "Three Supported Server Authentication Methods (Priority Order)",
+    colPriority: "Priority",
+    colMethod: "Method",
+    colHeader: "Header Format",
+    colRecommend: "Recommendation",
+    m1Name: "M2M Bearer Token",
+    m1Rec:
+      "Recommended for microservices; avoids sending static `client_secret` on every call. Validated by `ValidateSelfAppM2MToken` with no specific scope or audience required—it checks `client_credentials`, `app.Status == approved`, and `app_epoch`, and restricts queries to the token's own app (`client_id`).",
+    m2Name: "HTTP Basic Auth",
+    m2Rec: "Standard confidential client credential header for straightforward server integration.",
+    m3Name: "Custom Client Headers",
+    m3Rec: "Use when the `Authorization` header is reserved by an upstream proxy.",
+    curlTitle: "cURL Examples (All 3 Server Auth Methods)",
+  },
+  response: {
+    heading: "Response Payload Contract",
+    p1: "Both `GET /api/app/permissions` and `GET /api/app/users/{userId}/permissions` return the exact same JSON schema: flat `roles` and `permissions` arrays for `O(1)` backend checks alongside a pruned, sorted `resource_tree` for frontend navigation rendering.",
+    colField: "Field",
+    colType: "Type",
+    colDesc: "Description",
+    fAppId: "Internal MySSO application ID.",
+    fClientId: "Application OIDC `client_id`.",
+    fUserId: "Target user's `sub` UUID.",
+    fRoles:
+      "Deduplicated App Role summaries (`{id, code, name}`) aggregated across user, group, and department bindings, sorted ascending by `code`.",
+    fPermissions: "Deduplicated, case-sensitive permission codes of all enabled resources granted to the user.",
+    fResourceTree:
+      "Pruned hierarchical tree ordered by `sort_order` ascending. Ungranted enabled ancestors of a granted node are retained to preserve menu hierarchy (without being added to `permissions`).",
+    fNodeId: "Resource node UUID, owning `app_id`, and `parent_id` (empty string for root nodes).",
+    fNodeType: "Resource category: `menu`, `button`, or `api`.",
+    fNodeCodeName: "Permission `code` (matching `permissions`) and display `name`.",
+    fNodeHttp:
+      "Backend HTTP method and path pattern (`omitempty`; `http_method` is populated only for `api` nodes and forced empty/omitted for `menu` and `button` nodes).",
+    fNodeSort: "Sibling sort weight (ascending) and `enabled` flag.",
+    fNodeMeta: "Optional JSON string (`omitempty`) carrying custom frontend routing, icon, or badge metadata.",
+    fNodeTimestamps: "Creation and last-update timestamps (`created_at`, `updated_at`, RFC3339, always serialized).",
+    fNodeChildren: "Child resource nodes (`omitempty`, omitted on leaf nodes) supporting nested menus, buttons, and API items.",
+    treeSemanticsTitle: "Resource Tree Ancestor Retention & Disabled-Node Promotion",
+    treeSemanticsDesc:
+      "Ungranted enabled ancestors of a granted node ARE included in `resource_tree` to preserve navigation hierarchy, but they are NOT added to `permissions[]`. Disabled resources (`enabled: false`) are excluded from both `permissions[]` and `resource_tree`; if a parent is disabled while a granted child remains enabled, the child stays in `permissions[]` and is promoted to root in `resource_tree`.",
+    jsonTitle: "Complete JSON Response Example",
+  },
+  caching: {
+    heading: "Caching Strategy & Gateway Truncation Fallback",
+    p1: "MySSO maintains an internal in-memory cache with a `30s` TTL and max `8,192` entries, backed by SingleFlight deduplication and event-driven invalidation: any update to role bindings, role-to-resource grants, resource definitions, organization group memberships, or department hierarchy immediately invalidates affected entries.",
+    patternsTitle: "Recommended Integration Patterns",
+    steps: {
+      s1: "Frontend dynamic menus and buttons: after OIDC sign-in, have your BFF call `GET /api/app/permissions` with the user's Access Token, render navigation menus from `resource_tree`, and toggle UI buttons by checking case-sensitive membership in `permissions`.",
+      s2: "High-concurrency backend and gateway authorization: configure `required_app_permissions` on routes in `Gateway Policies` so unauthorized requests are blocked at the edge; on normal requests, read `X-MySSO-App-Roles` and `X-MySSO-App-Permissions` directly from gateway headers.",
+      s3: "Truncation fallback (`X-MySSO-App-Permissions-Truncated: true`): when a user's header exceeds `2048` bytes and is omitted by the gateway, call `GET /api/app/users/{userId}/permissions` using M2M credentials and cache the response locally per `(client_id, user_id)` for 15–30 seconds.",
+    },
+    ttlCalloutTitle: "Local Cache TTL Guidance",
+    ttlCalloutDesc:
+      "Keep downstream local permission caches within 15–30 seconds to align with MySSO's internal cache window. Avoid multi-hour caching in user sessions or Redis so permission revocations and department transfers take effect promptly.",
+  },
+};

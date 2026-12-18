@@ -108,7 +108,7 @@ function BatchResultSummary({
           size="small"
           rowKey={(r) => `${r.email}-${r.row}`}
           pagination={false}
-          scroll={{ y: 180 }}
+          scroll={result.failed.length > 4 ? { y: 180 } : undefined}
           dataSource={result.failed}
           columns={[
             {
