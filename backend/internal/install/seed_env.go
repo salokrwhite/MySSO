@@ -20,7 +20,9 @@ import (
 	"mysso/backend/internal/appdefaults"
 	"mysso/backend/internal/config"
 	"mysso/backend/internal/crypto"
+	"mysso/backend/internal/domain"
 	"mysso/backend/internal/security"
+	"mysso/backend/internal/service/common/scopeutil"
 )
 
 func seedInitialData(db *sql.DB, req CompleteRequest, cfg config.Config) error {
@@ -388,6 +390,94 @@ func splitSQLStatements(content string) []string {
 		statements = append(statements, strings.TrimSpace(current.String()))
 	}
 	return statements
+}
+
+func seedDefaultScopeDefinitions(db *sql.DB) error {
+	now := time.Now().UTC()
+	for _, item := range scopeutil.DefaultScopeDefinitions() {
+		if _, err := db.Exec(`
+			INSERT IGNORE INTO scope_definitions (scope_key, display_name, description, enabled, developer_selectable, is_system, updated_at)
+			VALUES (?, ?, ?, 1, ?, 1, ?)
+		`, item.Key, item.DisplayName, item.Description, item.DeveloperSelectable, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func seedBuiltinPlatformRoles(db *sql.DB) error {
+	now := time.Now().UTC()
+	type roleSeed struct {
+		id          string
+		code        string
+		name        string
+		description string
+		perms       []string
+	}
+	seeds := []roleSeed{
+		{
+			id:          "role_platform_super_admin",
+			code:        domain.RoleCodePlatformSuperAdmin,
+			name:        "Super Administrator",
+			description: "Full access to all platform governance, security, RBAC, and organization features.",
+			perms:       []string{domain.PermPlatformWildcard},
+		},
+		{
+			id:          "role_platform_security_admin",
+			code:        domain.RoleCodePlatformSecurityAdmin,
+			name:        "Security & Audit Administrator",
+			description: "Manage risk control, IP blacklist, audit logs, and send logs.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformRiskRead,
+				domain.PermPlatformRiskWrite,
+				domain.PermPlatformAuditRead,
+				domain.PermPlatformSendLogsRead,
+			},
+		},
+		{
+			id:          "role_platform_app_reviewer",
+			code:        domain.RoleCodePlatformAppReviewer,
+			name:        "Application Reviewer",
+			description: "Review, approve, reject, or disable OIDC client applications.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformAppsRead,
+				domain.PermPlatformAppsReview,
+			},
+		},
+		{
+			id:          "role_platform_user_operator",
+			code:        domain.RoleCodePlatformUserOperator,
+			name:        "User Operations Administrator",
+			description: "Inspect users, freeze/unfreeze accounts, and manage user security policies.",
+			perms: []string{
+				domain.PermPlatformDashboardRead,
+				domain.PermPlatformUsersRead,
+				domain.PermPlatformUsersWrite,
+			},
+		},
+	}
+
+	for _, seed := range seeds {
+		permsJSON, _ := json.Marshal(seed.perms)
+		var existingID string
+		err := db.QueryRow(
+			`SELECT id FROM roles WHERE scope = 'platform' AND org_id = '' AND code = ? LIMIT 1`,
+			seed.code,
+		).Scan(&existingID)
+		if err == sql.ErrNoRows {
+			if _, err := db.Exec(`
+				INSERT INTO roles (id, scope, org_id, code, name, description, is_builtin, data_scope, permissions_json, created_at, updated_at)
+				VALUES (?, 'platform', '', ?, ?, ?, 1, 'all', ?, ?, ?)
+			`, seed.id, seed.code, seed.name, seed.description, string(permsJSON), now, now); err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func sdefault(value, fallback string) string {

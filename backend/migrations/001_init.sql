@@ -1,4 +1,4 @@
-CREATE TABLE `audit_logs` (
+CREATE TABLE IF NOT EXISTS `audit_logs` (
   `id` varchar(64) NOT NULL,
   `category` varchar(32) NOT NULL DEFAULT 'audit',
   `scope` varchar(32) NOT NULL DEFAULT 'platform',
@@ -18,7 +18,7 @@ CREATE TABLE `audit_logs` (
   KEY `idx_audit_logs_actor_created` (`actor_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `authorization_codes` (
+CREATE TABLE IF NOT EXISTS `authorization_codes` (
   `code` varchar(128) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -41,7 +41,7 @@ CREATE TABLE `authorization_codes` (
   KEY `idx_authorization_codes_used` (`used`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `client_apps` (
+CREATE TABLE IF NOT EXISTS `client_apps` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -71,7 +71,7 @@ CREATE TABLE `client_apps` (
   KEY `idx_client_apps_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `consents` (
+CREATE TABLE IF NOT EXISTS `consents` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `client_id` varchar(128) NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE `consents` (
   KEY `idx_consents_revoked_at` (`revoked_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `auth_challenges` (
+CREATE TABLE IF NOT EXISTS `auth_challenges` (
   `token` varchar(64) NOT NULL,
   `challenge_type` varchar(64) NOT NULL,
   `lookup_token` varchar(128) DEFAULT NULL,
@@ -110,7 +110,7 @@ CREATE TABLE `auth_challenges` (
   KEY `idx_auth_challenges_expires_at` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `org_groups` (
+CREATE TABLE IF NOT EXISTS `org_groups` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -125,7 +125,7 @@ CREATE TABLE `org_groups` (
   KEY `idx_developer_groups_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `org_group_members` (
+CREATE TABLE IF NOT EXISTS `org_group_members` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `group_id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
@@ -136,7 +136,7 @@ CREATE TABLE `org_group_members` (
   KEY `idx_org_group_members_group_created` (`group_id`,`created_at`,`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_group_bindings` (
+CREATE TABLE IF NOT EXISTS `app_group_bindings` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT,
   `app_id` varchar(64) NOT NULL,
   `group_id` varchar(64) NOT NULL,
@@ -146,7 +146,7 @@ CREATE TABLE `app_group_bindings` (
   KEY `idx_app_group_bindings_group_id` (`group_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_user_access_states` (
+CREATE TABLE IF NOT EXISTS `app_user_access_states` (
   `app_id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `access_version` int(11) NOT NULL DEFAULT '1',
@@ -168,7 +168,7 @@ CREATE TABLE `app_user_access_states` (
   KEY `idx_app_user_access_states_app_acl` (`app_id`,`acl_effect`,`acl_expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `org_audit_logs` (
+CREATE TABLE IF NOT EXISTS `org_audit_logs` (
   `id` varchar(64) NOT NULL,
   `owner_user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -190,7 +190,7 @@ CREATE TABLE `org_audit_logs` (
   KEY `idx_org_audit_logs_org_deleted_created` (`org_id`,`deleted_at`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `send_logs` (
+CREATE TABLE IF NOT EXISTS `send_logs` (
   `id` varchar(64) NOT NULL,
   `channel` varchar(32) NOT NULL,
   `target` varchar(255) NOT NULL,
@@ -202,7 +202,7 @@ CREATE TABLE `send_logs` (
   KEY `idx_send_logs_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `verification_codes` (
+CREATE TABLE IF NOT EXISTS `verification_codes` (
   `id` varchar(64) NOT NULL,
   `channel` varchar(32) NOT NULL,
   `target` varchar(255) NOT NULL,
@@ -220,7 +220,7 @@ CREATE TABLE `verification_codes` (
   KEY `idx_verification_expires_at` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `verification_daily_quotas` (
+CREATE TABLE IF NOT EXISTS `verification_daily_quotas` (
   `channel` varchar(16) NOT NULL,
   `target` varchar(191) NOT NULL,
   `day_date` char(10) NOT NULL,
@@ -230,7 +230,7 @@ CREATE TABLE `verification_daily_quotas` (
   KEY `idx_verification_daily_quotas_day` (`day_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `gateway_policies` (
+CREATE TABLE IF NOT EXISTS `gateway_policies` (
   `id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
   `name` varchar(255) NOT NULL,
@@ -248,7 +248,7 @@ CREATE TABLE `gateway_policies` (
   KEY `idx_gateway_policies_org_enabled` (`org_id`,`enabled`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `api_resources` (
+CREATE TABLE IF NOT EXISTS `api_resources` (
   `id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
   `identifier` varchar(255) NOT NULL,
@@ -263,7 +263,7 @@ CREATE TABLE `api_resources` (
   KEY `idx_api_resources_org_id` (`org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `org_resource_delegations` (
+CREATE TABLE IF NOT EXISTS `org_resource_delegations` (
   `id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL,
   `resource_type` varchar(32) NOT NULL,
@@ -281,7 +281,7 @@ CREATE TABLE `org_resource_delegations` (
   KEY `idx_org_res_delegation_user_only` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_resources` (
+CREATE TABLE IF NOT EXISTS `app_resources` (
   `id` varchar(64) NOT NULL,
   `app_id` varchar(64) NOT NULL,
   `parent_id` varchar(64) NOT NULL DEFAULT '',
@@ -301,7 +301,7 @@ CREATE TABLE `app_resources` (
   KEY `idx_app_resources_app_parent` (`app_id`,`parent_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_roles` (
+CREATE TABLE IF NOT EXISTS `app_roles` (
   `id` varchar(64) NOT NULL,
   `app_id` varchar(64) NOT NULL,
   `code` varchar(128) NOT NULL,
@@ -315,7 +315,7 @@ CREATE TABLE `app_roles` (
   KEY `idx_app_roles_app_id` (`app_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_role_resources` (
+CREATE TABLE IF NOT EXISTS `app_role_resources` (
   `role_id` varchar(64) NOT NULL,
   `resource_id` varchar(64) NOT NULL,
   `created_at` datetime NOT NULL,
@@ -323,7 +323,7 @@ CREATE TABLE `app_role_resources` (
   KEY `idx_app_role_resources_res` (`resource_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `app_role_bindings` (
+CREATE TABLE IF NOT EXISTS `app_role_bindings` (
   `id` varchar(64) NOT NULL,
   `app_id` varchar(64) NOT NULL,
   `role_id` varchar(64) NOT NULL,
@@ -339,7 +339,7 @@ CREATE TABLE `app_role_bindings` (
   KEY `idx_app_role_bindings_subject` (`subject_type`,`subject_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `passkeys` (
+CREATE TABLE IF NOT EXISTS `passkeys` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `name` varchar(255) NOT NULL,
@@ -356,7 +356,7 @@ CREATE TABLE `passkeys` (
   KEY `idx_passkeys_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `refresh_tokens` (
+CREATE TABLE IF NOT EXISTS `refresh_tokens` (
   `token` varchar(255) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `org_id` varchar(64) NOT NULL DEFAULT '',
@@ -377,7 +377,7 @@ CREATE TABLE `refresh_tokens` (
   KEY `idx_refresh_tokens_org_revoked` (`org_id`,`revoked`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `scope_definitions` (
+CREATE TABLE IF NOT EXISTS `scope_definitions` (
   `scope_key` varchar(128) NOT NULL,
   `display_name` varchar(128) NOT NULL,
   `description` text NOT NULL,
@@ -388,7 +388,7 @@ CREATE TABLE `scope_definitions` (
   PRIMARY KEY (`scope_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `sessions` (
+CREATE TABLE IF NOT EXISTS `sessions` (
   `token` varchar(255) NOT NULL,
   `session_id` varchar(64) NOT NULL DEFAULT '',
   `user_id` varchar(64) NOT NULL,
@@ -411,14 +411,14 @@ CREATE TABLE `sessions` (
   KEY `idx_sessions_active_org_id` (`active_org_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `system_settings` (
+CREATE TABLE IF NOT EXISTS `system_settings` (
   `setting_key` varchar(191) NOT NULL,
   `setting_value` text NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`setting_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `risk_events` (
+CREATE TABLE IF NOT EXISTS `risk_events` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL DEFAULT '',
   `event_type` varchar(64) NOT NULL,
@@ -448,7 +448,7 @@ CREATE TABLE `risk_events` (
   KEY `idx_risk_events_ident_type_created` (`identifier_hash`,`event_type`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `device_profiles` (
+CREATE TABLE IF NOT EXISTS `device_profiles` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `device_fingerprint` varchar(128) NOT NULL,
@@ -473,7 +473,7 @@ CREATE TABLE `device_profiles` (
   KEY `idx_device_profiles_mitigated_until` (`mitigated_until`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `login_history` (
+CREATE TABLE IF NOT EXISTS `login_history` (
   `id` varchar(64) NOT NULL,
   `user_id` varchar(64) NOT NULL,
   `ip_address` varchar(64) NOT NULL DEFAULT '',
@@ -495,7 +495,7 @@ CREATE TABLE `login_history` (
   KEY `idx_login_history_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `ip_blacklist` (
+CREATE TABLE IF NOT EXISTS `ip_blacklist` (
   `id` varchar(64) NOT NULL,
   `ip_address` varchar(64) NOT NULL,
   `reason` varchar(500) NOT NULL DEFAULT '',
@@ -507,7 +507,7 @@ CREATE TABLE `ip_blacklist` (
   KEY `idx_ip_blacklist_expires_at` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE `users` (
+CREATE TABLE IF NOT EXISTS `users` (
   `id` varchar(64) NOT NULL,
   `country` varchar(64) NOT NULL DEFAULT '',
   `gender` varchar(16) NOT NULL DEFAULT '',
@@ -555,7 +555,7 @@ CREATE TABLE `users` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 
-INSERT INTO `scope_definitions` (`scope_key`, `display_name`, `description`, `enabled`, `developer_selectable`, `is_system`, `updated_at`) VALUES
+INSERT IGNORE INTO `scope_definitions` (`scope_key`, `display_name`, `description`, `enabled`, `developer_selectable`, `is_system`, `updated_at`) VALUES
 ('country', '国家/地区资料', '允许读取账号注册的国家/地区。', 1, 1, 1, NOW()),
 ('email', '邮箱资料', '允许读取账号邮箱地址。', 1, 1, 1, NOW()),
 ('gateway.read', '网关受保护资源读取', '允许访问系统里受 scope 保护的网关或 API 资源。', 1, 1, 1, NOW()),

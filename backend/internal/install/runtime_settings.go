@@ -12,78 +12,17 @@ import (
 	"mysso/backend/internal/infra/runtimekv"
 )
 
-type schemaMetadataSnapshot struct {
-	tables  map[string]bool
-	columns map[string]bool
-	indexes map[string]bool
-}
+var applyRuntimeSettingsMu sync.Mutex
 
-var (
-	applyRuntimeSettingsMu sync.Mutex
-	activeSchemaMetaMu     sync.RWMutex
-	activeSchemaMeta       *schemaMetadataSnapshot
-)
-
-func loadSchemaMetadataSnapshot(db *sql.DB) *schemaMetadataSnapshot {
-	snap := &schemaMetadataSnapshot{
-		tables:  make(map[string]bool, 32),
-		columns: make(map[string]bool, 256),
-		indexes: make(map[string]bool, 128),
+func tableExists(db *sql.DB, tableName string) (bool, error) {
+	var count int
+	if err := db.QueryRow(`
+		SELECT COUNT(*) FROM information_schema.tables
+		WHERE table_schema = DATABASE() AND table_name = ?
+	`, tableName).Scan(&count); err != nil {
+		return false, err
 	}
-	tRows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`)
-	if err != nil {
-		return nil
-	}
-	for tRows.Next() {
-		var t string
-		if tRows.Scan(&t) != nil {
-			_ = tRows.Close()
-			return nil
-		}
-		snap.tables[strings.ToLower(t)] = true
-	}
-	if tRows.Err() != nil {
-		_ = tRows.Close()
-		return nil
-	}
-	_ = tRows.Close()
-
-	cRows, err := db.Query(`SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = DATABASE()`)
-	if err != nil {
-		return nil
-	}
-	for cRows.Next() {
-		var t, c string
-		if cRows.Scan(&t, &c) != nil {
-			_ = cRows.Close()
-			return nil
-		}
-		snap.columns[strings.ToLower(t)+"."+strings.ToLower(c)] = true
-	}
-	if cRows.Err() != nil {
-		_ = cRows.Close()
-		return nil
-	}
-	_ = cRows.Close()
-
-	iRows, err := db.Query(`SELECT DISTINCT table_name, index_name FROM information_schema.statistics WHERE table_schema = DATABASE()`)
-	if err != nil {
-		return nil
-	}
-	for iRows.Next() {
-		var t, idx string
-		if iRows.Scan(&t, &idx) != nil {
-			_ = iRows.Close()
-			return nil
-		}
-		snap.indexes[strings.ToLower(t)+"."+strings.ToLower(idx)] = true
-	}
-	if iRows.Err() != nil {
-		_ = iRows.Close()
-		return nil
-	}
-	_ = iRows.Close()
-	return snap
+	return count > 0, nil
 }
 
 func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
@@ -92,67 +31,6 @@ func ApplyRuntimeSettings(db *sql.DB, cfg *config.Config) error {
 	}
 	applyRuntimeSettingsMu.Lock()
 	defer applyRuntimeSettingsMu.Unlock()
-
-	snap := loadSchemaMetadataSnapshot(db)
-	activeSchemaMetaMu.Lock()
-	activeSchemaMeta = snap
-	activeSchemaMetaMu.Unlock()
-	defer func() {
-		activeSchemaMetaMu.Lock()
-		activeSchemaMeta = nil
-		activeSchemaMetaMu.Unlock()
-	}()
-
-	schemaSteps := []func(*sql.DB) error{
-		ensureUserGenderColumn,
-		ensureUserMFAMethodColumn,
-		ensureUserAuthVersionColumn,
-		ensureUserFreezeReasonColumn,
-		ensureUserDeletionColumns,
-		ensureSessionAuthColumns,
-		ensureAuthorizationCodeOIDCColumns,
-		ensureRefreshTokenRotationColumns,
-		ensureCleanupIndexes,
-		ensureConsentIndexes,
-		ensureOrgAccessIndexes,
-		ensureStabilityIndexes,
-		ensureVerificationCodesTable,
-		ensureAuthChallengesTable,
-		ensurePasskeysTable,
-		ensureClientAppIconColumn,
-		ensureClientAppFrontChannelLogoutColumn,
-		ensureClientAppAllowGetSessionLogoutColumn,
-		ensureSendLogsTable,
-		ensureAppUserAccessStatesTable,
-		ensureScopeDefinitionsTable,
-		ensureRiskControlTables,
-		ensureOrgAndRBACTables,
-		ensureClientAppAccessScopeColumn,
-		ensureOrgAndRBACColumns,
-		ensureOrgGroupScaleIndexes,
-		ensureGatewayPolicyOrgIDColumn,
-		ensureOrganizationDeletionColumns,
-		ensureUserNotificationsTable,
-		seedDefaultScopeDefinitions,
-		seedBuiltinPlatformRoles,
-		ensureOrgGroupsTenantUniqueIndex,
-		ensureOrgEmailDomainsTable,
-		ensureHighScaleIndexesAndTables,
-		ensureUnifiedAuditLogs,
-		ensureTOTPAndMagicLinkSchema,
-		normalizeLegacyMagicLinkTemplates,
-		ensurePasswordLifecycleSchema,
-		ensureSessionManagementAndAppACLSchema,
-		ensureOpenAPIM2MAndDelegationSchema,
-		ensureAppPermissionCenterSchema,
-		cleanupOrphanOrgResourcesAndDelegations,
-		dropRedundantLegacyIndexes,
-	}
-	for _, step := range schemaSteps {
-		if err := step(db); err != nil {
-			return err
-		}
-	}
 
 	exists, err := tableExists(db, "system_settings")
 	if err != nil {
